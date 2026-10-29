@@ -69,7 +69,7 @@ function fakeBackend(routes) {
 
 // Runs one import job through the page. Resolves with every request the page
 // made, the waits it scheduled (download progress polls aside) and its rows.
-async function runImport(job, routes, { fetch } = {}) {
+async function runImport(job, routes, { fetch, tabs, scripting } = {}) {
   const requests = []
   const sleeps = []
   let finish
@@ -103,6 +103,7 @@ async function runImport(job, routes, { fetch } = {}) {
       },
       runtime: { sendMessage: async () => {}, openOptionsPage() {} },
       notifications: { create() {} },
+      ...(tabs ? { tabs, scripting } : {}),
     },
     NekoAuth: {
       authFetch: async (url, options = {}) => {
@@ -290,6 +291,33 @@ test('a Danbooru original is downloaded by the extension and uploaded, not fetch
   assert.equal(fetched[0].options.credentials, 'include')
   assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 0)
   assert.equal(requests.find((request) => request.path === '/api/posts' && request.method === 'POST').body.contentToken, 'browser-tok')
+  assert.equal(rows[0].state, 'done')
+})
+
+test('a Danbooru original Cloudflare refuses to the extension is read back from a background tab', async () => {
+  const url = 'https://cdn.donmai.us/original/ab/cd/abcf.png'
+  const fetch = async (target) => (target.startsWith('data:')
+    ? new Response(new Uint8Array([9, 9]), { headers: { 'content-type': 'image/png' } })
+    : new Response('challenge', { status: 403 }))
+  const opened = []
+  const removed = []
+  const tabs = {
+    create: async (options) => { opened.push(options); return { id: 5, status: 'loading' } },
+    get: async () => ({ id: 5, status: 'complete' }),
+    remove: async (id) => { removed.push(id) },
+    onUpdated: { addListener() {}, removeListener() {} },
+  }
+  const scripting = { executeScript: async () => [{ result: { ok: true, dataUrl: 'data:image/png;base64,CQk=' } }] }
+  const job = singleJob('9', { url })
+  const { requests, rows } = await runImport(job, {
+    fromUrl: () => ({ status: 400, body: { detail: 'Failed to fetch URL: HTTP 403' } }),
+    upload: () => ok({ token: 'tab-tok' }),
+    createPost: () => ok({ id: 102 }),
+  }, { fetch, tabs, scripting })
+  assert.equal(JSON.stringify(opened), JSON.stringify([{ url, active: false }]))
+  assert.equal(JSON.stringify(removed), '[5]')
+  assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 0)
+  assert.equal(requests.find((request) => request.path === '/api/posts' && request.method === 'POST').body.contentToken, 'tab-tok')
   assert.equal(rows[0].state, 'done')
 })
 

@@ -334,6 +334,13 @@ async function downloadInExtension(url, onProgress) {
   } catch {
     return ''
   }
+  // Cloudflare can refuse the extension's request while still letting the
+  // file open in a tab, so a 403 retries by loading it in one.
+  if (response.status === 403 && chrome.tabs?.create && chrome.scripting?.executeScript) {
+    onProgress('Opening the original in a background tab…')
+    const blob = await downloadInTab(url)
+    return uploadBlob(blob, url, onProgress)
+  }
   // Same wording as the backend's /from-url, so the 429/503 back-off applies.
   if (!response.ok) throw new Error(`Failed to fetch URL: HTTP ${response.status}`)
   const started = Date.now()
@@ -353,12 +360,73 @@ async function downloadInExtension(url, onProgress) {
     chunks.push(await response.arrayBuffer())
   }
   const type = (response.headers.get('content-type') || '').split(';')[0].trim()
+  return uploadBlob(new Blob(chunks, { type }), url, onProgress)
+}
+
+async function uploadBlob(blob, url, onProgress) {
   const formData = new FormData()
-  formData.append('content', new Blob(chunks, { type }), new URL(url).pathname.split('/').pop() || 'original')
+  formData.append('content', blob, new URL(url).pathname.split('/').pop() || 'original')
   onProgress('Uploading original…')
   const data = await api(`${instanceUrl}/api/uploads`, { method: 'POST', body: formData })
   if (!data.token) throw new Error('No upload token returned.')
   return data.token
+}
+
+const TAB_LOAD_TIMEOUT_MS = 60000
+
+// Loads the file as a page in an inactive tab - the request a user's click
+// makes - then reads it back from inside that tab, same-origin with the
+// browser's own cookies, and closes the tab.
+async function downloadInTab(url) {
+  const tab = await chrome.tabs.create({ url, active: false })
+  try {
+    await waitForTabLoad(tab.id)
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: readOwnDocumentAsDataUrl,
+    })
+    const result = injected?.result
+    if (!result?.ok) throw new Error(`Failed to fetch URL: ${result?.error || 'the tab could not read the file'}`)
+    return await (await fetch(result.dataUrl)).blob()
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {})
+  }
+}
+
+function waitForTabLoad(tabId) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener)
+      reject(new Error('Failed to fetch URL: the original did not load in its tab'))
+    }, TAB_LOAD_TIMEOUT_MS)
+    function listener(id, info) {
+      if (id !== tabId || info.status !== 'complete') return
+      clearTimeout(timer)
+      chrome.tabs.onUpdated.removeListener(listener)
+      resolve()
+    }
+    chrome.tabs.onUpdated.addListener(listener)
+    // It may have finished before the listener was in place.
+    chrome.tabs.get(tabId).then((tab) => { if (tab?.status === 'complete') listener(tabId, tab) }, () => {})
+  })
+}
+
+// Runs inside the tab. Serialized by executeScript: no outer references.
+async function readOwnDocumentAsDataUrl() {
+  try {
+    const response = await fetch(location.href, { credentials: 'include' })
+    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` }
+    const blob = await response.blob()
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+    return { ok: true, dataUrl }
+  } catch (error) {
+    return { ok: false, error: error?.message || String(error) }
+  }
 }
 
 async function downloadOnBackend(job, item, onProgress) {
