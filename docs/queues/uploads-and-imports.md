@@ -7,3 +7,5 @@ pointer (`- [ ] **what** · area · evidence · status`); claim with
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
+
+- [ ] **The extension's Danbooru imports still have the backend download the original, which Danbooru's Cloudflare now answers 403; download it in the extension (it has host permissions) and upload the bytes, as the web app's queue now does** · browser extension · `browser-extension/site-import.js` uploadPath `from-url`, `frontend/src/remote/browserDownload.js` · UNCLAIMED

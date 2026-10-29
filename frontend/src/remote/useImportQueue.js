@@ -362,6 +362,37 @@ export function useImportQueue({
     }
   }
 
+  // A site whose adapter downloads in the browser (Danbooru) uploads the
+  // bytes; every other site has the backend fetch the original. A browser
+  // download the network refused outright (no HTTP status: CORS, offline)
+  // falls back to the backend.
+  async function downloadOriginal(item, fresh) {
+    const adapter = adapters?.[fresh.site]
+    if (typeof adapter?.download === 'function') {
+      const started = Date.now()
+      const onProgress = (data) => {
+        if (item.status === 'downloading') item.message = downloadProgressText(data, Date.now() - started)
+      }
+      let file = null
+      try {
+        file = await adapter.download(fresh, { signal: new AbortController().signal, onProgress })
+      } catch (error) {
+        if (error?.upstreamStatus) throw error
+      }
+      if (file) {
+        setStatus(item, 'downloading', 'Uploading original to NekoBooru…')
+        return api.uploadFile(file)
+      }
+    }
+    const progressId = newProgressId()
+    const stop = followDownload(item, progressId)
+    try {
+      return await api.fetchFromUrl({ url: fresh.fileUrl, referer: fresh.referer, progressId })
+    } finally {
+      stop()
+    }
+  }
+
   // resolving -> downloading, retried after 10/30/60 s when the site
   // throttles, and once after 5 s when the same file is already downloading.
   async function fetchOriginal(item, generation) {
@@ -375,14 +406,7 @@ export function useImportQueue({
         if (!fresh?.fileUrl) throw new Error(unavailableMessage(fresh || item.post))
         phase = 'downloading'
         setStatus(item, 'downloading', 'Downloading original…')
-        const progressId = newProgressId()
-        const stop = followDownload(item, progressId)
-        try {
-          const upload = await api.fetchFromUrl({ url: fresh.fileUrl, referer: fresh.referer, progressId })
-          return { fresh, upload }
-        } finally {
-          stop()
-        }
+        return { fresh, upload: await downloadOriginal(item, fresh) }
       } catch (error) {
         const delay = throttleDelayMs(error, attempt)
         if (delay !== null) {

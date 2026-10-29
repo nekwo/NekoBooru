@@ -1,5 +1,6 @@
 import { normalizeTagName } from '../../utils/booruSearchTag.js'
 import { retryAfterSeconds } from '../budget.js'
+import { browserDownload } from '../browserDownload.js'
 import { translateQuery } from '../queryTranslation.js'
 import { RemoteSearchError, booruDisplayNames, effectiveLimit, makeKey, mediaTypeFromExt, siteById } from '../types.js'
 import { timeoutSignal } from '../timeoutSignal.js'
@@ -235,6 +236,11 @@ async function refresh(post, { signal, fetch } = {}) {
   return fresh
 }
 
+/** The original, downloaded by the browser: Danbooru's Cloudflare turns the backend away. */
+function download(post, { signal, fetch, onProgress } = {}) {
+  return browserDownload(post.fileUrl, { signal, fetch, onProgress, referrerPolicy: siteById(SITE).imageReferrerPolicy })
+}
+
 // Shared with remote/danbooruCategories.js, the import-time tag category lookup.
 export { BASE as DANBOORU_ORIGIN, FETCH_OPTIONS as DANBOORU_FETCH_OPTIONS, readJson }
 
@@ -253,6 +259,7 @@ export const danbooruAdapter = Object.freeze({
   search,
   getPost,
   refresh,
+  download,
   count,
   countIsEstimate: false,
 })
