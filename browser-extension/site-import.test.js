@@ -57,6 +57,7 @@ function fakeBackend(routes) {
     if (pathname === '/api/health') return ok({ status: 'ok' })
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
     if (pathname === '/api/uploads/from-url') return routes.fromUrl(body)
+    if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
     if (method === 'POST' && pathname === '/api/posts') return routes.createPost(body)
     const restore = pathname.match(/^\/api\/posts\/(\d+)\/restore$/)
@@ -68,7 +69,7 @@ function fakeBackend(routes) {
 
 // Runs one import job through the page. Resolves with every request the page
 // made, the waits it scheduled (download progress polls aside) and its rows.
-async function runImport(job, routes) {
+async function runImport(job, routes, { fetch } = {}) {
   const requests = []
   const sleeps = []
   let finish
@@ -94,6 +95,7 @@ async function runImport(job, routes) {
       return 0
     },
     clearTimeout: () => {},
+    ...(fetch ? { fetch, FormData, Blob } : {}),
     chrome: {
       storage: {
         sync: { get: async () => ({ instanceUrl: INSTANCE }) },
@@ -271,6 +273,37 @@ for (const entry of fixture.throttle) {
     if (entry.finalMessage) assert.equal(rows[0].texts.at(-1), entry.finalMessage)
   })
 }
+
+test('a Danbooru original is downloaded by the extension and uploaded, not fetched by the backend', async () => {
+  const fetched = []
+  const fetch = async (url, options) => {
+    fetched.push({ url, options })
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png', 'content-length': '3' } })
+  }
+  const job = singleJob('7', { url: 'https://cdn.donmai.us/original/ab/cd/abcd.png' })
+  const { requests, rows } = await runImport(job, {
+    fromUrl: () => ({ status: 400, body: { detail: 'Failed to fetch URL: HTTP 403' } }),
+    upload: () => ok({ token: 'browser-tok' }),
+    createPost: () => ok({ id: 100 }),
+  }, { fetch })
+  assert.deepEqual(fetched.map((entry) => entry.url), ['https://cdn.donmai.us/original/ab/cd/abcd.png'])
+  assert.equal(fetched[0].options.credentials, 'include')
+  assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 0)
+  assert.equal(requests.find((request) => request.path === '/api/posts' && request.method === 'POST').body.contentToken, 'browser-tok')
+  assert.equal(rows[0].state, 'done')
+})
+
+test('a Danbooru original the extension cannot reach at all falls back to the backend', async () => {
+  const fetch = async () => { throw new TypeError('Failed to fetch') }
+  const job = singleJob('8', { url: 'https://cdn.donmai.us/original/ab/cd/abce.png' })
+  const { requests, rows } = await runImport(job, {
+    fromUrl: () => ok({ token: 'backend-tok' }),
+    upload: () => ok({ token: 'unused' }),
+    createPost: () => ok({ id: 101 }),
+  }, { fetch })
+  assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 1)
+  assert.equal(rows[0].state, 'done')
+})
 
 ;(async () => {
   for (const { name, run } of tests) {

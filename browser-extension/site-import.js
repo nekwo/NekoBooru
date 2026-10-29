@@ -302,22 +302,8 @@ function choosePixivMedia(media) {
 
 async function importOne(job, item, onProgress = () => {}) {
   if (!/^https:\/\//i.test(item.url || '')) throw new Error('Missing original file URL.')
-  const uploadPath = item.type === 'ugoira' ? 'from-pixiv-ugoira' : 'from-url'
-  const progressId = item.type === 'ugoira' ? '' : crypto.randomUUID()
-  const uploadPayload = item.type === 'ugoira'
-    ? { url: item.url, frames: item.frames }
-    : { url: item.url, referer: item.referer || job.canonicalUrl, progressId }
-  const stopFollowing = progressId ? followDownload(progressId, onProgress) : () => {}
-  let upload
-  try {
-    upload = await api(`${instanceUrl}/api/uploads/${uploadPath}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(uploadPayload),
-    })
-  } finally {
-    stopFollowing()
-  }
+  const token = item.type === 'ugoira' ? '' : await downloadInExtension(item.url, onProgress)
+  const upload = token ? { token } : await downloadOnBackend(job, item, onProgress)
   onProgress('Saving post…')
   const body = siteImportCore.siteImportPostBody(job, item, upload.token)
 
@@ -332,6 +318,65 @@ async function importOne(job, item, onProgress = () => {}) {
     throw new Error(formatError(data.detail || `Post creation failed (HTTP ${response.status}).`))
   }
   return mergeDuplicate(job, data.detail, item)
+}
+
+// Danbooru's Cloudflare answers the backend's download 403 but lets this
+// browser through (with its clearance cookie), so the extension fetches the
+// original itself and uploads the bytes. Returns '' for any other host, or
+// when the browser could not reach the file at all, to use the backend.
+async function downloadInExtension(url, onProgress) {
+  let host = ''
+  try { host = new URL(url).hostname } catch {}
+  if (!siteImportCore.isDanbooruHost(host) || typeof fetch !== 'function') return ''
+  let response
+  try {
+    response = await fetch(url, { credentials: 'include', cache: 'no-store' })
+  } catch {
+    return ''
+  }
+  // Same wording as the backend's /from-url, so the 429/503 back-off applies.
+  if (!response.ok) throw new Error(`Failed to fetch URL: HTTP ${response.status}`)
+  const started = Date.now()
+  const total = Number(response.headers.get('content-length')) || 0
+  const chunks = []
+  let received = 0
+  const reader = response.body?.getReader?.()
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      received += value.byteLength
+      onProgress(siteImportCore.downloadProgressText({ received, total }, Date.now() - started))
+    }
+  } else {
+    chunks.push(await response.arrayBuffer())
+  }
+  const type = (response.headers.get('content-type') || '').split(';')[0].trim()
+  const formData = new FormData()
+  formData.append('content', new Blob(chunks, { type }), new URL(url).pathname.split('/').pop() || 'original')
+  onProgress('Uploading original…')
+  const data = await api(`${instanceUrl}/api/uploads`, { method: 'POST', body: formData })
+  if (!data.token) throw new Error('No upload token returned.')
+  return data.token
+}
+
+async function downloadOnBackend(job, item, onProgress) {
+  const uploadPath = item.type === 'ugoira' ? 'from-pixiv-ugoira' : 'from-url'
+  const progressId = item.type === 'ugoira' ? '' : crypto.randomUUID()
+  const uploadPayload = item.type === 'ugoira'
+    ? { url: item.url, frames: item.frames }
+    : { url: item.url, referer: item.referer || job.canonicalUrl, progressId }
+  const stopFollowing = progressId ? followDownload(progressId, onProgress) : () => {}
+  try {
+    return await api(`${instanceUrl}/api/uploads/${uploadPath}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(uploadPayload),
+    })
+  } finally {
+    stopFollowing()
+  }
 }
 
 // Poll the backend's byte count for a download once a second. Returns the
