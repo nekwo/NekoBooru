@@ -58,11 +58,30 @@ function withLocationMediaIndex(statusUrl) {
   return url.href
 }
 
+// X posts are <article>s. The old layout tagged them data-testid="tweet"; the
+// 2026 rewrite dropped every data-testid, so a bare <article> is the post. A
+// quoted post is an <article> nested inside its quoter's.
+const X_POST_SELECTOR = 'article'
+
+function xPostArticle(element) {
+  return element?.closest?.(X_POST_SELECTOR) || null
+}
+
+function bareStatusUrl(raw) {
+  const url = normalizedStatusUrl(raw)
+  return url.match(/^.*?\/status\/\d+/)?.[0] || ''
+}
+
+// The post's own status link: the timestamp when there is one, else the first
+// status link that is not inside a quoted post. Bare, so a /photo/<n> media link
+// does not stand in for the post itself.
 function statusUrlFromArticle(article) {
   if (!article) return ''
-  const timeLink = article.querySelector('a[href*="/status/"] time')?.closest('a')
-  const statusLink = timeLink || article.querySelector('a[href*="/status/"]')
-  return withLocationMediaIndex(normalizedStatusUrl(statusLink?.getAttribute('href') || statusLink?.href || ''))
+  const own = Array.from(article.querySelectorAll('a[href*="/status/"]'))
+    .filter((link) => xPostArticle(link) === article)
+  const timeLink = own.find((link) => link.querySelector('time'))
+  const statusLink = timeLink || own[0]
+  return withLocationMediaIndex(bareStatusUrl(statusLink?.getAttribute('href') || statusLink?.href || ''))
 }
 
 function normalizeCapturedMediaUrl(raw, type) {
@@ -192,24 +211,43 @@ function imageUrlFromArticle(article) {
   return imageCandidateFromArticle(article)?.src || ''
 }
 
+// The old layout wrapped media in its /photo/<n> link; the new one lays that
+// link over the media as a sibling of one of its ancestors.
+function mediaLinkFor(article, element) {
+  const wrapping = element?.closest?.('a[href*="/status/"]')
+  if (wrapping) return wrapping
+  for (let node = element?.parentElement; node && node !== article; node = node.parentElement) {
+    const overlay = node.querySelector(':scope > a[href*="/photo/"], :scope > a[href*="/video/"]')
+    if (overlay) return overlay
+  }
+  return null
+}
+
 function statusUrlForMediaElement(article, element) {
-  const mediaLink = element?.closest?.('a[href*="/status/"]')
+  const mediaLink = mediaLinkFor(article, element)
   const mediaStatusUrl = normalizedStatusUrl(mediaLink?.getAttribute('href') || mediaLink?.href || '')
   if (mediaStatusUrl) return withLocationMediaIndex(mediaStatusUrl)
 
-  const nestedArticle = element?.closest?.('article[data-testid="tweet"]')
+  const nestedArticle = xPostArticle(element)
   const nestedStatusUrl = nestedArticle && nestedArticle !== article ? statusUrlFromArticle(nestedArticle) : ''
   return nestedStatusUrl || statusUrlFromArticle(article)
 }
 
+// A post's own attachments before a quoted post's, so the button on a quote
+// post downloads what the quoter posted.
+function ownMediaFirst(article, elements) {
+  const own = elements.filter((el) => xPostArticle(el) === article)
+  return own.length ? own : elements
+}
+
 function imageCandidateFromArticle(article) {
   if (!article) return null
-  const candidates = Array.from(article.querySelectorAll('img'))
+  const candidates = ownMediaFirst(article, Array.from(article.querySelectorAll('img')).filter((img) => normalizedXImageUrl(img.currentSrc || img.src)))
     .map((img) => {
       const src = normalizedXImageUrl(img.currentSrc || img.src)
       if (!src) return null
       const area = (img.naturalWidth || img.clientWidth || 0) * (img.naturalHeight || img.clientHeight || 0)
-      return { src, area, statusUrl: statusUrlForMediaElement(article, img) }
+      return { src, area, statusUrl: statusUrlForMediaElement(article, img), own: xPostArticle(img) === article }
     })
     .filter(Boolean)
     .sort((a, b) => b.area - a.area)
@@ -219,10 +257,10 @@ function imageCandidateFromArticle(article) {
 function videoCandidateFromArticle(article) {
   if (!article) return null
   const selectors = '[data-testid="videoPlayer"], [data-testid="playButton"], [data-testid="videoComponent"], video'
-  const player = article.querySelector(selectors)
+  const player = ownMediaFirst(article, Array.from(article.querySelectorAll(selectors)))[0]
   if (!player) return null
   const statusUrl = statusUrlForMediaElement(article, player)
-  return statusUrl ? { statusUrl } : null
+  return statusUrl ? { statusUrl, own: xPostArticle(player) === article } : null
 }
 
 function hasUploadableXMedia(article) {
@@ -234,7 +272,9 @@ function uploadTargetFromArticle(article) {
   if (!statusUrl) return null
 
   const video = videoCandidateFromArticle(article)
-  if (video) {
+  const image = imageCandidateFromArticle(article)
+  // A photo of the post's own beats a video in the post it quotes.
+  if (video && (video.own || !image?.own)) {
     return {
       src: video.statusUrl,
       page: video.statusUrl,
@@ -245,7 +285,6 @@ function uploadTargetFromArticle(article) {
     }
   }
 
-  const image = imageCandidateFromArticle(article)
   if (image) {
     return {
       src: image.src,
@@ -298,6 +337,9 @@ function installXButtonStyle() {
     .nekobooru-x-download-native-shell .nekobooru-x-download {
       margin-left: 0;
     }
+    .nekobooru-x-download-inline {
+      margin-left: 4px;
+    }
     .nekobooru-x-download svg {
       display: block;
       height: 1.25em;
@@ -322,7 +364,7 @@ function installXButtonStyle() {
 }
 
 function nativeActionShell(actionGroup, innerButton) {
-  const sampleButton = actionGroup.querySelector('[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [role="button"], button, a')
+  const sampleButton = actionGroup.querySelector('[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-engagement-action] a, [data-engagement-action] button, [role="button"], button, a')
   if (!sampleButton) return innerButton
 
   let shell = sampleButton
@@ -334,6 +376,7 @@ function nativeActionShell(actionGroup, innerButton) {
   const clonedShell = shell.cloneNode(false)
   clonedShell.classList.add('nekobooru-x-download-native-shell')
   clonedShell.removeAttribute('data-testid')
+  clonedShell.removeAttribute('data-engagement-action')
   clonedShell.removeAttribute('aria-label')
   clonedShell.removeAttribute('role')
   clonedShell.removeAttribute('tabindex')
@@ -371,7 +414,9 @@ function injectXButton(article) {
   if (existing || !hasMedia) return
 
   const actionGroups = Array.from(article.querySelectorAll('[role="group"]'))
-  const actionGroup = actionGroups.find((group) => group.querySelector('[data-testid="reply"], [role="button"], button, a'))
+    .filter((group) => xPostArticle(group) === article)
+  const actionGroup = actionGroups.find((group) => group.querySelector('[data-engagement-action]'))
+    || actionGroups.find((group) => group.querySelector('[data-testid="reply"], [role="button"], button, a'))
   if (!actionGroup) return
 
   const button = document.createElement('button')
@@ -392,17 +437,23 @@ function injectXButton(article) {
     if (target) openUploadForTarget(target)
   })
 
+  // The 2026 layout groups bookmark and share in a right-hand cluster; the
+  // button joins that cluster, after share, rather than trailing the bar.
+  const share = actionGroup.querySelector('[data-engagement-action="share"]')
+  if (share?.parentElement && share.parentElement !== actionGroup) {
+    button.classList.add('nekobooru-x-download-inline')
+    share.after(button)
+    return
+  }
   actionGroup.appendChild(nativeActionShell(actionGroup, button))
 }
 
 function scanXPosts(root = document) {
   if (!isXHost()) return
   installXButtonStyle()
-  const article = root.matches?.('article[data-testid="tweet"]')
-    ? root
-    : root.closest?.('article[data-testid="tweet"]')
+  const article = root.matches?.(X_POST_SELECTOR) ? root : xPostArticle(root)
   if (article) injectXButton(article)
-  root.querySelectorAll?.('article[data-testid="tweet"]').forEach(injectXButton)
+  root.querySelectorAll?.(X_POST_SELECTOR).forEach(injectXButton)
 }
 
 function setupXPostButtons() {
@@ -416,6 +467,13 @@ function setupXPostButtons() {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (node.nodeType === Node.ELEMENT_NODE) scanXPosts(node)
+        }
+        // X re-renders an action bar in place (hydration), dropping the button
+        // without adding anything; put it back.
+        for (const node of mutation.removedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE && node.matches('.nekobooru-x-download, .nekobooru-x-download-native-shell')) {
+            scanXPosts(mutation.target)
+          }
         }
       }
     })

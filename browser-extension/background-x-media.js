@@ -277,14 +277,14 @@ function findXStatusUrlForCurrentMedia(mediaUrl = '') {
   // under the pointer and the address bar still says /home.
   const hovered = Array.from(document.querySelectorAll(':hover')).reverse()
   for (const element of hovered) {
-    const statusUrl = statusUrlFromArticle(element.closest?.('article[data-testid="tweet"]'))
+    const statusUrl = statusUrlFromArticle(element.closest?.('article'))
     if (statusUrl) return statusUrl
   }
 
   const videos = Array.from(document.querySelectorAll('video'))
   if (mediaUrl) {
     const exact = videos.find((video) => video.currentSrc === mediaUrl || video.src === mediaUrl)
-    const statusUrl = statusUrlFromArticle(exact?.closest('article[data-testid="tweet"]'))
+    const statusUrl = statusUrlFromArticle(exact?.closest('article'))
     if (statusUrl) return statusUrl
   }
 
@@ -306,5 +306,5 @@ function findXStatusUrlForCurrentMedia(mediaUrl = '') {
     })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
-  return statusUrlFromArticle(ranked[0]?.video.closest('article[data-testid="tweet"]'))
+  return statusUrlFromArticle(ranked[0]?.video.closest('article'))
 }
