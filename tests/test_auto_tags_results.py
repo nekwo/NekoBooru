@@ -97,6 +97,12 @@ class AutoTagResultTests(unittest.TestCase):
             _normalize_fetch_url("https://pbs.twimg.com/media/HKSUfpEa0AALL8x.jpg"),
             "https://pbs.twimg.com/media/HKSUfpEa0AALL8x.jpg?format=jpg&name=orig",
         )
+        # X serves every photo as webp, and webp has no orig variant (404);
+        # 4096x4096 is full size in any format.
+        self.assertEqual(
+            _normalize_fetch_url("https://pbs.twimg.com/media/HKSUfpEa0AALL8x?format=webp&name=large"),
+            "https://pbs.twimg.com/media/HKSUfpEa0AALL8x?format=webp&name=4096x4096",
+        )
         self.assertEqual(
             _normalize_fetch_url("https://example.com/media/HKSUfpEa0AALL8x?format=jpg&name=900x900"),
             "https://example.com/media/HKSUfpEa0AALL8x?format=jpg&name=900x900",

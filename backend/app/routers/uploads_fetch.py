@@ -307,7 +307,11 @@ def _normalize_fetch_url(url: str) -> str:
             if "format" not in query and inferred_format:
                 query["format"] = inferred_format
             if "format" in query:
-                query["name"] = "orig"
+                # name=orig answers only in the upload's own format (jpg or
+                # png): the webp X shows everywhere is a 404 as orig, while
+                # 4096x4096 is full size in any format.
+                fmt = query["format"].lower()
+                query["name"] = "orig" if fmt in ("jpg", "png") else "4096x4096"
                 return urlunparse(parsed._replace(query=urlencode(query), fragment=""))
     except Exception:
         pass
