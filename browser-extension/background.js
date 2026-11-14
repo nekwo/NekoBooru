@@ -140,24 +140,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg && msg.type === 'nekobooru-open-upload') {
-    const target = msg.src || msg.page || ''
-    if (!target) return
-    const params = new URLSearchParams({
-      src: target,
-      page: msg.page || target,
-      type: msg.mediaType || 'video',
-      fetch: msg.fetch || 'link',
-    })
-    const xTweetId = msg.xTweetId || tweetIdFromUrl(msg.page || target)
-    if (xTweetId) params.set('xTweetId', xTweetId)
-    const xTweetUsername = msg.xTweetUsername || tweetUsernameFromUrl(msg.page || target)
-    if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-    const xMediaIndex = Number.isInteger(msg.xMediaIndex)
-      ? msg.xMediaIndex
-      : xMediaIndexFromUrl(msg.page || target)
-    if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
-    if (msg.traceMoe && typeof msg.traceMoe === 'object') params.set('traceMoe', JSON.stringify(msg.traceMoe))
-    openPopup('upload.html', params, sender.tab)
+    openUploadFromMessage(msg, sender).catch(() => {})
     return
   }
 
@@ -602,7 +585,7 @@ async function handleContextMenuClick(info, tab) {
   const underPointer = !info.srcUrl && info.menuItemId === DOWNLOAD_PAGE_ID && /^https?:/i.test(lastMediaUrl)
     ? { url: lastMediaUrl, type: lastMediaType || 'image' }
     : null
-  const srcUrl = normalizeUploadSrcUrl(xAttachment?.url || info.srcUrl || underPointer?.url)
+  const srcUrl = await resolvePbsOriginalUrl(xAttachment?.url || info.srcUrl || underPointer?.url)
   if (!srcUrl) return
   const params = new URLSearchParams({
     src: srcUrl,
@@ -618,6 +601,29 @@ async function handleContextMenuClick(info, tab) {
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (tab?.id != null) params.set('sourceTabId', String(tab.id))
   openPopup('upload.html', params, tab)
+}
+
+async function openUploadFromMessage(msg, sender) {
+  const raw = msg.src || msg.page || ''
+  // A post button's photo is the URL the page showed; fetch the original.
+  const target = msg.fetch === 'direct' ? await resolvePbsOriginalUrl(raw) : raw
+  if (!target) return
+  const params = new URLSearchParams({
+    src: target,
+    page: msg.page || target,
+    type: msg.mediaType || 'video',
+    fetch: msg.fetch || 'link',
+  })
+  const xTweetId = msg.xTweetId || tweetIdFromUrl(msg.page || target)
+  if (xTweetId) params.set('xTweetId', xTweetId)
+  const xTweetUsername = msg.xTweetUsername || tweetUsernameFromUrl(msg.page || target)
+  if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
+  const xMediaIndex = Number.isInteger(msg.xMediaIndex)
+    ? msg.xMediaIndex
+    : xMediaIndexFromUrl(msg.page || target)
+  if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
+  if (msg.traceMoe && typeof msg.traceMoe === 'object') params.set('traceMoe', JSON.stringify(msg.traceMoe))
+  openPopup('upload.html', params, sender.tab)
 }
 
 async function openPopup(page, params, tab) {

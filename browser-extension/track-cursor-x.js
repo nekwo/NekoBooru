@@ -92,7 +92,10 @@ function normalizeCapturedMediaUrl(raw, type) {
     if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
       const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
       if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-      if (url.searchParams.has('format')) url.searchParams.set('name', 'orig')
+      // name=orig answers only in the upload's own format (jpg or png); webp
+      // 404s as orig, while 4096x4096 is full size in any format.
+      const format = url.searchParams.get('format')?.toLowerCase()
+      if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
       url.hash = ''
       return url.href
     }
@@ -251,7 +254,8 @@ function normalizedXImageUrl(raw) {
     if (!url.pathname.includes('/media/')) return ''
     const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
     if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-    if (url.searchParams.has('format')) url.searchParams.set('name', 'orig')
+    const format = url.searchParams.get('format')?.toLowerCase()
+    if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
     url.hash = ''
     return url.href
   } catch {

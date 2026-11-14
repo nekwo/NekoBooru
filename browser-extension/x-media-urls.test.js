@@ -51,16 +51,19 @@ const background = loadHelpers('background-x-media.js', [
   'isTwitterCdnMediaUrl',
   'xAttachmentFromClick',
   'normalizeUploadSrcUrl',
+  'pbsMediaKey',
   'normalizeMediaList',
 ])
 const upload = loadHelpers('upload-media-fetch.js', [
   'tweetIdFromUrl',
   'xMediaIndexFromUrl',
   'isTwitterMediaCdnUrl',
+  'normalizeUploadSrcUrl',
+  'canonicalMediaUrl',
 ])
 const cursor = loadHelpers(
   'track-cursor-x.js',
-  ['normalizedStatusUrl', 'tweetIdFromUrl', 'xMediaIndexFromUrl', 'withLocationMediaIndex'],
+  ['normalizedStatusUrl', 'tweetIdFromUrl', 'xMediaIndexFromUrl', 'withLocationMediaIndex', 'bareStatusUrl', 'normalizedXImageUrl', 'normalizeCapturedMediaUrl'],
   { isXHost: () => true, location: { origin: 'https://x.com', href: `${TWEET}/photo/2` } },
 )
 
@@ -176,6 +179,42 @@ async function main() {
     { type: 'video', url: GIF[0], index: 0 },
   ])
   assert.deepEqual(scraped.map((item) => item.url), [GIF[0], GIF[1]])
+
+  // --- pbs originals --------------------------------------------------------
+  // name=orig answers only in the upload's own format. X's 2026 layout shows
+  // every photo as webp, and webp+orig is a 404, so a webp URL asks for the
+  // full-size 4096x4096 variant instead (valid in any format).
+  const WEBP = 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=webp&name=large'
+  const pbsCases = [
+    [WEBP, 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=webp&name=4096x4096'],
+    ['https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=jpg&name=small', 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=jpg&name=orig'],
+    ['https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=png&name=900x900', 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK?format=png&name=orig'],
+    ['https://pbs.twimg.com/media/HXBBHZzX0AAOQAK.jpg', 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK.jpg?format=jpg&name=orig'],
+  ]
+  for (const [raw, expected] of pbsCases) {
+    assert.equal(background.normalizeUploadSrcUrl(raw), expected, raw)
+    assert.equal(upload.normalizeUploadSrcUrl(raw), expected, raw)
+    assert.equal(cursor.normalizedXImageUrl(raw), expected, raw)
+    assert.equal(cursor.normalizeCapturedMediaUrl(raw, 'image'), expected, raw)
+  }
+  // The page's webp and the API capture's .jpg original are one photo: the
+  // popup matches them, and the cache keeps one entry for both.
+  assert.equal(
+    upload.canonicalMediaUrl(WEBP),
+    upload.canonicalMediaUrl('https://pbs.twimg.com/media/HXBBHZzX0AAOQAK.jpg?format=jpg&name=orig'),
+  )
+  assert.notEqual(upload.canonicalMediaUrl(WEBP), upload.canonicalMediaUrl('https://pbs.twimg.com/media/HXBDoi5WwAAQUmY?format=webp'))
+  const photos = background.normalizeMediaList([
+    { type: 'image', url: WEBP, index: null },
+    { type: 'image', url: 'https://pbs.twimg.com/media/HXBBHZzX0AAOQAK.jpg', index: 0 },
+  ])
+  assert.deepEqual(photos.map((item) => item.index), [0])
+
+  // --- the post's own status URL -------------------------------------------
+  // A post's first status link in the 2026 layout is its /photo/1 media link;
+  // the post itself is the bare status.
+  assert.equal(cursor.bareStatusUrl('/LookAtMyMeat1/status/2121267033820340317/photo/1'), 'https://x.com/LookAtMyMeat1/status/2121267033820340317')
+  assert.equal(cursor.bareStatusUrl('/compose/post?in_reply_to=1'), '')
 
   // --- the three copies of the shared helpers agree ------------------------
   // The timestamp link is always bare, so the lightbox's index has to come from

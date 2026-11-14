@@ -74,7 +74,11 @@ function normalizeUploadSrcUrl(raw) {
     if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
       const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
       if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-      if (url.searchParams.has('format')) url.searchParams.set('name', 'orig')
+      const format = url.searchParams.get('format')?.toLowerCase()
+      // name=orig exists only in the upload's own format (jpg or png); the webp
+      // X now shows everywhere 404s as orig. 4096x4096 is full size in any
+      // format. resolvePbsOriginalUrl finds the true original when it matters.
+      if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
       url.hash = ''
       return url.href
     }
@@ -89,6 +93,46 @@ function normalizeUploadSrcUrl(raw) {
     // keep original
   }
   return raw
+}
+
+// The original bytes of a pbs.twimg.com photo. The URL a page shows names a
+// display format (webp in X's 2026 layout, sometimes jpg over a PNG upload),
+// and name=orig answers only in the upload's own format, so ask for each
+// original format in turn. Falls back to the full-size variant of what the
+// page showed, which always exists.
+// One key per pbs photo whatever format or size a URL asks for.
+function pbsMediaKey(raw) {
+  try {
+    const url = new URL(raw)
+    if (url.hostname.toLowerCase() !== 'pbs.twimg.com' || !url.pathname.includes('/media/')) return ''
+    return url.origin + url.pathname.replace(/\.[a-z0-9]+$/i, '')
+  } catch {
+    return ''
+  }
+}
+
+async function resolvePbsOriginalUrl(raw) {
+  const normalized = normalizeUploadSrcUrl(raw)
+  let url
+  try {
+    url = new URL(normalized)
+  } catch {
+    return normalized
+  }
+  if (url.hostname.toLowerCase() !== 'pbs.twimg.com' || !url.pathname.includes('/media/')) return normalized
+  const hinted = url.searchParams.get('format')?.toLowerCase()
+  const formats = [...new Set([hinted, 'jpg', 'png'])].filter((format) => format === 'jpg' || format === 'png')
+  for (const format of formats) {
+    url.searchParams.set('format', format)
+    url.searchParams.set('name', 'orig')
+    try {
+      const response = await fetch(url.href, { method: 'HEAD', credentials: 'include' })
+      if (response.ok) return url.href
+    } catch {
+      // Try the next format.
+    }
+  }
+  return normalized
 }
 
 // Entries scraped off the page know their URL but not their position in the
@@ -106,8 +150,9 @@ function normalizeMediaList(media = []) {
     }))
     .sort((a, b) => (a.index ?? Number.MAX_SAFE_INTEGER) - (b.index ?? Number.MAX_SAFE_INTEGER))
     .filter((item) => {
-      if (seen.has(item.url)) return false
-      seen.add(item.url)
+      const key = pbsMediaKey(item.url) || item.url
+      if (seen.has(key)) return false
+      seen.add(key)
       return true
     })
 }
