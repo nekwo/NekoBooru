@@ -165,7 +165,7 @@ window.addEventListener(
     if (editableTarget) lastEditableTarget = editableTarget
 
     const stack = elementsUnder(e.clientX, e.clientY)
-    const media = mediaFromStack(stack)
+    const media = mediaFromStack(stack) || exposeXPhotoUnderPointer(stack, e.clientX, e.clientY)
     const hasVideo = media?.tagName === 'VIDEO' || stack.some((el) => el.tagName === 'VIDEO')
     const hasMedia = !!media
     const postUrl = statusUrlFromStack(stack)

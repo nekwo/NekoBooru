@@ -182,12 +182,64 @@ function installXMediaCaptureBridge() {
 
 function statusUrlFromStack(stack) {
   if (!isXHost()) return ''
+  // The new layout lays an empty "View media" link (/status/<id>/photo/<n>)
+  // over each attachment; it names the exact attachment under the pointer.
   for (const el of stack) {
-    const article = el?.closest?.('article[data-testid="tweet"]')
-    const url = statusUrlFromArticle(article)
+    if (el?.matches?.('a[href*="/photo/"], a[href*="/video/"]')) {
+      const url = normalizedStatusUrl(el.getAttribute('href') || '')
+      if (url) return url
+    }
+  }
+  for (const el of stack) {
+    const url = statusUrlFromArticle(xPostArticle(el))
     if (url) return url
   }
   return ''
+}
+
+function pointInRect(element, x, y) {
+  const rect = element.getBoundingClientRect()
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+}
+
+// X's 2026 layout parks every photo inside an `inert` subtree under an empty
+// "View media" link. Inert content is never hit-tested, so Chrome opens a link
+// menu over a photo (no "Download to NekoBooru", no reverse search) and
+// elementsFromPoint never reports the <img>. For one contextmenu dispatch, let
+// the pointer through to the photo: Chrome hit-tests again after the event to
+// build its menu, and so finds the image. Everything is put back on the next
+// task, once the menu has been built. Returns the exposed <img>, or null.
+function exposeXPhotoUnderPointer(stack, x, y) {
+  if (!isXHost()) return null
+  const article = stack.find((el) => el.matches?.(X_POST_SELECTOR))
+  if (!article) return null
+  const covering = stack.slice(0, stack.indexOf(article))
+  let img = null
+  for (const el of covering) {
+    img = Array.from(el.querySelectorAll('img'))
+      .find((candidate) => normalizedXImageUrl(candidate.currentSrc || candidate.src) && pointInRect(candidate, x, y))
+    if (img) break
+  }
+  if (!img) return null
+
+  const restore = []
+  for (const el of covering) {
+    if (el.contains(img)) break
+    const previous = el.style.getPropertyValue('pointer-events')
+    const priority = el.style.getPropertyPriority('pointer-events')
+    el.style.setProperty('pointer-events', 'none', 'important')
+    restore.push(() => {
+      if (previous) el.style.setProperty('pointer-events', previous, priority)
+      else el.style.removeProperty('pointer-events')
+    })
+  }
+  for (let node = img; node && node !== article; node = node.parentElement) {
+    if (!node.hasAttribute('inert')) continue
+    node.removeAttribute('inert')
+    restore.push(() => node.setAttribute('inert', ''))
+  }
+  setTimeout(() => restore.forEach((undo) => undo()), 0)
+  return img
 }
 
 function normalizedXImageUrl(raw) {

@@ -556,7 +556,11 @@ async function handleContextMenuClick(info, tab) {
   const useYtdlp = onVideoSite && (info.menuItemId === DOWNLOAD_PAGE_ID || overVideo)
 
   const linkedPageUrl = info.linkUrl && isVideoPlatformUrl(info.linkUrl) ? info.linkUrl : ''
-  const sourcePageUrl = withXMediaIndexPath(linkedPageUrl || pageUrl, pageUrl)
+  // X's 2026 layout lays its media link beside the photo, not around it, so
+  // Chrome reports no linkUrl; the post track-cursor.js found under the
+  // pointer stands in for it.
+  const pointedXPost = isXPageUrl(pageUrl) && tweetIdFromUrl(lastPostUrl) ? lastPostUrl : ''
+  const sourcePageUrl = withXMediaIndexPath(linkedPageUrl || pointedXPost || pageUrl, pageUrl)
 
   // X numbers animated GIFs /photo/<n> just like stills, so "the second photo"
   // is routinely a GIF served as an mp4. yt-dlp does honour that index, but
