@@ -22,6 +22,7 @@ Parts, in import order (each imports only from the ones before it):
   media_io      Image, video and audio preprocessing shared by the taggers (tensors, frames, vocabularies).
   media_taggers The OCR, Whisper and Qwen (transformers and GGUF) taggers, with their singletons.
   onnx_taggers  The ONNX image taggers: WD, PixAI, Camie and CL, with their singletons.
+  haruka_tagger The Haruka Tagger (EVA02, 98k-tag ONNX), with its singleton.
   models        Model status, the single-worker model load queue, unloading, and cache deletion.
   dispatch      tag_media() and the per-model dispatch, remote-worker forwarding, and result merging.
 """
@@ -61,11 +62,15 @@ from . import (  # noqa: E402  (the parts read the state above at call time)
     media_io,
     media_taggers,
     onnx_taggers,
+    haruka_tagger,
     models,
     dispatch,
 )
 
-_PARTS = (core, runtime, semantic, options, cache, downloads, media_io, media_taggers, onnx_taggers, models, dispatch)
+_PARTS = (
+    core, runtime, semantic, options, cache, downloads, media_io, media_taggers, onnx_taggers, haruka_tagger,
+    models, dispatch,
+)
 
 for _part in _PARTS:
     for _name, _value in vars(_part).items():

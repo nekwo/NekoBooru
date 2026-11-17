@@ -119,6 +119,18 @@ SigLIP2 tagger with a 108k-tag Danbooru vocabulary. Gated model: accept its lice
 Download size: ~2.3 GB
 VRAM: ~2-3 GB
 Runtime: ready
+Memory: not loaded">i</button></strong><small>checking · not loaded</small></span><button type="button" class="btn btn-secondary ai-load-btn" disabled="">Load</button></label><label class="ai-model-row"><input type="checkbox"><span><strong class="ai-model-name">Haruka Tagger <button type="button" class="ai-info-icon" data-tooltip="Haruka Tagger
+EVA02 Danbooru tagger with a 98k-tag general/character/copyright/artist vocabulary
+EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.
+Download size: ~835 MB
+VRAM: ~1-2 GB
+Runtime: ready
+Memory: not loaded" aria-label="Haruka Tagger
+EVA02 Danbooru tagger with a 98k-tag general/character/copyright/artist vocabulary
+EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.
+Download size: ~835 MB
+VRAM: ~1-2 GB
+Runtime: ready
 Memory: not loaded">i</button></strong><small>checking · not loaded</small></span><button type="button" class="btn btn-secondary ai-load-btn" disabled="">Load</button></label><label class="ai-model-row"><input type="checkbox"><span><strong class="ai-model-name">Qwen2.5-VL 7B Instruct <button type="button" class="ai-info-icon" data-tooltip="Qwen2.5-VL 7B Instruct
 Semantic video/edit understanding, political context, and natural-language evidence
 Uses image plus OCR/transcript context for higher-level edit and scene meaning.

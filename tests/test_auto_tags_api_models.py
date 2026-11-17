@@ -94,6 +94,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertIn("pixai", ids)
         self.assertIn("camie", ids)
         self.assertIn("cl", ids)
+        self.assertIn("haruka", ids)
         self.assertIn("qwen", ids)
         self.assertIn("qwen_gguf_q4", ids)
         self.assertIn("qwen_gguf_q8", ids)
@@ -164,6 +165,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertIn("wd", start.call_args.args[0])
         self.assertIn("camie", start.call_args.args[0])
         self.assertIn("pixai", start.call_args.args[0])
+        self.assertIn("haruka", start.call_args.args[0])
         # CL Tagger is gated and 2.3 GB, so it is opt-in rather than part of "download all".
         self.assertNotIn("cl", start.call_args.args[0])
 

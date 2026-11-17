@@ -28,7 +28,7 @@ Organize your personal media collection with tags, pools, favorites, and more.
 - **Comments**: Comment on posts
 
 ### AI Auto-Tagging (optional)
-- Local image/video tagging (WD/Camie/CL/PixAI taggers, plus optional OCR/Whisper/Qwen)
+- Local image/video tagging (WD/Camie/CL/PixAI/Haruka taggers, plus optional OCR/Whisper/Qwen)
 - Disabled by default and **not bundled** with the app — install the AI stack only where you want it
 - Offload inference to a **remote GPU worker** on your LAN so the main server stays light
 - See [AI Auto-Tagging](#ai-auto-tagging-optional-1) below
@@ -229,6 +229,13 @@ The web UI also shows these commands and a CPU/GPU picker when the runtime isn't
 Its thresholds are floored at 0.55 — the value the model card recommends — regardless of the lower
 app-wide general/character thresholds, because a 108k-tag vocabulary over-tags badly below that.
 
+### Haruka Tagger
+[Haruka Tagger](https://huggingface.co/KaraKaraWitch/haruka-tagger) is an EVA02-B/14 Danbooru tagger with
+a 98,782-tag vocabulary that includes characters, copyrights and ~38k artists. NekoBooru runs its ONNX
+export (~835 MB). The smaller `alpindale/haruka-compressed` checkpoint is the same model packed for
+foidfinder's WebGPU/MLX runtimes and cannot be loaded by onnxruntime. Artist tags use the model card's
+0.25 threshold; the others follow the app-wide thresholds.
+
 ### Benchmark tagging speed
 To see how fast tagging runs on your hardware (and the GPU vs CPU speedup), run
 the benchmark with the venv that has the AI stack:
@@ -246,7 +253,7 @@ per-image latency, throughput, and projected times for bulk runs. Use
 > cuDNN 9 and the CUDA 12 runtime by name at session creation. Those DLLs already come with the
 > `torch` wheel, but on Windows they sit in a directory Windows never searches, so without help
 > onnxruntime reports *"Require cuDNN 9.\* and CUDA 12.\*"* and every ONNX tagger (WD, Camie, CL,
-> PixAI) silently runs on CPU. NekoBooru preloads them automatically from the installed torch (or
+> PixAI, Haruka) silently runs on CPU. NekoBooru preloads them automatically from the installed torch (or
 > `nvidia-*`) wheels, so no separate CUDA Toolkit or cuDNN install is needed.
 
 > **Older NVIDIA GPUs:** PyTorch's default CUDA 12.8 builds dropped Maxwell/Pascal/Volta

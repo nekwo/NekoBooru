@@ -29,6 +29,7 @@ from .media_taggers import (
     _qwen_tagger,
     _whisper_tagger,
 )
+from .haruka_tagger import _haruka_tagger
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
 from .options import _semantic_model_id, huggingface_token, load_options, tagger_worker_token
 from .runtime import (
@@ -56,6 +57,7 @@ def _onnx_runtime_info() -> dict:
         "pixaiProviders": list(_pixai_tagger._providers),
         "camieProviders": list(_camie_tagger._providers),
         "clProviders": list(_cl_tagger._providers),
+        "harukaProviders": list(_haruka_tagger._providers),
     }
     if not info["available"]:
         return info
@@ -172,6 +174,8 @@ def _tagger_for_model(model_id: str):
         return _camie_tagger
     if model_id == "cl":
         return _cl_tagger
+    if model_id == "haruka":
+        return _haruka_tagger
     if model_id == "ocr":
         return _ocr_tagger
     if model_id == "whisper":
@@ -303,6 +307,7 @@ def _new_load_job(model_id: str, *, status: str, progress: int, message: str) ->
         "pixai": 15,
         "camie": 30,
         "cl": 45,
+        "haruka": 20,
         "ocr": 25,
         "whisper": 25,
         "qwen": 90,
@@ -404,13 +409,15 @@ def _model_runtime_providers(model_id: str) -> list[str]:
         return list(_camie_tagger._providers)
     if model_id == "cl":
         return list(_cl_tagger._providers)
+    if model_id == "haruka":
+        return list(_haruka_tagger._providers)
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and _llama_cpp_importable():
         return ["llama.cpp"]
     return []
 
 
 def runtime_available(model_id: str) -> bool:
-    if model_id in {"wd", "pixai", "camie", "cl"}:
+    if model_id in {"wd", "pixai", "camie", "cl", "haruka"}:
         return bool(_onnx_runtime_info().get("available")) and find_spec("numpy") is not None
     if model_id in {"ocr", "whisper"}:
         return find_spec("transformers") is not None and find_spec("torch") is not None

@@ -173,6 +173,7 @@ The package's `__init__` re-exports every name, so `from app.services.auto_tagge
 - `media_io` — tensors, frames/audio, `_cached_file*`, tag vocabularies
 - `media_taggers` — OCR, Whisper, Qwen, Qwen GGUF taggers and singletons
 - `onnx_taggers` — WD, PixAI, Camie, CL taggers and singletons
+- `haruka_tagger` — Haruka Tagger (EVA02, 98k tags, ONNX) and its singleton; its own module because `onnx_taggers` is near the 800-line ceiling
 - `models` — `status`, `_tagger_for_model`, `runtime_available`, `_model_runtime_providers`, `_onnx_runtime_info`, the load queue, `_new_load_job`, unload/delete/download
 - `dispatch` — `tag_media`, `_optional_image_results`, `_run_optional`, `_combine_results`, video
 

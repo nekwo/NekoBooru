@@ -169,7 +169,7 @@ def _onnx_providers(ort) -> list[str]:
 
 # The taggers that build an onnxruntime session (see _create_onnx_session), and
 # so the ones a faulted CUDA context can be recovered for by rebuilding on CPU.
-_ONNX_TAGGER_MODEL_IDS = ("wd", "pixai", "camie", "cl")
+_ONNX_TAGGER_MODEL_IDS = ("wd", "pixai", "camie", "cl", "haruka")
 
 
 # A CUDA context that has faulted - a driver reset, an Xid, or Windows TDR

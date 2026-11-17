@@ -42,6 +42,13 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
       "defaultEnabled": false
     },
     {
+      "key": "harukaEnabled",
+      "name": "Haruka Tagger",
+      "label": "Haruka",
+      "description": "EVA02 Danbooru tagger with a 98k-tag vocabulary covering characters, copyrights and artists.",
+      "defaultEnabled": false
+    },
+    {
       "key": "booruLookupEnabled",
       "name": "Booru series lookup",
       "label": "Booru lookup",
@@ -77,6 +84,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
     "pixaiEnabled",
     "characterModelEnabled",
     "clEnabled",
+    "harukaEnabled",
     "booruLookupEnabled",
     "qwenEnabled",
     "ocrEnabled",
@@ -145,6 +153,22 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
       "settingKey": "clEnabled",
       "pipelineLabel": "Enable by default for CL Tagger v2 tags",
       "pipelineDescription": "SigLIP2 tagger with a 108k-tag Danbooru vocabulary. Gated model: accept its licence on Hugging Face and save a token before downloading.",
+      "runtimePackages": [
+        "onnxruntime",
+        "numpy",
+        "pillow"
+      ]
+    },
+    {
+      "id": "haruka",
+      "name": "Haruka Tagger",
+      "repoId": "KaraKaraWitch/haruka-tagger",
+      "purpose": "EVA02 Danbooru tagger with a 98k-tag general/character/copyright/artist vocabulary",
+      "downloadSize": "~835 MB",
+      "vramRequirement": "~1-2 GB",
+      "settingKey": "harukaEnabled",
+      "pipelineLabel": "Enable by default for Haruka Tagger tags",
+      "pipelineDescription": "EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.",
       "runtimePackages": [
         "onnxruntime",
         "numpy",
@@ -237,6 +261,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
         "pixaiEnabled": true,
         "characterModelEnabled": true,
         "clEnabled": false,
+        "harukaEnabled": false,
         "booruLookupEnabled": false,
         "qwenEnabled": false,
         "ocrEnabled": true,
@@ -258,6 +283,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
         "pixaiEnabled": false,
         "characterModelEnabled": false,
         "clEnabled": false,
+        "harukaEnabled": false,
         "booruLookupEnabled": false,
         "qwenEnabled": false,
         "ocrEnabled": true,

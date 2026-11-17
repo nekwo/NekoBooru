@@ -34,6 +34,7 @@ from .media_io import (
     _sample_video_frames,
     _timestamps,
 )
+from .haruka_tagger import _haruka_tagger
 from .media_taggers import _ocr_tagger, _whisper_tagger
 from .models import _tagger_for_model, runtime_available
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
@@ -216,6 +217,12 @@ def _optional_image_results(
         cl = _unavailable_model_result("cl") or _run_optional("cl", lambda: _cl_tagger.tag_image(path, opts))
         results.append(cl)
         _add_visual_tag_hints(context, [cl])
+    if opts.harukaEnabled:
+        haruka = _unavailable_model_result("haruka") or _run_optional(
+            "haruka", lambda: _haruka_tagger.tag_image(path, opts)
+        )
+        results.append(haruka)
+        _add_visual_tag_hints(context, [haruka])
     if opts.ocrEnabled:
         ocr = _unavailable_model_result("ocr") or _run_optional("ocr", lambda: _ocr_tagger.read_image(path))
         results.append(ocr)
@@ -241,7 +248,9 @@ def _tag_video_with_enrichers(path: Path, opts: AutoTagOptions) -> AutoTagResult
         results.append(whisper)
         if whisper.evidence.get("transcript"):
             context["transcript"] = whisper.evidence.get("transcript")
-    visual_enrichers = opts.pixaiEnabled or opts.characterModelEnabled or opts.clEnabled or opts.ocrEnabled
+    visual_enrichers = (
+        opts.pixaiEnabled or opts.characterModelEnabled or opts.clEnabled or opts.harukaEnabled or opts.ocrEnabled
+    )
     qwen_enricher = opts.qwenEnabled or opts.semanticPoliticalEnabled
     if visual_enrichers:
         frames = _sample_video_frames(path, opts, frame_count=opts.videoMaxFrames, prefix="visual-frames-")

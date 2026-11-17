@@ -290,6 +290,72 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(result.safety, "unsafe")
         self.assertEqual(result.evidence["kind"], "cl")
 
+    def test_haruka_tagger_splits_categories_and_reads_rating(self):
+        import json
+        import tempfile
+        from PIL import Image
+        import numpy as np
+        from app.services.auto_tagger import AutoTagOptions, HarukaTagger, _read_haruka_metadata, _TagVocabulary
+
+        class FakeSession:
+            def run(self, _outputs, feed):
+                (arr,) = feed.values()
+                self.shape = arr.shape
+                # sigmoid: 0.88, 0.40, 0.98, 0.98, 0.30, 0.98, 0.98, 0.05
+                return [np.asarray([[2.0, -0.4, 4.0, 4.0, -0.85, 4.0, 4.0, -3.0]], dtype=np.float32)]
+
+        metadata = {
+            "total_tags": 8,
+            "img_size": 448,
+            "idx_to_tag": {str(i): name for i, name in enumerate([
+                "blue_eyes", "weak_general", "nami_(one_piece)", "one_piece", "some_artist",
+                "era_2023_2025", "rating_e", "rating_g",
+            ])},
+            "tag_to_category": {
+                "nami_(one_piece)": "character", "one_piece": "copyright", "some_artist": "artist",
+                "era_2023_2025": "year", "rating_e": "rating", "rating_g": "rating",
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            meta_path = Path(tmp) / "haruka-tagger_metadata.json"
+            meta_path.write_text(json.dumps(metadata), encoding="utf-8")
+            names, categories, size = _read_haruka_metadata(meta_path)
+            # Tags missing from the category map count as general.
+            self.assertEqual(categories[0], "general")
+            self.assertEqual(size, 448)
+
+            tagger = HarukaTagger()
+            tagger._loaded = True
+            tagger._session = FakeSession()
+            tagger._names, tagger._categories = names, categories
+            tagger._vocab = _TagVocabulary(names, categories)
+            path = Path(tmp) / "sample.png"
+            Image.new("RGB", (32, 48), "white").save(path)
+            result = tagger.tag_image(path, AutoTagOptions(generalThreshold=0.5, characterThreshold=0.45))
+
+        self.assertEqual(tagger._session.shape, (1, 3, 448, 448))
+        self.assertEqual(result.tags, ["blue_eyes"])
+        self.assertEqual(result.character_tags, ["nami_one_piece"])
+        self.assertEqual(result.display_names["nami_one_piece"], "nami (one piece)")
+        self.assertEqual(result.copyright_tags, ["one_piece"])
+        # Artists use the card's 0.25 threshold, below the character one.
+        self.assertEqual(result.categories["some_artist"], "artist")
+        self.assertNotIn("era_2023_2025", result.categories)
+        self.assertEqual(set(result.rating), {"explicit", "general"})
+        self.assertEqual(result.safety, "unsafe")
+        self.assertEqual(result.evidence["kind"], "haruka")
+
+    def test_missing_haruka_model_returns_structured_error_without_loading(self):
+        from app.services.auto_tagger import AutoTagOptions, _tag_image
+
+        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True), \
+             patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False, "files": {}}), \
+             patch("app.services.auto_tagger._haruka_tagger.tag_image") as haruka_tag:
+            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False, harukaEnabled=True))
+
+        haruka_tag.assert_not_called()
+        self.assertEqual(result.error, "Haruka Tagger: model_not_downloaded")
+
     def test_cl_vocabulary_reader_handles_version_prefixed_keys(self):
         import tempfile
         from app.services.auto_tagger import _read_cl_vocabulary

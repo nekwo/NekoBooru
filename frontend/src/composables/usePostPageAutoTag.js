@@ -35,6 +35,7 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
     pixaiEnabled: false,
     characterModelEnabled: false,
     clEnabled: false,
+    harukaEnabled: false,
     booruLookupEnabled: false,
     ocrEnabled: false,
     whisperEnabled: false,

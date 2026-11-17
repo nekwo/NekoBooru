@@ -23,6 +23,13 @@ CL_IMAGE_SIZE = 384
 CL_MIN_THRESHOLD = 0.55
 CL_RATING_WORDS = {"general", "sensitive", "questionable", "explicit"}
 CL_QUALITY_WORDS = {"best quality", "normal quality", "bad quality", "worst quality", "best", "normal", "bad", "worst"}
+# Haruka Tagger ships a plain ONNX export next to the safetensors. The
+# alpindale/haruka-compressed repo is the same model GPTQ-packed for foidfinder's
+# WebGPU/MLX runtimes, which onnxruntime cannot read.
+HARUKA_MODEL_ID = "KaraKaraWitch/haruka-tagger"
+HARUKA_ONNX_FILE = "haruka-tagger.onnx"
+HARUKA_METADATA_FILE = "haruka-tagger_metadata.json"
+HARUKA_IMAGE_SIZE = 448
 WHISPER_MAX_AUDIO_SECONDS = 30
 QWEN_MIN_FREE_VRAM_GB = 18.0
 QWEN_ANALYSIS_MAX_SIDE = 900
@@ -125,6 +132,18 @@ MODEL_REGISTRY = {
         "expectedTotalBytes": 2_227_031_325,
         "generalThreshold": CL_MIN_THRESHOLD,
         "characterThreshold": CL_MIN_THRESHOLD,
+    },
+    "haruka": {
+        "id": "haruka",
+        "name": "Haruka Tagger",
+        "repoId": HARUKA_MODEL_ID,
+        "purpose": "EVA02 Danbooru tagger with a 98k-tag general/character/copyright/artist vocabulary",
+        "downloadSize": "~835 MB",
+        "vramRequirement": "~1-2 GB",
+        "status": "tagging_ready",
+        "allowPatterns": [HARUKA_ONNX_FILE, HARUKA_METADATA_FILE],
+        "requiredFiles": [HARUKA_ONNX_FILE, HARUKA_METADATA_FILE],
+        "expectedTotalBytes": 834_984_468,
     },
     "qwen": {
         "id": "qwen",
@@ -257,6 +276,7 @@ class AutoTagOptions:
     wdEnabled: bool = True
     pixaiEnabled: bool = False
     clEnabled: bool = False
+    harukaEnabled: bool = False
     # Ask a public booru for a character's series at tag time. The model's
     # character head is far more reliable than its copyright head, so this fills
     # in copyrights it missed. Off by default: it makes network calls.
@@ -408,6 +428,9 @@ _MODEL_PIPELINE = {
            "SigLIP2 tagger with a 108k-tag Danbooru vocabulary. Gated model: accept its licence on Hugging Face "
            "and save a token before downloading.",
            ("onnxruntime", "numpy", "pillow")),
+    "haruka": ("harukaEnabled", "Enable by default for Haruka Tagger tags",
+               "EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.",
+               ("onnxruntime", "numpy", "pillow")),
     "qwen": ("qwenEnabled", "Enable by default for semantic tags",
              "Uses image plus OCR/transcript context for higher-level edit and scene meaning.",
              ("transformers", "torch", "qwen_vl_utils")),
@@ -445,6 +468,8 @@ MODEL_FLAGS = (
      "description": "Anime character, copyright/source, artist, and rating tags."},
     {"key": "clEnabled", "name": "CL Tagger v2", "label": "CL",
      "description": "SigLIP2 Danbooru tagger with a 108k-tag character/copyright/general vocabulary."},
+    {"key": "harukaEnabled", "name": "Haruka Tagger", "label": "Haruka",
+     "description": "EVA02 Danbooru tagger with a 98k-tag vocabulary covering characters, copyrights and artists."},
     {"key": "booruLookupEnabled", "name": "Booru series lookup", "label": "Booru lookup", "lookup": True,
      "description": "Look a recognised character up on Danbooru and add its series. Makes a network call; "
                     "results are cached."},
@@ -463,9 +488,9 @@ MODEL_FLAG_KEYS = tuple(flag["key"] for flag in MODEL_FLAGS) + tuple(MIRRORED_MO
 # and the thresholds each profile runs with.
 PROFILE_MODEL_DEFAULTS = {
     "anime": {"wdEnabled": False, "pixaiEnabled": True, "characterModelEnabled": True, "clEnabled": False,
-              "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
+              "harukaEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
     "realistic": {"wdEnabled": True, "pixaiEnabled": False, "characterModelEnabled": False, "clEnabled": False,
-                  "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
+                  "harukaEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
 }
 PROFILE_TUNING = {
     "anime": {"generalThreshold": 0.35, "characterThreshold": 0.45, "maxTags": 40, "videoMaxTags": 40,

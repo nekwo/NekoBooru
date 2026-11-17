@@ -37,11 +37,11 @@ async function main() {
 
   // The built-in profiles are the ones the popup has always run.
   const anime = {
-    wdEnabled: false, pixaiEnabled: true, characterModelEnabled: true, clEnabled: false, qwenEnabled: false,
+    wdEnabled: false, pixaiEnabled: true, characterModelEnabled: true, clEnabled: false, harukaEnabled: false, qwenEnabled: false,
     ocrEnabled: true, semanticPoliticalEnabled: false, generalThreshold: 0.35, characterThreshold: 0.45, maxTags: 40,
   }
   const realistic = {
-    wdEnabled: true, pixaiEnabled: false, characterModelEnabled: false, clEnabled: false, qwenEnabled: false,
+    wdEnabled: true, pixaiEnabled: false, characterModelEnabled: false, clEnabled: false, harukaEnabled: false, qwenEnabled: false,
     ocrEnabled: true, semanticPoliticalEnabled: false, generalThreshold: 0.5, characterThreshold: 0.6,
   }
   const plain = (value) => JSON.parse(JSON.stringify(value))
