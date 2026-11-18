@@ -477,6 +477,9 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
         tags: autoTagEditedTags.value,
         safety: autoTagEditedSafety.value || post.value.safety,
         categories: autoTagSuggestion.value?.categories || {},
+        // The flattened tag drops a qualifier's parentheses; the preview's
+        // display names are the only place the model's spelling survives.
+        displayNames: autoTagSuggestion.value?.displayNames || {},
         settings: autoTagRunSettings(),
         suggestion: autoTagSuggestion.value || {},
         saveAnalysis: saveSemanticAnalysisForPreview.value === true,
