@@ -45,9 +45,11 @@ def vocabulary_names() -> dict[str, list[str]]:
     """
     from app.services.auto_tagger import (  # type: ignore
         CL_VOCAB_FILE,
+        HARUKA_METADATA_FILE,
         _cached_file,
         _cached_tag_metadata_file,
         _read_cl_vocabulary,
+        _read_haruka_metadata,
         _read_tag_rows_from_csv,
         _read_tag_rows_from_json,
         model_cache_status,
@@ -111,6 +113,16 @@ def vocabulary_names() -> dict[str, list[str]]:
         print(f"  cl: {len(found) - before} new qualified names")
     else:
         print("  cl: not downloaded, skipped")
+
+    haruka_path = _cached_file(files_for("haruka"), HARUKA_METADATA_FILE)
+    if haruka_path:
+        before = len(found)
+        names, _categories, _size = _read_haruka_metadata(Path(haruka_path))
+        for raw in names:
+            offer(raw)
+        print(f"  haruka: {len(found) - before} new qualified names")
+    else:
+        print("  haruka: not downloaded, skipped")
 
     return found
 
