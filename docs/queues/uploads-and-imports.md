@@ -8,3 +8,5 @@ Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
+- [ ] **Upload-job publish drops tag categories and display names: `PublishRequest` takes only tags, so a local file published as an upload job files AI or imported character tags as general and loses qualifier spellings like `tokai teio (peak joy) (umamusume)`; accept `tagCategories` / `tagDisplayNames` and pass them from `useUploadQueue` the way the `createPost` branch does** · uploads · `backend/app/routers/upload_jobs.py` `PublishRequest`, `frontend/src/composables/useUploadQueue.js` `uploadAll` · UNCLAIMED
+

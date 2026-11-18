@@ -14,6 +14,15 @@ export function isVideoUpload(upload) {
   const name = upload.file?.name || ''
   return type.startsWith('video/') || /\.(mp4|webm)$/i.test(name)
 }
+// The entries of `map` for tags still on the upload: the user may have removed some.
+export function pickFor(tags, map) {
+  const picked = {}
+  ;(tags || []).forEach((tag) => {
+    if (map?.[tag]) picked[tag] = map[tag]
+  })
+  return picked
+}
+
 export function useUploadQueue({ autoTagUploads }) {
   const tagsStore = useTagsStore()
   const uploads = ref([])
@@ -231,8 +240,9 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
-            tagCategories: meta.categories,
-            tagDisplayNames: meta.displayNames,
+            // The library's own metadata wins; the AI preview fills in tags it has never seen.
+            tagCategories: { ...pickFor(upload.tags, upload.aiCategories), ...meta.categories },
+            tagDisplayNames: { ...pickFor(upload.tags, upload.aiDisplayNames), ...meta.displayNames },
           })
           upload.postId = created?.id
         }

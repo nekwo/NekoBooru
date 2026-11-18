@@ -194,6 +194,7 @@ async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPrevi
         "suggestedTags": merged_tags,
         "suggestedSafety": promote_safety(request.safety or "safe", result.safety, opts),
         "categories": categories,
+        "displayNames": result.display_names,
         "evidence": result.evidence,
         "model": result.model,
         "error": result.error,

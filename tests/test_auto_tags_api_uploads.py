@@ -265,7 +265,11 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         token = self._upload_image_token()
         before_total = self.client.get("/api/posts").json()["total"]
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._fake_result()):
+        result = self._fake_result()
+        result.character_tags.append("tokai_teio_peak_joy_umamusume")
+        result.categories["tokai_teio_peak_joy_umamusume"] = "character"
+        result.display_names["tokai_teio_peak_joy_umamusume"] = "tokai teio (peak joy) (umamusume)"
+        with patch("app.services.auto_tag_jobs.tag_media", return_value=result):
             preview = self.client.post(
                 f"/api/uploads/{token}/auto-tags/preview",
                 json={"tags": ["manual_tag"], "safety": "safe", "settings": {}},
@@ -277,6 +281,10 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertIn("manual_tag", body["suggestedTags"])
         self.assertIn("red_eyes", body["suggestedTags"])
         self.assertEqual(body["suggestedSafety"], "unsafe")
+        # The client needs the model's spelling: the flattened tag lost its parentheses.
+        self.assertEqual(
+            body["displayNames"]["tokai_teio_peak_joy_umamusume"], "tokai teio (peak joy) (umamusume)"
+        )
         self.assertEqual(self.client.get("/api/posts").json()["total"], before_total)
 
     def test_bulk_preview_job_can_apply_saved_suggestions(self):

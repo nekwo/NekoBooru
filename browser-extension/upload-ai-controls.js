@@ -72,6 +72,10 @@ async function runAiTag(event) {
     autoTagSuggestion = await pollAutoTagPreview(jobId)
     if (autoTagSuggestion.error) throw new Error(autoTagSuggestion.error)
 
+    // Remember what the models said about each tag so the upload files it as a
+    // character and keeps its qualifier spelling, e.g. "tokai teio (peak joy) (umamusume)".
+    Object.assign(knownTagCategories, autoTagSuggestion.categories || {})
+    Object.assign(knownTagDisplayNames, autoTagSuggestion.displayNames || {})
     setTags(autoTagSuggestion.suggestedTags || tags)
     els.safety.value = autoTagSuggestion.suggestedSafety || els.safety.value || 'safe'
     renderAiPreview(autoTagSuggestion)

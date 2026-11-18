@@ -79,6 +79,8 @@ export function useUploadAiProfiles() {
       })
       if (suggestion.error) throw new Error(suggestion.error)
       upload.tags = suggestion.suggestedTags || upload.tags
+      upload.aiCategories = suggestion.categories || {}
+      upload.aiDisplayNames = suggestion.displayNames || {}
       upload.safety = suggestion.suggestedSafety || upload.safety || 'safe'
       upload.aiPreviewed = true
       upload.aiStatus = `AI tags applied: ${profileLabel(profileId)}`
