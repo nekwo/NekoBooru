@@ -44,7 +44,8 @@ export function filteredLabel(section) {
 export function errorLabel(section) {
   const error = section.error
   if (!error) return ''
-  const label = siteById(section.site)?.label || section.site
+  const site = siteById(section.site)
+  const label = site?.label || section.site
   switch (error.kind) {
     case 'throttled':
       return `${label} is rate limiting requests.`
@@ -53,7 +54,7 @@ export function errorLabel(section) {
     case 'disabled':
       return 'Booru search is switched off.'
     case 'network':
-      return `Could not reach ${label}.`
+      return site?.unreachableHint ? `Could not reach ${label}. ${site.unreachableHint}` : `Could not reach ${label}.`
     case 'unavailable':
       return `${label} is unavailable right now.`
     default:

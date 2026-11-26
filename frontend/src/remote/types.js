@@ -9,8 +9,12 @@ import { booruDisplayNames as sharedDisplayNames, stricterSafety as sharedStrict
 // `defaultLimit` is the booru's own page size (what its site shows), used
 // unless the user picks a number in the home per-page dropdown; `maxLimit` is
 // the most one API request may ask for (verified live 2026-10-13).
+// `unreachableHint` follows "Could not reach <label>." when the request never
+// got a readable answer: Danbooru's Cloudflare at times challenges a whole
+// network, and its challenge page carries no CORS headers, so the browser
+// reports it as a network failure until Cloudflare lifts it (often an hour).
 export const SITES = [
-  { id: 'danbooru', label: 'Danbooru', transport: 'browser', homepage: 'https://danbooru.donmai.us', referer: 'https://danbooru.donmai.us/', defaultLimit: 20, maxLimit: 200, imageReferrerPolicy: 'strict-origin-when-cross-origin' },
+  { id: 'danbooru', label: 'Danbooru', transport: 'browser', homepage: 'https://danbooru.donmai.us', referer: 'https://danbooru.donmai.us/', defaultLimit: 20, maxLimit: 200, imageReferrerPolicy: 'strict-origin-when-cross-origin', unreachableHint: 'Its Cloudflare check may be blocking your network: open danbooru.donmai.us and pass it, or try again later. Extension imports work once the check is passed.' },
   { id: 'e621', label: 'e621 / e926', transport: 'browser', homepage: 'https://e621.net', referer: 'https://e621.net/', defaultLimit: 75, maxLimit: 320, imageReferrerPolicy: 'strict-origin-when-cross-origin' },
   { id: 'sankaku', label: 'Sankaku', transport: 'browser', homepage: 'https://sankaku.app', referer: 'https://sankaku.app/', defaultLimit: 20, maxLimit: 100 },
   { id: 'gelbooru', label: 'Gelbooru', transport: 'relay', homepage: 'https://gelbooru.com', referer: 'https://gelbooru.com/', defaultLimit: 42, maxLimit: 100 },
