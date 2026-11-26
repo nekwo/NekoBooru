@@ -49,8 +49,20 @@ async function scrapeBooruTagsFromTab(tabId) {
   }
 }
 
+// Danbooru sits behind Cloudflare, which at times challenges a whole network.
+// Passing the check in a tab leaves a cf_clearance cookie that only counts if
+// the request carries it, so donmai.us calls send cookies; the rest stay
+// anonymous.
+function booruFetchCredentials(url) {
+  try {
+    return /(^|\.)donmai\.us$/.test(new URL(url).hostname) ? 'include' : 'omit'
+  } catch {
+    return 'omit'
+  }
+}
+
 async function fetchBooruJson(url) {
-  const response = await fetch(url, { credentials: 'omit' })
+  const response = await fetch(url, { credentials: booruFetchCredentials(url) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
 }

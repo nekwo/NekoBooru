@@ -5,9 +5,10 @@
   // frontend/src/remote/danbooruCategories.js):
   //   GET /tags.json?search[name_comma]=a,b,c&only=name,category&limit=N
   // 80 names per request, answers cached a day in chrome.storage.local.
-  // Called straight from the import page with credentials omitted, like the
-  // background's trace.moe lookup (fetchBooruJson); the extension's host
-  // permissions cover it and Danbooru sends CORS headers anyway.
+  // Called straight from the import page with cookies, like the background's
+  // trace.moe lookup (fetchBooruJson): when Danbooru's Cloudflare challenges
+  // the network, the cf_clearance cookie a tab earned is what gets through.
+  // The extension's host permissions cover the request.
   //
   // Never throws: unknown tags come back general, failed ones stay as they were.
 
@@ -81,7 +82,7 @@
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      const response = await fetchImpl(categoriesUrl(batch), { credentials: 'omit', signal: controller.signal })
+      const response = await fetchImpl(categoriesUrl(batch), { credentials: 'include', signal: controller.signal })
       if (!response?.ok) {
         const error = new Error(`Danbooru answered HTTP ${response?.status}`)
         error.status = response?.status

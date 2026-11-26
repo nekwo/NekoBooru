@@ -47,7 +47,7 @@ async function main() {
     const danbooru = fakeDanbooru({ tag_0: 1, tag_100: 4 })
     const answer = await categories.resolveDanbooruCategories(names, { fetch: danbooru.fetch, storage: null })
     assert.deepEqual(danbooru.calls.map((call) => call.url.searchParams.get('search[name_comma]').split(',').length), [80, 80, 10])
-    assert.equal(danbooru.calls[0].init.credentials, 'omit')
+    assert.equal(danbooru.calls[0].init.credentials, 'include')
     assert.equal(answer.tag_0, 'artist')
     assert.equal(answer.tag_100, 'character')
     assert.equal(answer.tag_1, 'general')
