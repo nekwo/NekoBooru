@@ -159,8 +159,10 @@ const neighbours = computed(() => (post.value ? context.neighbours(post.value.ke
 const prevPost = computed(() => neighbours.value.prev)
 const nextPost = computed(() => neighbours.value.next)
 
+// Replace, not push: stepping through posts must not stack history entries,
+// so Close (router.back) lands on the search results the post was opened from.
 function goTo(target) {
-  if (target) router.push({ name: 'booru-post', params: { site: target.site, id: target.id } })
+  if (target) router.replace({ name: 'booru-post', params: { site: target.site, id: target.id } })
 }
 
 async function loadPost() {

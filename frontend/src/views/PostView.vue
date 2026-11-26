@@ -231,12 +231,14 @@ async function loadNeighbors() {
   }
 }
 
+// Replace, not push: stepping through posts must not stack history entries,
+// so Close (router.back) lands on the page the post was opened from.
 function goToPrev() {
-  if (prevId.value != null) router.push(`/post/${prevId.value}`)
+  if (prevId.value != null) router.replace(`/post/${prevId.value}`)
 }
 
 function goToNext() {
-  if (nextId.value != null) router.push(`/post/${nextId.value}`)
+  if (nextId.value != null) router.replace(`/post/${nextId.value}`)
 }
 
 function onKeydown(e) {

@@ -189,6 +189,23 @@ describe('BooruPostView', () => {
     expect(router.currentRoute.value.fullPath).toBe('/booru/danbooru/2')
   })
 
+  it('closes back to the results however many posts it stepped through', async () => {
+    const { wrapper, router } = await mountPage('/')
+    await router.push('/booru/danbooru/1')
+    await flushPromises()
+    await wrapper.get('.nav-next').trigger('click')
+    await flushPromises()
+    await wrapper.get('.nav-next').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/booru/sankaku/Ab3')
+    // Close is router.back() in the browser; stepping must not have stacked entries.
+    router.back()
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/')
+  })
+
   it('plays a video post from its original', async () => {
     const video = remotePost('e621', 5, { fileExt: 'webm', mediaType: 'video', fileUrl: 'https://static1.e621.net/data/x.webm' })
     const { wrapper } = await mountPage('/booru/e621/5', { context: [video] })
