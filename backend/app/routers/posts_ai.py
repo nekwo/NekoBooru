@@ -28,6 +28,10 @@ class UpdateAiAnalysisRequest(BaseModel):
     description: str = ""
 
 
+class ManualAiAnalysisRequest(BaseModel):
+    description: str
+
+
 @router.get("/posts/{post_id}/ai-analysis")
 async def get_post_ai_analysis(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
@@ -97,6 +101,28 @@ async def update_saved_post_ai_analysis(
     await db.commit()
     await db.refresh(analysis)
     return analysis.to_dict()
+
+
+@router.post("/posts/{post_id}/ai-analysis/manual")
+async def add_manual_post_ai_analysis(
+    post_id: int,
+    request: ManualAiAnalysisRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Write a semantic description by hand, for a post the AI never described."""
+    result = await db.execute(
+        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id == current_user.id)
+    )
+    if not result.scalars().first():
+        raise HTTPException(status_code=404, detail="Post not found")
+    from ..services.ai_analysis import list_post_analysis, set_manual_description
+
+    analysis = await set_manual_description(db, post_id, request.description)
+    if not analysis:
+        raise HTTPException(status_code=422, detail="Enter a description.")
+    await db.commit()
+    return {"postId": post_id, "results": await list_post_analysis(db, post_id)}
 
 
 @router.delete("/posts/{post_id}/ai-analysis")

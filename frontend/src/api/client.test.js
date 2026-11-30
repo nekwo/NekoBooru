@@ -122,7 +122,7 @@ describe('API request headers', () => {
 const METHODS = [
   'addPostsToPool', 'applyAutoTagJob', 'applyAutoTags', 'autocomplete', 'bootstrapAdmin', 'bulkDeletePosts',
   'bulkOptimizePosts', 'bulkUpdatePosts', 'cancelAiRuntimeInstall', 'cancelAutoTagJob', 'cancelAutoTagModelDownloadJob', 'cancelUploadJob',
-  'checkForUpdates', 'checkHealth', 'createAlias', 'createApiToken', 'createAutoTagJob', 'createComment',
+  'addManualPostAiAnalysis', 'checkForUpdates', 'checkHealth', 'createAlias', 'createApiToken', 'createAutoTagJob', 'createComment',
   'createImplication', 'createNote', 'createOptimizeJob', 'createPool', 'createPost', 'createTag',
   'createUploadJob', 'createUser', 'danbooruNames', 'deleteAlias', 'deleteApiToken', 'deleteAutoTagModelById',
   'deleteComment', 'deleteGelbooruCredentials', 'deleteHuggingFaceToken', 'deleteImplication', 'deleteNote', 'deletePool',

@@ -192,6 +192,30 @@ export function usePostPageAiAnalysis({ post }) {
     aiAnalysisEditError.value = ''
   }
 
+  // A post the AI never described gets a hand-written description instead.
+  function startAddAiAnalysis() {
+    editingAiAnalysisId.value = 'new'
+    aiAnalysisDescriptionDraft.value = ''
+    aiAnalysisEditError.value = ''
+  }
+
+  async function saveNewAiAnalysisDescription() {
+    if (!post.value?.id) return
+    savingAiAnalysis.value = true
+    aiAnalysisEditError.value = ''
+    try {
+      const result = await api.addManualPostAiAnalysis(post.value.id, {
+        description: aiAnalysisDescriptionDraft.value,
+      })
+      postAiAnalyses.value = result.results || []
+      cancelEditAiAnalysis()
+    } catch (error) {
+      aiAnalysisEditError.value = error.message || 'Failed to save description.'
+    } finally {
+      savingAiAnalysis.value = false
+    }
+  }
+
   async function saveAiAnalysisDescription(analysis) {
     if (!post.value?.id || !analysis?.id) return
     savingAiAnalysis.value = true
@@ -221,5 +245,7 @@ export function usePostPageAiAnalysis({ post }) {
     startEditAiAnalysis,
     cancelEditAiAnalysis,
     saveAiAnalysisDescription,
+    startAddAiAnalysis,
+    saveNewAiAnalysisDescription,
   }
 }

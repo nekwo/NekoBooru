@@ -51,6 +51,31 @@
       </div>
     </div>
   </div>
+  <div v-else class="sidebar-section semantic-description-section semantic-description-empty">
+    <h3>Semantic Description</h3>
+    <template v-if="editingAiAnalysisId === 'new'">
+      <textarea
+        v-model="aiAnalysisDescriptionDraft"
+        class="semantic-description-editor"
+        rows="6"
+        spellcheck="true"
+        placeholder="Describe this post; the text is searchable."
+      ></textarea>
+      <div class="semantic-description-actions">
+        <button type="button" class="link-btn" @click="cancelEditAiAnalysis" :disabled="savingAiAnalysis">Cancel</button>
+        <button
+          type="button"
+          class="link-btn primary"
+          @click="saveNewAiAnalysisDescription"
+          :disabled="savingAiAnalysis || !aiAnalysisDescriptionDraft.trim()"
+        >
+          {{ savingAiAnalysis ? 'Saving...' : 'Save' }}
+        </button>
+      </div>
+      <small v-if="aiAnalysisEditError" class="saved-analysis-error">{{ aiAnalysisEditError }}</small>
+    </template>
+    <button v-else type="button" class="semantic-description-edit" @click="startAddAiAnalysis">Add description</button>
+  </div>
 </template>
 
 <script setup>
@@ -71,6 +96,8 @@ const {
   startEditAiAnalysis,
   cancelEditAiAnalysis,
   saveAiAnalysisDescription,
+  startAddAiAnalysis,
+  saveNewAiAnalysisDescription,
 } = props.analysis
 </script>
 

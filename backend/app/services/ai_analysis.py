@@ -297,6 +297,44 @@ async def update_post_analysis_description(
     return analysis
 
 
+MANUAL_MODEL_ID = "manual"
+
+
+async def set_manual_description(
+    db: AsyncSession,
+    post_id: int,
+    description: Any,
+    *,
+    profile: str = "manual",
+    model_name: str = "Manual",
+) -> PostAiAnalysis | None:
+    """Create (or replace) a hand-written description, searchable like an AI one."""
+    cleaned = _clean_text(description, limit=4000)
+    if not cleaned:
+        return None
+    result = await db.execute(
+        select(PostAiAnalysis).where(
+            PostAiAnalysis.post_id == post_id,
+            PostAiAnalysis.model_id == MANUAL_MODEL_ID,
+            PostAiAnalysis.profile == profile,
+        )
+    )
+    analysis = result.scalars().first()
+    if not analysis:
+        analysis = PostAiAnalysis(post_id=post_id, model_id=MANUAL_MODEL_ID, profile=profile)
+        db.add(analysis)
+    analysis.model_name = model_name
+    analysis.summary = cleaned
+    analysis.rationale = cleaned
+    analysis.semantic_tags_json = analysis.semantic_tags_json or "[]"
+    analysis.evidence_json = analysis.evidence_json or "{}"
+    analysis.search_text = _analysis_search_text(analysis)
+    analysis.updated_at = datetime.utcnow()
+    await db.flush()
+    await _sync_fts_row(db, analysis)
+    return analysis
+
+
 async def list_post_analysis(db: AsyncSession, post_id: int) -> list[dict]:
     rows = (
         await db.execute(

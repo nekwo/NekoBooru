@@ -117,6 +117,13 @@ export const postsApi = {
     })
   },
 
+  async addManualPostAiAnalysis(postId, data = {}) {
+    return request(`/posts/${postId}/ai-analysis/manual`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
   async deletePostAiAnalysis(id) {
     return request(`/posts/${id}/ai-analysis`, { method: 'DELETE' })
   },
