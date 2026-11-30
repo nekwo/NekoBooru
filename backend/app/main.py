@@ -33,6 +33,10 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
+    from .services.media import prefer_unshimmed_media_tools
+
+    # Before anything (yt-dlp included) starts ffmpeg.
+    prefer_unshimmed_media_tools()
     # Initialize database
     await init_db()
     from .services import ytdlp_manager

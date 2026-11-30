@@ -1,3 +1,4 @@
+import os
 import subprocess
 import shutil
 import logging
@@ -18,6 +19,34 @@ def _subprocess_options(**kwargs) -> dict:
     if sys.platform == "win32":
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return options
+
+
+def prefer_unshimmed_media_tools() -> Path | None:
+    """Put the real ffmpeg ahead of a Chocolatey shim on this process's PATH.
+
+    The shim (chocolatey/bin/ffmpeg.exe) is a launcher: started without a
+    console (CREATE_NO_WINDOW, or by yt-dlp), it gives the real console
+    ffmpeg a new, visible console window for every call. Calling the real
+    binary keeps media tools hidden.
+    """
+    if sys.platform != "win32":
+        return None
+    found = shutil.which("ffmpeg")
+    if not found:
+        return None
+    shim_dir = Path(found).resolve().parent
+    choco_root = shim_dir.parent
+    install = os.environ.get("ChocolateyInstall")
+    is_choco = choco_root.name.lower() == "chocolatey" or (install and Path(install).resolve() == choco_root)
+    if shim_dir.name.lower() != "bin" or not is_choco:
+        return None
+    for candidate in sorted((choco_root / "lib").glob("ffmpeg*/tools/**/ffmpeg.exe")):
+        real_dir = candidate.parent
+        if real_dir != shim_dir and (real_dir / "ffprobe.exe").is_file():
+            os.environ["PATH"] = str(real_dir) + os.pathsep + os.environ.get("PATH", "")
+            logger.info("Using ffmpeg from %s instead of the Chocolatey shim", real_dir)
+            return real_dir
+    return None
 
 
 _FFMPEG_FOUND = False
