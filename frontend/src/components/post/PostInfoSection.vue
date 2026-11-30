@@ -18,7 +18,7 @@
       </template>
     </div>
 
-    <div v-if="tweetUrl || pixivUrl || booruSourceLink || links.length" class="post-info-sources">
+    <div v-if="tweetUrl || pixivUrl || booruSourceLink || videoSourceLink || links.length" class="post-info-sources">
       <a
         v-if="tweetUrl"
         class="post-info-chip"
@@ -44,6 +44,16 @@
         rel="noopener noreferrer"
       >
         {{ booruSourceLink.label }} <span aria-hidden="true">↗</span>
+      </a>
+      <a
+        v-if="videoSourceLink"
+        class="post-info-chip"
+        :href="videoSourceLink.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        :title="`Open on ${videoSourceLink.label}`"
+      >
+        {{ videoSourceLink.label }} <span aria-hidden="true">↗</span>
       </a>
       <a
         v-for="link in links"
@@ -95,6 +105,7 @@ import {
   formatFullDate,
   formatRelativeDate,
   tweetIdFromPost,
+  videoSourceLinkFromPost,
 } from '../../composables/usePostPageFormat'
 
 const props = defineProps({
@@ -121,6 +132,7 @@ const tweetUrl = computed(() => {
 })
 const pixivUrl = computed(() => pixivArtworkUrlFromPost(props.post))
 const booruSourceLink = computed(() => booruSourceLinkFromPost(props.post))
+const videoSourceLink = computed(() => videoSourceLinkFromPost(props.post))
 function setSafety(safety) {
   emit('set-safety', safety)
 }

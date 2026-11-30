@@ -78,7 +78,15 @@ export const BOORU_SOURCE_HOSTS = [
   },
 ]
 
-export function booruSourceLinkFromPost(value) {
+// The video sites the clip editor imports from; their posts get the same "Open on" chip.
+export const VIDEO_SOURCE_HOSTS = [
+  { label: 'YouTube', matches: (host) => host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com') },
+  { label: 'Rumble', matches: (host) => host === 'rumble.com' || host.endsWith('.rumble.com') },
+  { label: 'Odysee', matches: (host) => host === 'odysee.com' || host.endsWith('.odysee.com') || host === 'lbry.tv' },
+  { label: 'Reddit', matches: (host) => host === 'reddit.com' || host.endsWith('.reddit.com') || host === 'redd.it' || host.endsWith('.redd.it') },
+]
+
+function sourceLinkFromHosts(value, hosts) {
   const raw = value?.source
   if (!raw) return null
   let url
@@ -88,6 +96,14 @@ export function booruSourceLinkFromPost(value) {
     return null
   }
   const host = url.hostname.replace(/^www\./, '').toLowerCase()
-  const site = BOORU_SOURCE_HOSTS.find((entry) => entry.matches(host))
+  const site = hosts.find((entry) => entry.matches(host))
   return site ? { url: raw, label: site.label } : null
+}
+
+export function booruSourceLinkFromPost(value) {
+  return sourceLinkFromHosts(value, BOORU_SOURCE_HOSTS)
+}
+
+export function videoSourceLinkFromPost(value) {
+  return sourceLinkFromHosts(value, VIDEO_SOURCE_HOSTS)
 }

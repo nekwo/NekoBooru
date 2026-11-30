@@ -1,0 +1,27 @@
+// @vitest-environment jsdom
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import PostInfoSection from './PostInfoSection.vue'
+import { videoSourceLinkFromPost } from '../../composables/usePostPageFormat'
+
+describe('video source link', () => {
+  it('names the video site a post came from', () => {
+    expect(videoSourceLinkFromPost({ source: 'https://www.youtube.com/watch?v=BdGpTc_VzJw' })).toEqual({
+      url: 'https://www.youtube.com/watch?v=BdGpTc_VzJw',
+      label: 'YouTube',
+    })
+    expect(videoSourceLinkFromPost({ source: 'https://old.reddit.com/r/videos/comments/abc/' })?.label).toBe('Reddit')
+    expect(videoSourceLinkFromPost({ source: 'https://danbooru.donmai.us/posts/1' })).toBeNull()
+    expect(videoSourceLinkFromPost({ source: '' })).toBeNull()
+  })
+
+  it('shows an Open on YouTube chip on the post', () => {
+    const wrapper = mount(PostInfoSection, {
+      props: { post: { id: 7, width: 2560, height: 1440, source: 'https://www.youtube.com/watch?v=BdGpTc_VzJw' } },
+    })
+    const chip = wrapper.get('a[title="Open on YouTube"]')
+    expect(chip.attributes('href')).toBe('https://www.youtube.com/watch?v=BdGpTc_VzJw')
+    expect(chip.text()).toContain('YouTube')
+  })
+})
