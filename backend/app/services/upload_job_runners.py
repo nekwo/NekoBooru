@@ -351,7 +351,7 @@ def _run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progre
         raise jobs.JobError("ffmpeg_failed", "FFmpeg could not process the selected clip.", retryable=True, remediation="Review the backend log and media-tool diagnostics.")
 
 
-def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span):
+def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span, label=None):
     last = {"value": -1}
 
     def emit(percent: int, metrics: dict):
@@ -359,9 +359,10 @@ def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span):
         if overall <= last["value"]:
             return
         last["value"] = overall
-        if stage in {"pass1", "pass2"}:
+        if stage in {"pass1", "pass2"} and label is None:
             metrics = {**metrics, "encodingPass": 1 if stage == "pass1" else 2}
-        asyncio.run_coroutine_threadsafe(jobs.set_progress(job_id, operation, stage, overall, f"{stage.replace('_', ' ').title()} {percent}%", metrics=metrics), loop)
+        text = label or stage.replace("_", " ").title()
+        asyncio.run_coroutine_threadsafe(jobs.set_progress(job_id, operation, stage, overall, f"{text} {percent}%", metrics=metrics), loop)
 
     return emit
 
@@ -621,7 +622,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         async with jobs._transcode_slots:
             final_part.unlink(missing_ok=True)
             if len(commands) == 1:
-                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45))
+                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Encode"))
             else:
                 await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
                 await asyncio.to_thread(_run_ffmpeg, commands[1], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
