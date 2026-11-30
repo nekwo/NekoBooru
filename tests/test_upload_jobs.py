@@ -208,6 +208,21 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertIn("fps=30", standard[1][standard[1].index("-vf") + 1])
         self.assertEqual(standard[1][-1], "out.mp4")
 
+    def test_original_render_reuses_the_preview_download(self):
+        from app.services.upload_job_runners import _cached_source, _keep_source_cache
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.assertIsNone(_cached_source(directory, 0, 1_000))
+            download = directory / "sample-source.mp4"
+            download.write_bytes(b"video")
+            _keep_source_cache(directory, download, 5_000, 65_000)
+
+            self.assertFalse(download.exists())
+            self.assertEqual(_cached_source(directory, 7_000, 60_000), (directory / "source-cache.mp4", 5_000))
+            self.assertIsNone(_cached_source(directory, 4_000, 60_000))
+            self.assertIsNone(_cached_source(directory, 7_000, 66_000))
+
     def test_range_size_estimate_scales_with_the_range(self):
         from app.services.upload_job_runners import _estimated_range_bytes
 

@@ -266,6 +266,31 @@ def _download_section(
     return result
 
 
+SOURCE_CACHE = "source-cache"
+
+
+def _keep_source_cache(directory: Path, downloaded: Path, start_ms: int, end_ms: int) -> None:
+    # The original-quality preview is cut from a full-resolution download; keep it for the render.
+    cached = directory / f"{SOURCE_CACHE}{downloaded.suffix}"
+    for old in directory.glob(f"{SOURCE_CACHE}*"):
+        old.unlink(missing_ok=True)
+    downloaded.replace(cached)
+    (directory / f"{SOURCE_CACHE}.json").write_text(json.dumps({"file": cached.name, "startMs": start_ms, "endMs": end_ms}), encoding="utf-8")
+
+
+def _cached_source(directory: Path, start_ms: int, end_ms: int) -> tuple[Path, int] | None:
+    try:
+        meta = json.loads((directory / f"{SOURCE_CACHE}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    cached = directory / str(meta.get("file") or "")
+    if cached.parent != directory or not cached.is_file():
+        return None
+    if int(meta.get("startMs", 0)) > start_ms or int(meta.get("endMs", 0)) < end_ms:
+        return None
+    return cached, int(meta["startMs"])
+
+
 def _estimated_range_bytes(info: dict, range_seconds: float) -> int:
     formats = info.get("requested_formats") or [info]
     total = sum(int(fmt.get("filesize") or fmt.get("filesize_approx") or 0) for fmt in formats)
@@ -464,9 +489,10 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
                 "sample-source",
                 context_start / 1000,
                 context_end / 1000,
-                480,
+                4320 if job.profile == "original" else 480,
                 cancel,
                 _ffmpeg_progress_bridge(loop, job_id, "sample", "download", 10, 45),
+                ORIGINAL_MAX_BYTES if job.profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
             )
         preview_part = directory / "sample.part.mp4"
@@ -495,7 +521,10 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
         await _register_artifact(job_id, "timeline", timeline, "timeline.jpg", {})
         if wave.returncode == 0 and waveform.exists():
             await _register_artifact(job_id, "waveform", waveform, "waveform.jpg", {})
-        downloaded.unlink(missing_ok=True)
+        if job.profile == "original":
+            _keep_source_cache(directory, downloaded, context_start, context_end)
+        else:
+            downloaded.unlink(missing_ok=True)
         await jobs.update_job(job_id, status="sample_ready", ready_for="render", overall_progress=100, message="Preview ready", stages=jobs.completed_stages("sample"), metrics={})
     except Exception as exc:
         await jobs._fail(job_id, exc)
@@ -536,10 +565,16 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         loop = asyncio.get_running_loop()
         directory = jobs._job_dir(job_id)
         await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=jobs._stages("render"), metrics={}, error=None, cancel_requested=False)
-        await jobs.set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
-        await jobs.set_progress(job_id, "render", "download", 5, "Downloading render range")
+        cached = _cached_source(directory, pad_start, pad_end) if profile == "original" else None
+        if cached:
+            downloaded, cache_start = cached
+            offset = (start_ms - cache_start) / 1000
+            await jobs.set_progress(job_id, "render", "download", 44, "Reusing the full-resolution download from the preview")
+        else:
+            await jobs.set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
+            await jobs.set_progress(job_id, "render", "download", 5, "Downloading render range")
         async with jobs._network_slots:
-            downloaded = await asyncio.to_thread(
+            downloaded = downloaded if cached else await asyncio.to_thread(
                 _download_section,
                 source.get("canonicalUrl") or job.source_url or "",
                 directory,
@@ -578,7 +613,8 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         filename = f"{title}_{filename_time(start_ms)}-{filename_time(end_ms)}.mp4"
         info.update({"profile": profile, "selectionStartMs": start_ms, "selectionEndMs": end_ms, "xCompatible": profile == "x-standard"})
         await _register_artifact(job_id, "render", final_path, filename, info)
-        downloaded.unlink(missing_ok=True)
+        if not cached:
+            downloaded.unlink(missing_ok=True)
         for log in directory.glob("x-pass*"):
             log.unlink(missing_ok=True)
         await jobs.update_job(job_id, status="render_ready", ready_for="publish", overall_progress=100, message="Final clip ready for review", stages=jobs.completed_stages("render"), metrics={})
