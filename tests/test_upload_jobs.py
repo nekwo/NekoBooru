@@ -139,15 +139,15 @@ class UploadJobApiTests(unittest.TestCase):
     def test_open_ended_selection_runs_to_the_end_within_the_x_limit(self):
         from unittest.mock import AsyncMock
 
-        for start, expected_end in [(0, 140_000), (200_000, 300_000)]:
-            with self.subTest(start=start), \
+        for start, profile, expected_end in [(0, "x-standard", 140_000), (200_000, "x-standard", 300_000), (0, "original", 300_000)]:
+            with self.subTest(start=start, profile=profile), \
                  patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
                  patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
                  patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
                  patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"):
                 response = self.client.post(
                     "/api/upload-jobs",
-                    json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "selection": {"startMs": start}, "profile": "x-standard"},
+                    json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "selection": {"startMs": start}, "profile": profile},
                 )
                 self.assertEqual(response.status_code, 202, response.text)
                 job_id = response.json()["id"]
@@ -190,6 +190,24 @@ class UploadJobApiTests(unittest.TestCase):
             _resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55")
         self.assertEqual(caught.exception.code, "unsupported_provider")
 
+    def test_original_profile_keeps_source_size_and_frame_rate(self):
+        from app.services.upload_job_runners import RENDER_PROFILES, _render_commands
+
+        self.assertEqual(RENDER_PROFILES, {"x-standard", "original"})
+        paths = (Path("in.mp4"), Path("x-pass"), Path("out.mp4"))
+        original = _render_commands("original", True, 1.0, 5.0, *paths)
+        self.assertEqual(len(original), 1)
+        filters = original[0][original[0].index("-vf") + 1]
+        self.assertNotIn("fps=", filters)
+        self.assertNotIn("1280", filters)
+        self.assertIn("-crf", original[0])
+        self.assertEqual(original[0][-1], "out.mp4")
+
+        standard = _render_commands("x-standard", True, 1.0, 5.0, *paths)
+        self.assertEqual(len(standard), 2)
+        self.assertIn("fps=30", standard[1][standard[1].index("-vf") + 1])
+        self.assertEqual(standard[1][-1], "out.mp4")
+
     def test_selection_validation_enforces_x_limits(self):
         from app.services.upload_jobs import JobError, validate_selection
 
@@ -204,6 +222,16 @@ class UploadJobApiTests(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(JobError) as caught:
                 validate_selection(start, end, duration)
             self.assertEqual(caught.exception.code, code)
+        # Original quality has no X length cap.
+        self.assertEqual(validate_selection(0, 300_000, 300, "original"), (0, 300_000))
+
+    def test_rejects_unknown_render_profile(self):
+        response = self.client.post(
+            "/api/upload-jobs",
+            json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "profile": "8k-hdr"},
+        )
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.json()["detail"]["code"], "unsupported_profile")
 
     def test_artifact_paths_cannot_escape_cache(self):
         from app.models import UploadArtifact

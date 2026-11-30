@@ -23,6 +23,7 @@ from ..database import async_session
 from ..models import UploadArtifact, UploadJob
 from .media import check_ffmpeg_available
 from .upload_job_runners import (
+    RENDER_PROFILES,
     _register_artifact,
     _run_direct,
     _run_fediverse,
@@ -104,7 +105,12 @@ def _provider_for_url(raw_url: str) -> str:
     raise JobError("unsupported_provider", "Clip editing supports YouTube, Rumble, Odysee, and Reddit URLs.")
 
 
-def validate_selection(start_ms: int, end_ms: int, duration_seconds: float) -> tuple[int, int]:
+def clip_limit_ms(profile: str | None) -> int | None:
+    # Only the X preset caps the length; original quality may take the whole video.
+    return None if profile == "original" else X_CLIP_LIMIT_MS
+
+
+def validate_selection(start_ms: int, end_ms: int, duration_seconds: float, profile: str | None = "x-standard") -> tuple[int, int]:
     try:
         start_ms = int(start_ms)
         end_ms = int(end_ms)
@@ -118,7 +124,8 @@ def validate_selection(start_ms: int, end_ms: int, duration_seconds: float) -> t
     clip_ms = end_ms - start_ms
     if clip_ms < 500:
         raise JobError("clip_too_short", "Clips must be at least 0.5 seconds long.")
-    if clip_ms > X_CLIP_LIMIT_MS:
+    limit = clip_limit_ms(profile)
+    if limit is not None and clip_ms > limit:
         raise JobError("clip_too_long", "The X-compatible preset is limited to 140 seconds.")
     return start_ms, min(end_ms, duration_ms)
 
@@ -394,6 +401,8 @@ def _probe_source(url: str, expected_provider: str) -> dict:
 
 async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None) -> dict:
     provider = _provider_for_url(source_url)
+    if profile not in RENDER_PROFILES:
+        raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
     async with async_session() as session:
         if idempotency_key:
             existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
@@ -561,11 +570,12 @@ async def _run_probe(job_id: str, cancel: threading.Event) -> None:
         await update_job(job_id, **updates)
         start_ms, end_ms = job.selection_start_ms, job.selection_end_ms
         if start_ms is not None and end_ms is None:
-            # An open-ended selection runs to the end of the video, within the X limit.
-            end_ms = min(metadata["durationMs"], int(start_ms) + X_CLIP_LIMIT_MS)
+            # An open-ended selection runs to the end of the video (within the X limit for that preset).
+            limit = clip_limit_ms(job.profile)
+            end_ms = metadata["durationMs"] if limit is None else min(metadata["durationMs"], int(start_ms) + limit)
             await update_job(job_id, selection_end_ms=end_ms)
         if start_ms is not None and end_ms is not None:
-            validate_selection(start_ms, end_ms, metadata["duration"])
+            validate_selection(start_ms, end_ms, metadata["duration"], job.profile)
             await _run_sample(job_id, cancel)
     except Exception as exc:
         await _fail(job_id, exc)

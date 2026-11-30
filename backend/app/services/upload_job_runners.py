@@ -127,6 +127,30 @@ def _safe_title(value: str) -> str:
     return re.sub(r"\s+", "_", cleaned)[:80] or "video"
 
 
+RENDER_PROFILES = {"x-standard", "original"}
+ORIGINAL_MAX_BYTES = 8 * 1024 * 1024 * 1024
+
+
+def original_video_filter() -> str:
+    # Keep the source size and frame rate; only make it square-pixel 4:2:0 with even sides.
+    return "scale=w=trunc(iw*sar/2)*2:h=trunc(ih/2)*2,setsar=1,format=yuv420p"
+
+
+def _render_commands(profile: str, landscape: bool, offset: float, duration: float, downloaded: Path, passlog: Path, final_part: Path) -> list[list[str]]:
+    head = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", "-i", str(downloaded), "-map", "0:v:0"]
+    if profile == "original":
+        return [[
+            *head, "-map", "0:a:0?", "-vf", original_video_filter(), "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+            "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k", "-ac", "2",
+            "-movflags", "+faststart", "-progress", "pipe:1", str(final_part),
+        ]]
+    common = [*head, "-vf", x_video_filter(landscape), "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p", "-b:v", "5000k", "-maxrate", "8000k", "-bufsize", "10000k", "-g", "90", "-keyint_min", "45", "-x264-params", "open-gop=0:scenecut=40", "-flags", "+cgop", "-passlogfile", str(passlog)]
+    return [
+        [*common, "-an", "-pass", "1", "-f", "mp4", "-progress", "pipe:1", os.devnull],
+        [*common, "-map", "0:a:0?", "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-pass", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part)],
+    ]
+
+
 def x_video_filter(landscape: bool) -> str:
     max_width, max_height = (1280, 720) if landscape else (720, 1280)
     return (
@@ -146,6 +170,7 @@ def _download_section(
     max_height: int,
     cancel: threading.Event,
     progress,
+    max_bytes: int = 1024 * 1024 * 1024,
 ) -> Path:
     try:
         import yt_dlp
@@ -211,9 +236,9 @@ def _download_section(
             "This source does not support bounded range sampling.",
             remediation="Download a short source manually and upload it as a local file.",
         )
-    if result.stat().st_size > 1024 * 1024 * 1024:
+    if result.stat().st_size > max_bytes:
         result.unlink(missing_ok=True)
-        raise jobs.JobError("range_too_large", "The selected range exceeded the 1 GB processing limit.")
+        raise jobs.JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit.")
     return result
 
 
@@ -349,7 +374,8 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
     decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], capture_output=True, timeout=max(60, int(duration * 3)))
     if decode.returncode != 0:
         raise jobs.JobError("decode_failed", "Rendered clip failed the complete decode check.")
-    if path.stat().st_size > min(settings.max_upload_size, 512 * 1024 * 1024):
+    output_limit = min(settings.max_upload_size, 512 * 1024 * 1024) if strict_x else ORIGINAL_MAX_BYTES
+    if path.stat().st_size > output_limit:
         raise jobs.JobError("output_too_large", "Rendered clip exceeds the configured upload limit.")
     return info
 
@@ -361,7 +387,7 @@ async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int)
     if revision != job.revision:
         raise jobs.JobError("stale_revision", "The editor changed; refresh before sampling again.")
     source = json.loads(job.source_metadata_json or "{}")
-    start_ms, end_ms = jobs.validate_selection(start_ms, end_ms, source.get("duration") or 0)
+    start_ms, end_ms = jobs.validate_selection(start_ms, end_ms, source.get("duration") or 0, job.profile)
     await _remove_artifacts(job_id, {"sample", "timeline", "waveform", "render"})
     await jobs.update_job(job_id, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1, status="awaiting_selection", ready_for=None)
     await jobs.launch(job_id, "sample")
@@ -376,7 +402,7 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
         if not job:
             return
         source = json.loads(job.source_metadata_json or "{}")
-        start_ms, end_ms = jobs.validate_selection(job.selection_start_ms, job.selection_end_ms, source.get("duration") or 0)
+        start_ms, end_ms = jobs.validate_selection(job.selection_start_ms, job.selection_end_ms, source.get("duration") or 0, job.profile)
         context_start = max(0, start_ms - 5000)
         context_end = min(source["durationMs"], end_ms + 5000)
         duration = (context_end - context_start) / 1000
@@ -437,9 +463,12 @@ async def request_render(job_id: str, revision: int, profile: str) -> dict:
         raise jobs.JobError("stale_revision", "The sampled selection changed; render the latest revision.")
     if job.status != "sample_ready":
         raise jobs.JobError("preview_required", "Review a sampled preview before rendering.")
-    if profile != "x-standard":
-        raise jobs.JobError("unsupported_profile", "Only the x-standard profile is available.")
+    if profile not in RENDER_PROFILES:
+        raise jobs.JobError("unsupported_profile", "Choose the x-standard or original render profile.")
+    source = json.loads(job.source_metadata_json or "{}")
+    jobs.validate_selection(job.selection_start_ms, job.selection_end_ms, source.get("duration") or 0, profile)
     await _remove_artifacts(job_id, {"render"})
+    await jobs.update_job(job_id, profile=profile)
     await jobs.launch(job_id, "render")
     result = await jobs.snapshot(job_id)
     assert result is not None
@@ -452,7 +481,8 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         if not job:
             return
         source = json.loads(job.source_metadata_json or "{}")
-        start_ms, end_ms = jobs.validate_selection(job.selection_start_ms, job.selection_end_ms, source.get("duration") or 0)
+        profile = job.profile if job.profile in RENDER_PROFILES else "x-standard"
+        start_ms, end_ms = jobs.validate_selection(job.selection_start_ms, job.selection_end_ms, source.get("duration") or 0, profile)
         pad_start = max(0, start_ms - 3000)
         pad_end = min(source["durationMs"], end_ms + 3000)
         offset = (start_ms - pad_start) / 1000
@@ -470,24 +500,24 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                 "render-source",
                 pad_start / 1000,
                 pad_end / 1000,
-                1080,
+                4320 if profile == "original" else 1080,
                 cancel,
                 _ffmpeg_progress_bridge(loop, job_id, "render", "download", 5, 40),
+                ORIGINAL_MAX_BYTES if profile == "original" else 1024 * 1024 * 1024,
             )
         landscape = int(source.get("width") or 16) >= int(source.get("height") or 9)
-        vf = x_video_filter(landscape)
-        passlog = directory / "x-pass"
-        common = ["-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", "-i", str(downloaded), "-map", "0:v:0", "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p", "-b:v", "5000k", "-maxrate", "8000k", "-bufsize", "10000k", "-g", "90", "-keyint_min", "45", "-x264-params", "open-gop=0:scenecut=40", "-flags", "+cgop", "-passlogfile", str(passlog)]
-        pass1 = ["ffmpeg", "-y", "-hide_banner", "-nostats", *common, "-an", "-pass", "1", "-f", "mp4", "-progress", "pipe:1", os.devnull]
+        final_part = directory / "final.part.mp4"
+        final_path = directory / "final.mp4"
+        commands = _render_commands(profile, landscape, offset, duration, downloaded, directory / "x-pass", final_part)
         async with jobs._transcode_slots:
-            await asyncio.to_thread(_run_ffmpeg, pass1, duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
-            final_part = directory / "final.part.mp4"
-            final_path = directory / "final.mp4"
             final_part.unlink(missing_ok=True)
-            pass2 = ["ffmpeg", "-y", "-hide_banner", "-nostats", *common, "-map", "0:a:0?", "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-pass", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part)]
-            await asyncio.to_thread(_run_ffmpeg, pass2, duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
+            if len(commands) == 1:
+                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45))
+            else:
+                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
+                await asyncio.to_thread(_run_ffmpeg, commands[1], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
             await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
-            info = _verify_video(final_part, duration, strict_x=True)
+            info = _verify_video(final_part, duration, strict_x=profile == "x-standard")
             final_part.replace(final_path)
         await jobs.set_progress(job_id, "render", "register", 98, "Registering reviewed artifact")
         title = _safe_title(source.get("title") or "video")
@@ -499,7 +529,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
             return f"{prefix}{minutes}m{seconds:02d}s"
 
         filename = f"{title}_{filename_time(start_ms)}-{filename_time(end_ms)}.mp4"
-        info.update({"profile": "x-standard", "selectionStartMs": start_ms, "selectionEndMs": end_ms, "xCompatible": True})
+        info.update({"profile": profile, "selectionStartMs": start_ms, "selectionEndMs": end_ms, "xCompatible": profile == "x-standard"})
         await _register_artifact(job_id, "render", final_path, filename, info)
         downloaded.unlink(missing_ok=True)
         for log in directory.glob("x-pass*"):

@@ -62,6 +62,38 @@ describe('RemoteClipEditor', () => {
   })
 })
 
+describe('RemoteClipEditor quality', () => {
+  it('renders at original quality when chosen and shows the source size', async () => {
+    const api = (await import('../api/client')).default
+    localStorage.setItem('nekobooru.remoteClipJob', 'job-2')
+    api.getUploadJob.mockResolvedValue({
+      id: 'job-2',
+      status: 'sample_ready',
+      revision: 3,
+      sourceUrl: 'https://youtu.be/test',
+      selection: { startMs: 0, endMs: 10_000 },
+      source: { title: 'Clip', provider: 'youtube', durationMs: 60_000, width: 2560, height: 1440 },
+      artifacts: [{ id: 'a1', role: 'sample', contentUrl: '/sample.mp4', metadata: { contextStartMs: 0, contextEndMs: 15_000, selectionStartMs: 0, selectionEndMs: 10_000 } }],
+    })
+    api.renderUploadJob = vi.fn().mockResolvedValue({ id: 'job-2', status: 'rendering' })
+    globalThis.EventSource = undefined
+    const wrapper = mount(RemoteClipEditor, {
+      global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.source-meta').text()).toContain('source 2560×1440')
+    const select = wrapper.get('.quality-select select')
+    expect(select.text()).toContain('Original (2560×1440, full length)')
+    await select.setValue('original')
+    await wrapper.get('.render-btn').trigger('click')
+    await flushPromises()
+
+    expect(api.renderUploadJob).toHaveBeenCalledWith('job-2', { revision: 3, profile: 'original' })
+    wrapper.unmount()
+  })
+})
+
 describe('UploadJobProgress', () => {
   it('exposes overall and stage progress accessibly', () => {
     const wrapper = mount(UploadJobProgress, {

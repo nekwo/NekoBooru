@@ -3,7 +3,7 @@
     <div class="clip-head">
       <div>
         <h2 id="clip-editor-title">Clip from video link</h2>
-        <p>YouTube, Rumble, Odysee, or Reddit · precise preview · X-compatible MP4</p>
+        <p>YouTube, Rumble, Odysee, or Reddit · precise preview · MP4 at X-ready or original quality</p>
       </div>
       <span v-if="provider" class="provider-badge">{{ provider }}</span>
     </div>
@@ -25,17 +25,25 @@
         {{ job ? 'Load updated selection' : 'Load selection' }}
       </button>
     </div>
-    <label class="loop-toggle range-toggle">
-      <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
-      Set start and end
-      <span v-if="!useRange">· loads from the start, up to {{ X_LIMIT_MS / 1000 }}s; trim it in the preview</span>
-    </label>
+    <div class="load-options">
+      <label class="quality-select">Quality
+        <select v-model="renderProfile" :disabled="busy || restoring">
+          <option value="x-standard">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
+          <option value="original">Original ({{ originalLabel }}, full length)</option>
+        </select>
+      </label>
+      <label class="loop-toggle range-toggle">
+        <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
+        Set start and end
+        <span v-if="!useRange">· {{ renderProfile === 'original' ? 'loads the whole video' : `loads the first ${X_LIMIT_MS / 1000}s` }}; trim it in the preview</span>
+      </label>
+    </div>
 
     <div v-if="job?.source?.title" class="source-meta">
       <img v-if="job.source.thumbnail" :src="job.source.thumbnail" alt="" />
       <div>
         <strong>{{ job.source.title }}</strong>
-        <span>{{ job.source.uploader || provider }} · {{ formatTimecode(job.source.durationMs, false) }}</span>
+        <span>{{ job.source.uploader || provider }} · {{ formatTimecode(job.source.durationMs, false) }}<template v-if="job.source.height"> · source {{ job.source.width }}×{{ job.source.height }}</template></span>
       </div>
     </div>
 
@@ -83,9 +91,11 @@
         <span>{{ formatTimecode(currentSourceMs) }} / {{ formatTimecode(job.source.durationMs, false) }}</span>
         <span>Space play · ←/→ frame · Shift+←/→ 1s · I/O set points</span>
       </div>
-      <button class="btn render-btn" :disabled="busy || selectionDirty" @click="renderClip">
-        {{ selectionDirty ? 'Reload preview before rendering' : 'Render X-ready clip' }}
-      </button>
+      <div class="render-row">
+        <button class="btn render-btn" :disabled="busy || selectionDirty" @click="renderClip">
+          {{ selectionDirty ? 'Reload preview before rendering' : renderProfile === 'original' ? 'Render original-quality clip' : 'Render X-ready clip' }}
+        </button>
+      </div>
     </div>
 
     <div v-if="renderArtifact" class="final-review">
@@ -97,7 +107,8 @@
         <span class="pass">✓ {{ renderArtifact.metadata.codec?.toUpperCase() }} / {{ renderArtifact.metadata.audioCodec?.toUpperCase() || 'silent' }} MP4</span>
         <span class="pass">✓ {{ formatBytes(renderArtifact.fileSize) }}</span>
         <span class="pass">✓ Progressive YUV 4:2:0</span>
-        <span class="pass">✓ Standard X duration limit</span>
+        <span v-if="renderArtifact.metadata.xCompatible !== false" class="pass">✓ Standard X duration limit</span>
+        <span v-else class="pass">✓ Original quality · may exceed X's 720p preset</span>
       </div>
       <div class="review-actions">
         <a class="btn btn-secondary" :href="renderArtifact.downloadUrl">Download MP4</a>
@@ -150,6 +161,7 @@ const endText = ref('0:30.000')
 const startMs = ref(0)
 const endMs = ref(30_000)
 const useRange = ref(false)
+const renderProfile = ref('x-standard')
 const job = ref(null)
 const urlInput = ref(null)
 const sampleVideo = ref(null)
@@ -172,6 +184,7 @@ const sampleArtifact = computed(() => artifact('sample'))
 const timelineArtifact = computed(() => artifact('timeline'))
 const waveformArtifact = computed(() => artifact('waveform'))
 const renderArtifact = computed(() => artifact('render'))
+const originalLabel = computed(() => job.value?.source?.height ? `${job.value.source.width}×${job.value.source.height}` : 'source resolution')
 const contextStartMs = computed(() => sampleArtifact.value?.metadata?.contextStartMs ?? startMs.value)
 const contextEndMs = computed(() => sampleArtifact.value?.metadata?.contextEndMs ?? endMs.value)
 const contextDurationMs = computed(() => Math.max(1, contextEndMs.value - contextStartMs.value))
@@ -196,7 +209,7 @@ function normalizeTimeInputs() {
   if (parsedEnd !== null) endMs.value = parsedEnd
   const duration = job.value?.source?.durationMs
   if (duration) {
-    const clamped = clampSelection(startMs.value, endMs.value, duration)
+    const clamped = clampSelection(startMs.value, endMs.value, duration, 500, clipLimitMs())
     startMs.value = clamped.startMs
     endMs.value = clamped.endMs
   } else {
@@ -207,10 +220,14 @@ function normalizeTimeInputs() {
   endText.value = formatTimecode(endMs.value)
 }
 
-// Without a typed range the backend runs from 0:00 to the end, within the X limit.
+// Without a typed range the backend runs from 0:00 to the end (within the X limit for that preset).
+function clipLimitMs() {
+  return renderProfile.value === 'original' ? Infinity : X_LIMIT_MS
+}
+
 function wholeVideoSelection() {
   const duration = job.value?.source?.durationMs
-  return { startMs: 0, endMs: duration ? Math.min(duration, X_LIMIT_MS) : X_LIMIT_MS }
+  return { startMs: 0, endMs: duration ? Math.min(duration, clipLimitMs()) : X_LIMIT_MS }
 }
 
 async function loadSelection() {
@@ -220,14 +237,14 @@ async function loadSelection() {
     return
   }
   try {
-    if (!job.value || job.value.sourceUrl !== sourceUrl.value || ['completed'].includes(job.value.status)) {
+    if (!job.value || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
       if (job.value && !busy.value) await removeJob(false)
       const key = crypto.randomUUID()
       job.value = await api.createUploadJob({
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
         selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 },
-        profile: 'x-standard',
+        profile: renderProfile.value,
       }, key)
       localStorage.setItem(STORAGE_KEY, job.value.id)
       connectEvents(job.value.id)
@@ -243,7 +260,7 @@ async function loadSelection() {
 
 async function renderClip() {
   try {
-    job.value = await api.renderUploadJob(job.value.id, { revision: job.value.revision, profile: 'x-standard' })
+    job.value = await api.renderUploadJob(job.value.id, { revision: job.value.revision, profile: renderProfile.value })
   } catch (error) {
     window.alert(error.message)
   }
@@ -338,7 +355,7 @@ function applySnapshot(value) {
 }
 
 function selectionChanged(handle) {
-  const clamped = clampSelection(startMs.value, endMs.value, job.value.source.durationMs)
+  const clamped = clampSelection(startMs.value, endMs.value, job.value.source.durationMs, 500, clipLimitMs())
   startMs.value = clamped.startMs
   endMs.value = clamped.endMs
   startText.value = formatTimecode(startMs.value)
@@ -413,6 +430,7 @@ onMounted(async () => {
     const restored = await api.getUploadJob(saved)
     applySnapshot(restored)
     sourceUrl.value = restored.sourceUrl || ''
+    if (restored.profile === 'original') renderProfile.value = 'original'
     connectEvents(saved)
   } catch {
     localStorage.removeItem(STORAGE_KEY)
@@ -431,6 +449,8 @@ onUnmounted(disconnectEvents)
 .source-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 130px 130px auto; gap: .75rem; align-items: end; }
 .source-grid.no-range { grid-template-columns: minmax(260px, 1fr) auto; }
 .range-toggle { color: var(--text-secondary); font-size: .84rem; }
+.load-options { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
+.quality-select { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-grid label, .post-fields label, .range-controls label { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-meta { display: flex; gap: .75rem; align-items: center; }
 .source-meta img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .5rem; }
@@ -446,6 +466,7 @@ video { display: block; width: 100%; max-height: 560px; background: #000; border
 .range-controls input { width: 100%; padding: 0; }
 .loop-toggle { display: flex !important; grid-template-columns: auto 1fr; align-items: center; gap: .5rem; }
 .render-btn, .publish-btn { justify-self: end; }
+.render-row { display: flex; justify-content: flex-end; align-items: end; gap: .75rem; flex-wrap: wrap; }
 .compliance-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
 .compliance-grid span { padding: .5rem; border-radius: .4rem; background: var(--success-soft); color: var(--success); font-size: .82rem; }
 .post-fields { display: grid; gap: .75rem; }
