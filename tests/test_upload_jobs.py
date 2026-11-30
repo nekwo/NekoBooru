@@ -223,6 +223,28 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertIsNone(_cached_source(directory, 4_000, 60_000))
             self.assertIsNone(_cached_source(directory, 7_000, 66_000))
 
+    def test_preview_uses_the_real_length_of_a_download_that_reached_the_end(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        from app.services import upload_job_runners as runners
+
+        source = {"duration": 179.0, "durationMs": 179_000}
+        with patch.object(runners, "get_video_info", return_value={"duration": 179.361}), \
+             patch.object(runners.jobs, "update_job", new=AsyncMock()) as update:
+            result = asyncio.run(runners._measure_preview_source("job", source, Path("x.mp4"), 0, 179_000, 179_000))
+        self.assertEqual(result, (179_361, 179_361, 179.361))
+        self.assertEqual(source["durationMs"], 179_361)
+        update.assert_any_await("job", selection_end_ms=179_361)
+
+        # A partial range keeps the job's duration and selection.
+        source = {"duration": 300.0, "durationMs": 300_000}
+        with patch.object(runners, "get_video_info", return_value={"duration": 20.04}), \
+             patch.object(runners.jobs, "update_job", new=AsyncMock()) as update:
+            result = asyncio.run(runners._measure_preview_source("job", source, Path("x.mp4"), 10_000, 30_000, 25_000))
+        self.assertEqual(result, (30_040, 25_000, 20.04))
+        self.assertEqual(source["durationMs"], 300_000)
+        update.assert_not_awaited()
+
     def test_render_stages_match_the_profile(self):
         from app.services.upload_job_runners import _render_stages
 

@@ -474,6 +474,24 @@ async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int)
     return result
 
 
+async def _measure_preview_source(job_id: str, source: dict, downloaded: Path, context_start: int, context_end: int, end_ms: int) -> tuple[int, int, float]:
+    # Providers round the reported duration (YouTube: whole seconds), and a download
+    # that runs to the end of the video is not cut to it, so the file can be a fraction
+    # of a second longer or shorter. The preview is checked against the real file, and a
+    # download that reached the end corrects the job's duration and an end-of-video cut.
+    measured_ms = round(float(get_video_info(downloaded).get("duration") or 0) * 1000)
+    if measured_ms <= 0:
+        return context_end, end_ms, (context_end - context_start) / 1000
+    if context_end >= source["durationMs"]:
+        real_end = context_start + measured_ms
+        if end_ms >= source["durationMs"]:
+            end_ms = real_end
+            await jobs.update_job(job_id, selection_end_ms=end_ms)
+        source.update({"duration": real_end / 1000, "durationMs": real_end})
+        await jobs.update_job(job_id, source_metadata=source)
+    return context_start + measured_ms, end_ms, measured_ms / 1000
+
+
 async def _run_sample(job_id: str, cancel: threading.Event) -> None:
     try:
         job = await jobs.get_job(job_id)
@@ -503,6 +521,7 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
                 ORIGINAL_MAX_BYTES if job.profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
             )
+        context_end, end_ms, duration = await _measure_preview_source(job_id, source, downloaded, context_start, context_end, end_ms)
         preview_part = directory / "sample.part.mp4"
         preview_path = directory / "sample.mp4"
         preview_part.unlink(missing_ok=True)
