@@ -750,7 +750,12 @@ async def recover_and_cleanup(*, recover_active: bool = True) -> None:
             for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
                 for partial in directory.glob(pattern):
                     if partial.is_file():
-                        partial.unlink(missing_ok=True)
+                        try:
+                            partial.unlink(missing_ok=True)
+                        except OSError:
+                            # Still held by a downloader from before the restart; the
+                            # job's folder is removed when it expires or is deleted.
+                            pass
     for job_id in expired_ids:
         directory = settings.cache_dir / "upload-jobs" / job_id
         if directory.exists():
