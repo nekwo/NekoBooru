@@ -93,7 +93,7 @@
       </div>
       <div class="render-row">
         <button class="btn render-btn" :disabled="busy || selectionDirty" @click="renderClip">
-          {{ selectionDirty ? 'Reload preview before rendering' : renderProfile === 'original' ? 'Render original-quality clip' : 'Render X-ready clip' }}
+          {{ selectionDirty ? 'Reload preview before rendering' : untrimmedOriginal ? 'Use full video as-is' : renderProfile === 'original' ? 'Render original-quality clip' : 'Render X-ready clip' }}
         </button>
       </div>
     </div>
@@ -106,7 +106,8 @@
         <span class="pass">✓ {{ renderArtifact.width }}×{{ renderArtifact.height }}</span>
         <span class="pass">✓ {{ renderArtifact.metadata.codec?.toUpperCase() }} / {{ renderArtifact.metadata.audioCodec?.toUpperCase() || 'silent' }} MP4</span>
         <span class="pass">✓ {{ formatBytes(renderArtifact.fileSize) }}</span>
-        <span class="pass">✓ Progressive YUV 4:2:0</span>
+        <span v-if="renderArtifact.metadata.pixelFormat === 'yuv420p'" class="pass">✓ Progressive YUV 4:2:0</span>
+        <span v-if="renderArtifact.metadata.passthrough" class="pass">✓ Source streams, not re-encoded</span>
         <span v-if="renderArtifact.metadata.xCompatible !== false" class="pass">✓ Standard X duration limit</span>
         <span v-else class="pass">✓ Original quality · may exceed X's 720p preset</span>
       </div>
@@ -184,6 +185,8 @@ const sampleArtifact = computed(() => artifact('sample'))
 const timelineArtifact = computed(() => artifact('timeline'))
 const waveformArtifact = computed(() => artifact('waveform'))
 const renderArtifact = computed(() => artifact('render'))
+// Original quality over the whole video keeps the downloaded streams instead of re-encoding.
+const untrimmedOriginal = computed(() => renderProfile.value === 'original' && startMs.value === 0 && !!job.value?.source?.durationMs && endMs.value >= job.value.source.durationMs)
 const originalLabel = computed(() => job.value?.source?.height ? `${job.value.source.width}×${job.value.source.height}` : 'source resolution')
 const contextStartMs = computed(() => sampleArtifact.value?.metadata?.contextStartMs ?? startMs.value)
 const contextEndMs = computed(() => sampleArtifact.value?.metadata?.contextEndMs ?? endMs.value)

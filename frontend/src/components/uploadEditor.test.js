@@ -92,6 +92,29 @@ describe('RemoteClipEditor quality', () => {
     expect(api.renderUploadJob).toHaveBeenCalledWith('job-2', { revision: 3, profile: 'original' })
     wrapper.unmount()
   })
+
+  it('offers the untrimmed original video as-is', async () => {
+    const api = (await import('../api/client')).default
+    localStorage.setItem('nekobooru.remoteClipJob', 'job-3')
+    api.getUploadJob.mockResolvedValue({
+      id: 'job-3',
+      status: 'sample_ready',
+      revision: 1,
+      profile: 'original',
+      sourceUrl: 'https://youtu.be/test',
+      selection: { startMs: 0, endMs: 179_361 },
+      source: { title: 'Clip', provider: 'youtube', durationMs: 179_361, width: 2560, height: 1440 },
+      artifacts: [{ id: 'a1', role: 'sample', contentUrl: '/sample.mp4', metadata: { contextStartMs: 0, contextEndMs: 179_361, selectionStartMs: 0, selectionEndMs: 179_361 } }],
+    })
+    globalThis.EventSource = undefined
+    const wrapper = mount(RemoteClipEditor, {
+      global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.render-btn').text()).toBe('Use full video as-is')
+    wrapper.unmount()
+  })
 })
 
 describe('UploadJobProgress', () => {

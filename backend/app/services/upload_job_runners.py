@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -28,6 +29,8 @@ from ..config import settings
 from ..database import async_session
 from ..models import UploadArtifact
 from .media import get_video_info
+
+logger = logging.getLogger(__name__)
 
 
 async def _run_direct(job_id: str, cancel: threading.Event) -> None:
@@ -149,6 +152,19 @@ def _render_commands(profile: str, landscape: bool, offset: float, duration: flo
         [*common, "-an", "-pass", "1", "-f", "mp4", "-progress", "pipe:1", os.devnull],
         [*common, "-map", "0:a:0?", "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-pass", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part)],
     ]
+
+
+def _passthrough_command(downloaded: Path, final_part: Path) -> list[str]:
+    # An untrimmed original-quality clip is the download itself: copy the streams into
+    # a faststart MP4 instead of re-encoding (seconds, not minutes, and no quality loss).
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(downloaded), "-map", "0:v:0", "-map", "0:a:0?",
+        "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part),
+    ]
+
+
+def _is_untrimmed(profile: str, cached: tuple[Path, int] | None, start_ms: int, end_ms: int, duration_ms: int) -> bool:
+    return profile == "original" and cached is not None and cached[1] == 0 and start_ms == 0 and end_ms >= duration_ms
 
 
 def x_video_filter(landscape: bool) -> str:
@@ -411,7 +427,7 @@ def sha256_file(path: Path) -> str:
     return digest_hash.hexdigest()
 
 
-def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = False) -> dict:
+def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = False, decode_check: bool = True) -> dict:
     info = get_video_info(path)
     duration = float(info.get("duration") or 0)
     if not info.get("width") or not info.get("height") or duration <= 0:
@@ -450,9 +466,10 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
         video_stream = next((stream for stream in details.get("streams", []) if stream.get("codec_type") == "video"), {})
         if "mp4" not in format_names or video_stream.get("sample_aspect_ratio") not in {"1:1", None}:
             raise jobs.JobError("x_container_mismatch", "Final media is not square-pixel MP4.")
-    decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], capture_output=True, timeout=max(60, int(duration * 3)))
-    if decode.returncode != 0:
-        raise jobs.JobError("decode_failed", "Rendered clip failed the complete decode check.")
+    if decode_check:
+        decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], capture_output=True, timeout=max(60, int(duration * 3)))
+        if decode.returncode != 0:
+            raise jobs.JobError("decode_failed", "Rendered clip failed the complete decode check.")
     output_limit = min(settings.max_upload_size, 512 * 1024 * 1024) if strict_x else ORIGINAL_MAX_BYTES
     if path.stat().st_size > output_limit:
         raise jobs.JobError("output_too_large", "Rendered clip exceeds the configured upload limit.")
@@ -619,15 +636,30 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         final_part = directory / "final.part.mp4"
         final_path = directory / "final.mp4"
         commands = _render_commands(profile, landscape, offset, duration, downloaded, directory / "x-pass", final_part)
+        passthrough = _is_untrimmed(profile, cached, start_ms, end_ms, source["durationMs"])
         async with jobs._transcode_slots:
             final_part.unlink(missing_ok=True)
-            if len(commands) == 1:
-                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Encode"))
-            else:
-                await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
-                await asyncio.to_thread(_run_ffmpeg, commands[1], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
-            await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
-            info = _verify_video(final_part, duration, strict_x=profile == "x-standard")
+            if passthrough:
+                try:
+                    await asyncio.to_thread(_run_ffmpeg, _passthrough_command(downloaded, final_part), duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Copying streams"))
+                    await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
+                    # The preview step already decoded every frame of these streams.
+                    info = _verify_video(final_part, duration, decode_check=False)
+                except jobs.JobCancelled:
+                    raise
+                except Exception:
+                    # A stream the MP4 container can't hold as-is: fall back to the encode.
+                    logger.warning("Stream copy failed for job %s; re-encoding", job_id, exc_info=True)
+                    passthrough = False
+                    final_part.unlink(missing_ok=True)
+            if not passthrough:
+                if len(commands) == 1:
+                    await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Encode"))
+                else:
+                    await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
+                    await asyncio.to_thread(_run_ffmpeg, commands[1], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
+                await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
+                info = _verify_video(final_part, duration, strict_x=profile == "x-standard")
             final_part.replace(final_path)
         await jobs.set_progress(job_id, "render", "register", 98, "Registering reviewed artifact")
         title = _safe_title(source.get("title") or "video")
@@ -639,7 +671,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
             return f"{prefix}{minutes}m{seconds:02d}s"
 
         filename = f"{title}_{filename_time(start_ms)}-{filename_time(end_ms)}.mp4"
-        info.update({"profile": profile, "selectionStartMs": start_ms, "selectionEndMs": end_ms, "xCompatible": profile == "x-standard"})
+        info.update({"profile": profile, "selectionStartMs": start_ms, "selectionEndMs": end_ms, "xCompatible": profile == "x-standard", "passthrough": passthrough})
         await _register_artifact(job_id, "render", final_path, filename, info)
         if not cached:
             downloaded.unlink(missing_ok=True)

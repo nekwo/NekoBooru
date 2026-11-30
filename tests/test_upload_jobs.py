@@ -245,6 +245,22 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(source["durationMs"], 300_000)
         update.assert_not_awaited()
 
+    def test_only_an_untrimmed_original_clip_skips_the_encode(self):
+        from app.services.upload_job_runners import _is_untrimmed, _passthrough_command
+
+        cached = (Path("source-cache.mp4"), 0)
+        self.assertTrue(_is_untrimmed("original", cached, 0, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("original", cached, 1_000, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("original", cached, 0, 170_000, 179_361))
+        self.assertFalse(_is_untrimmed("original", None, 0, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("original", (Path("source-cache.mp4"), 5_000), 0, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("x-standard", cached, 0, 179_361, 179_361))
+
+        command = _passthrough_command(Path("in.mp4"), Path("out.mp4"))
+        self.assertEqual(command[command.index("-c") + 1], "copy")
+        self.assertNotIn("-vf", command)
+        self.assertEqual(command[-1], "out.mp4")
+
     def test_render_stages_match_the_profile(self):
         from app.services.upload_job_runners import _render_stages
 
