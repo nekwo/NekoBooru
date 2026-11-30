@@ -208,6 +208,14 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertIn("fps=30", standard[1][standard[1].index("-vf") + 1])
         self.assertEqual(standard[1][-1], "out.mp4")
 
+    def test_range_size_estimate_scales_with_the_range(self):
+        from app.services.upload_job_runners import _estimated_range_bytes
+
+        info = {"duration": 100, "requested_formats": [{"filesize": 800}, {"filesize_approx": 200}]}
+        self.assertEqual(_estimated_range_bytes(info, 25), 250)
+        self.assertEqual(_estimated_range_bytes(info, 500), 1000)
+        self.assertEqual(_estimated_range_bytes({"duration": 100}, 25), 0)
+
     def test_selection_validation_enforces_x_limits(self):
         from app.services.upload_jobs import JobError, validate_selection
 

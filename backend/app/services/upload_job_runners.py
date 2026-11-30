@@ -171,6 +171,7 @@ def _download_section(
     cancel: threading.Event,
     progress,
     max_bytes: int = 1024 * 1024 * 1024,
+    source_duration: float | None = None,
 ) -> Path:
     try:
         import yt_dlp
@@ -181,16 +182,23 @@ def _download_section(
             old.unlink(missing_ok=True)
 
     last_emit = 0.0
+    # Video and audio arrive as separate files, each counting from zero; sum them.
+    per_file: dict[str, tuple[int, int]] = {}
+    expected_total = 0
 
     def hook(data):
         nonlocal last_emit
         if cancel.is_set():
             raise jobs.JobCancelled()
+        name = str(data.get("tmpfilename") or data.get("filename") or "")
+        if data.get("status") in {"downloading", "finished"}:
+            got = int(data.get("downloaded_bytes") or 0)
+            per_file[name] = (got, int(data.get("total_bytes") or data.get("total_bytes_estimate") or got))
         now = time.monotonic()
         if data.get("status") == "downloading" and now - last_emit >= 0.2:
             last_emit = now
-            downloaded = int(data.get("downloaded_bytes") or 0)
-            total = int(data.get("total_bytes") or data.get("total_bytes_estimate") or 0)
+            downloaded = sum(got for got, _ in per_file.values())
+            total = max(expected_total, sum(size for _, size in per_file.values()))
             percent = int(downloaded / total * 100) if total else 1
             progress(percent, {
                 "downloadedBytes": downloaded,
@@ -199,29 +207,45 @@ def _download_section(
                 "etaSeconds": data.get("eta"),
             })
 
+    # A range covering the whole video goes through yt-dlp's native downloader: it is
+    # chunked (fast where YouTube throttles FFmpeg's single connection) and reports
+    # progress. A partial range must go through FFmpeg, which reports nothing until it
+    # exits, so a watcher thread reports the growing file instead.
+    whole = bool(source_duration) and start_seconds <= 0.5 and end_seconds >= float(source_duration) - 0.5
     opts = {
         "format": f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best",
         "outtmpl": str(dest_dir / f"{prefix}.%(ext)s"),
         "quiet": True,
+        "noprogress": True,
         "no_warnings": True,
         "noplaylist": True,
         "merge_output_format": "mp4",
-        "force_keyframes_at_cuts": True,
-        "download_ranges": lambda _info, _ydl: [{"start_time": start_seconds, "end_time": end_seconds}],
         "progress_hooks": [hook],
         "socket_timeout": 30,
         "retries": 2,
+        "concurrent_fragment_downloads": 4,
     }
+    if not whole:
+        opts["force_keyframes_at_cuts"] = True
+        opts["download_ranges"] = lambda _info, _ydl: [{"start_time": start_seconds, "end_time": end_seconds}]
     cookiefile = jobs._cookie_file()
     if cookiefile:
         opts["cookiefile"] = cookiefile
+    done = threading.Event()
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.download([url])
+            info = ydl.extract_info(url, download=False)
+            expected_total = _estimated_range_bytes(info, float(info.get("duration") or 0))
+            if not whole:
+                estimate = _estimated_range_bytes(info, end_seconds - start_seconds)
+                threading.Thread(target=_watch_partial_files, args=(dest_dir, prefix, estimate, done, progress), daemon=True).start()
+            ydl.process_ie_result(info, download=True)
     except jobs.JobCancelled:
         raise
     except Exception as exc:
         raise jobs.JobError("range_download_failed", f"Could not download the selected range: {exc}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
+    finally:
+        done.set()
     candidates = [path for path in dest_dir.glob(f"{prefix}.*") if path.is_file() and path.suffix not in {".part", ".ytdl"}]
     if not candidates:
         raise jobs.JobError("range_download_missing", "The range download finished without a media file.", retryable=True)
@@ -240,6 +264,27 @@ def _download_section(
         result.unlink(missing_ok=True)
         raise jobs.JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit.")
     return result
+
+
+def _estimated_range_bytes(info: dict, range_seconds: float) -> int:
+    formats = info.get("requested_formats") or [info]
+    total = sum(int(fmt.get("filesize") or fmt.get("filesize_approx") or 0) for fmt in formats)
+    duration = float(info.get("duration") or 0)
+    if total <= 0 or duration <= 0:
+        return 0
+    return int(total * min(1.0, max(0.0, range_seconds) / duration))
+
+
+def _watch_partial_files(dest_dir: Path, prefix: str, estimate: int, done: threading.Event, progress) -> None:
+    last_bytes, last_time = 0, time.monotonic()
+    while not done.wait(0.5):
+        downloaded = sum(path.stat().st_size for path in dest_dir.glob(f"{prefix}*") if path.is_file())
+        now = time.monotonic()
+        speed = (downloaded - last_bytes) / (now - last_time) if now > last_time else None
+        last_bytes, last_time = downloaded, now
+        percent = min(99, int(downloaded / estimate * 100)) if estimate else 1
+        eta = int((estimate - downloaded) / speed) if estimate and speed and speed > 0 and estimate > downloaded else None
+        progress(percent, {"downloadedBytes": downloaded, "totalBytes": estimate or None, "speedBytesPerSec": speed, "etaSeconds": eta})
 
 
 def _run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progress) -> None:
@@ -410,7 +455,7 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
         directory = jobs._job_dir(job_id)
         await jobs.update_job(job_id, status="sampling", operation="sample", ready_for=None, overall_progress=0, stages=jobs._stages("sample"), metrics={}, error=None, cancel_requested=False)
         await jobs.set_progress(job_id, "sample", "resolve", 5, "Resolving preview formats")
-        await jobs.set_progress(job_id, "sample", "download", 10, "Downloading bounded preview range")
+        await jobs.set_progress(job_id, "sample", "download", 10, "Downloading preview range")
         async with jobs._network_slots:
             downloaded = await asyncio.to_thread(
                 _download_section,
@@ -422,6 +467,7 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
                 480,
                 cancel,
                 _ffmpeg_progress_bridge(loop, job_id, "sample", "download", 10, 45),
+                source_duration=source.get("duration"),
             )
         preview_part = directory / "sample.part.mp4"
         preview_path = directory / "sample.mp4"
@@ -491,7 +537,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         directory = jobs._job_dir(job_id)
         await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=jobs._stages("render"), metrics={}, error=None, cancel_requested=False)
         await jobs.set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
-        await jobs.set_progress(job_id, "render", "download", 5, "Downloading bounded render range")
+        await jobs.set_progress(job_id, "render", "download", 5, "Downloading render range")
         async with jobs._network_slots:
             downloaded = await asyncio.to_thread(
                 _download_section,
@@ -504,6 +550,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                 cancel,
                 _ffmpeg_progress_bridge(loop, job_id, "render", "download", 5, 40),
                 ORIGINAL_MAX_BYTES if profile == "original" else 1024 * 1024 * 1024,
+                source_duration=source.get("duration"),
             )
         landscape = int(source.get("width") or 16) >= int(source.get("height") or 9)
         final_part = directory / "final.part.mp4"
