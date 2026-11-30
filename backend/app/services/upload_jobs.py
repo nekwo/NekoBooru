@@ -5,6 +5,7 @@ import asyncio
 import importlib.util
 import json
 import math
+import re
 import mimetypes
 import shutil
 import threading
@@ -108,6 +109,12 @@ def _provider_for_url(raw_url: str) -> str:
 def clip_limit_ms(profile: str | None) -> int | None:
     # Only the X preset caps the length; original quality may take the whole video.
     return None if profile == "original" else X_CLIP_LIMIT_MS
+
+
+def uploader_tag(provider: str, handle: str | None) -> str | None:
+    # Like the booru imports' uploader tags: youtube_user_thebluehorizon_ai for @thebluehorizon_ai.
+    name = re.sub(r"[^a-z0-9_]+", "_", str(handle or "").strip().lstrip("@").lower()).strip("_")
+    return f"{provider}_user_{name}" if name else None
 
 
 def validate_selection(start_ms: int, end_ms: int, duration_seconds: float, profile: str | None = "x-standard") -> tuple[int, int]:
@@ -389,6 +396,8 @@ def _probe_source(url: str, expected_provider: str) -> dict:
         "canonicalUrl": canonical_url,
         "title": info.get("title") or "video",
         "uploader": info.get("uploader") or info.get("channel"),
+        "uploaderId": info.get("uploader_id"),
+        "uploaderTag": uploader_tag(expected_provider, info.get("uploader_id") or info.get("uploader")),
         "duration": float(duration),
         "durationMs": round(float(duration) * 1000),
         "thumbnail": info.get("thumbnail"),

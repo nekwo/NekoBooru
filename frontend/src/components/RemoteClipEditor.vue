@@ -176,6 +176,8 @@ const postSource = ref('')
 const autoTag = ref(false)
 const autoTagProfile = ref('anime')
 let events = null
+// The job whose uploader tag was already offered, so a removed tag stays removed.
+let uploaderTagJobId = null
 let pollTimer = null
 
 const busy = computed(() => ['probing', 'sampling', 'rendering', 'publishing'].includes(job.value?.status))
@@ -345,6 +347,10 @@ function applySnapshot(value) {
   job.value = value
   localStorage.setItem(STORAGE_KEY, value.id)
   if (value.source?.canonicalUrl && !postSource.value) postSource.value = value.source.canonicalUrl
+  if (value.source?.uploaderTag && uploaderTagJobId !== value.id) {
+    uploaderTagJobId = value.id
+    if (!tags.value.includes(value.source.uploaderTag)) tags.value = [...tags.value, value.source.uploaderTag]
+  }
   if (value.selection && previousStatus !== 'sample_ready') {
     startMs.value = value.selection.startMs
     endMs.value = value.selection.endMs

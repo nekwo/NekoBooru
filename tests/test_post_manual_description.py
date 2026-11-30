@@ -24,6 +24,14 @@ class ManualDescriptionApiTests(support.AutoTagApiTestCase):
         again = self.client.post(f"/api/posts/{post['id']}/ai-analysis/manual", json={"description": "A dog"})
         self.assertEqual([row["rationale"] for row in again.json()["results"]], ["A dog"])
 
+    def test_uploader_tag_follows_the_booru_user_shape(self):
+        from app.services.upload_jobs import uploader_tag
+
+        self.assertEqual(uploader_tag("youtube", "@thebluehorizon_ai"), "youtube_user_thebluehorizon_ai")
+        self.assertEqual(uploader_tag("reddit", "Some-User"), "reddit_user_some_user")
+        self.assertIsNone(uploader_tag("youtube", None))
+        self.assertIsNone(uploader_tag("youtube", "@"))
+
     def test_missing_post_is_not_found(self):
         response = self.client.post("/api/posts/999999/ai-analysis/manual", json={"description": "x"})
         self.assertEqual(response.status_code, 404, response.text)

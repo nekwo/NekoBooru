@@ -103,8 +103,11 @@ describe('RemoteClipEditor quality', () => {
       profile: 'original',
       sourceUrl: 'https://youtu.be/test',
       selection: { startMs: 0, endMs: 179_361 },
-      source: { title: 'Clip', provider: 'youtube', durationMs: 179_361, width: 2560, height: 1440 },
-      artifacts: [{ id: 'a1', role: 'sample', contentUrl: '/sample.mp4', metadata: { contextStartMs: 0, contextEndMs: 179_361, selectionStartMs: 0, selectionEndMs: 179_361 } }],
+      source: { title: 'Clip', provider: 'youtube', durationMs: 179_361, width: 2560, height: 1440, uploaderTag: 'youtube_user_thebluehorizon_ai' },
+      artifacts: [
+        { id: 'a1', role: 'sample', contentUrl: '/sample.mp4', metadata: { contextStartMs: 0, contextEndMs: 179_361, selectionStartMs: 0, selectionEndMs: 179_361 } },
+        { id: 'r1', role: 'render', contentUrl: '/final.mp4', downloadUrl: '/final.mp4', duration: 179.361, width: 2560, height: 1440, fileSize: 1, metadata: { codec: 'av1', passthrough: true } },
+      ],
     })
     globalThis.EventSource = undefined
     const wrapper = mount(RemoteClipEditor, {
@@ -113,6 +116,9 @@ describe('RemoteClipEditor quality', () => {
     await flushPromises()
 
     expect(wrapper.get('.render-btn').text()).toBe('Use full video as-is')
+    // The uploader's tag is offered in the publish form, like a booru import's user tag.
+    expect(wrapper.get('.post-fields').html()).toContain('youtube_user_thebluehorizon_ai')
+    expect(wrapper.text()).toContain('Source streams, not re-encoded')
     wrapper.unmount()
   })
 })
