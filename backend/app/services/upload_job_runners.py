@@ -269,6 +269,14 @@ def _download_section(
 SOURCE_CACHE = "source-cache"
 
 
+def _render_stages(profile: str, *, completed: bool = False) -> list[dict]:
+    # Original quality is one CRF pass; X-ready is two-pass to hit its bitrate target.
+    stages = jobs.completed_stages("render") if completed else jobs._stages("render")
+    if profile != "original":
+        return stages
+    return [{**stage, "label": "Encode"} if stage["id"] == "pass2" else stage for stage in stages if stage["id"] != "pass1"]
+
+
 def _keep_source_cache(directory: Path, downloaded: Path, start_ms: int, end_ms: int) -> None:
     # The original-quality preview is cut from a full-resolution download; keep it for the render.
     cached = directory / f"{SOURCE_CACHE}{downloaded.suffix}"
@@ -564,7 +572,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         duration = (end_ms - start_ms) / 1000
         loop = asyncio.get_running_loop()
         directory = jobs._job_dir(job_id)
-        await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=jobs._stages("render"), metrics={}, error=None, cancel_requested=False)
+        await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=_render_stages(profile), metrics={}, error=None, cancel_requested=False)
         cached = _cached_source(directory, pad_start, pad_end) if profile == "original" else None
         if cached:
             downloaded, cache_start = cached
@@ -617,7 +625,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
             downloaded.unlink(missing_ok=True)
         for log in directory.glob("x-pass*"):
             log.unlink(missing_ok=True)
-        await jobs.update_job(job_id, status="render_ready", ready_for="publish", overall_progress=100, message="Final clip ready for review", stages=jobs.completed_stages("render"), metrics={})
+        await jobs.update_job(job_id, status="render_ready", ready_for="publish", overall_progress=100, message="Final clip ready for review", stages=_render_stages(profile, completed=True), metrics={})
     except Exception as exc:
         await jobs._fail(job_id, exc)
 

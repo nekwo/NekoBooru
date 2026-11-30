@@ -223,6 +223,15 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertIsNone(_cached_source(directory, 4_000, 60_000))
             self.assertIsNone(_cached_source(directory, 7_000, 66_000))
 
+    def test_render_stages_match_the_profile(self):
+        from app.services.upload_job_runners import _render_stages
+
+        self.assertIn("pass1", [stage["id"] for stage in _render_stages("x-standard")])
+        original = _render_stages("original")
+        self.assertNotIn("pass1", [stage["id"] for stage in original])
+        self.assertIn({"id": "pass2", "label": "Encode"}, [{"id": stage["id"], "label": stage["label"]} for stage in original])
+        self.assertTrue(all(stage["state"] == "completed" for stage in _render_stages("original", completed=True)))
+
     def test_range_size_estimate_scales_with_the_range(self):
         from app.services.upload_job_runners import _estimated_range_bytes
 
