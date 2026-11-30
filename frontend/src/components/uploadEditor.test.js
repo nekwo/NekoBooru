@@ -43,19 +43,20 @@ describe('RemoteClipEditor', () => {
     expect(wrapper.get('.load-btn').attributes('disabled')).toBeUndefined()
   })
 
-  it('loads from the start when no range is set', async () => {
+  it('loads from the start without a range and accepts Reddit links', async () => {
     const api = (await import('../api/client')).default
-    api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-1', status: 'probing', sourceUrl: 'https://youtu.be/test' })
+    api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-1', status: 'probing', sourceUrl: 'https://www.reddit.com/r/videos/s/abc' })
     const wrapper = mount(RemoteClipEditor, {
       global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } },
     })
     await flushPromises()
-    await wrapper.get('.source-grid input').setValue('https://youtu.be/test')
+    await wrapper.get('.source-grid input').setValue('https://www.reddit.com/r/videos/s/abc')
+    expect(wrapper.text()).toContain('Reddit')
     await wrapper.get('.load-btn').trigger('click')
     await flushPromises()
 
     expect(api.createUploadJob).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceUrl: 'https://youtu.be/test', selection: { startMs: 0 } }),
+      expect.objectContaining({ sourceUrl: 'https://www.reddit.com/r/videos/s/abc', selection: { startMs: 0 } }),
       expect.any(String),
     )
   })

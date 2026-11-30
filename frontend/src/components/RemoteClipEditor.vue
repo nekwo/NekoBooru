@@ -3,7 +3,7 @@
     <div class="clip-head">
       <div>
         <h2 id="clip-editor-title">Clip from video link</h2>
-        <p>YouTube, Rumble, or Odysee · precise preview · X-compatible MP4</p>
+        <p>YouTube, Rumble, Odysee, or Reddit · precise preview · X-compatible MP4</p>
       </div>
       <span v-if="provider" class="provider-badge">{{ provider }}</span>
     </div>
@@ -184,6 +184,7 @@ function detectProvider(value) {
     if (host === 'youtu.be' || host.endsWith('youtube.com')) return 'YouTube'
     if (host.endsWith('rumble.com')) return 'Rumble'
     if (host.endsWith('odysee.com') || host.endsWith('lbry.tv')) return 'Odysee'
+    if (host === 'reddit.com' || host.endsWith('.reddit.com') || host === 'redd.it' || host.endsWith('.redd.it')) return 'Reddit'
   } catch {}
   return ''
 }
@@ -215,7 +216,7 @@ function wholeVideoSelection() {
 async function loadSelection() {
   if (useRange.value) normalizeTimeInputs()
   if (!detectProvider(sourceUrl.value)) {
-    window.alert('Enter a YouTube, Rumble, or Odysee video URL.')
+    window.alert('Enter a YouTube, Rumble, Odysee, or Reddit video URL.')
     return
   }
   try {

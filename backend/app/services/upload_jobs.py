@@ -9,6 +9,7 @@ import mimetypes
 import shutil
 import threading
 import time
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -42,13 +43,17 @@ SUPPORTED_HOSTS = {
     "rumble.com": "rumble",
     "odysee.com": "odysee",
     "lbry.tv": "odysee",
+    "reddit.com": "reddit",
+    "redd.it": "reddit",
 }
 PROVIDER_EXTRACTORS = {
     "youtube": {"youtube", "youtube:clip"},
     "rumble": {"rumble", "rumbleembed"},
     "odysee": {"lbry"},
+    "reddit": {"reddit"},
 }
 X_CLIP_LIMIT_MS = 140_000
+_BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
@@ -96,7 +101,7 @@ def _provider_for_url(raw_url: str) -> str:
     for suffix, provider in SUPPORTED_HOSTS.items():
         if host == suffix or host.endswith(f".{suffix}"):
             return provider
-    raise JobError("unsupported_provider", "Clip editing supports YouTube, Rumble, and Odysee URLs.")
+    raise JobError("unsupported_provider", "Clip editing supports YouTube, Rumble, Odysee, and Reddit URLs.")
 
 
 def validate_selection(start_ms: int, end_ms: int, duration_seconds: float) -> tuple[int, int]:
@@ -292,11 +297,31 @@ def _cookie_file() -> str | None:
     return str(path) if path.exists() else None
 
 
+def _resolve_reddit_link(url: str) -> str:
+    # yt-dlp only knows /comments/ permalinks; share links (/r/x/s/<id>) and
+    # v.redd.it ids redirect to one, so follow the redirect first.
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host.endswith("reddit.com") and "/comments/" in parsed.path:
+        return url
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": _BROWSER_UA})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            resolved = response.geturl()
+    except Exception as exc:
+        raise JobError("probe_failed", f"Could not resolve this Reddit link: {exc}", retryable=True) from exc
+    if _provider_for_url(resolved) != "reddit" or "/comments/" not in urlparse(resolved).path:
+        raise JobError("unsupported_provider", "This Reddit link does not point to a post with a video.")
+    return resolved
+
+
 def _probe_source(url: str, expected_provider: str) -> dict:
     try:
         import yt_dlp
     except ImportError as exc:
         raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
+    if expected_provider == "reddit":
+        url = _resolve_reddit_link(url)
     opts = {
         "quiet": True,
         "no_warnings": True,

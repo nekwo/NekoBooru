@@ -159,6 +159,37 @@ class UploadJobApiTests(unittest.TestCase):
                 job = self.client.get(f"/api/upload-jobs/{job_id}").json()
                 self.assertEqual(job["selection"], {"startMs": start, "endMs": expected_end})
 
+    def test_reddit_links_are_a_clip_provider(self):
+        from app.services.upload_jobs import JobError, _provider_for_url, _resolve_reddit_link
+
+        for url in [
+            "https://www.reddit.com/r/videos/s/X3ukEB4k55",
+            "https://old.reddit.com/r/videos/comments/abc123/title/",
+            "https://v.redd.it/abc123",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(_provider_for_url(url), "reddit")
+
+        permalink = "https://www.reddit.com/r/videos/comments/abc123/title/"
+        self.assertEqual(_resolve_reddit_link(permalink), permalink)
+
+        class Redirected:
+            def __init__(self, url):
+                self.url = url
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def geturl(self):
+                return self.url
+
+        with patch("app.services.upload_jobs.urllib.request.urlopen", return_value=Redirected(permalink)):
+            self.assertEqual(_resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55"), permalink)
+        with patch("app.services.upload_jobs.urllib.request.urlopen", return_value=Redirected("https://example.com/x")), \
+             self.assertRaises(JobError) as caught:
+            _resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55")
+        self.assertEqual(caught.exception.code, "unsupported_provider")
+
     def test_selection_validation_enforces_x_limits(self):
         from app.services.upload_jobs import JobError, validate_selection
 

@@ -388,7 +388,7 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
         async with jobs._network_slots:
             downloaded = await asyncio.to_thread(
                 _download_section,
-                job.source_url or "",
+                source.get("canonicalUrl") or job.source_url or "",
                 directory,
                 "sample-source",
                 context_start / 1000,
@@ -465,7 +465,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         async with jobs._network_slots:
             downloaded = await asyncio.to_thread(
                 _download_section,
-                job.source_url or "",
+                source.get("canonicalUrl") or job.source_url or "",
                 directory,
                 "render-source",
                 pad_start / 1000,
