@@ -398,6 +398,7 @@ def _probe_source(url: str, expected_provider: str) -> dict:
         "uploader": info.get("uploader") or info.get("channel"),
         "uploaderId": info.get("uploader_id"),
         "uploaderTag": uploader_tag(expected_provider, info.get("uploader_id") or info.get("uploader")),
+        "videoId": info.get("id"),
         "duration": float(duration),
         "durationMs": round(float(duration) * 1000),
         "thumbnail": info.get("thumbnail"),

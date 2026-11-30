@@ -32,6 +32,14 @@ class ManualDescriptionApiTests(support.AutoTagApiTestCase):
         self.assertIsNone(uploader_tag("youtube", None))
         self.assertIsNone(uploader_tag("youtube", "@"))
 
+    def test_source_description_is_the_title_then_the_video_id(self):
+        from app.routers.upload_jobs import source_description
+
+        source = {"title": "GTA 6 Anime Edition", "videoId": "BdGpTc_VzJw", "provider": "youtube"}
+        self.assertEqual(source_description(source), "GTA 6 Anime Edition\nBdGpTc_VzJw")
+        self.assertEqual(source_description({"title": "Only a title"}), "Only a title")
+        self.assertEqual(source_description({}), "")
+
     def test_missing_post_is_not_found(self):
         response = self.client.post("/api/posts/999999/ai-analysis/manual", json={"description": "x"})
         self.assertEqual(response.status_code, 404, response.text)

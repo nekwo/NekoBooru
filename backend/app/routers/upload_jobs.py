@@ -226,6 +226,8 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                 current_user=owner,
                 db=session,
             )
+        if job.kind == "remote_clip":
+            await _save_source_description(created["id"], json.loads(job.source_metadata_json or "{}"))
         await jobs.set_progress(job_id, "publish", "commit", 98, "Committing post")
         remaining = await _mark_published_artifact(job_id, artifact.id, created["id"])
         terminal = job.kind == "remote_clip" or remaining == 0
@@ -255,6 +257,25 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             uploads.remove_upload_token(token)
         if copied_path:
             copied_path.unlink(missing_ok=True)
+
+
+PROVIDER_LABELS = {"youtube": "YouTube", "rumble": "Rumble", "odysee": "Odysee", "reddit": "Reddit"}
+
+
+def source_description(source: dict) -> str:
+    # The clip's semantic description: the video title, then its id on the next line.
+    return "\n".join(part for part in (str(source.get("title") or "").strip(), str(source.get("videoId") or "").strip()) if part)
+
+
+async def _save_source_description(post_id: int, source: dict) -> None:
+    description = source_description(source)
+    if not description:
+        return
+    from ..services.ai_analysis import set_manual_description
+
+    async with async_session() as session:
+        await set_manual_description(session, post_id, description, profile="source", model_name=PROVIDER_LABELS.get(str(source.get("provider")), "Source"))
+        await session.commit()
 
 
 async def _mark_published_artifact(job_id: str, artifact_id: str, post_id: int) -> int:
