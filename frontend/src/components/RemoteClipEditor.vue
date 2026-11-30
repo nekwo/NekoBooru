@@ -8,16 +8,16 @@
       <span v-if="provider" class="provider-badge">{{ provider }}</span>
     </div>
 
-    <div class="source-grid">
+    <div class="source-grid" :class="{ 'no-range': !useRange }">
       <label class="source-url">
         Video URL
         <input ref="urlInput" v-model.trim="sourceUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" :disabled="busy || restoring" />
       </label>
-      <label>
+      <label v-if="useRange">
         Start
         <input v-model="startText" inputmode="decimal" placeholder="32:35" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
-      <label>
+      <label v-if="useRange">
         End
         <input v-model="endText" inputmode="decimal" placeholder="33:10" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
@@ -25,6 +25,11 @@
         {{ job ? 'Load updated selection' : 'Load selection' }}
       </button>
     </div>
+    <label class="loop-toggle range-toggle">
+      <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
+      Set start and end
+      <span v-if="!useRange">· loads from the start, up to {{ X_LIMIT_MS / 1000 }}s; trim it in the preview</span>
+    </label>
 
     <div v-if="job?.source?.title" class="source-meta">
       <img v-if="job.source.thumbnail" :src="job.source.thumbnail" alt="" />
@@ -138,11 +143,13 @@ import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from '../utils/timecode'
 
 const STORAGE_KEY = 'nekobooru.remoteClipJob'
+const X_LIMIT_MS = 140_000
 const sourceUrl = ref('')
 const startText = ref('0:00.000')
 const endText = ref('0:30.000')
 const startMs = ref(0)
 const endMs = ref(30_000)
+const useRange = ref(false)
 const job = ref(null)
 const urlInput = ref(null)
 const sampleVideo = ref(null)
@@ -199,8 +206,14 @@ function normalizeTimeInputs() {
   endText.value = formatTimecode(endMs.value)
 }
 
+// Without a typed range the backend runs from 0:00 to the end, within the X limit.
+function wholeVideoSelection() {
+  const duration = job.value?.source?.durationMs
+  return { startMs: 0, endMs: duration ? Math.min(duration, X_LIMIT_MS) : X_LIMIT_MS }
+}
+
 async function loadSelection() {
-  normalizeTimeInputs()
+  if (useRange.value) normalizeTimeInputs()
   if (!detectProvider(sourceUrl.value)) {
     window.alert('Enter a YouTube, Rumble, or Odysee video URL.')
     return
@@ -212,13 +225,14 @@ async function loadSelection() {
       job.value = await api.createUploadJob({
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
-        selection: { startMs: startMs.value, endMs: endMs.value },
+        selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 },
         profile: 'x-standard',
       }, key)
       localStorage.setItem(STORAGE_KEY, job.value.id)
       connectEvents(job.value.id)
     } else {
-      job.value = await api.sampleUploadJob(job.value.id, { startMs: startMs.value, endMs: endMs.value, revision: job.value.revision })
+      const selection = useRange.value ? { startMs: startMs.value, endMs: endMs.value } : wholeVideoSelection()
+      job.value = await api.sampleUploadJob(job.value.id, { ...selection, revision: job.value.revision })
       selectionDirty.value = false
     }
   } catch (error) {
@@ -414,6 +428,8 @@ onUnmounted(disconnectEvents)
 .clip-head p, .source-meta span, .editor-toolbar span { color: var(--text-secondary); font-size: .84rem; }
 .provider-badge { padding: .25rem .65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: .75rem; }
 .source-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 130px 130px auto; gap: .75rem; align-items: end; }
+.source-grid.no-range { grid-template-columns: minmax(260px, 1fr) auto; }
+.range-toggle { color: var(--text-secondary); font-size: .84rem; }
 .source-grid label, .post-fields label, .range-controls label { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-meta { display: flex; gap: .75rem; align-items: center; }
 .source-meta img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .5rem; }

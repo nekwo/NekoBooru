@@ -27,6 +27,8 @@ describe('RemoteClipEditor', () => {
       },
     })
     await flushPromises()
+    expect(wrapper.findAll('.source-grid input')).toHaveLength(1)
+    await wrapper.get('.range-toggle input').setValue(true)
     const fields = wrapper.findAll('.source-grid input')
     expect(fields).toHaveLength(3)
 
@@ -39,6 +41,23 @@ describe('RemoteClipEditor', () => {
     expect(fields[1].element.value).toBe('32:35.000')
     expect(fields[2].element.value).toBe('33:10.000')
     expect(wrapper.get('.load-btn').attributes('disabled')).toBeUndefined()
+  })
+
+  it('loads from the start when no range is set', async () => {
+    const api = (await import('../api/client')).default
+    api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-1', status: 'probing', sourceUrl: 'https://youtu.be/test' })
+    const wrapper = mount(RemoteClipEditor, {
+      global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } },
+    })
+    await flushPromises()
+    await wrapper.get('.source-grid input').setValue('https://youtu.be/test')
+    await wrapper.get('.load-btn').trigger('click')
+    await flushPromises()
+
+    expect(api.createUploadJob).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceUrl: 'https://youtu.be/test', selection: { startMs: 0 } }),
+      expect.any(String),
+    )
   })
 })
 

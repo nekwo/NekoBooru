@@ -136,6 +136,29 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertEqual(repeated.status_code, 202, repeated.text)
             self.assertEqual(repeated.json()["id"], first["id"])
 
+    def test_open_ended_selection_runs_to_the_end_within_the_x_limit(self):
+        from unittest.mock import AsyncMock
+
+        for start, expected_end in [(0, 140_000), (200_000, 300_000)]:
+            with self.subTest(start=start), \
+                 patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
+                 patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
+                 patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
+                 patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"):
+                response = self.client.post(
+                    "/api/upload-jobs",
+                    json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "selection": {"startMs": start}, "profile": "x-standard"},
+                )
+                self.assertEqual(response.status_code, 202, response.text)
+                job_id = response.json()["id"]
+                for _ in range(100):
+                    if run_sample.await_count:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(run_sample.await_count, 1)
+                job = self.client.get(f"/api/upload-jobs/{job_id}").json()
+                self.assertEqual(job["selection"], {"startMs": start, "endMs": expected_end})
+
     def test_selection_validation_enforces_x_limits(self):
         from app.services.upload_jobs import JobError, validate_selection
 

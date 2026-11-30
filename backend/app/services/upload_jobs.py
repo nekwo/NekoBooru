@@ -48,6 +48,7 @@ PROVIDER_EXTRACTORS = {
     "rumble": {"rumble", "rumbleembed"},
     "odysee": {"lbry"},
 }
+X_CLIP_LIMIT_MS = 140_000
 
 _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
@@ -112,7 +113,7 @@ def validate_selection(start_ms: int, end_ms: int, duration_seconds: float) -> t
     clip_ms = end_ms - start_ms
     if clip_ms < 500:
         raise JobError("clip_too_short", "Clips must be at least 0.5 seconds long.")
-    if clip_ms > 140_000:
+    if clip_ms > X_CLIP_LIMIT_MS:
         raise JobError("clip_too_long", "The X-compatible preset is limited to 140 seconds.")
     return start_ms, min(end_ms, duration_ms)
 
@@ -533,8 +534,13 @@ async def _run_probe(job_id: str, cancel: threading.Event) -> None:
             "stages": completed_stages("probe"),
         }
         await update_job(job_id, **updates)
-        if job.selection_start_ms is not None and job.selection_end_ms is not None:
-            validate_selection(job.selection_start_ms, job.selection_end_ms, metadata["duration"])
+        start_ms, end_ms = job.selection_start_ms, job.selection_end_ms
+        if start_ms is not None and end_ms is None:
+            # An open-ended selection runs to the end of the video, within the X limit.
+            end_ms = min(metadata["durationMs"], int(start_ms) + X_CLIP_LIMIT_MS)
+            await update_job(job_id, selection_end_ms=end_ms)
+        if start_ms is not None and end_ms is not None:
+            validate_selection(start_ms, end_ms, metadata["duration"])
             await _run_sample(job_id, cancel)
     except Exception as exc:
         await _fail(job_id, exc)

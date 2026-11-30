@@ -40,10 +40,15 @@ class SelectionRequest(BaseModel):
     endMs: int
 
 
+class OpenSelectionRequest(BaseModel):
+    startMs: int = 0
+    endMs: int | None = None  # None: to the end of the video, capped at the X limit
+
+
 class CreateUploadJobRequest(BaseModel):
     kind: str = "remote_clip"
     sourceUrl: str | None = None
-    selection: SelectionRequest | None = None
+    selection: OpenSelectionRequest | None = None
     profile: str = "x-standard"
     filename: str | None = None
     size: int | None = None
