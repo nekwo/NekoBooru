@@ -1,4 +1,5 @@
 import json
+import os
 import time
 import unittest
 from pathlib import Path
@@ -334,7 +335,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         (repo_cache / "blobs").mkdir(exist_ok=True)
         (repo_cache / "blobs" / "partial.incomplete").write_bytes(b"partial")
 
-        with patch.object(auto_tagger.settings, "models_dir", Path(self.tmp.name) / "models"):
+        with patch.dict(os.environ, {"NEKO_MODELS_DIR": str(Path(self.tmp.name) / "models")}):
             self.assertTrue(model_cache_status("camie")["downloaded"])
             result = delete_model_cache("camie")
             camie_status = next(model for model in result["models"] if model["id"] == "camie")

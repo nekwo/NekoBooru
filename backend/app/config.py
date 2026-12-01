@@ -1,7 +1,7 @@
 import os
 import sys
 from pathlib import Path
-from pydantic import model_validator
+from pydantic import PrivateAttr, model_validator
 from pydantic_settings import BaseSettings
 from .runtime_paths import runtime_paths
 from .services.settings import SettingsManager
@@ -10,6 +10,11 @@ from .services.settings import SettingsManager
 def get_base_dir() -> Path:
     """Get the base directory, handling both normal and PyInstaller frozen modes."""
     return runtime_paths.app_dir
+
+
+def _env_dir(name: str) -> Path | None:
+    value = os.environ.get(name)
+    return Path(value).expanduser().resolve() if value else None
 
 
 def get_bundle_dir() -> Path:
@@ -26,13 +31,12 @@ class Settings(BaseSettings):
 
     # Paths. In source mode these default to the checkout; in packaged mode
     # runtime_paths moves generated files into user-writable app data folders.
+    # The runtime folders below are properties that read their NEKO_* variable
+    # on every access, never fields fixed at first import: under `unittest
+    # discover` one process imports this module once, and a frozen config_file
+    # let the test suite read and overwrite the owner's real settings.json.
     base_dir: Path = get_base_dir()
-    config_dir: Path | None = None
-    config_file: Path | None = None
-    logs_dir: Path = runtime_paths.logs_dir
-    models_dir: Path = runtime_paths.models_dir
-    runtimes_dir: Path = runtime_paths.runtimes_dir
-    ai_venv_dir: Path = runtime_paths.ai_venv_dir
+    _config_file_override: Path | None = PrivateAttr(default=None)
 
     # Thumbnail settings
     thumb_size: int = 300
@@ -87,10 +91,6 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def set_derived_paths(self):
-        if self.config_dir is None:
-            self.config_dir = runtime_paths.config_dir
-        if self.config_file is None:
-            self.config_file = runtime_paths.config_file
         server = SettingsManager(self.config_file).get_server_settings()
         if server:
             if not os.environ.get("NEKO_HOST") and server.get("host"):
@@ -102,6 +102,45 @@ class Settings(BaseSettings):
             if not os.environ.get("NEKO_CORS_ORIGINS") and server.get("corsOrigins"):
                 self.cors_origins = str(server.get("corsOrigins"))
         return self
+
+    @property
+    def config_dir(self) -> Path:
+        return _env_dir("NEKO_CONFIG_DIR") or runtime_paths.config_dir
+
+    @property
+    def config_file(self) -> Path:
+        if self._config_file_override is not None:
+            return self._config_file_override
+        explicit = _env_dir("NEKO_CONFIG_FILE")
+        if explicit:
+            return explicit
+        env_dir = _env_dir("NEKO_CONFIG_DIR")
+        return env_dir / "settings.json" if env_dir else runtime_paths.config_file
+
+    @config_file.setter
+    def config_file(self, value: Path | None) -> None:
+        # Tests pin a settings file directly; None returns to the environment/default.
+        self._config_file_override = Path(value) if value is not None else None
+
+    @property
+    def logs_dir(self) -> Path:
+        return _env_dir("NEKO_LOGS_DIR") or runtime_paths.logs_dir
+
+    @property
+    def models_dir(self) -> Path:
+        return _env_dir("NEKO_MODELS_DIR") or runtime_paths.models_dir
+
+    @property
+    def runtimes_dir(self) -> Path:
+        return _env_dir("NEKO_RUNTIMES_DIR") or runtime_paths.runtimes_dir
+
+    @property
+    def ai_venv_dir(self) -> Path:
+        explicit = _env_dir("NEKO_AI_VENV")
+        if explicit:
+            return explicit
+        runtimes = _env_dir("NEKO_RUNTIMES_DIR")
+        return runtimes / "python-ai" if runtimes else runtime_paths.ai_venv_dir
 
     @property
     def cors_origin_list(self) -> list[str]:

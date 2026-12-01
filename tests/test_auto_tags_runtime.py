@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -424,7 +425,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             snapshot.mkdir(parents=True)
             (snapshot / "config.json").write_text("{}", encoding="utf-8")
 
-            with patch.object(auto_tagger.settings, "models_dir", root), \
+            with patch.dict(os.environ, {"NEKO_MODELS_DIR": str(root)}), \
                  patch("app.services.auto_tagger.cache.find_spec", return_value=True), \
                  patch("app.services.auto_tagger.cache.huggingface_token", return_value=None), \
                  patch("huggingface_hub.hf_hub_download"):
