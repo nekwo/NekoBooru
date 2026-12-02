@@ -29,7 +29,7 @@
         <router-link
           class="tag-search-option"
           role="menuitem"
-          :to="{ path: '/', query: { q: tag } }"
+          :to="{ path: '/', query: { q: externalTag } }"
           @click="closeMenu()"
         >
           Search in NekoBooru
@@ -104,8 +104,8 @@ const props = defineProps({
     type: String,
     default: '',
   },
-  // The tag's original spelling, which the external boorus need: the stored
-  // name has punctuation like "!" and "()" flattened out.
+  // The tag's original spelling, which every booru needs, the ones the home
+  // search asks included: the stored name has "!" and "()" flattened out.
   displayName: {
     type: String,
     default: '',

@@ -68,7 +68,7 @@ describe('TagSearchMenu', () => {
     const external = [...document.body.querySelectorAll('a[target="_blank"]')]
 
     expect(external[0].href).toBe('https://gelbooru.com/index.php?page=post&s=list&tags=seitokai_ni_mo_ana_wa_aru!')
-    expect(document.body.querySelector('[data-path="/"]')?.getAttribute('data-query')).toBe('seitokai_ni_mo_ana_wa_aru')
+    expect(document.body.querySelector('[data-path="/"]')?.getAttribute('data-query')).toBe('seitokai_ni_mo_ana_wa_aru!')
   })
 
   it("searches Sankaku under its own name while the other boorus keep theirs", async () => {

@@ -20,7 +20,7 @@
         :class="{ selected: index === selectedIndex }"
         :style="{ borderLeftColor: tag.categoryColor }"
       >
-        <span class="tag-name">{{ tag.name }}</span>
+        <span class="tag-name">{{ spelling(tag) }}</span>
         <span class="tag-count">{{ tag.usageCount }}</span>
       </li>
     </ul>
@@ -32,6 +32,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTagsStore } from '../stores/tags'
 import { api } from '../api/client'
+import { booruSearchTag } from '../utils/booruSearchTag.js'
+import { searchTerms } from '../utils/searchTerms.js'
 
 const router = useRouter()
 const tagsStore = useTagsStore()
@@ -76,11 +78,22 @@ function onSemanticSearchSettingChanged(event) {
 // Bumped per lookup, so a slow answer for an older word cannot replace a newer one.
 let autocompleteSeq = 0
 
+// The booru spelling, brackets and all: the library finds thomas_(aoakumasan)
+// as well as its stored thomas_aoakumasan, but a booru only knows the former.
+function spelling(tag) {
+  return booruSearchTag(tag.name, tag.displayName)
+}
+
+// The terms as typed so far; the last is '' after a trailing space.
+function typedTerms() {
+  const terms = searchTerms(searchQuery.value, { typing: true })
+  return !terms.length || /\s$/.test(searchQuery.value) ? [...terms, ''] : terms
+}
+
 function onInput() {
   clearTimeout(debounceTimer)
   debounceTimer = setTimeout(async () => {
-    const words = searchQuery.value.split(' ')
-    const lastWord = words[words.length - 1]
+    const lastWord = typedTerms().at(-1)
     const seq = ++autocompleteSeq
     if (lastWord && lastWord.length >= 1) {
       const found = await tagsStore.autocomplete(lastWord.replace('-', ''), autocompleteOptions())
@@ -102,8 +115,8 @@ function autocompleteOptions() {
 }
 
 function selectTag(tag) {
-  const words = searchQuery.value.split(' ')
-  words[words.length - 1] = tag.name
+  const words = typedTerms()
+  words[words.length - 1] = spelling(tag)
   searchQuery.value = words.join(' ') + ' '
   suggestions.value = []
   selectedIndex.value = -1
@@ -149,18 +162,18 @@ function applyAutomaticSearch() {
 function predictedSearchQuery() {
   const top = suggestions.value[0]
   if (!top?.name) return ''
-  const words = searchQuery.value.trimEnd().split(/\s+/)
+  const words = searchTerms(searchQuery.value, { typing: true })
   const lastWord = words[words.length - 1] || ''
   const plainWord = lastWord.startsWith('-') ? lastWord.slice(1) : lastWord
   if (!plainWord) return ''
   if (plainWord.includes(':') && top.name !== plainWord) return ''
-  words[words.length - 1] = lastWord.startsWith('-') ? `-${top.name}` : top.name
+  words[words.length - 1] = lastWord.startsWith('-') ? `-${spelling(top)}` : spelling(top)
   return words.join(' ').trim()
 }
 
 function search() {
   suggestions.value = []
-  router.push({ path: '/', query: { q: searchQuery.value.trim() } })
+  router.push({ path: '/', query: { q: searchTerms(searchQuery.value).join(' ') } })
 }
 
 // Sync with route query
