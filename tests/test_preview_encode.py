@@ -60,6 +60,21 @@ class PreviewEncodeTests(unittest.TestCase):
             self._encode([self.runners.jobs.JobCancelled()])
         self.assertEqual(len(self.runs), 1)
 
+    def test_progress_reports_every_percent_of_a_stage(self):
+        runners = self.runners
+
+        async def run():
+            emit = runners._ffmpeg_progress_bridge(asyncio.get_running_loop(), "job", "sample", "proxy", 55, 20)
+            for percent in (25, 25, 26, 27):
+                emit(percent, {})
+            await asyncio.sleep(0.05)
+
+        with patch.object(runners.jobs, "set_progress", new=AsyncMock()) as progress:
+            asyncio.run(run())
+        calls = [call.args for call in progress.call_args_list]
+        self.assertEqual([args[4] for args in calls], ["Proxy 25%", "Proxy 26%", "Proxy 27%"])
+        self.assertEqual(runners.jobs._stage_progress("sample", "proxy", calls[1][3]), 26)
+
 
 if __name__ == "__main__":
     unittest.main()

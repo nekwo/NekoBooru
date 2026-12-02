@@ -372,10 +372,11 @@ def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span, label=No
     last = {"value": -1}
 
     def emit(percent: int, metrics: dict):
-        overall = base + int(max(0, min(100, percent)) / 100 * span)
-        if overall <= last["value"]:
+        # Step by the stage's own percent: one overall point can be minutes of encoding.
+        if percent <= last["value"]:
             return
-        last["value"] = overall
+        last["value"] = percent
+        overall = base + max(0, min(100, percent)) / 100 * span
         if stage in {"pass1", "pass2"} and label is None:
             metrics = {**metrics, "encodingPass": 1 if stage == "pass1" else 2}
         text = label or stage.replace("_", " ").title()

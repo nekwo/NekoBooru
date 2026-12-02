@@ -254,7 +254,7 @@ def completed_stages(operation: str) -> list[dict]:
     ]
 
 
-def _stage_progress(operation: str, stage_id: str, overall: int) -> int:
+def _stage_progress(operation: str, stage_id: str, overall: float) -> int:
     ranges = {
         "probe": {"validate": (0, 10), "tools": (10, 20), "metadata": (20, 100)},
         "sample": {"resolve": (0, 10), "download": (10, 55), "proxy": (55, 75), "thumbnails": (75, 90), "waveform": (90, 95), "verify": (95, 100)},
@@ -274,7 +274,7 @@ async def set_progress(
     job_id: str,
     operation: str,
     stage_id: str,
-    overall: int,
+    overall: float,
     detail: str,
     *,
     metrics: dict | None = None,
