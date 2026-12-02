@@ -8,31 +8,36 @@
       <span v-if="provider" class="provider-badge">{{ provider }}</span>
     </div>
 
-    <div class="source-grid" :class="{ 'no-range': !useRange }">
+    <div class="source-grid" :class="{ 'no-range': !showRange }">
       <label class="source-url">
         Video URL
         <input ref="urlInput" v-model.trim="sourceUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" :disabled="busy || restoring" />
       </label>
-      <label v-if="useRange">
+      <label v-if="showRange">
         Start
         <input v-model="startText" inputmode="decimal" placeholder="32:35" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
-      <label v-if="useRange">
+      <label v-if="showRange">
         End
         <input v-model="endText" inputmode="decimal" placeholder="33:10" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
       <button class="btn load-btn" :disabled="busy || restoring || !sourceUrl" @click="loadSelection">
-        {{ job ? 'Load updated selection' : 'Load selection' }}
+        {{ wholeVideo ? 'Download video' : job ? 'Load updated selection' : 'Load selection' }}
       </button>
     </div>
     <div class="load-options">
-      <label class="quality-select">Quality
+      <label class="loop-toggle whole-toggle">
+        <input v-model="wholeVideo" type="checkbox" :disabled="busy || restoring" />
+        Download the whole video, no trimming
+        <span v-if="wholeVideo">· original quality, skips the preview</span>
+      </label>
+      <label v-if="!wholeVideo" class="quality-select">Quality
         <select v-model="renderProfile" :disabled="busy || restoring">
           <option value="x-standard">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
           <option value="original">Original ({{ originalLabel }}, full length)</option>
         </select>
       </label>
-      <label class="loop-toggle range-toggle">
+      <label v-if="!wholeVideo" class="loop-toggle range-toggle">
         <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
         Set start and end
         <span v-if="!useRange">· {{ renderProfile === 'original' ? 'loads the whole video' : `loads the first ${X_LIMIT_MS / 1000}s` }}; trim it in the preview</span>
@@ -113,7 +118,7 @@
       </div>
       <div class="review-actions">
         <a class="btn btn-secondary" :href="renderArtifact.downloadUrl">Download MP4</a>
-        <button class="btn btn-secondary" @click="seekToIn">Adjust cut</button>
+        <button v-if="sampleArtifact" class="btn btn-secondary" @click="seekToIn">Adjust cut</button>
       </div>
 
       <div class="post-fields">
@@ -148,13 +153,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '../api/client'
 import TagInput from './TagInput.vue'
 import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from '../utils/timecode'
 
 const STORAGE_KEY = 'nekobooru.remoteClipJob'
+const WHOLE_VIDEO_KEY = 'nekobooru.clipWholeVideo'
 const X_LIMIT_MS = 140_000
 const sourceUrl = ref('')
 const startText = ref('0:00.000')
@@ -163,6 +169,7 @@ const startMs = ref(0)
 const endMs = ref(30_000)
 const useRange = ref(false)
 const renderProfile = ref('x-standard')
+const wholeVideo = ref(localStorage.getItem(WHOLE_VIDEO_KEY) === '1')
 const job = ref(null)
 const urlInput = ref(null)
 const sampleVideo = ref(null)
@@ -180,6 +187,7 @@ let events = null
 let uploaderTagJobId = null
 let pollTimer = null
 
+const showRange = computed(() => useRange.value && !wholeVideo.value)
 const busy = computed(() => ['probing', 'sampling', 'rendering', 'publishing'].includes(job.value?.status))
 const provider = computed(() => job.value?.source?.provider || detectProvider(sourceUrl.value))
 const artifact = role => job.value?.artifacts?.find(item => item.role === role)
@@ -196,6 +204,9 @@ const contextDurationMs = computed(() => Math.max(1, contextEndMs.value - contex
 const timelineStyle = computed(() => ({ '--selection-start': `${((startMs.value - contextStartMs.value) / contextDurationMs.value) * 100}%` }))
 const selectionStyle = computed(() => ({ left: `${((startMs.value - contextStartMs.value) / contextDurationMs.value) * 100}%`, width: `${((endMs.value - startMs.value) / contextDurationMs.value) * 100}%` }))
 const playheadStyle = computed(() => ({ left: `${Math.max(0, Math.min(100, ((currentSourceMs.value - contextStartMs.value) / contextDurationMs.value) * 100))}%` }))
+
+watch(wholeVideo, value => localStorage.setItem(WHOLE_VIDEO_KEY, value ? '1' : '0'))
+
 function detectProvider(value) {
   try {
     const host = new URL(value).hostname.toLowerCase()
@@ -236,20 +247,21 @@ function wholeVideoSelection() {
 }
 
 async function loadSelection() {
-  if (useRange.value) normalizeTimeInputs()
+  if (showRange.value) normalizeTimeInputs()
   if (!detectProvider(sourceUrl.value)) {
     window.alert('Enter a YouTube, Rumble, Odysee, or Reddit video URL.')
     return
   }
   try {
-    if (!job.value || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
+    if (!job.value || wholeVideo.value || job.value.source?.wholeVideo || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
       if (job.value && !busy.value) await removeJob(false)
       const key = crypto.randomUUID()
       job.value = await api.createUploadJob({
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
-        selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 },
-        profile: renderProfile.value,
+        ...(wholeVideo.value
+          ? { wholeVideo: true, profile: 'original' }
+          : { selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 }, profile: renderProfile.value }),
       }, key)
       localStorage.setItem(STORAGE_KEY, job.value.id)
       connectEvents(job.value.id)
@@ -457,7 +469,7 @@ onUnmounted(disconnectEvents)
 .provider-badge { padding: .25rem .65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: .75rem; }
 .source-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 130px 130px auto; gap: .75rem; align-items: end; }
 .source-grid.no-range { grid-template-columns: minmax(260px, 1fr) auto; }
-.range-toggle { color: var(--text-secondary); font-size: .84rem; }
+.range-toggle, .whole-toggle { color: var(--text-secondary); font-size: .84rem; }
 .load-options { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
 .quality-select { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-grid label, .post-fields label, .range-controls label { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }

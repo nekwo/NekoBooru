@@ -164,8 +164,8 @@ def _passthrough_command(downloaded: Path, final_part: Path) -> list[str]:
     ]
 
 
-def _is_untrimmed(profile: str, cached: tuple[Path, int] | None, start_ms: int, end_ms: int, duration_ms: int) -> bool:
-    return profile == "original" and cached is not None and cached[1] == 0 and start_ms == 0 and end_ms >= duration_ms
+def _is_untrimmed(profile: str, start_ms: int, end_ms: int, duration_ms: int) -> bool:
+    return profile == "original" and start_ms == 0 and end_ms >= duration_ms
 
 
 def x_video_filter(landscape: bool) -> str:
@@ -286,12 +286,14 @@ def _download_section(
 SOURCE_CACHE = "source-cache"
 
 
-def _render_stages(profile: str, *, completed: bool = False) -> list[dict]:
-    # Original quality is one CRF pass; X-ready is two-pass to hit its bitrate target.
+def _render_stages(profile: str, *, completed: bool = False, untrimmed: bool = False) -> list[dict]:
+    # Original quality is one CRF pass, or a stream copy when nothing is cut; X-ready is
+    # two-pass to hit its bitrate target.
     stages = jobs.completed_stages("render") if completed else jobs._stages("render")
     if profile != "original":
         return stages
-    return [{**stage, "label": "Encode"} if stage["id"] == "pass2" else stage for stage in stages if stage["id"] != "pass1"]
+    labels = {"download": "Download video", "pass2": "Save as MP4"} if untrimmed else {"pass2": "Encode"}
+    return [{**stage, "label": labels.get(stage["id"], stage["label"])} for stage in stages if stage["id"] != "pass1"]
 
 
 def _keep_source_cache(directory: Path, downloaded: Path, start_ms: int, end_ms: int) -> None:
@@ -487,7 +489,8 @@ async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int)
     source = json.loads(job.source_metadata_json or "{}")
     start_ms, end_ms = jobs.validate_selection(start_ms, end_ms, source.get("duration") or 0, job.profile)
     await _remove_artifacts(job_id, {"sample", "timeline", "waveform", "render"})
-    await jobs.update_job(job_id, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1, status="awaiting_selection", ready_for=None)
+    source.pop("wholeVideo", None)
+    await jobs.update_job(job_id, source_metadata=source, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1, status="awaiting_selection", ready_for=None)
     await jobs.launch(job_id, "sample")
     result = await jobs.snapshot(job_id)
     assert result is not None
@@ -619,9 +622,10 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         pad_end = min(source["durationMs"], end_ms + 3000)
         offset = (start_ms - pad_start) / 1000
         duration = (end_ms - start_ms) / 1000
+        untrimmed = _is_untrimmed(profile, start_ms, end_ms, source["durationMs"])
         loop = asyncio.get_running_loop()
         directory = jobs._job_dir(job_id)
-        await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=_render_stages(profile), metrics={}, error=None, cancel_requested=False)
+        await jobs.update_job(job_id, status="rendering", operation="render", ready_for=None, overall_progress=0, stages=_render_stages(profile, untrimmed=untrimmed), metrics={}, error=None, cancel_requested=False)
         cached = _cached_source(directory, pad_start, pad_end) if profile == "original" else None
         if cached:
             downloaded, cache_start = cached
@@ -629,7 +633,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
             await jobs.set_progress(job_id, "render", "download", 44, "Reusing the full-resolution download from the preview")
         else:
             await jobs.set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
-            await jobs.set_progress(job_id, "render", "download", 5, "Downloading render range")
+            await jobs.set_progress(job_id, "render", "download", 5, "Downloading video" if untrimmed else "Downloading render range")
         async with jobs._network_slots:
             downloaded = downloaded if cached else await asyncio.to_thread(
                 _download_section,
@@ -644,18 +648,21 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                 ORIGINAL_MAX_BYTES if profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
             )
+        if untrimmed and not cached:
+            _, end_ms, duration = await _measure_preview_source(job_id, source, downloaded, 0, source["durationMs"], end_ms)
         landscape = int(source.get("width") or 16) >= int(source.get("height") or 9)
         final_part = directory / "final.part.mp4"
         final_path = directory / "final.mp4"
         commands = _render_commands(profile, landscape, offset, duration, downloaded, directory / "x-pass", final_part)
-        passthrough = _is_untrimmed(profile, cached, start_ms, end_ms, source["durationMs"])
+        passthrough = untrimmed
         async with jobs._transcode_slots:
             final_part.unlink(missing_ok=True)
             if passthrough:
                 try:
                     await asyncio.to_thread(_run_ffmpeg, _passthrough_command(downloaded, final_part), duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Copying streams"))
                     await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
-                    # The preview step already decoded every frame of these streams.
+                    # The streams are the download itself, and decoding a long 4K video in
+                    # software takes longer than downloading it: check the metadata only.
                     info = await asyncio.to_thread(_verify_video, final_part, duration, decode_check=False)
                 except jobs.JobCancelled:
                     raise
@@ -689,7 +696,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
             downloaded.unlink(missing_ok=True)
         for log in directory.glob("x-pass*"):
             log.unlink(missing_ok=True)
-        await jobs.update_job(job_id, status="render_ready", ready_for="publish", overall_progress=100, message="Final clip ready for review", stages=_render_stages(profile, completed=True), metrics={})
+        await jobs.update_job(job_id, status="render_ready", ready_for="publish", overall_progress=100, message="Video ready" if untrimmed else "Final clip ready for review", stages=_render_stages(profile, completed=True, untrimmed=untrimmed), metrics={})
     except Exception as exc:
         await jobs._fail(job_id, exc)
 

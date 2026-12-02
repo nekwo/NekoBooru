@@ -409,10 +409,13 @@ def _probe_source(url: str, expected_provider: str) -> dict:
     }
 
 
-async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None) -> dict:
+async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False) -> dict:
     provider = _provider_for_url(source_url)
     if profile not in RENDER_PROFILES:
         raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
+    if whole_video:
+        # Nothing to trim, so nothing to preview: the probe goes straight to the render.
+        profile, selection = "original", {"startMs": 0}
     async with async_session() as session:
         if idempotency_key:
             existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
@@ -428,6 +431,7 @@ async def create_remote_job(source_url: str, selection: dict | None, profile: st
             profile=profile,
             selection_start_ms=(selection or {}).get("startMs"),
             selection_end_ms=(selection or {}).get("endMs"),
+            source_metadata_json=_dumps({"wholeVideo": True} if whole_video else {}),
             idempotency_key=idempotency_key,
             expires_at=datetime.utcnow() + JOB_TTL,
         )
@@ -565,6 +569,9 @@ async def _run_probe(job_id: str, cancel: threading.Event) -> None:
         await set_progress(job_id, "probe", "metadata", 25, "Reading source metadata")
         async with _network_slots:
             metadata = await asyncio.to_thread(_probe_source, job.source_url or "", provider)
+        whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
+        if whole_video:
+            metadata["wholeVideo"] = True
         if cancel.is_set():
             raise JobCancelled()
         next_status = "awaiting_selection"
@@ -586,7 +593,7 @@ async def _run_probe(job_id: str, cancel: threading.Event) -> None:
             await update_job(job_id, selection_end_ms=end_ms)
         if start_ms is not None and end_ms is not None:
             validate_selection(start_ms, end_ms, metadata["duration"], job.profile)
-            await _run_sample(job_id, cancel)
+            await (_run_render if whole_video else _run_sample)(job_id, cancel)
     except Exception as exc:
         await _fail(job_id, exc)
 

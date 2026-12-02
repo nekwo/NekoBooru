@@ -248,18 +248,57 @@ class UploadJobApiTests(unittest.TestCase):
     def test_only_an_untrimmed_original_clip_skips_the_encode(self):
         from app.services.upload_job_runners import _is_untrimmed, _passthrough_command
 
-        cached = (Path("source-cache.mp4"), 0)
-        self.assertTrue(_is_untrimmed("original", cached, 0, 179_361, 179_361))
-        self.assertFalse(_is_untrimmed("original", cached, 1_000, 179_361, 179_361))
-        self.assertFalse(_is_untrimmed("original", cached, 0, 170_000, 179_361))
-        self.assertFalse(_is_untrimmed("original", None, 0, 179_361, 179_361))
-        self.assertFalse(_is_untrimmed("original", (Path("source-cache.mp4"), 5_000), 0, 179_361, 179_361))
-        self.assertFalse(_is_untrimmed("x-standard", cached, 0, 179_361, 179_361))
+        self.assertTrue(_is_untrimmed("original", 0, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("original", 1_000, 179_361, 179_361))
+        self.assertFalse(_is_untrimmed("original", 0, 170_000, 179_361))
+        self.assertFalse(_is_untrimmed("x-standard", 0, 179_361, 179_361))
 
         command = _passthrough_command(Path("in.mp4"), Path("out.mp4"))
         self.assertEqual(command[command.index("-c") + 1], "copy")
         self.assertNotIn("-vf", command)
         self.assertEqual(command[-1], "out.mp4")
+
+    def test_whole_video_job_downloads_and_saves_without_a_preview(self):
+        from unittest.mock import AsyncMock
+
+        commands = []
+
+        def download(_url, directory, prefix, start, end, max_height, *_args, **_kwargs):
+            self.assertEqual((start, end, max_height), (0, 300, 4320))
+            path = directory / f"{prefix}.mp4"
+            path.write_bytes(b"video")
+            return path
+
+        def ffmpeg(cmd, *_args):
+            commands.append(cmd)
+            Path(cmd[-1]).write_bytes(b"video")
+
+        # The provider said 300s; the file is a little shorter.
+        info = {"width": 3840, "height": 2160, "duration": 299.6, "frameRate": 30.0, "codec": "av1"}
+        runners = "app.services.upload_job_runners"
+        with patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
+             patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
+             patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+             patch(f"{runners}._download_section", side_effect=download), \
+             patch(f"{runners}._run_ffmpeg", side_effect=ffmpeg), \
+             patch(f"{runners}.get_video_info", return_value=info), \
+             patch(f"{runners}.subprocess.run") as decode_check:
+            response = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "wholeVideo": True})
+            self.assertEqual(response.status_code, 202, response.text)
+            job = self._wait_for(response.json()["id"], {"render_ready", "failed"})
+
+        self.assertEqual(job["status"], "render_ready", job)
+        self.assertEqual(job["profile"], "original")
+        self.assertTrue(job["source"]["wholeVideo"])
+        self.assertEqual(job["selection"], {"startMs": 0, "endMs": 299_600})
+        self.assertEqual([item["role"] for item in job["artifacts"]], ["render"])
+        self.assertTrue(job["artifacts"][0]["metadata"]["passthrough"])
+        self.assertIn("Download video", [stage["label"] for stage in job["stages"]])
+        self.assertEqual(len(commands), 1)
+        self.assertIn("copy", commands[0])
+        run_sample.assert_not_awaited()
+        decode_check.assert_not_called()
 
     def test_render_stages_match_the_profile(self):
         from app.services.upload_job_runners import _render_stages

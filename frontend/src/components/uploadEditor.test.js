@@ -62,6 +62,36 @@ describe('RemoteClipEditor', () => {
   })
 })
 
+describe('RemoteClipEditor whole video', () => {
+  it('downloads without trim controls and remembers the choice', async () => {
+    const api = (await import('../api/client')).default
+    localStorage.clear()
+    api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-9', status: 'probing', sourceUrl: 'https://youtu.be/test' })
+    const options = { global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } } }
+    const wrapper = mount(RemoteClipEditor, options)
+    await flushPromises()
+    await wrapper.get('.range-toggle input').setValue(true)
+    await wrapper.get('.whole-toggle input').setValue(true)
+    expect(wrapper.findAll('.source-grid input')).toHaveLength(1)
+    expect(wrapper.find('.quality-select').exists()).toBe(false)
+    expect(wrapper.get('.load-btn').text()).toBe('Download video')
+
+    await wrapper.get('.source-grid input').setValue('https://youtu.be/test')
+    await wrapper.get('.load-btn').trigger('click')
+    await flushPromises()
+    const [body] = api.createUploadJob.mock.calls[0]
+    expect(body).toEqual({ kind: 'remote_clip', sourceUrl: 'https://youtu.be/test', wholeVideo: true, profile: 'original' })
+    wrapper.unmount()
+
+    localStorage.removeItem('nekobooru.remoteClipJob')
+    const again = mount(RemoteClipEditor, options)
+    await flushPromises()
+    expect(again.get('.whole-toggle input').element.checked).toBe(true)
+    again.unmount()
+    localStorage.clear()
+  })
+})
+
 describe('RemoteClipEditor quality', () => {
   it('renders at original quality when chosen and shows the source size', async () => {
     const api = (await import('../api/client')).default

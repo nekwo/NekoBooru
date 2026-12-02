@@ -50,6 +50,7 @@ class CreateUploadJobRequest(BaseModel):
     sourceUrl: str | None = None
     selection: OpenSelectionRequest | None = None
     profile: str = "x-standard"
+    wholeVideo: bool = False  # download at original quality without a preview; ignores selection and profile
     filename: str | None = None
     size: int | None = None
     mimeType: str | None = None
@@ -94,6 +95,7 @@ async def create_upload_job(
                 request.selection.model_dump() if request.selection else None,
                 request.profile,
                 idempotency_key,
+                request.wholeVideo,
             )
         return await jobs.create_ingest_job(
             request.kind,
