@@ -22,22 +22,22 @@
         <input v-model="endText" inputmode="decimal" placeholder="33:10" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
       <button class="btn load-btn" :disabled="busy || restoring || !sourceUrl" @click="loadSelection">
-        {{ wholeVideo ? 'Download video' : job ? 'Load updated selection' : 'Load selection' }}
+        {{ !trim ? 'Download video' : job ? 'Load updated selection' : 'Load selection' }}
       </button>
     </div>
     <div class="load-options">
-      <label class="loop-toggle whole-toggle">
-        <input v-model="wholeVideo" type="checkbox" :disabled="busy || restoring" />
-        Download the whole video, no trimming
-        <span v-if="wholeVideo">· original quality, skips the preview</span>
+      <label class="loop-toggle trim-toggle">
+        <input v-model="trim" type="checkbox" :disabled="busy || restoring" @change="rememberTrim" />
+        Trim the video
+        <span v-if="!trim">· off: downloads the whole video at original quality</span>
       </label>
-      <label v-if="!wholeVideo" class="quality-select">Quality
+      <label v-if="trim" class="quality-select">Quality
         <select v-model="renderProfile" :disabled="busy || restoring">
           <option value="x-standard">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
           <option value="original">Original ({{ originalLabel }}, full length)</option>
         </select>
       </label>
-      <label v-if="!wholeVideo" class="loop-toggle range-toggle">
+      <label v-if="trim" class="loop-toggle range-toggle">
         <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
         Set start and end
         <span v-if="!useRange">· {{ renderProfile === 'original' ? 'loads the whole video' : `loads the first ${X_LIMIT_MS / 1000}s` }}; trim it in the preview</span>
@@ -153,14 +153,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api/client'
 import TagInput from './TagInput.vue'
 import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from '../utils/timecode'
 
 const STORAGE_KEY = 'nekobooru.remoteClipJob'
-const WHOLE_VIDEO_KEY = 'nekobooru.clipWholeVideo'
+const TRIM_KEY = 'nekobooru.clipTrim'
 const X_LIMIT_MS = 140_000
 const sourceUrl = ref('')
 const startText = ref('0:00.000')
@@ -169,7 +169,8 @@ const startMs = ref(0)
 const endMs = ref(30_000)
 const useRange = ref(false)
 const renderProfile = ref('x-standard')
-const wholeVideo = ref(localStorage.getItem(WHOLE_VIDEO_KEY) === '1')
+// Off by default: most videos are wanted whole, and trimming costs a preview encode.
+const trim = ref(localStorage.getItem(TRIM_KEY) === '1')
 const job = ref(null)
 const urlInput = ref(null)
 const sampleVideo = ref(null)
@@ -187,7 +188,7 @@ let events = null
 let uploaderTagJobId = null
 let pollTimer = null
 
-const showRange = computed(() => useRange.value && !wholeVideo.value)
+const showRange = computed(() => useRange.value && trim.value)
 const busy = computed(() => ['probing', 'sampling', 'rendering', 'publishing'].includes(job.value?.status))
 const provider = computed(() => job.value?.source?.provider || detectProvider(sourceUrl.value))
 const artifact = role => job.value?.artifacts?.find(item => item.role === role)
@@ -205,7 +206,9 @@ const timelineStyle = computed(() => ({ '--selection-start': `${((startMs.value 
 const selectionStyle = computed(() => ({ left: `${((startMs.value - contextStartMs.value) / contextDurationMs.value) * 100}%`, width: `${((endMs.value - startMs.value) / contextDurationMs.value) * 100}%` }))
 const playheadStyle = computed(() => ({ left: `${Math.max(0, Math.min(100, ((currentSourceMs.value - contextStartMs.value) / contextDurationMs.value) * 100))}%` }))
 
-watch(wholeVideo, value => localStorage.setItem(WHOLE_VIDEO_KEY, value ? '1' : '0'))
+function rememberTrim() {
+  localStorage.setItem(TRIM_KEY, trim.value ? '1' : '0')
+}
 
 function detectProvider(value) {
   try {
@@ -253,13 +256,13 @@ async function loadSelection() {
     return
   }
   try {
-    if (!job.value || wholeVideo.value || job.value.source?.wholeVideo || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
+    if (!job.value || !trim.value || job.value.source?.wholeVideo || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
       if (job.value && !busy.value) await removeJob(false)
       const key = crypto.randomUUID()
       job.value = await api.createUploadJob({
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
-        ...(wholeVideo.value
+        ...(!trim.value
           ? { wholeVideo: true, profile: 'original' }
           : { selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 }, profile: renderProfile.value }),
       }, key)
@@ -452,6 +455,8 @@ onMounted(async () => {
     applySnapshot(restored)
     sourceUrl.value = restored.sourceUrl || ''
     if (restored.profile === 'original') renderProfile.value = 'original'
+    // A job still in progress keeps the controls it was started with.
+    if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(restored.status)) trim.value = !restored.source?.wholeVideo
     connectEvents(saved)
   } catch {
     localStorage.removeItem(STORAGE_KEY)
@@ -469,7 +474,7 @@ onUnmounted(disconnectEvents)
 .provider-badge { padding: .25rem .65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: .75rem; }
 .source-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 130px 130px auto; gap: .75rem; align-items: end; }
 .source-grid.no-range { grid-template-columns: minmax(260px, 1fr) auto; }
-.range-toggle, .whole-toggle { color: var(--text-secondary); font-size: .84rem; }
+.range-toggle, .trim-toggle { color: var(--text-secondary); font-size: .84rem; }
 .load-options { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
 .quality-select { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-grid label, .post-fields label, .range-controls label { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }

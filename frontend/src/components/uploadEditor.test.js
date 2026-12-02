@@ -28,6 +28,7 @@ describe('RemoteClipEditor', () => {
     })
     await flushPromises()
     expect(wrapper.findAll('.source-grid input')).toHaveLength(1)
+    await wrapper.get('.trim-toggle input').setValue(true)
     await wrapper.get('.range-toggle input').setValue(true)
     const fields = wrapper.findAll('.source-grid input')
     expect(fields).toHaveLength(3)
@@ -50,6 +51,7 @@ describe('RemoteClipEditor', () => {
       global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } },
     })
     await flushPromises()
+    await wrapper.get('.trim-toggle input').setValue(true)
     await wrapper.get('.source-grid input').setValue('https://www.reddit.com/r/videos/s/abc')
     expect(wrapper.text()).toContain('Reddit')
     await wrapper.get('.load-btn').trigger('click')
@@ -63,15 +65,14 @@ describe('RemoteClipEditor', () => {
 })
 
 describe('RemoteClipEditor whole video', () => {
-  it('downloads without trim controls and remembers the choice', async () => {
+  it('downloads the whole video unless trimming is ticked, and remembers the choice', async () => {
     const api = (await import('../api/client')).default
     localStorage.clear()
     api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-9', status: 'probing', sourceUrl: 'https://youtu.be/test' })
     const options = { global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } } }
     const wrapper = mount(RemoteClipEditor, options)
     await flushPromises()
-    await wrapper.get('.range-toggle input').setValue(true)
-    await wrapper.get('.whole-toggle input').setValue(true)
+    expect(wrapper.get('.trim-toggle input').element.checked).toBe(false)
     expect(wrapper.findAll('.source-grid input')).toHaveLength(1)
     expect(wrapper.find('.quality-select').exists()).toBe(false)
     expect(wrapper.get('.load-btn').text()).toBe('Download video')
@@ -84,10 +85,32 @@ describe('RemoteClipEditor whole video', () => {
     wrapper.unmount()
 
     localStorage.removeItem('nekobooru.remoteClipJob')
+    const trimming = mount(RemoteClipEditor, options)
+    await flushPromises()
+    await trimming.get('.trim-toggle input').setValue(true)
+    expect(trimming.find('.quality-select').exists()).toBe(true)
+    expect(trimming.get('.load-btn').text()).toBe('Load selection')
+    trimming.unmount()
+
     const again = mount(RemoteClipEditor, options)
     await flushPromises()
-    expect(again.get('.whole-toggle input').element.checked).toBe(true)
+    expect(again.get('.trim-toggle input').element.checked).toBe(true)
     again.unmount()
+    localStorage.clear()
+  })
+})
+
+describe('RemoteClipEditor restored job', () => {
+  it.each([['cancelled', false], ['sample_ready', true]])('a %s trim job leaves trimming ticked: %s', async (status, ticked) => {
+    const api = (await import('../api/client')).default
+    localStorage.clear()
+    localStorage.setItem('nekobooru.remoteClipJob', 'job-4')
+    api.getUploadJob.mockResolvedValue({ id: 'job-4', status, profile: 'original', sourceUrl: 'https://youtu.be/test', source: {}, artifacts: [] })
+    globalThis.EventSource = undefined
+    const wrapper = mount(RemoteClipEditor, { global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.get('.trim-toggle input').element.checked).toBe(ticked)
+    wrapper.unmount()
     localStorage.clear()
   })
 })
