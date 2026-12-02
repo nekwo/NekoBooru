@@ -301,6 +301,23 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
             listed = self.client.get("/api/tags", params={"q": query})
             self.assertEqual([item["name"] for item in listed.json()["results"]], [tag], query)
 
+    def test_created_and_renamed_tags_are_stored_searchable(self):
+        stamp = time.time_ns()
+        created = self.client.post("/api/tags", json={"name": f"Mario{stamp} (Series)", "category": "copyright"})
+        self.assertEqual(created.status_code, 200, created.text)
+        self.assertEqual(created.json()["name"], f"mario{stamp}_series")
+        self.assertEqual(created.json()["displayName"], f"mario{stamp} (series)")
+        again = self.client.post("/api/tags", json={"name": f"mario{stamp}_series"})
+        self.assertEqual(again.status_code, 409)
+
+        renamed = self.client.put(f"/api/tags/mario{stamp}_series", json={"name": f"k-on{stamp}!"})
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+        self.assertEqual(renamed.json()["name"], f"k-on{stamp}")
+        self.assertEqual(renamed.json()["displayName"], f"k-on{stamp}!")
+        kept = self.client.put(f"/api/tags/k-on{stamp}", json={"name": f"k-on{stamp}"})
+        self.assertEqual(kept.json()["displayName"], f"k-on{stamp}!")
+        self.assertEqual(self.client.post("/api/tags", json={"name": "!!"}).status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

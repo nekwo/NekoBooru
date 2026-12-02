@@ -9,7 +9,7 @@ from ..database import get_db
 from ..dependencies import get_current_user
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from ..services.auth import visible_owner_ids
-from ..services.tagging import TagAliasConflict, alias_tag, normalize_tag, tag_spelling
+from ..services.tagging import TagAliasConflict, alias_tag, booru_spelling, normalize_tag, tag_spelling
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -60,6 +60,15 @@ def _tag_name_autocomplete_condition(q: str, name_parts: bool = False):
         else_=5,
     )
     return match_condition, rank
+
+
+def _stored_name(raw: str) -> tuple[str, str | None]:
+    """The name a tag is stored and searched under, and the spelling that loses."""
+    name = normalize_tag(raw)
+    if not name:
+        raise HTTPException(status_code=400, detail="Tag name is empty")
+    spelling = booru_spelling(raw)
+    return name, spelling.replace("_", " ") if spelling != name else None
 
 
 class CreateTagRequest(BaseModel):
@@ -241,9 +250,10 @@ async def create_tag(
     request: CreateTagRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Create a new tag in this user's own library."""
+    name, display_name = _stored_name(request.name)
     # Check if tag already exists
     existing = await db.execute(
-        select(Tag).where(Tag.name == request.name.lower(), Tag.owner_id == current_user.id)
+        select(Tag).where(Tag.name == name, Tag.owner_id == current_user.id)
     )
     if existing.scalars().first():
         raise HTTPException(status_code=409, detail="Tag already exists")
@@ -257,7 +267,7 @@ async def create_tag(
     if not category:
         raise HTTPException(status_code=400, detail=f"Unknown category: {request.category}")
 
-    tag = Tag(owner_id=current_user.id, name=request.name.lower().replace(" ", "_"), category_id=category.id)
+    tag = Tag(owner_id=current_user.id, name=name, display_name=display_name, category_id=category.id)
     db.add(tag)
     await db.commit()
     await db.refresh(tag, ["category"])
@@ -356,8 +366,8 @@ async def update_tag(
         raise HTTPException(status_code=404, detail="Tag not found")
 
     if request.name is not None:
+        new_name, display_name = _stored_name(request.name)
         # Check for conflicts
-        new_name = request.name.lower().replace(" ", "_")
         if new_name != tag.name:
             existing = await db.execute(
                 select(Tag).where(Tag.name == new_name, Tag.owner_id == current_user.id)
@@ -365,6 +375,9 @@ async def update_tag(
             if existing.scalars().first():
                 raise HTTPException(status_code=409, detail="Tag name already taken")
             tag.name = new_name
+            tag.display_name = display_name
+        elif display_name:
+            tag.display_name = display_name
 
     if request.category is not None:
         cat_result = await db.execute(
