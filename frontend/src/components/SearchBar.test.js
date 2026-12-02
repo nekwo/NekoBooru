@@ -47,4 +47,15 @@ describe('SearchBar', () => {
     await wrapper.get('.suggestions li').trigger('click')
     expect(push).toHaveBeenCalledWith({ path: '/', query: { q: 'solo thomas_(aoakumasan)' } })
   })
+
+  it('strips only a leading minus for the lookup and keeps it when a tag is picked', async () => {
+    await type('k-on')
+    expect(autocomplete.mock.calls.at(-1)[0]).toBe('k-on')
+
+    autocomplete.mockResolvedValue([THOMAS])
+    await type('solo -thomas')
+    expect(autocomplete.mock.calls.at(-1)[0]).toBe('thomas')
+    await wrapper.get('.suggestions li').trigger('click')
+    expect(push).toHaveBeenCalledWith({ path: '/', query: { q: 'solo -thomas_(aoakumasan)' } })
+  })
 })

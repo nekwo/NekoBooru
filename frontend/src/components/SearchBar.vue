@@ -95,8 +95,8 @@ function onInput() {
   debounceTimer = setTimeout(async () => {
     const lastWord = typedTerms().at(-1)
     const seq = ++autocompleteSeq
-    if (lastWord && lastWord.length >= 1) {
-      const found = await tagsStore.autocomplete(lastWord.replace('-', ''), autocompleteOptions())
+    if (lastWord && lastWord !== '-') {
+      const found = await tagsStore.autocomplete(lastWord.replace(/^-/, ''), autocompleteOptions())
       if (seq !== autocompleteSeq) return
       suggestions.value = found
       selectedIndex.value = -1
@@ -116,7 +116,7 @@ function autocompleteOptions() {
 
 function selectTag(tag) {
   const words = typedTerms()
-  words[words.length - 1] = spelling(tag)
+  words[words.length - 1] = (words.at(-1).startsWith('-') ? '-' : '') + spelling(tag)
   searchQuery.value = words.join(' ') + ' '
   suggestions.value = []
   selectedIndex.value = -1
