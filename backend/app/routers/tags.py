@@ -1,5 +1,4 @@
 from typing import Optional
-import re
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select, func, case
@@ -10,7 +9,7 @@ from ..database import get_db
 from ..dependencies import get_current_user
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from ..services.auth import visible_owner_ids
-from ..services.tagging import TagAliasConflict, alias_tag, tag_spelling
+from ..services.tagging import TagAliasConflict, alias_tag, normalize_tag, tag_spelling
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -25,12 +24,8 @@ def _escape_like(value: str) -> str:
     )
 
 
-def _normalize_tag_query(value: str) -> str:
-    return re.sub(r"\s+", "_", str(value or "").strip().lower()).strip("_")
-
-
 def _tag_name_search_condition(q: str):
-    normalized = _normalize_tag_query(q)
+    normalized = normalize_tag(q)
     if not normalized:
         return None
     pattern = _escape_like(normalized)
@@ -39,7 +34,7 @@ def _tag_name_search_condition(q: str):
 
 
 def _tag_name_autocomplete_condition(q: str, name_parts: bool = False):
-    normalized = _normalize_tag_query(q)
+    normalized = normalize_tag(q)
     if not normalized:
         return None, None
 

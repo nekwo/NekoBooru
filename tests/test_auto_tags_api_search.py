@@ -290,6 +290,17 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         names = [item["name"] for item in response.json()]
         self.assertIn(tag, names)
 
+    def test_tag_lookups_accept_the_booru_spelling(self):
+        stamp = time.time_ns()
+        tag = f"thomas{stamp}_aoakumasan"
+        self._upload_image_post(tags=[f"thomas{stamp}_(aoakumasan)"])
+
+        for query in (f"thomas{stamp}_(aoaku", f"thomas{stamp} (aoakumasan)", f"thomas{stamp}_(aoakumasan)!"):
+            suggested = self.client.get("/api/tags/autocomplete", params={"q": query})
+            self.assertEqual([item["name"] for item in suggested.json()], [tag], query)
+            listed = self.client.get("/api/tags", params={"q": query})
+            self.assertEqual([item["name"] for item in listed.json()["results"]], [tag], query)
+
 
 if __name__ == "__main__":
     unittest.main()
