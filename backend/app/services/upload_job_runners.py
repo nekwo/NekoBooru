@@ -29,6 +29,7 @@ from ..config import settings
 from ..database import async_session
 from ..models import UploadArtifact
 from .media import get_video_info
+from .preview_encode import preview_command, preview_decodes
 
 logger = logging.getLogger(__name__)
 
@@ -511,6 +512,22 @@ async def _measure_preview_source(job_id: str, source: dict, downloaded: Path, c
 
 
 async def _run_sample(job_id: str, cancel: threading.Event) -> None:
+async def _encode_preview(job_id: str, downloaded: Path, preview_part: Path, duration: float, cancel: threading.Event) -> None:
+    loop = asyncio.get_running_loop()
+    await jobs.set_progress(job_id, "sample", "proxy", 55, "Starting preview encode")
+    decodes = await asyncio.to_thread(preview_decodes, downloaded)
+    for index, decode in enumerate(decodes):
+        try:
+            await asyncio.to_thread(_run_ffmpeg, preview_command(downloaded, preview_part, decode), duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "sample", "proxy", 55, 20))
+            return
+        except jobs.JobCancelled:
+            raise
+        except jobs.JobError:
+            if index == len(decodes) - 1:
+                raise
+            logger.warning("Hardware decode failed partway for job %s; using software", job_id, exc_info=True)
+
+
     try:
         job = await jobs.get_job(job_id)
         if not job:
@@ -543,14 +560,8 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
         preview_part = directory / "sample.part.mp4"
         preview_path = directory / "sample.mp4"
         preview_part.unlink(missing_ok=True)
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(downloaded),
-            "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=854:480:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,setsar=1",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(preview_part),
-        ]
         async with jobs._transcode_slots:
-            await asyncio.to_thread(_run_ffmpeg, cmd, duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "sample", "proxy", 55, 20))
+            await _encode_preview(job_id, downloaded, preview_part, duration, cancel)
             timeline = directory / "timeline.jpg"
             await jobs.set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
             fps = max(0.01, 12 / max(duration, 0.5))
