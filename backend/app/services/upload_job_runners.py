@@ -512,7 +512,6 @@ async def _measure_preview_source(job_id: str, source: dict, downloaded: Path, c
     return context_start + measured_ms, end_ms, measured_ms / 1000
 
 
-async def _run_sample(job_id: str, cancel: threading.Event) -> None:
 async def _encode_preview(job_id: str, downloaded: Path, preview_part: Path, duration: float, cancel: threading.Event) -> None:
     loop = asyncio.get_running_loop()
     await jobs.set_progress(job_id, "sample", "proxy", 55, "Starting preview encode")
@@ -529,6 +528,7 @@ async def _encode_preview(job_id: str, downloaded: Path, preview_part: Path, dur
             logger.warning("Hardware decode failed partway for job %s; using software", job_id, exc_info=True)
 
 
+async def _run_sample(job_id: str, cancel: threading.Event) -> None:
     try:
         job = await jobs.get_job(job_id)
         if not job:
@@ -566,12 +566,12 @@ async def _encode_preview(job_id: str, downloaded: Path, preview_part: Path, dur
             timeline = directory / "timeline.jpg"
             await jobs.set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
             fps = max(0.01, 12 / max(duration, 0.5))
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], check=True, timeout=120)
+            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], check=True, timeout=max(120, int(duration)))
             waveform = directory / "waveform.jpg"
             await jobs.set_progress(job_id, "sample", "waveform", 90, "Generating audio waveform")
-            wave = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], capture_output=True, timeout=120)
+            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], capture_output=True, timeout=max(120, int(duration)))
             await jobs.set_progress(job_id, "sample", "verify", 95, "Verifying preview")
-            info = _verify_video(preview_part, duration)
+            info = await asyncio.to_thread(_verify_video, preview_part, duration)
             preview_part.replace(preview_path)
         info.update({"contextStartMs": context_start, "contextEndMs": context_end, "selectionStartMs": start_ms, "selectionEndMs": end_ms})
         await _register_artifact(job_id, "sample", preview_path, "clip-preview.mp4", info)
@@ -656,7 +656,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                     await asyncio.to_thread(_run_ffmpeg, _passthrough_command(downloaded, final_part), duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 45, 45, label="Copying streams"))
                     await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
                     # The preview step already decoded every frame of these streams.
-                    info = _verify_video(final_part, duration, decode_check=False)
+                    info = await asyncio.to_thread(_verify_video, final_part, duration, decode_check=False)
                 except jobs.JobCancelled:
                     raise
                 except Exception:
@@ -671,7 +671,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                     await asyncio.to_thread(_run_ffmpeg, commands[0], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass1", 45, 20))
                     await asyncio.to_thread(_run_ffmpeg, commands[1], duration, cancel, _ffmpeg_progress_bridge(loop, job_id, "render", "pass2", 65, 25))
                 await jobs.set_progress(job_id, "render", "verify", 92, "Verifying final clip")
-                info = _verify_video(final_part, duration, strict_x=profile == "x-standard")
+                info = await asyncio.to_thread(_verify_video, final_part, duration, strict_x=profile == "x-standard")
             final_part.replace(final_path)
         await jobs.set_progress(job_id, "render", "register", 98, "Registering reviewed artifact")
         title = _safe_title(source.get("title") or "video")
