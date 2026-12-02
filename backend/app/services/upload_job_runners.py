@@ -398,7 +398,7 @@ async def _register_artifact(job_id: str, role: str, path: Path, filename: str, 
     root = settings.cache_dir.resolve()
     relative = str(path.resolve().relative_to(root)).replace("\\", "/")
     expires = datetime.utcnow() + jobs.JOB_TTL
-    digest = sha256_file(path)
+    digest = await asyncio.to_thread(sha256_file, path)
 
     async with async_session() as session:
         artifact = UploadArtifact(
