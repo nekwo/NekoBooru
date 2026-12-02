@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..config import settings
+from .video_encode import VideoEncode, run_encode
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def get_video_info(file_path: Path) -> dict:
                 "ffprobe",
                 "-v", "error",
                 "-show_entries",
-                "stream=codec_type,codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,field_order,channels",
+                "stream=codec_type,codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,field_order,channels:stream_side_data=rotation",
                 "-show_entries", "format=duration,bit_rate",
                 "-of", "json",
                 str(file_path),
@@ -123,6 +124,7 @@ def get_video_info(file_path: Path) -> dict:
                 "pixelFormat": str(stream.get("pix_fmt") or "").lower() or None,
                 "fieldOrder": str(stream.get("field_order") or "").lower() or None,
                 "frameRate": frame_rate,
+                "rotation": next((int(item["rotation"]) for item in stream.get("side_data_list") or [] if item.get("rotation")), 0),
                 "audioCodec": str(audio_stream.get("codec_name") or "").lower() or None,
                 "audioChannels": int(audio_stream.get("channels") or 0) or None,
             }
@@ -412,6 +414,27 @@ def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | Non
         return {"changed": False, "reason": str(exc)}
 
 
+def _optimizer_codec(source_codec: str, extension: str, bitrate_kbps: int) -> tuple[list[str], list[str]]:
+    """CPU video options that keep the source's codec family, and the matching audio/container options."""
+    budget = ["-b:v", f"{bitrate_kbps}k", "-maxrate", f"{bitrate_kbps * 2}k", "-bufsize", f"{bitrate_kbps * 4}k"]
+    opus = ["-c:a", "libopus", "-b:a", "96k"]
+    aac = ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
+    if source_codec == "av1":
+        codec = ["-c:v", "libaom-av1", "-usage", "good", "-cpu-used", "5", "-row-mt", "1", "-crf", "24"]
+        return codec + (budget if bitrate_kbps > 0 else ["-b:v", "0"]), opus if extension == ".webm" else aac
+    if extension == ".mp4" and source_codec in {"hevc", "h265"}:
+        codec = ["-c:v", "libx265", "-preset", "slow", "-tag:v", "hvc1"]
+        return codec + (budget if bitrate_kbps > 0 else ["-crf", "20"]), aac
+    if extension == ".webm":
+        codec = ["-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", "2", "-row-mt", "1", "-crf", "24"]
+        return codec + (budget if bitrate_kbps > 0 else ["-b:v", "0"]), opus
+    # The selected value is an average budget. Complex motion may briefly use up to 2x
+    # that budget, avoiding a CBR-like quality collapse while still producing
+    # predictable storage savings.
+    codec = ["-c:v", "libx264", "-preset", "slow", "-x264-params", "aq-mode=3:aq-strength=1.0"]
+    return codec + (budget if bitrate_kbps > 0 else ["-crf", "19"]), aac
+
+
 def _optimize_video_to_temp(
     source: Path,
     extension: str,
@@ -492,37 +515,32 @@ def _optimize_video_to_temp(
         # CRF 18 can make a compatibility copy several times larger without a
         # meaningful visual benefit, so use a codec-aware quality target.
         social_crf = 23 if source_codec == "av1" else 22 if source_codec in {"vp9", "hevc", "h265"} else 20
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(source),
-            "-map", "0:v:0",
-            "-map", "0:a:0?",
-        ]
-        if filters:
-            cmd += ["-vf", ",".join(filters)]
-        cmd += [
-            "-c:v", "libx264",
-            "-preset", "slow",
-            "-crf", str(social_crf),
-            "-profile:v", "high",
-            "-level:v", "4.2",
-            "-pix_fmt", "yuv420p",
-            "-maxrate", "25M",
-            "-bufsize", "50M",
-            "-g", str(gop_size),
-            "-keyint_min", str(max(12, gop_size // 2)),
-            "-x264-params", "open-gop=0:scenecut=40:aq-mode=3:aq-strength=1.0",
-            "-flags", "+cgop",
-            "-fps_mode", "cfr",
-            "-c:a", "aac",
-            "-profile:a", "aac_low",
-            "-b:a", "128k",
-            "-ac", "2",
-            "-movflags", "+faststart",
-            "-progress", "pipe:1",
-            str(dest),
-        ]
-    else:
-        cmd = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(source)]
+        job = VideoEncode(
+            source, dest,
+            cpu_codec=[
+                "-c:v", "libx264",
+                "-preset", "slow",
+                "-crf", str(social_crf),
+                "-maxrate", "25M",
+                "-bufsize", "50M",
+                "-keyint_min", str(max(12, gop_size // 2)),
+                "-x264-params", "open-gop=0:scenecut=40:aq-mode=3:aq-strength=1.0",
+            ],
+            # NVENC needs a slightly higher number for a similar size.
+            nvenc_rate=["-cq", str(social_crf + 3), "-b:v", "0", "-maxrate", "25M", "-bufsize", "50M"],
+            filters=filters,
+            downscale=source_width / target_width if target_width else 1.0,
+            maps=["-map", "0:v:0", "-map", "0:a:0?"],
+            shared=[
+                "-profile:v", "high",
+                "-level:v", "4.2",
+                "-pix_fmt", "yuv420p",
+                "-g", str(gop_size),
+                "-flags", "+cgop",
+                "-fps_mode", "cfr",
+            ],
+            output=["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart"],
+        )
 
     will_resize = bool(max_dimension and source_max_dimension > max_dimension)
     if (
@@ -541,89 +559,20 @@ def _optimize_video_to_temp(
             ),
         }
 
-    if not social_compatible and max_dimension:
-        vf = (
-            f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
-            f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
-        )
-        cmd += ["-vf", vf]
-    if social_compatible:
-        pass
-    elif source_codec == "av1":
-        cmd += [
-            "-c:v", "libaom-av1",
-            "-usage", "good",
-            "-cpu-used", "5",
-            "-row-mt", "1",
-            "-crf", "24",
-        ]
-        if bitrate_kbps > 0:
-            cmd += [
-                "-b:v", f"{bitrate_kbps}k",
-                "-maxrate", f"{bitrate_kbps * 2}k",
-                "-bufsize", f"{bitrate_kbps * 4}k",
-            ]
-        else:
-            cmd += ["-b:v", "0"]
-        if extension == ".webm":
-            cmd += ["-c:a", "libopus", "-b:a", "96k"]
-        else:
-            cmd += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
-    elif extension == ".mp4" and source_codec in {"hevc", "h265"}:
-        cmd += [
-            "-c:v", "libx265",
-            "-preset", "slow",
-            "-tag:v", "hvc1",
-        ]
-        if bitrate_kbps > 0:
-            cmd += [
-                "-b:v", f"{bitrate_kbps}k",
-                "-maxrate", f"{bitrate_kbps * 2}k",
-                "-bufsize", f"{bitrate_kbps * 4}k",
-            ]
-        else:
-            cmd += ["-crf", "20"]
-        cmd += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
-    elif extension == ".webm":
-        cmd += [
-            "-c:v", "libvpx-vp9",
-            "-deadline", "good",
-            "-cpu-used", "2",
-            "-row-mt", "1",
-            "-crf", "24",
-        ]
-        if bitrate_kbps > 0:
-            cmd += [
-                "-b:v", f"{bitrate_kbps}k",
-                "-maxrate", f"{bitrate_kbps * 2}k",
-                "-bufsize", f"{bitrate_kbps * 4}k",
-            ]
-        else:
-            cmd += ["-b:v", "0"]
-        cmd += ["-c:a", "libopus", "-b:a", "96k"]
-    else:
-        cmd += [
-            "-c:v", "libx264",
-            "-preset", "slow",
-            "-x264-params", "aq-mode=3:aq-strength=1.0",
-        ]
-        if bitrate_kbps > 0:
-            # The selected value is an average budget. Complex motion may
-            # briefly use up to 2x that budget, avoiding a CBR-like quality
-            # collapse while still producing predictable storage savings.
-            cmd += [
-                "-b:v", f"{bitrate_kbps}k",
-                "-maxrate", f"{bitrate_kbps * 2}k",
-                "-bufsize", f"{bitrate_kbps * 4}k",
-            ]
-        else:
-            cmd += ["-crf", "19"]
-        cmd += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]
     if not social_compatible:
-        cmd += ["-progress", "pipe:1", str(dest)]
+        codec, audio = _optimizer_codec(source_codec, extension, bitrate_kbps)
+        job = VideoEncode(source, dest, cpu_codec=codec, bitrate_kbps=bitrate_kbps, output=audio)
+        if max_dimension:
+            job.filters = [
+                f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
+                f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
+            ]
+            job.downscale = max(1.0, source_max_dimension / max_dimension)
+    job.ten_bit = "10" in str(source_info.get("pixelFormat") or "")
+    job.rotated = bool(source_info.get("rotation"))
 
     try:
-        result = _run_ffmpeg_with_progress(cmd, duration=float(duration or 0), timeout=900, progress=progress)
+        result = run_encode(job, lambda cmd: _run_ffmpeg_with_progress(cmd, duration=float(duration or 0), timeout=900, progress=progress))
         if result != 0 or not dest.exists() or dest.stat().st_size <= 0:
             dest.unlink(missing_ok=True)
             return {"changed": False, "reason": "ffmpeg could not optimize video"}
