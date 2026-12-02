@@ -74,7 +74,7 @@ describe('RemoteClipEditor whole video', () => {
     await flushPromises()
     expect(wrapper.get('.trim-toggle input').element.checked).toBe(false)
     expect(wrapper.findAll('.source-grid input')).toHaveLength(1)
-    expect(wrapper.find('.quality-select').exists()).toBe(false)
+    expect(wrapper.get('.quality-select select').element.value).toBe('original')
     expect(wrapper.get('.load-btn').text()).toBe('Download video')
 
     await wrapper.get('.source-grid input').setValue('https://youtu.be/test')
@@ -88,7 +88,8 @@ describe('RemoteClipEditor whole video', () => {
     const trimming = mount(RemoteClipEditor, options)
     await flushPromises()
     await trimming.get('.trim-toggle input').setValue(true)
-    expect(trimming.find('.quality-select').exists()).toBe(true)
+    expect(trimming.find('.range-toggle').exists()).toBe(true)
+    expect(trimming.get('.quality-select select').element.value).toBe('x-standard')
     expect(trimming.get('.load-btn').text()).toBe('Load selection')
     trimming.unmount()
 
@@ -96,6 +97,24 @@ describe('RemoteClipEditor whole video', () => {
     await flushPromises()
     expect(again.get('.trim-toggle input').element.checked).toBe(true)
     again.unmount()
+    localStorage.clear()
+  })
+})
+
+describe('RemoteClipEditor X-ready without trimming', () => {
+  it('sends the chosen quality for an untrimmed download', async () => {
+    const api = (await import('../api/client')).default
+    localStorage.clear()
+    api.createUploadJob = vi.fn().mockResolvedValue({ id: 'job-x', status: 'probing', sourceUrl: 'https://youtu.be/test' })
+    const wrapper = mount(RemoteClipEditor, { global: { stubs: { TagInput: true, UploadJobProgress: true, RouterLink: true } } })
+    await flushPromises()
+    await wrapper.get('.quality-select select').setValue('x-standard')
+    expect(wrapper.get('.trim-toggle').text()).toContain('first 140s')
+    await wrapper.get('.source-grid input').setValue('https://youtu.be/test')
+    await wrapper.get('.load-btn').trigger('click')
+    await flushPromises()
+    expect(api.createUploadJob.mock.calls[0][0]).toEqual({ kind: 'remote_clip', sourceUrl: 'https://youtu.be/test', wholeVideo: true, profile: 'x-standard' })
+    wrapper.unmount()
     localStorage.clear()
   })
 })

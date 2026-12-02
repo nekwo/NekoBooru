@@ -50,7 +50,7 @@ class CreateUploadJobRequest(BaseModel):
     sourceUrl: str | None = None
     selection: OpenSelectionRequest | None = None
     profile: str = "x-standard"
-    wholeVideo: bool = False  # download at original quality without a preview; ignores selection and profile
+    wholeVideo: bool = False  # no preview or trimming; ignores selection (X-ready still stops at its limit)
     filename: str | None = None
     size: int | None = None
     mimeType: str | None = None

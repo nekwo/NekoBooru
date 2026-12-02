@@ -284,7 +284,7 @@ class UploadJobApiTests(unittest.TestCase):
              patch(f"{runners}._run_ffmpeg", side_effect=ffmpeg), \
              patch(f"{runners}.get_video_info", return_value=info), \
              patch(f"{runners}.subprocess.run") as decode_check:
-            response = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "wholeVideo": True})
+            response = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "profile": "original", "wholeVideo": True})
             self.assertEqual(response.status_code, 202, response.text)
             job = self._wait_for(response.json()["id"], {"render_ready", "failed"})
 
@@ -299,6 +299,46 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertIn("copy", commands[0])
         run_sample.assert_not_awaited()
         decode_check.assert_not_called()
+
+    def test_whole_video_job_can_be_x_ready(self):
+        from unittest.mock import AsyncMock
+
+        runners = "app.services.upload_job_runners"
+        # (provider duration, real duration, expected end): corrected to the file, capped at the X limit.
+        for reported, measured, expected_end in [(19.0, 19.021, 19_021), (140.0, 140.3, 140_000), (300.0, 143.0, 140_000)]:
+            with self.subTest(reported=reported):
+                commands = []
+
+                def download(_url, directory, prefix, *_args, **_kwargs):
+                    path = directory / f"{prefix}.mp4"
+                    path.write_bytes(b"video")
+                    return path
+
+                def ffmpeg(cmd, *_args):
+                    commands.append(cmd)
+                    if cmd[-1] != os.devnull:
+                        Path(cmd[-1]).write_bytes(b"video")
+
+                metadata = {**self._metadata(), "duration": reported, "durationMs": round(reported * 1000)}
+                with patch("app.services.upload_jobs._probe_source", return_value=metadata), \
+                     patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
+                     patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
+                     patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+                     patch(f"{runners}._download_section", side_effect=download), \
+                     patch(f"{runners}._run_ffmpeg", side_effect=ffmpeg), \
+                     patch(f"{runners}.get_video_info", return_value={"width": 1280, "height": 720, "duration": measured}), \
+                     patch(f"{runners}._verify_video", return_value={"width": 1280, "height": 720}) as verify:
+                    response = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "profile": "x-standard", "wholeVideo": True})
+                    self.assertEqual(response.status_code, 202, response.text)
+                    job = self._wait_for(response.json()["id"], {"render_ready", "failed"})
+
+                self.assertEqual(job["status"], "render_ready", job)
+                self.assertEqual(job["profile"], "x-standard")
+                self.assertEqual(job["selection"], {"startMs": 0, "endMs": expected_end})
+                self.assertEqual(verify.call_args.args[1], expected_end / 1000)
+                self.assertTrue(verify.call_args.kwargs["strict_x"])
+                self.assertEqual(len(commands), 2)
+                run_sample.assert_not_awaited()
 
     def test_render_stages_match_the_profile(self):
         from app.services.upload_job_runners import _render_stages

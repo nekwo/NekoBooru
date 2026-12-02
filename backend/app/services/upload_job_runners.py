@@ -648,8 +648,14 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
                 ORIGINAL_MAX_BYTES if profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
             )
-        if untrimmed and not cached:
-            _, end_ms, duration = await _measure_preview_source(job_id, source, downloaded, 0, source["durationMs"], end_ms)
+        if not cached and (untrimmed or source.get("wholeVideo")):
+            # No preview has corrected the provider's rounded duration yet.
+            _, end_ms, _ = await _measure_preview_source(job_id, source, downloaded, pad_start, pad_end, end_ms)
+            limit = jobs.clip_limit_ms(profile)
+            if limit is not None and end_ms - start_ms > limit:
+                end_ms = start_ms + limit
+                await jobs.update_job(job_id, selection_end_ms=end_ms)
+            duration = (end_ms - start_ms) / 1000
         landscape = int(source.get("width") or 16) >= int(source.get("height") or 9)
         final_part = directory / "final.part.mp4"
         final_path = directory / "final.mp4"

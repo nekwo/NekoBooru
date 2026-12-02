@@ -415,7 +415,7 @@ async def create_remote_job(source_url: str, selection: dict | None, profile: st
         raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
     if whole_video:
         # Nothing to trim, so nothing to preview: the probe goes straight to the render.
-        profile, selection = "original", {"startMs": 0}
+        selection = {"startMs": 0}
     async with async_session() as session:
         if idempotency_key:
             existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))

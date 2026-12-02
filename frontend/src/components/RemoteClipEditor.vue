@@ -29,10 +29,10 @@
       <label class="loop-toggle trim-toggle">
         <input v-model="trim" type="checkbox" :disabled="busy || restoring" @change="rememberTrim" />
         Trim the video
-        <span v-if="!trim">· off: downloads the whole video at original quality</span>
+        <span v-if="!trim">· off: {{ wholeProfile === 'original' ? 'downloads the whole video' : `saves up to the first ${X_LIMIT_MS / 1000}s, ready for X` }}</span>
       </label>
-      <label v-if="trim" class="quality-select">Quality
-        <select v-model="renderProfile" :disabled="busy || restoring">
+      <label class="quality-select">Quality
+        <select v-model="quality" :disabled="busy || restoring">
           <option value="x-standard">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
           <option value="original">Original ({{ originalLabel }}, full length)</option>
         </select>
@@ -169,6 +169,8 @@ const startMs = ref(0)
 const endMs = ref(30_000)
 const useRange = ref(false)
 const renderProfile = ref('x-standard')
+// The quality of an untrimmed download; renderProfile belongs to the trim and preview flow.
+const wholeProfile = ref('original')
 // Off by default: most videos are wanted whole, and trimming costs a preview encode.
 const trim = ref(localStorage.getItem(TRIM_KEY) === '1')
 const job = ref(null)
@@ -188,6 +190,10 @@ let events = null
 let uploaderTagJobId = null
 let pollTimer = null
 
+const quality = computed({
+  get: () => (trim.value ? renderProfile.value : wholeProfile.value),
+  set: value => { (trim.value ? renderProfile : wholeProfile).value = value },
+})
 const showRange = computed(() => useRange.value && trim.value)
 const busy = computed(() => ['probing', 'sampling', 'rendering', 'publishing'].includes(job.value?.status))
 const provider = computed(() => job.value?.source?.provider || detectProvider(sourceUrl.value))
@@ -263,7 +269,7 @@ async function loadSelection() {
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
         ...(!trim.value
-          ? { wholeVideo: true, profile: 'original' }
+          ? { wholeVideo: true, profile: wholeProfile.value }
           : { selection: useRange.value ? { startMs: startMs.value, endMs: endMs.value } : { startMs: 0 }, profile: renderProfile.value }),
       }, key)
       localStorage.setItem(STORAGE_KEY, job.value.id)
@@ -457,6 +463,7 @@ onMounted(async () => {
     if (restored.profile === 'original') renderProfile.value = 'original'
     // A job still in progress keeps the controls it was started with.
     if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(restored.status)) trim.value = !restored.source?.wholeVideo
+    if (restored.source?.wholeVideo) wholeProfile.value = restored.profile
     connectEvents(saved)
   } catch {
     localStorage.removeItem(STORAGE_KEY)
