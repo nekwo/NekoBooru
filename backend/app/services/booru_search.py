@@ -105,7 +105,7 @@ def _retry_after(value: str | None) -> float | None:
     return max(0.0, seconds)
 
 
-async def _request(params: dict[str, str | int], timeout: float, site: str) -> httpx.Response:
+async def _request(params: dict[str, str | int], timeout: float | httpx.Timeout, site: str) -> httpx.Response:
     # Credentials travel only inside httpx params - never formatted into a URL
     # string by this service - and booru_suggest's httpx log filter redacts
     # api_key from the request line httpx logs.
@@ -117,6 +117,8 @@ async def _request(params: dict[str, str | int], timeout: float, site: str) -> h
             follow_redirects=True,
         ) as client:
             response = await client.get(url, params=params)
+    except httpx.ReadTimeout as exc:
+        raise UpstreamError(f"{label} is responding too slowly, try again later") from exc
     except httpx.HTTPError as exc:
         raise UpstreamError(f"{label} could not be reached") from exc
     status = response.status_code
@@ -132,7 +134,7 @@ async def _request(params: dict[str, str | int], timeout: float, site: str) -> h
     return response
 
 
-async def _fetch_json(params: dict[str, str | int], timeout: float, *, site: str = "gelbooru"):
+async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout, *, site: str = "gelbooru"):
     response = await _request(params, timeout, site)
     if not response.content.strip():
         return None
@@ -180,7 +182,13 @@ def _gelbooru_total(payload) -> int | None:
         return None
 
 
-async def gelbooru_search_page(tags: str, page: int, limit: int, *, timeout: float = DEFAULT_TIMEOUT) -> dict:
+async def gelbooru_search_page(
+    tags: str,
+    page: int,
+    limit: int,
+    *,
+    timeout: float | httpx.Timeout = site_imports.GELBOORU_TIMEOUT,
+) -> dict:
     params = _dapi_params(tags, page, limit)
     payload = await _fetch_json({**params, **_auth_params()}, timeout, site="gelbooru")
     return {
@@ -309,7 +317,11 @@ async def in_library_lookup(
     return {"found": found}
 
 
-async def gelbooru_categories(tags: list[str], *, timeout: float = DEFAULT_TIMEOUT) -> dict:
+async def gelbooru_categories(
+    tags: list[str],
+    *,
+    timeout: float | httpx.Timeout = site_imports.GELBOORU_TIMEOUT,
+) -> dict:
     names = list(dict.fromkeys(str(tag or "").strip() for tag in tags or []))
     names = [name for name in names if name]
     if not names:

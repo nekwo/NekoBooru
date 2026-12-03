@@ -438,6 +438,10 @@ class BooruSearchTests(unittest.TestCase):
         with self.assertRaises(booru_search.UpstreamError) as raised:
             fetch(error=httpx.ConnectError("down"))
         self.assertIsNone(raised.exception.status)
+        self.assertIn("could not be reached", str(raised.exception))
+        with self.assertRaises(booru_search.UpstreamError) as raised:
+            fetch(error=httpx.ReadTimeout("slow"))
+        self.assertIn("Gelbooru is responding too slowly", str(raised.exception))
 
     def test_retry_after_parsing(self):
         from email.utils import formatdate
@@ -534,7 +538,7 @@ class BooruSearchTests(unittest.TestCase):
         names, auth, timeout = resolver.await_args.args
         self.assertEqual(names, ["templus", "azur_lane", "solo"])
         self.assertEqual(auth, {"user_id": "10", "api_key": "secret-key"})
-        self.assertEqual(timeout, booru_search.DEFAULT_TIMEOUT)
+        self.assertEqual(timeout, site_imports.GELBOORU_TIMEOUT)
 
     def test_gelbooru_categories_use_the_real_batching_and_errors(self):
         from app.services import booru_search, site_imports

@@ -190,6 +190,33 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual(client.calls[0][0], "https://gelbooru.com/index.php")
         self.assertEqual(client.calls[0][1]["api_key"], "secret")
 
+    def test_a_slow_gelbooru_is_waited_for_and_told_apart_from_an_unreachable_one(self):
+        import httpx
+        from app.services import site_imports
+
+        real_client = httpx.AsyncClient
+        for error, message in (
+            (httpx.ReadTimeout, "responding too slowly"),
+            (httpx.ConnectTimeout, "could not be reached"),
+            (httpx.ConnectError, "could not be reached"),
+        ):
+            seen = []
+
+            def fail(request):
+                seen.append(request.extensions["timeout"])
+                raise error("failed", request=request)
+
+            def client(**kwargs):
+                return real_client(transport=httpx.MockTransport(fail), **kwargs)
+
+            with self.subTest(error=error.__name__), patch.object(
+                site_imports, "gelbooru_credentials", return_value=("10", "secret")
+            ), patch.object(site_imports.httpx, "AsyncClient", client):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    asyncio.run(site_imports.gelbooru_post_for_import(123))
+                self.assertEqual(seen[0]["read"], 30.0)
+                self.assertEqual(seen[0]["connect"], 10.0)
+
 
 if __name__ == "__main__":
     unittest.main()

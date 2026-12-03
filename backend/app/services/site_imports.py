@@ -12,6 +12,9 @@ from .booru_suggest import gelbooru_credentials
 GELBOORU = "https://gelbooru.com"
 USER_AGENT = "NekoBooru/1.0 (Gelbooru original importer)"
 DEFAULT_TIMEOUT = 10.0
+# Gelbooru can take 20 s and more to answer when it is busy; a host that does
+# not even accept the connection still fails fast. booru_search uses it too.
+GELBOORU_TIMEOUT = httpx.Timeout(30.0, connect=DEFAULT_TIMEOUT)
 TAG_TYPE_TO_CATEGORY = {
     0: "general",
     1: "artist",
@@ -33,7 +36,7 @@ def _rows(payload, key: str) -> list[dict]:
     return [row for row in (rows or []) if isinstance(row, dict)]
 
 
-async def _fetch_json(params: dict[str, str | int], timeout: float):
+async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout):
     # booru_suggest installs an httpx logging filter that redacts api_key. Use
     # params separately as well, so credentials never become a string built or
     # logged by this service. httpx's CA bundle is also more reliable than the
@@ -45,6 +48,8 @@ async def _fetch_json(params: dict[str, str | int], timeout: float):
             follow_redirects=True,
         ) as client:
             response = await client.get(f"{GELBOORU}/index.php", params=params)
+    except httpx.ReadTimeout as exc:
+        raise RuntimeError("Gelbooru is responding too slowly, try again later") from exc
     except httpx.HTTPError as exc:
         raise RuntimeError("Gelbooru could not be reached") from exc
     if response.status_code in {401, 403}:
@@ -74,7 +79,7 @@ def _safety(rating: str) -> str:
     return "safe"
 
 
-async def gelbooru_post_for_import(post_id: int, *, timeout: float = DEFAULT_TIMEOUT) -> dict:
+async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeout = GELBOORU_TIMEOUT) -> dict:
     """Return the exact file URL and source-provided tags for one Gelbooru post."""
     if post_id <= 0:
         raise ValueError("Invalid Gelbooru post ID")
@@ -119,7 +124,7 @@ _TAG_CATEGORY_TTL = 24 * 60 * 60
 _tag_category_cache: dict[str, tuple[float, str]] = {}
 
 
-async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float) -> dict[str, str]:
+async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float | httpx.Timeout) -> dict[str, str]:
     now = time.monotonic()
     categories = {tag: "general" for tag in tags}
     unknown = []
@@ -190,7 +195,7 @@ async def gelbooru_search_for_import(
     offset: int,
     ids: list[int],
     *,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
 ) -> dict:
     """Original files and tags for the posts one Gelbooru search page shows.
 
