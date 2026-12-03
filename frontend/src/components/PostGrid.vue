@@ -114,7 +114,7 @@ function disconnectObserver() {
 <style scoped>
 .post-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(180px * var(--thumb-scale, 1))), 1fr));
   gap: 0.75rem;
   transition: opacity 0.15s;
 }
@@ -174,7 +174,7 @@ function disconnectObserver() {
 
 @media (max-width: 768px) {
   .post-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(140px * var(--thumb-scale, 1))), 1fr));
     gap: 0.5rem;
   }
 
@@ -186,7 +186,7 @@ function disconnectObserver() {
 
 @media (max-width: 480px) {
   .post-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(var(--thumb-phone-columns, 3), 1fr);
     gap: 0.35rem;
   }
 
@@ -199,7 +199,7 @@ function disconnectObserver() {
 
 @media (max-width: 360px) {
   .post-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(var(--thumb-phone-columns, 2), 1fr);
   }
 }
 </style>

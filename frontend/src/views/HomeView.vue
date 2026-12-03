@@ -1,5 +1,5 @@
 <template>
-  <div class="home-view">
+  <div class="home-view" :style="gridStyle">
     <div class="toolbar">
       <div class="result-count">
         <span :class="{ 'loading-fade': loading }">{{ booru.resultCountLabel }}</span>
@@ -52,6 +52,14 @@
             <option value="asc">Oldest first</option>
           </select>
         </div>
+        <ThumbZoom
+          :percent="percent"
+          :can-zoom-in="canZoomIn"
+          :can-zoom-out="canZoomOut"
+          @zoom-in="zoomIn"
+          @zoom-out="zoomOut"
+          @reset="resetZoom"
+        />
       </div>
     </div>
 
@@ -150,6 +158,7 @@
 import { computed, nextTick, onActivated, onDeactivated, onMounted, toRef } from 'vue'
 import PostGrid from '../components/PostGrid.vue'
 import Pagination from '../components/Pagination.vue'
+import ThumbZoom from '../components/ThumbZoom.vue'
 import BooruResults from '../components/remote/BooruResults.vue'
 import ImportCard from '../components/remote/ImportCard.vue'
 import BatchPanel from '../components/batch/BatchPanel.vue'
@@ -170,9 +179,11 @@ import { useBatchAiTagging } from '../composables/useBatchAiTagging'
 import { useBatchPostEdits } from '../composables/useBatchPostEdits'
 import { useBatchMediaOptimize } from '../composables/useBatchMediaOptimize'
 import { usePostSemanticAnalysis } from '../composables/usePostSemanticAnalysis'
+import { useThumbZoom } from '../composables/useThumbZoom'
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()
+const { percent, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom, gridStyle } = useThumbZoom()
 // Booru search (docs/booru-search-plan.md section 4) only exists for users
 // with canBrowseBoorus; without it this view renders exactly as it always has.
 const browser = usePostBrowser({ offerDefaultPerPage: computed(() => authStore.canBrowseBoorus) })
@@ -384,6 +395,7 @@ onMounted(() => {
 
   .toolbar-controls {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 

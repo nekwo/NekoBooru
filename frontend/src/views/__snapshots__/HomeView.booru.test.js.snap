@@ -21,6 +21,7 @@ exports[`HomeView with booru search switched off > renders the same batch panel 
           <option data-v-b4e148ca="" value="desc">Newest first</option>
           <option data-v-b4e148ca="" value="asc">Oldest first</option>
         </select></div>
+      <div data-v-2d073d3f="" data-v-b4e148ca="" class="thumb-zoom" role="group" aria-label="Thumbnail size"><button data-v-2d073d3f="" type="button" title="Smaller thumbnails" aria-label="Smaller thumbnails">−</button><button data-v-2d073d3f="" type="button" class="zoom-level" title="Reset thumbnail size" aria-label="Thumbnail size 100%, reset">100%</button><button data-v-2d073d3f="" type="button" title="Larger thumbnails" aria-label="Larger thumbnails">+</button></div>
     </div>
   </div>
   <div data-v-039dc986="" data-v-b4e148ca="" class="pagination"><button data-v-039dc986="" class="btn btn-secondary" disabled=""> ❮ Prev </button>
@@ -247,6 +248,7 @@ exports[`HomeView with booru search switched off > renders the same home view DO
           <option data-v-b4e148ca="" value="desc">Newest first</option>
           <option data-v-b4e148ca="" value="asc">Oldest first</option>
         </select></div>
+      <div data-v-2d073d3f="" data-v-b4e148ca="" class="thumb-zoom" role="group" aria-label="Thumbnail size"><button data-v-2d073d3f="" type="button" title="Smaller thumbnails" aria-label="Smaller thumbnails">−</button><button data-v-2d073d3f="" type="button" class="zoom-level" title="Reset thumbnail size" aria-label="Thumbnail size 100%, reset">100%</button><button data-v-2d073d3f="" type="button" title="Larger thumbnails" aria-label="Larger thumbnails">+</button></div>
     </div>
   </div>
   <div data-v-039dc986="" data-v-b4e148ca="" class="pagination"><button data-v-039dc986="" class="btn btn-secondary" disabled=""> ❮ Prev </button>
