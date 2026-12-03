@@ -26,21 +26,21 @@ exports[`HomeView with booru search switched off > renders the same batch panel 
   <div data-v-039dc986="" data-v-b4e148ca="" class="pagination"><button data-v-039dc986="" class="btn btn-secondary" disabled=""> ❮ Prev </button>
     <div data-v-039dc986="" class="page-info"> 🐾 Page 1 of 1 🐾 </div><button data-v-039dc986="" class="btn btn-secondary" disabled=""> Next ❯ </button>
   </div>
-  <div data-v-5d924abb="" data-v-b4e148ca="" class="post-grid"><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected">
+  <div data-v-5d924abb="" data-v-b4e148ca="" class="post-grid"><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/1.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
         <div data-v-a46cdd76="" class="select-check on" aria-hidden="true"><span data-v-a46cdd76="">✓</span></div>
       </div>
-    </a><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected">
+    </a><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/2.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
         <div data-v-a46cdd76="" class="select-check on" aria-hidden="true"><span data-v-a46cdd76="">✓</span></div>
       </div>
-    </a><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected">
+    </a><a data-v-a46cdd76="" data-v-5d924abb="" class="post-card selectable selected" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/3.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->
@@ -249,21 +249,21 @@ exports[`HomeView with booru search switched off > renders the same home view DO
   <div data-v-039dc986="" data-v-b4e148ca="" class="pagination"><button data-v-039dc986="" class="btn btn-secondary" disabled=""> ❮ Prev </button>
     <div data-v-039dc986="" class="page-info"> 🐾 Page 1 of 1 🐾 </div><button data-v-039dc986="" class="btn btn-secondary" disabled=""> Next ❯ </button>
   </div>
-  <div data-v-5d924abb="" data-v-b4e148ca="" class="post-grid"><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/1" class="post-card">
+  <div data-v-5d924abb="" data-v-b4e148ca="" class="post-grid"><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/1" class="post-card" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/1.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
       </div>
-    </a><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/2" class="post-card">
+    </a><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/2" class="post-card" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/2.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
         <!--v-if-->
       </div>
-    </a><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/3" class="post-card">
+    </a><a data-v-a46cdd76="" data-v-5d924abb="" href="/post/3" class="post-card" style="aspect-ratio: 1; width: 100%;">
       <div data-v-a46cdd76="" class="thumb-container"><img data-v-a46cdd76="" src="/thumb/3.webp" loading="lazy">
         <!--v-if-->
         <!--v-if-->

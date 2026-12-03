@@ -409,7 +409,7 @@ h2 {
   background: var(--bg-tertiary);
 }
 
-.dup-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.dup-thumb img { width: 100%; height: 100%; object-fit: contain; }
 
 .loading, .error {
   text-align: center;

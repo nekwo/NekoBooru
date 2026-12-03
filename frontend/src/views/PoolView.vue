@@ -17,6 +17,7 @@
         v-for="(post, index) in pool.posts"
         :key="post.id"
         class="pool-post"
+        :style="thumbFrameStyle(mediaRatio(post.width, post.height))"
         draggable="true"
         @dragstart="onDragStart(index)"
         @dragover.prevent
@@ -61,6 +62,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/client'
+import { mediaRatio, thumbFrameStyle } from '../utils/thumbFrame.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -190,7 +192,7 @@ async function onDrop(targetIndex) {
 
 .pool-post {
   position: relative;
-  aspect-ratio: 1;
+  place-self: center;
   background: var(--bg-secondary);
   border-radius: 0.5rem;
   overflow: hidden;
@@ -202,9 +204,11 @@ async function onDrop(targetIndex) {
 }
 
 .pool-post img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .remove-btn {

@@ -3,6 +3,7 @@
     :href="selectMode ? undefined : `/post/${post.id}`"
     class="post-card"
     :class="{ selectable: selectMode, selected }"
+    :style="frameStyle"
     @click="onClick"
     @pointerdown="onPointerDown"
     @pointerup="clearHoldTimer"
@@ -15,6 +16,7 @@
         :src="post.thumbUrl"
         :alt="post.filename"
         loading="lazy"
+        @load="onThumbLoad"
         @error="onImageError"
       />
       <div v-if="isVideo" class="badge video-badge">&#9658;</div>
@@ -30,6 +32,7 @@
 <script setup>
 import { computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { useThumbFrame } from '../composables/useThumbFrame.js'
 
 const props = defineProps({
   post: {
@@ -48,6 +51,7 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post'])
 const router = useRouter()
+const { frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 
 const isVideo = computed(() => ['.webm', '.mp4'].includes(props.post.extension))
 const isGif = computed(() => props.post.extension === '.gif')
@@ -106,19 +110,19 @@ function onImageError(e) {
 <style scoped>
 .post-card {
   display: block;
+  position: relative;
   background: var(--bg-secondary);
   border-radius: 0.75rem;
   overflow: hidden;
   transition: transform 0.2s, box-shadow 0.2s;
-  border: 2px solid transparent;
+  /* Width and aspect ratio come from useThumbFrame. */
+  place-self: center;
   content-visibility: auto;
-  contain-intrinsic-size: 180px 180px;
 }
 
 .post-card:hover {
   transform: translateY(-4px) rotate(-0.5deg);
-  box-shadow: 0 8px 24px var(--shadow);
-  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 24px var(--shadow);
 }
 
 .post-card.selectable:hover {
@@ -126,8 +130,7 @@ function onImageError(e) {
 }
 
 .post-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 4px var(--accent);
 }
 
 .select-check {
@@ -154,8 +157,8 @@ function onImageError(e) {
 }
 
 .thumb-container {
-  position: relative;
-  aspect-ratio: 1;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--bg-tertiary);
 }
@@ -163,12 +166,7 @@ function onImageError(e) {
 .thumb-container img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.3s;
-}
-
-.post-card:hover .thumb-container img {
-  transform: scale(1.05);
+  object-fit: contain;
 }
 
 .badge {

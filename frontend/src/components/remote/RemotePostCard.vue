@@ -2,6 +2,7 @@
   <div
     class="remote-card"
     :class="{ selectable: selectMode, selected, unavailable: Boolean(post.unavailable) }"
+    :style="frameStyle"
     role="button"
     tabindex="0"
     :aria-label="`${siteLabel} post ${post.id}`"
@@ -22,6 +23,7 @@
         :referrerpolicy="referrerPolicy"
         loading="lazy"
         draggable="false"
+        @load="onThumbLoad"
         @error="onThumbError"
       />
       <div v-else class="thumb-placeholder">
@@ -49,6 +51,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useThumbFrame } from '../../composables/useThumbFrame.js'
 import { adapterFor } from '../../remote/adapters/index.js'
 import { imageReferrerPolicy, siteById } from '../../remote/types.js'
 
@@ -73,6 +76,7 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'open'])
 
+const { frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 const failed = ref(false)
 const siteLabel = computed(() => siteById(props.post.site)?.label || props.post.site)
 const referrerPolicy = computed(() => imageReferrerPolicy(props.post.site))
@@ -154,17 +158,16 @@ onBeforeUnmount(clearHoldTimer)
   overflow: hidden;
   cursor: pointer;
   transition: transform 0.2s, box-shadow 0.2s;
-  border: 2px solid transparent;
+  /* Width and aspect ratio come from useThumbFrame. */
+  place-self: center;
   content-visibility: auto;
-  contain-intrinsic-size: 180px 180px;
   user-select: none;
 }
 
 .remote-card:hover,
 .remote-card:focus-visible {
   transform: translateY(-4px) rotate(0.5deg);
-  box-shadow: 0 8px 24px var(--shadow);
-  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 24px var(--shadow);
   outline: none;
 }
 
@@ -173,13 +176,12 @@ onBeforeUnmount(clearHoldTimer)
 }
 
 .remote-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 4px var(--accent);
 }
 
 .thumb-container {
-  position: relative;
-  aspect-ratio: 1;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--bg-tertiary);
 }
@@ -187,12 +189,7 @@ onBeforeUnmount(clearHoldTimer)
 .thumb-container img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.3s;
-}
-
-.remote-card:hover .thumb-container img {
-  transform: scale(1.05);
+  object-fit: contain;
 }
 
 .thumb-placeholder {
