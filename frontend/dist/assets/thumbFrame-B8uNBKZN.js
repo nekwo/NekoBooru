@@ -1,0 +1,1 @@
+function a(n,t){return n>0&&t>0?n/t:null}function o(n){const t=Math.min(2.2,Math.max(.45,n||1));return{aspectRatio:String(Number(t.toFixed(4))),width:`${Number((Math.min(1,t)*100).toFixed(2))}%`}}export{a as m,o as t};
