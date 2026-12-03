@@ -45,6 +45,13 @@
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
         <span v-if="selected">&#10003;</span>
       </div>
+      <ThumbPreview
+        v-if="post.thumbUrl && !failed"
+        :thumb-src="post.thumbUrl"
+        :full-src="previewSrc"
+        :ratio="ratio"
+        :referrer-policy="referrerPolicy"
+      />
     </div>
   </div>
 </template>
@@ -54,6 +61,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useThumbFrame } from '../../composables/useThumbFrame.js'
 import { adapterFor } from '../../remote/adapters/index.js'
 import { imageReferrerPolicy, siteById } from '../../remote/types.js'
+import ThumbPreview from '../ThumbPreview.vue'
 
 // One booru post in the home grid. Same hold/shift/pointer contract as
 // PostCard.vue, but every payload is the post's string key ('danbooru:123')
@@ -76,10 +84,16 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'open'])
 
-const { frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
+const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 const failed = ref(false)
 const siteLabel = computed(() => siteById(props.post.site)?.label || props.post.site)
 const referrerPolicy = computed(() => imageReferrerPolicy(props.post.site))
+// The mid-size copy when the booru has one; a gif's copy is a still, so play the original.
+const previewSrc = computed(() => {
+  const { mediaType, sampleUrl, fileUrl } = props.post
+  if (mediaType === 'gif') return fileUrl || sampleUrl
+  return sampleUrl || (mediaType === 'image' ? fileUrl : null)
+})
 const siteShort = computed(() => SHORT_LABELS[props.post.site] || props.post.site)
 const unavailableText = computed(() => UNAVAILABLE_TEXT[props.post.unavailable] || 'Unavailable')
 

@@ -25,6 +25,7 @@
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
         <span v-if="selected">&#10003;</span>
       </div>
+      <ThumbPreview :thumb-src="post.thumbUrl" :full-src="isVideo ? null : post.contentUrl" :ratio="ratio" />
     </div>
   </a>
 </template>
@@ -33,6 +34,7 @@
 import { computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useThumbFrame } from '../composables/useThumbFrame.js'
+import ThumbPreview from './ThumbPreview.vue'
 
 const props = defineProps({
   post: {
@@ -51,7 +53,7 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post'])
 const router = useRouter()
-const { frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
+const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 
 const isVideo = computed(() => ['.webm', '.mp4'].includes(props.post.extension))
 const isGif = computed(() => props.post.extension === '.gif')
