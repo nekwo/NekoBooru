@@ -114,7 +114,9 @@ function disconnectObserver() {
 <style scoped>
 .post-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(180px * var(--thumb-scale, 1))), 1fr));
+  /* Fixed widths, not 1fr: stretched columns would swallow small zoom steps. */
+  grid-template-columns: repeat(auto-fill, min(100%, calc(180px * var(--thumb-scale, 1))));
+  justify-content: space-evenly;
   gap: 0.75rem;
   transition: opacity 0.15s;
 }
@@ -174,7 +176,7 @@ function disconnectObserver() {
 
 @media (max-width: 768px) {
   .post-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(140px * var(--thumb-scale, 1))), 1fr));
+    grid-template-columns: repeat(auto-fill, min(100%, calc(140px * var(--thumb-scale, 1))));
     gap: 0.5rem;
   }
 
