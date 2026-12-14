@@ -267,7 +267,7 @@ function parseTags() {
   if (els.includeTweetTag.checked && booruTag && !tags.includes(booruTag)) {
     tags.push(booruTag)
   }
-  const usernameTag = twitterUsernameTag()
+  const usernameTag = uploaderUsernameTag()
   if (els.includeTweetUsername.checked && usernameTag && !tags.includes(usernameTag)) {
     tags.push(usernameTag)
   }

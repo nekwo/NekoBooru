@@ -181,6 +181,7 @@ window.addEventListener(
         mediaUrl: mediaUrlFromElement(media),
         mediaType: media?.tagName === 'VIDEO' ? 'video' : media?.tagName === 'IMG' ? 'image' : '',
         postUrl,
+        instagramUsername: instagramUsernameFromElement(stack[0], location.href),
       })
     } catch {
       // Extension context may be reloading; ignore.

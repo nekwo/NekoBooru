@@ -7,6 +7,7 @@ const pageUrl = params.get('page') || ''
 const mediaType = params.get('type') || 'image'
 const xTweetId = params.get('xTweetId') || tweetIdFromUrl(pageUrl) || tweetIdFromUrl(srcUrl)
 const xTweetUsername = params.get('xTweetUsername') || tweetUsernameFromUrl(pageUrl) || tweetUsernameFromUrl(srcUrl)
+const instagramUsername = params.get('instagramUsername') || instagramUsernameFromUrl(pageUrl)
 const xMediaIndex = parseXMediaIndex(params.get('xMediaIndex')) ?? xMediaIndexFromUrl(pageUrl) ?? xMediaIndexFromUrl(srcUrl)
 // 'link' when src is a page URL the server should fetch (yt-dlp), not direct
 // media to preview inline (e.g. an X tweet whose <video> is a blob URL).
@@ -397,9 +398,11 @@ function booruPostTag() {
   return site ? `${site.siteId}_${site.postId}` : ''
 }
 
-function twitterUsernameTag() {
+// The poster's account: twitter_user_<name> from X, instagram_user_<name> from Instagram.
+function uploaderUsernameTag() {
   const username = normalizeTag(xTweetUsername).replace(/[^a-z0-9_]/g, '')
-  return username ? `twitter_user_${username}` : ''
+  if (username) return `twitter_user_${username}`
+  return instagramUserTag(instagramUsername)
 }
 
 function selectedSourceUrl() {

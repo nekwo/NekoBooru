@@ -118,6 +118,8 @@ let lastHasVideo = false
 let lastPostUrl = ''
 let lastMediaUrl = ''
 let lastMediaType = ''
+// The Instagram post author under the last right-click, read from the page.
+let lastInstagramUsername = ''
 let menuCreateInProgress = false
 let menuCreatePending = false
 const xMediaCache = new Map()
@@ -134,6 +136,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     lastPostUrl = (typeof msg.postUrl === 'string' && msg.postUrl) || sender.tab?.url || ''
     lastMediaUrl = typeof msg.mediaUrl === 'string' ? msg.mediaUrl : ''
     lastMediaType = typeof msg.mediaType === 'string' ? msg.mediaType : ''
+    lastInstagramUsername = typeof msg.instagramUsername === 'string' ? msg.instagramUsername : ''
     const captured = capturedXMediaFromPage(lastPostUrl, lastMediaUrl, lastMediaType)
     if (captured) cacheXMedia([captured])
     return
@@ -573,6 +576,8 @@ async function handleContextMenuClick(info, tab) {
     if (xTweetId) params.set('xTweetId', xTweetId)
     const xTweetUsername = tweetUsernameFromUrl(target)
     if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
+    const instagramUsername = instagramUsernameFromUrl(target) || lastInstagramUsername
+    if (instagramUsername) params.set('instagramUsername', instagramUsername)
     const xMediaIndex = xMediaIndexFromUrl(target)
     if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
     if (tab?.id != null) params.set('sourceTabId', String(tab.id))
@@ -597,6 +602,8 @@ async function handleContextMenuClick(info, tab) {
   if (xTweetId) params.set('xTweetId', xTweetId)
   const xTweetUsername = tweetUsernameFromUrl(sourcePageUrl)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
+  const instagramUsername = instagramUsernameFromUrl(sourcePageUrl) || lastInstagramUsername
+  if (instagramUsername) params.set('instagramUsername', instagramUsername)
   const xMediaIndex = xMediaIndexFromUrl(sourcePageUrl)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (tab?.id != null) params.set('sourceTabId', String(tab.id))
@@ -618,6 +625,8 @@ async function openUploadFromMessage(msg, sender) {
   if (xTweetId) params.set('xTweetId', xTweetId)
   const xTweetUsername = msg.xTweetUsername || tweetUsernameFromUrl(msg.page || target)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
+  const instagramUsername = msg.instagramUsername || instagramUsernameFromUrl(msg.page || target)
+  if (instagramUsername) params.set('instagramUsername', instagramUsername)
   const xMediaIndex = Number.isInteger(msg.xMediaIndex)
     ? msg.xMediaIndex
     : xMediaIndexFromUrl(msg.page || target)
