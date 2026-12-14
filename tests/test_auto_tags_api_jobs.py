@@ -139,7 +139,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         # Flat images all hash alike, so the two posts are near-duplicates.
         self._upload_image_post(tags=[
-            "gelbooru_14244262", "twitter_2112787051968172404", "twitter_user_someone", "itsumi_erika",
+            "gelbooru_14244262", "twitter_2112787051968172404", "twitter_user_someone", "instagram_user_someone",
+            "itsumi_erika",
         ])
         target = self._upload_image_post()
 
@@ -155,7 +156,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         tags = self.client.get(f"/api/posts/{target['id']}").json()["tags"]
         self.assertIn("itsumi_erika", tags)
-        for source_id in ("gelbooru_14244262", "twitter_2112787051968172404", "twitter_user_someone"):
+        for source_id in ("gelbooru_14244262", "twitter_2112787051968172404", "twitter_user_someone",
+                          "instagram_user_someone"):
             self.assertNotIn(source_id, tags)
 
     def test_near_hash_of_a_different_shape_is_not_inherited_from(self):

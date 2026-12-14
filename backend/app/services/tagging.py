@@ -16,6 +16,17 @@ from sqlalchemy.orm import selectinload
 from ..models import Post, Tag, TagAlias, TagCategory, TagImplication
 from ..models.post import PostTag
 
+# A social account's handle (twitter_user_name, instagram_user_name): who posted
+# the media, not what it shows. Filed under "user" unless the caller names a
+# category, so a handle typed by hand lands where an extension upload puts it.
+SOCIAL_USER_TAG = re.compile(
+    r"^(?:twitter|instagram|youtube|reddit|rumble|odysee|tiktok|bluesky)_user_.+$"
+)
+
+
+def default_category(tag_name: str) -> str:
+    return "user" if SOCIAL_USER_TAG.match(tag_name) else "general"
+
 
 def qualifier_display_name(raw: str) -> str | None:
     """Keep the booru spelling when a qualified tag is typed or imported.
@@ -94,7 +105,7 @@ async def process_tags_for_post(
         if alias and alias.target:
             tag_name = alias.target.name
 
-        category_name = categories.get(tag_name, "general")
+        category_name = categories.get(tag_name) or default_category(tag_name)
         category = category_by_name.get(category_name) or category_by_name.get("general")
         category_id = category.id if category else default_cat_id
 

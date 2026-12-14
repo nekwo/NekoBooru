@@ -26,7 +26,7 @@ from .auto_tagger import (
     tag_media,
     validate_options,
 )
-from .tagging import replace_tags_for_post
+from .tagging import SOCIAL_USER_TAG, replace_tags_for_post
 from .ai_analysis import save_analysis_from_result
 
 _active_task: asyncio.Task | None = None
@@ -42,8 +42,12 @@ EVERYTHING_MODE = "everything"
 # twitter_user_name), not what the image shows. A near-duplicate's copy has its
 # own, so inheriting them would label an X upload as that Gelbooru post.
 _SOURCE_ID_TAG = re.compile(
-    r"^(?:(?:danbooru|e621|moebooru|gelbooru|safebooru|sankaku|pixiv|twitter)_\d+|twitter_user_.+)$"
+    r"^(?:danbooru|e621|moebooru|gelbooru|safebooru|sankaku|pixiv|twitter)_\d+$"
 )
+
+
+def _is_source_tag(name: str) -> bool:
+    return bool(_SOURCE_ID_TAG.match(name) or SOCIAL_USER_TAG.match(name))
 
 
 class NoModelOutput(RuntimeError):
@@ -197,7 +201,7 @@ async def _inherit_tags_from_similar(
             continue
         matched.append({"id": post_id, "distance": dist, "tagCount": len(post_tag_names)})
         for name in post_tag_names:
-            if _SOURCE_ID_TAG.match(name):
+            if _is_source_tag(name):
                 continue
             tag_votes[name] = tag_votes.get(name, 0) + 1
 

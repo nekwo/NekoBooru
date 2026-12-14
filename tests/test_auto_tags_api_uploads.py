@@ -124,6 +124,15 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         by_name = {row["name"]: row for row in detail.json()["tagDetails"]}
         self.assertEqual(by_name["twitter_user_someone"]["category"], "user")
 
+    def test_hand_typed_social_handle_is_a_user_tag(self):
+        self._disable_auto_tags()
+        post = self._upload_image_post(tags=["instagram_user_rrruri_cos", "power_user_badge"])
+
+        detail = self.client.get(f"/api/posts/{post['id']}")
+        by_name = {row["name"]: row for row in detail.json()["tagDetails"]}
+        self.assertEqual(by_name["instagram_user_rrruri_cos"]["category"], "user")
+        self.assertEqual(by_name["power_user_badge"]["category"], "general")
+
     def test_hand_typed_qualifier_tag_keeps_its_booru_spelling(self):
         """Typing evie_(stellar_blade) should read back with the parentheses."""
         self._disable_auto_tags()
