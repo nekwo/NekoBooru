@@ -1,6 +1,7 @@
 <template>
   <div class="search-bar">
     <input
+      ref="inputEl"
       type="text"
       v-model="searchQuery"
       :placeholder="searchPlaceholder"
@@ -11,11 +12,12 @@
       @focus="inputFocused = true"
       @blur="inputFocused = false"
     />
-    <ul v-if="suggestions.length > 0" class="suggestions">
+    <!-- Open only while the input has focus; pressing on the list must not take it before the click lands. -->
+    <ul v-if="inputFocused && suggestions.length > 0" class="suggestions" @mousedown.prevent>
       <li
         v-for="(tag, index) in suggestions"
         :key="tag.name"
-        @click="selectTag(tag)"
+        @click="onSuggestionClick(tag)"
         @mouseenter="selectedIndex = index"
         :class="{ selected: index === selectedIndex }"
         :style="{ borderLeftColor: tag.categoryColor }"
@@ -38,6 +40,7 @@ import { searchTerms } from '../utils/searchTerms.js'
 const router = useRouter()
 const tagsStore = useTagsStore()
 
+const inputEl = ref(null)
 const searchQuery = ref('')
 const suggestions = ref([])
 const selectedIndex = ref(-1)
@@ -122,6 +125,11 @@ function selectTag(tag) {
   selectedIndex.value = -1
   // Auto-search once a suggestion is chosen (click or arrow+enter)
   search()
+}
+
+function onSuggestionClick(tag) {
+  selectTag(tag)
+  inputEl.value?.blur()
 }
 
 function onArrowDown() {

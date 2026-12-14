@@ -13,6 +13,7 @@ const THOMAS = { name: 'thomas_aoakumasan', displayName: 'thomas (aoakumasan)', 
 let wrapper
 
 async function type(text) {
+  wrapper.get('input').element.focus()
   await wrapper.get('input').setValue(text)
   await vi.advanceTimersByTimeAsync(200)
   await flushPromises()
@@ -22,7 +23,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   push.mockReset()
   autocomplete.mockReset().mockResolvedValue([])
-  wrapper = mount(SearchBar)
+  wrapper = mount(SearchBar, { attachTo: document.body })
 })
 
 afterEach(() => {
@@ -31,6 +32,28 @@ afterEach(() => {
 })
 
 describe('SearchBar', () => {
+  it('closes the suggestions when focus leaves, even if the lookup answers later', async () => {
+    autocomplete.mockResolvedValue([THOMAS])
+    await type('thomas')
+    expect(wrapper.find('.suggestions').exists()).toBe(true)
+
+    wrapper.get('input').element.blur()
+    await flushPromises()
+    expect(wrapper.find('.suggestions').exists()).toBe(false)
+
+    await wrapper.get('input').setValue('thomas_')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(wrapper.find('.suggestions').exists()).toBe(false)
+  })
+
+  it('keeps focus while a suggestion is being pressed', async () => {
+    autocomplete.mockResolvedValue([THOMAS])
+    await type('thomas')
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    wrapper.get('.suggestions li').element.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+  })
+
   it('searches a name typed with its bracketed qualifier as one tag', async () => {
     await type('solo thomas (aoakumasan)')
     await wrapper.get('input').trigger('keydown', { key: 'Enter' })
