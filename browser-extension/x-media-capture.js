@@ -14,6 +14,23 @@
   // Big enough for a full timeline page; a body past it is not a media payload.
   const MAX_BODY_BYTES = 12 * 1024 * 1024
   const EVENT_NAME = 'nekobooru:x-media-response'
+  // A video's master HLS playlist, as the player itself requests it. Some
+  // tweet payloads carry no video variants (a suspended account's view of a
+  // sensitive post), yet the player still streams it; the playlist is public
+  // on video.twimg.com, so yt-dlp can download it without any login. The
+  // per-quality playlists sit one level down (pl/avc1/..., pl/mp4a/...).
+  const PLAYLIST_PATH = /^\/(?:amplify_video|ext_tw_video)\/(\d+)\/(?:pu\/)?pl\/[^/]+\.m3u8$/
+  const PLAYLIST_EVENT = 'nekobooru:x-video-playlist'
+
+  function emitPlaylist(rawUrl) {
+    const url = toUrl(rawUrl)
+    if (!url || !url.hostname.toLowerCase().endsWith('video.twimg.com')) return
+    const mediaId = url.pathname.match(PLAYLIST_PATH)?.[1]
+    if (!mediaId) return
+    document.dispatchEvent(new CustomEvent(PLAYLIST_EVENT, {
+      detail: { url: url.href, mediaId },
+    }))
+  }
 
   function toUrl(raw) {
     try {
@@ -44,6 +61,7 @@
   XMLHttpRequest.prototype.open = new Proxy(originalOpen, {
     apply(target, xhr, args) {
       const url = toUrl(args[1])
+      emitPlaylist(url)
       if (url && CAPTURE_ENDPOINT.test(url.pathname)) {
         xhr.addEventListener('load', () => emitXhrResponse(xhr))
       }
@@ -57,8 +75,9 @@
   const originalFetch = window.fetch
   window.fetch = new Proxy(originalFetch, {
     async apply(target, thisArg, args) {
-      const response = await Reflect.apply(target, thisArg, args)
       const requestUrl = args[0] instanceof Request ? args[0].url : args[0]
+      emitPlaylist(requestUrl)
+      const response = await Reflect.apply(target, thisArg, args)
       const url = toUrl(response.url || requestUrl)
       if (response.status === 200 && url && CAPTURE_ENDPOINT.test(url.pathname)) {
         response.clone().text()

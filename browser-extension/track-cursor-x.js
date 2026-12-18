@@ -181,6 +181,32 @@ function installXMediaCaptureBridge() {
       // X response shapes change often; ignore unparseable captures.
     }
   })
+  document.addEventListener('nekobooru:x-video-playlist', (event) => {
+    const { url, mediaId } = event?.detail || {}
+    if (typeof url === 'string' && /^\d+$/.test(String(mediaId || ''))) cachePlaylistForTweet(url, String(mediaId))
+  })
+}
+
+// The player names the media, not the tweet. Its <video> poster is a thumbnail
+// under the same media id (pbs.twimg.com/amplify_video_thumb/<id>/...), which
+// leads to the post around it. The player may request the playlist a moment
+// before it sets the poster, so look again briefly before giving up.
+function cachePlaylistForTweet(url, mediaId, attempt = 0) {
+  const video = Array.from(document.querySelectorAll('video'))
+    .find((element) => (element.poster || '').includes(`/${mediaId}/`))
+  const tweetId = video ? tweetIdFromUrl(statusUrlFromArticle(xPostArticle(video))) : ''
+  if (!tweetId) {
+    if (attempt < 5) setTimeout(() => cachePlaylistForTweet(url, mediaId, attempt + 1), 500)
+    return
+  }
+  try {
+    chrome.runtime.sendMessage({
+      type: 'nekobooru-x-media-cache',
+      entries: [{ tweetId, media: [{ type: 'video', url, index: null, hls: true }] }],
+    })
+  } catch {
+    // Extension context may be reloading; the next playback captures it again.
+  }
 }
 
 function statusUrlFromStack(stack) {

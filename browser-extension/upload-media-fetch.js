@@ -230,7 +230,7 @@ function formatNetscapeCookie(cookie) {
   return [domain, includeSubdomains, path, secure, expires, cookie.name, cookie.value].join('\t')
 }
 
-async function capturedXMediaCandidates() {
+async function capturedXMedia() {
   if (!xTweetId) return []
   try {
     const response = await chrome.runtime.sendMessage({
@@ -241,6 +241,40 @@ async function capturedXMediaCandidates() {
     return media.filter((item) => item?.url && (item.type === 'image' || item.type === 'video'))
   } catch {
     return []
+  }
+}
+
+// Files the browser can fetch as they are. A captured HLS playlist is not one.
+async function capturedXMediaCandidates() {
+  return (await capturedXMedia()).filter((item) => !item.hls)
+}
+
+// The master playlist the tweet's player streamed, which yt-dlp can download
+// with no X login. Only a sole playlist is used: with several videos in the
+// tweet there is no telling which one the reader meant.
+async function capturedXPlaylistUrl() {
+  const playlists = [...new Set((await capturedXMedia()).filter((item) => item.hls).map((item) => item.url))]
+  return playlists.length === 1 ? playlists[0] : ''
+}
+
+async function uploadXPlaylist() {
+  const playlistUrl = await capturedXPlaylistUrl()
+  if (!playlistUrl) return { token: '', error: '' }
+  setStatus('Downloading the video stream the X player loaded...', 'working')
+  try {
+    const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-ytdlp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: playlistUrl }),
+    })
+    if (res.ok) {
+      const data = await res.json()
+      return { token: data.token || '', error: data.token ? '' : 'no token returned' }
+    }
+    const err = await res.json().catch(() => ({}))
+    return { token: '', error: formatBackendError(err.detail || `HTTP ${res.status}`) }
+  } catch (error) {
+    return { token: '', error: error?.message || String(error) }
   }
 }
 
@@ -467,6 +501,12 @@ async function getContentToken() {
         contentToken = capturedToken
         return contentToken
       }
+      const playlist = await uploadXPlaylist()
+      if (playlist.token) {
+        contentToken = playlist.token
+        return contentToken
+      }
+      if (playlist.error) capturedXMediaNote = `${capturedXMediaNote} The player's own stream failed too: ${playlist.error}`.trim()
     }
 
     if (fetchMode === 'link') {

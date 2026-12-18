@@ -371,7 +371,9 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
 
         # Configure yt-dlp options
         ydl_opts = {
-            'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[ext=mp4]/best',
+            # The last two alternatives take a stream that ships video and
+            # audio apart under other names, as an X HLS playlist does.
+            'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[ext=mp4]/bestvideo[height<=1080]+bestaudio/best',
             'outtmpl': str(settings.uploads_dir / f'{token}.%(ext)s'),
             'quiet': True,
             'no_warnings': True,

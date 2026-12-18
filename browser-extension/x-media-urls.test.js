@@ -265,6 +265,24 @@ async function main() {
     assert.equal(capture.test(ignored), false, ignored)
   }
 
+  // --- which video playlists get captured ----------------------------------
+  const playlistLiteral = captureSource.match(/const PLAYLIST_PATH = (\/.*\/)\n/)?.[1]
+  assert.ok(playlistLiteral, 'PLAYLIST_PATH literal not found')
+  const playlist = new RegExp(playlistLiteral.slice(1, -1))
+
+  // The master playlist, which names the media id yt-dlp needs.
+  assert.equal(playlist.exec('/amplify_video/2128163032077410305/pl/0gAmYjbS2eaOdWsW.m3u8')?.[1], '2128163032077410305')
+  assert.equal(playlist.exec('/ext_tw_video/1939869904997388288/pu/pl/GCjba_1bgUQXpEIP.m3u8')?.[1], '1939869904997388288')
+  for (const ignored of [
+    // One quality or the audio alone: yt-dlp needs the master to pair them.
+    '/amplify_video/2128163032077410305/pl/avc1/720x720/5_rct2M6TUzaQRMB.m3u8',
+    '/amplify_video/2128163032077410305/pl/mp4a/128000/FHJYSf5yOs3nnvGC.m3u8',
+    '/amplify_video/2128163032077410305/vid/avc1/0/0/720x720/seg.m4s',
+    '/tweet_video/abc.mp4',
+  ]) {
+    assert.equal(playlist.test(ignored), false, ignored)
+  }
+
   console.log('x-media-urls: all assertions passed')
 }
 

@@ -273,7 +273,8 @@ async function capturedXAttachment(rawUrl) {
   const index = xMediaIndexFromUrl(rawUrl)
   if (!tweetId || !Number.isInteger(index)) return null
   if (!xMediaCache.has(tweetId)) await loadXMediaCache()
-  const media = getXMedia(tweetId)
+  // A playlist is not bytes to grab directly; the popup hands it to yt-dlp.
+  const media = getXMedia(tweetId).filter((item) => !item.hls)
   // Fall back to the position only when no entry claims the index: a page
   // scrape can land in the cache without one.
   const found = media.find((item) => item.index === index) || media[index]
