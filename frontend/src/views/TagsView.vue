@@ -138,6 +138,8 @@
         </div>
       </div>
     </div>
+
+    <DanbooruAliasSync @applied="onAliasSyncApplied" />
   </div>
 </template>
 
@@ -148,6 +150,7 @@ import api from '../api/client'
 import Pagination from '../components/Pagination.vue'
 import TagNameInput from '../components/TagNameInput.vue'
 import TagSearchMenu from '../components/TagSearchMenu.vue'
+import DanbooruAliasSync from '../components/tags/DanbooruAliasSync.vue'
 import { sankakuFallbackUrl, openSankakuSearch } from '../utils/sankakuSearch.js'
 
 const route = useRoute()
@@ -374,6 +377,11 @@ function showAliasNotice(alias) {
   } else {
     notice.value = `${alias.aliasName} is now an alias of ${alias.targetName}.`
   }
+}
+
+// Merges and renames change the tag list; new aliases change the alias list.
+async function onAliasSyncApplied() {
+  await Promise.all([fetchTags(), fetchAliases()])
 }
 
 async function deleteAlias(id) {

@@ -89,4 +89,17 @@ export const tagsApi = {
   async deleteAlias(id) {
     return request(`/tag-aliases/${id}`, { method: 'DELETE' })
   },
+
+  // What Danbooru's current aliases would merge, rename or add here; changes nothing.
+  async previewDanbooruAliasSync() {
+    return request('/tag-aliases/danbooru-sync/preview', { method: 'POST' })
+  },
+
+  // Apply the [{ alias, target }] pairs kept from a preview.
+  async applyDanbooruAliasSync(pairs) {
+    return request('/tag-aliases/danbooru-sync/apply', {
+      method: 'POST',
+      body: JSON.stringify({ pairs }),
+    })
+  },
 }

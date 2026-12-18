@@ -1,4 +1,6 @@
 from typing import Optional
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select, func, case
@@ -8,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from ..database import get_db
 from ..dependencies import get_current_user
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
+from ..services import danbooru_alias_sync
 from ..services.auth import visible_owner_ids
 from ..services.tagging import TagAliasConflict, alias_tag, booru_spelling, normalize_tag, tag_spelling
 
@@ -549,6 +552,38 @@ async def create_alias(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {**result.alias.to_dict(), "mergedPosts": result.merged_posts, "renamed": result.renamed}
+
+
+class AliasSyncPair(BaseModel):
+    alias: str
+    target: str
+
+
+class AliasSyncApplyRequest(BaseModel):
+    pairs: list[AliasSyncPair]
+
+
+@router.post("/tag-aliases/danbooru-sync/preview")
+async def preview_danbooru_alias_sync(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """What Danbooru's current aliases would merge, rename or add here. Changes nothing."""
+    try:
+        pairs = await danbooru_alias_sync.fetch_danbooru_aliases()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read Danbooru's aliases: {exc}") from exc
+    return await danbooru_alias_sync.preview_alias_sync(db, current_user.id, pairs)
+
+
+@router.post("/tag-aliases/danbooru-sync/apply")
+async def apply_danbooru_alias_sync(
+    request: AliasSyncApplyRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Apply the preview's pairs the user kept."""
+    pairs = [(pair.alias, pair.target) for pair in request.pairs]
+    return await danbooru_alias_sync.apply_alias_sync(db, current_user.id, pairs)
 
 
 @router.delete("/tag-aliases/{alias_id}")
