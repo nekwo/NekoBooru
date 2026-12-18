@@ -188,6 +188,54 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         temp_path.unlink(missing_ok=True)
         uploads.remove_upload_token(token)
 
+    def test_ytdlp_retries_logged_out_when_account_is_refused(self):
+        import app.routers.uploads as uploads
+
+        attempts = []
+        real_import = __import__
+
+        class FakeYoutubeDL:
+            def __init__(self, opts):
+                attempts.append(opts.get("cookiefile"))
+                self.opts = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def extract_info(self, url, download=False):
+                if self.opts.get("cookiefile"):
+                    raise Exception(
+                        "ERROR: [twitter] 1: Error(s) while querying API: Your account is suspended "
+                        "and is not permitted to access this feature."
+                    )
+                return {"title": "public video", "ext": "mp4"}
+
+            def download(self, urls):
+                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
+
+        def fake_import(name, *args, **kwargs):
+            if name == "yt_dlp":
+                return types.SimpleNamespace(YoutubeDL=FakeYoutubeDL, version=types.SimpleNamespace(__version__="test"))
+            return real_import(name, *args, **kwargs)
+
+        cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
+        with patch("builtins.__import__", side_effect=fake_import), patch("httpx.AsyncClient.head", side_effect=Exception):
+            response = self.client.post(
+                "/api/uploads/from-ytdlp",
+                json={"url": "https://x.com/user/status/1", "cookies": cookies},
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(attempts), 2)
+        self.assertTrue(attempts[0])
+        self.assertIsNone(attempts[1])
+        token = response.json()["token"]
+        uploads.get_upload_path(token).unlink(missing_ok=True)
+        uploads.remove_upload_token(token)
+
     def test_huggingface_token_lifecycle_does_not_echo_secret(self):
         with patch.dict(os.environ, {"HF_TOKEN": "", "HUGGINGFACE_HUB_TOKEN": ""}):
             response = self.client.delete("/api/auto-tags/huggingface-token")

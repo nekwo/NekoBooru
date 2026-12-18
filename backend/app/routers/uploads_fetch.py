@@ -318,6 +318,18 @@ def _normalize_fetch_url(url: str) -> str:
     return url
 
 
+# What a site says when the logged-in account itself is refused, rather than
+# the post: X answers a suspended or locked account this way for every tweet.
+_ACCOUNT_REFUSAL = re.compile(
+    r"account is (?:suspended|locked|temporarily locked)|not permitted to access this feature",
+    re.IGNORECASE,
+)
+
+
+def _is_account_refusal(message: str) -> bool:
+    return bool(_ACCOUNT_REFUSAL.search(message or ""))
+
+
 @router.post("/from-ytdlp")
 async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depends(get_current_user)):
     """
@@ -384,7 +396,19 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
 
         # Run yt-dlp in thread pool to avoid blocking
         def download_video():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            try:
+                return _run_ytdlp(ydl_opts)
+            except Exception as exc:
+                # A suspended or locked account is refused even for public
+                # posts, which yt-dlp can still read logged out.
+                if 'cookiefile' not in ydl_opts or not _is_account_refusal(str(exc)):
+                    raise
+                uploads.logger.info("yt-dlp: account cookies refused for %s, retrying logged out", urlparse(url).netloc)
+                anonymous = {key: value for key, value in ydl_opts.items() if key != 'cookiefile'}
+                return _run_ytdlp(anonymous)
+
+        def _run_ytdlp(opts):
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 # First extract info without downloading
                 info = ydl.extract_info(url, download=False)
                 if info is None:
