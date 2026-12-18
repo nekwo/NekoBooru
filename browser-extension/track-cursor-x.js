@@ -457,9 +457,19 @@ function openUploadForTarget(target) {
       : xMediaIndexFromUrl(target.page || target.src)
     if (Number.isInteger(xMediaIndex)) message.xMediaIndex = xMediaIndex
     chrome.runtime.sendMessage(message)
+      .then((response) => {
+        if (response && !response.ok) reportXButtonFailure(`Could not open the upload window: ${response.error}`)
+      })
+      .catch(() => {})
   } catch {
-    // Extension context may be reloading; ignore.
+    reportXButtonFailure('The NekoBooru extension was reloaded since this tab opened. Reload the tab and try again.')
   }
+}
+
+// The reader just clicked, so answer in the page: a system notification can be
+// muted by the OS and would leave the button looking dead again.
+function reportXButtonFailure(message) {
+  alert(`NekoBooru: ${message}`)
 }
 
 function injectXButton(article) {
@@ -490,7 +500,15 @@ function injectXButton(article) {
     e.preventDefault()
     e.stopPropagation()
     const target = uploadTargetFromArticle(article)
-    if (target) openUploadForTarget(target)
+    if (target) {
+      openUploadForTarget(target)
+      return
+    }
+    // Say why instead of leaving a button that does nothing.
+    const statusUrl = statusUrlFromArticle(article)
+    reportXButtonFailure(statusUrl
+      ? `Found post ${statusUrl}, but no video or photo in it that can be downloaded.`
+      : 'Could not find this post\'s link, so there is nothing to download.')
   })
 
   // The 2026 layout groups bookmark and share in a right-hand cluster; the

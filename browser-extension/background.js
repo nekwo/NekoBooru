@@ -143,8 +143,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg && msg.type === 'nekobooru-open-upload') {
-    openUploadFromMessage(msg, sender).catch(() => {})
-    return
+    // Answer the sender too: the page can show the error where the reader is
+    // looking, even when the OS mutes the notification.
+    openUploadFromMessage(msg, sender).then(
+      () => sendResponse({ ok: true }),
+      (error) => {
+        notifyUploadOpenFailure(error)
+        sendResponse({ ok: false, error: String(error?.message || error) })
+      },
+    )
+    return true
   }
 
   if (msg && msg.type === 'nekobooru-open-site-import') {
@@ -514,8 +522,23 @@ chrome.runtime.onStartup.addListener(createMenu)
 createMenu()
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  handleContextMenuClick(info, tab).catch(() => {})
+  // A failure here otherwise looks exactly like a menu item that does nothing.
+  handleContextMenuClick(info, tab).catch(notifyUploadOpenFailure)
 })
+
+function notifyUploadOpenFailure(error) {
+  console.error('NekoBooru upload failed to open', error)
+  try {
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: 'icons/icon48.png',
+      title: 'NekoBooru upload failed to open',
+      message: String(error?.message || error).slice(0, 300),
+    })
+  } catch {
+    // notifications are best-effort
+  }
+}
 
 async function handleContextMenuClick(info, tab) {
   if (handleReverseSearchClick(info, tab)) return
