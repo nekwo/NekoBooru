@@ -12,7 +12,7 @@ class TagCategory(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable only for rows created before the multi-user migration ran; see
-    # the backfill in database.py's _migrate().
+    # the backfill in schema.py's _migrate().
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     name = Column(String(50), nullable=False)
     color = Column(String(7), default="#808080")  # Hex color
@@ -35,7 +35,7 @@ class Tag(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable only for rows created before the multi-user migration ran; see
-    # the backfill in database.py's _migrate(). Tags are private to the
+    # the backfill in schema.py's _migrate(). Tags are private to the
     # library that created them, visible to another user only through a
     # LibraryShare - the same model as Post.owner_id.
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)

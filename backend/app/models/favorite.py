@@ -9,7 +9,7 @@ class Favorite(Base):
     __tablename__ = "favorites"
     # Per-user uniqueness (a shared-library viewer favorites independently of
     # the owner), not per-post - see the favorites-table rebuild in
-    # database.py's _migrate() for how a live install gets here from the old
+    # schema.py's _migrate() for how a live install gets here from the old
     # post-only UNIQUE constraint.
     __table_args__ = (UniqueConstraint("post_id", "user_id", name="uq_favorites_post_user"),)
 

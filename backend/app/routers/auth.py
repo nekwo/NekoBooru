@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
-from ..database import ensure_default_categories, get_db
+from ..database import get_db
 from ..dependencies import SESSION_COOKIE_NAME, get_current_admin, get_current_user
 from ..models import (
     ApiToken,
@@ -22,6 +22,7 @@ from ..models import (
     UploadJob,
     User,
 )
+from ..models.schema import ensure_default_categories
 from ..services.auth import (
     create_session,
     generate_api_token,

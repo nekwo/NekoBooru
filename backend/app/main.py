@@ -17,9 +17,9 @@ from .config import settings, get_bundle_dir
 # runtimes/python-ai venv reports torch and onnxruntime missing. Idempotent.
 link_ai_runtime()
 
-from .database import init_db
 from .dependencies import get_current_user
 from .routers import uploads, upload_jobs, posts, tags, pools, notes, comments, sync, auto_tags, runtime, updates, site_imports, booru_search, settings as settings_router, auth as auth_router
+from .startup import init_db
 
 # Configure logging
 logging.basicConfig(

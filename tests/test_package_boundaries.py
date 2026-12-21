@@ -39,18 +39,12 @@ PACKAGES = {
         "services.app_restart services.runtime_diagnostics services.update_service services.ytdlp_manager "
         "system_tray routers.settings routers.runtime routers.updates"
     ),
-    "main": "main",
+    "main": "main startup",
 }
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
-
-# Upward imports still to fix. Remove a line with its fix; never add one.
-KNOWN_UPWARD = {
-    ("app.database", "app.models"),
-    ("app.database", "app.services.sync"),
-}
 
 
 def package_of(module: str) -> str | None:
@@ -106,8 +100,7 @@ class PackageBoundaryTests(unittest.TestCase):
                 target_package = package_of(target)
                 if target_package and ORDER.index(target_package) > ORDER.index(package):
                     upward.add((name, target))
-        self.assertEqual(upward - KNOWN_UPWARD, set(), "a lower package imports a higher one")
-        self.assertEqual(KNOWN_UPWARD - upward, set(), "fixed: remove from KNOWN_UPWARD")
+        self.assertEqual(upward, set(), "a lower package imports a higher one")
 
     def test_import_scan_sees_relative_and_function_level_imports(self):
         modules = {"app.models", "app.services.sync", "app.services.media"}
