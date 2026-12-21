@@ -49,6 +49,9 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
             response = self.client.get(
                 "/api/tags/autocomplete", params={"q": "suggest_probe", "includeRemote": "true"}
             )
+            plain = self.client.get("/api/tags/autocomplete", params={"q": "suggest_probe"})
+        # Clients that do not ask for booru suggestions never get, or send, any.
+        self.assertEqual([row["name"] for row in plain.json()], ["suggest_probe_local"])
         self.assertEqual(response.status_code, 200, response.text)
         rows = response.json()
         self.assertEqual([row["name"] for row in rows], ["suggest_probe_local", "suggest_probe_remote"])
