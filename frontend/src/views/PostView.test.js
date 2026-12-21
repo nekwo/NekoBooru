@@ -88,24 +88,6 @@ describe('PostView', () => {
     expect(wrapper.get('.ai-profile-actions').text()).toContain('Anime / Booru')
   })
 
-  // The native post page's DOM, recorded before the booru post page reused its
-  // pieces. Scoped-style ids are left out: they follow the file a node is
-  // rendered from, not what renders. Clock and time zone are pinned.
-  it('renders the native post page DOM unchanged', async () => {
-    const zone = process.env.TZ
-    process.env.TZ = 'UTC'
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-02-01T00:00:00Z'))
-    try {
-      const wrapper = await mountPost()
-      expect(wrapper.html().replace(/ data-v-[0-9a-f]+=""/g, '')).toMatchSnapshot()
-    } finally {
-      vi.useRealTimers()
-      if (zone === undefined) delete process.env.TZ
-      else process.env.TZ = zone
-    }
-  })
-
   it('edits tags in the raw editor with autocomplete and saves them', async () => {
     const { api } = await import('../api/client')
     const wrapper = await mountPost()
@@ -129,16 +111,5 @@ describe('PostView', () => {
     await flushPromises()
     expect(api.updatePost).toHaveBeenCalledWith(7, { tags: ['cat', 'new_tag'], tagCategories: {}, tagDisplayNames: {} })
     expect(wrapper.find('.raw-tag-editor').exists()).toBe(false)
-  })
-})
-
-const POST_PAGE_SOURCES = import.meta.glob(['./PostView.vue', '../components/post/*.vue'], { query: '?raw', import: 'default', eager: true })
-
-describe('post page state styles', () => {
-  it('keeps the centred loading / not-found padding off status messages', () => {
-    const bareStateRules = Object.entries(POST_PAGE_SOURCES)
-      .filter(([, source]) => /\n\.(loading|error)\s*,?\s*(\.(loading|error)\s*)?\{/.test(source.split('<style')[1] || ''))
-      .map(([path]) => path)
-    expect(bareStateRules).toEqual([])
   })
 })

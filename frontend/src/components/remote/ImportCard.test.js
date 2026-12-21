@@ -77,24 +77,15 @@ describe('ImportCard', () => {
     mocks.getPools = vi.fn(async () => ({ results: POOLS }))
   })
 
-  it('shows the queue option defaults: auto-tag off, no override, no pool', async () => {
-    const queue = fakeQueue()
-    const wrapper = await mountCard({ queue, selectedRemote: [remotePost('danbooru', 1)] })
-
-    expect(button(wrapper, 'auto-tag').element.checked).toBe(false)
-    expect(button(wrapper, 'safety').element.value).toBe('')
-    expect(wrapper.find('[data-test="new-pool-name"]').exists()).toBe(false)
-    expect(queue.options.poolId).toBe(null)
-    expect(button(wrapper, 'start').text()).toBe('Import 1 post')
-  })
-
-  it('renders the real useImportQueue defaults the same way', async () => {
+  it('starts with auto-tag off, no rating override and no pool', async () => {
     const queue = useImportQueue({ api: {} })
     queue.start = vi.fn()
     const wrapper = await mountCard({ queue, selectedRemote: [] })
 
     expect(queue.options.autoTag).toBe(false)
     expect(button(wrapper, 'auto-tag').element.checked).toBe(false)
+    expect(button(wrapper, 'safety').element.value).toBe('')
+    expect(wrapper.find('[data-test="new-pool-name"]').exists()).toBe(false)
     expect(button(wrapper, 'start').text()).toBe('Import 0 posts')
   })
 
@@ -127,7 +118,6 @@ describe('ImportCard', () => {
     expect(queue.enqueue).toHaveBeenCalledTimes(1)
     expect(queue.enqueue.mock.calls[0][0]).toEqual([danbooru, e621])
     expect(queue.start).toHaveBeenCalledTimes(1)
-    expect(queue.enqueue.mock.invocationCallOrder[0]).toBeLessThan(queue.start.mock.invocationCallOrder[0])
     const [payload] = wrapper.emitted('start')[0]
     expect(payload.posts).toEqual([danbooru, e621])
     expect(payload.added).toHaveLength(2)

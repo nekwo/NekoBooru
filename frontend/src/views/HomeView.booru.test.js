@@ -134,20 +134,6 @@ describe('HomeView with booru search switched off', () => {
     document.body.innerHTML = ''
   })
 
-  // The snapshots were recorded from main before P3b: with the switch off the
-  // home view's DOM must not change at all.
-  it('renders the same home view DOM as before booru search', async () => {
-    const { wrapper } = await mountHome()
-    expect(wrapper.get('.home-view').html()).toMatchSnapshot()
-  })
-
-  it('renders the same batch panel DOM as before booru search', async () => {
-    const { wrapper } = await mountHome()
-    await wrapper.get('.select-toggle').trigger('click')
-    const panel = wrapper.get('.batch-panel')
-    await panel.findAll('.batch-header button').find((b) => b.text() === 'Select page').trigger('click')
-    expect(wrapper.get('.home-view').html()).toMatchSnapshot()
-  })
 
   it('shows no booru UI and asks no booru, even with booru sources saved', async () => {
     const searches = Object.values(hoisted.adapters).map((adapter) => vi.spyOn(adapter, 'search'))

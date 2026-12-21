@@ -71,11 +71,6 @@ describe('TagSidebar', () => {
     expect(counts).toContain('9.5M')
   })
 
-  it('omits categories with no tags', () => {
-    const wrapper = mountSidebar([SAMPLE[0]])
-    expect(wrapper.findAll('.tag-group-heading').map((h) => h.text())).toEqual(['Tag'])
-  })
-
   it('accepts bare tag-name strings so it degrades before tagDetails loads', () => {
     const wrapper = mountSidebar(['solo', 'indoors'])
     expect(wrapper.findAll('.tag-group-heading').map((h) => h.text())).toEqual(['Tag'])

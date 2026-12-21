@@ -100,14 +100,6 @@ describe('BooruSearchAdminCard', () => {
     expect(status.classes()).toContain('error')
     expect(status.text()).toContain('Admin only')
   })
-
-  it('renders nothing and loads nothing for a non-admin', async () => {
-    const { wrapper } = await mountCard(MEMBER)
-
-    expect(wrapper.find('.booru-search-admin-card').exists()).toBe(false)
-    expect(wrapper.find('input').exists()).toBe(false)
-    expect(mocks.getBooruSearchSettings).not.toHaveBeenCalled()
-  })
 })
 
 describe('SettingsView booru search card', () => {

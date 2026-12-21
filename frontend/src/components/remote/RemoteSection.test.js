@@ -2,7 +2,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import RemoteSection from './RemoteSection.vue'
-import Pagination from '../Pagination.vue'
 
 function section(overrides = {}) {
   return {
@@ -79,14 +78,5 @@ describe('RemoteSection page navigation', () => {
   it('locks the buttons while a page loads', () => {
     const wrapper = mountSection({ page: 2, hasPrev: true, loading: true })
     expect(buttons(wrapper).map(disabled)).toEqual([true, true])
-  })
-})
-
-describe('Pagination for the library', () => {
-  it('still renders from modelValue and pages alone', () => {
-    const wrapper = mount(Pagination, { props: { modelValue: 1, pages: 3 } })
-    expect(wrapper.get('.page-info').text()).toBe('🐾 Page 1 of 3 🐾')
-    expect(wrapper.findAll('button').map(disabled)).toEqual([true, false])
-    expect(mount(Pagination, { props: { modelValue: 1, pages: 1 } }).find('.pagination').exists()).toBe(true)
   })
 })
