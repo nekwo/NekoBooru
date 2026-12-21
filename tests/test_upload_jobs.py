@@ -58,9 +58,9 @@ class UploadJobApiTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.client_context.__exit__(None, None, None)
         import asyncio
-        from app.database import engine
+        from app.database import get_engine
 
-        asyncio.run(engine.dispose())
+        asyncio.run(get_engine().dispose())
         sys.path.pop(0)
         for key, value in cls._previous_env.items():
             if value is None:

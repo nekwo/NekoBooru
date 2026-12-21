@@ -73,10 +73,10 @@ class BooruAccessTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.admin.__exit__(None, None, None)
         from app.config import settings
-        from app.database import engine
+        from app.database import get_engine
 
         settings.config_file = cls._previous_config_file
-        asyncio.run(engine.dispose())
+        asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
             if value is None:
                 os.environ.pop(key, None)

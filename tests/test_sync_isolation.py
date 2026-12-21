@@ -56,9 +56,9 @@ class SyncIsolationTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
-        from app.database import engine
+        from app.database import get_engine
 
-        asyncio.run(engine.dispose())
+        asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
             if value is None:
                 os.environ.pop(key, None)

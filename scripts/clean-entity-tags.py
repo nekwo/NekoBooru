@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from sqlalchemy import select  # noqa: E402
 
-from app import database  # noqa: E402
 from app.config import settings  # noqa: E402
+from app.database import async_session, get_engine  # noqa: E402
 from app.models import User  # noqa: E402
 from app.services.backup import create_backup  # noqa: E402
 from app.services.entity_tag_cleanup import clean_entity_tags  # noqa: E402
@@ -39,7 +39,7 @@ async def main() -> None:
     try:
         if args.apply:
             print(f"Backup: {await create_backup('pre-entity-cleanup', prune=False)}")
-        async with database.async_session() as db:
+        async with async_session() as db:
             users = (await db.execute(select(User).order_by(User.id))).scalars().all()
             for user in users:
                 fixes = await clean_entity_tags(db, user.id, apply=args.apply, skip=args.skip)
@@ -51,7 +51,7 @@ async def main() -> None:
         if not args.apply:
             print("Preview only; nothing was changed. Run again with --apply to make these changes.")
     finally:
-        await database.engine.dispose()
+        await get_engine().dispose()
 
 
 if __name__ == "__main__":

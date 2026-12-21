@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from ..config import settings
-from .. import database
+from ..database import get_engine
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +34,7 @@ async def create_backup(label: str = "auto", *, prune: bool = True) -> Path:
     # the same second (a job started right after another) must not collide.
     dest = backups_dir() / f"nekobooru-{label}-{datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.db"
     safe = str(dest).replace("'", "''")
-    # Looked up at call time: reset_engine_for_tests rebinds database.engine.
-    async with database.engine.connect() as conn:
+    async with get_engine().connect() as conn:
         conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
         await conn.execute(text(f"VACUUM INTO '{safe}'"))
     logger.info("Created database backup: %s", dest)

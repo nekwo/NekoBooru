@@ -4,15 +4,14 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import database
+from ..database import Base, get_engine
 from .tag import TagCategory
 
 
 async def create_schema() -> None:
     """Create missing tables, then migrate the ones an older version left."""
-    # database.engine is read at call time: reset_engine_for_tests rebinds it.
-    async with database.engine.begin() as conn:
-        await conn.run_sync(database.Base.metadata.create_all)
+    async with get_engine().begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_migrate)
 
 
