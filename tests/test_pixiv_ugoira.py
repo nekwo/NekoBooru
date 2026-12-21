@@ -28,43 +28,6 @@ class PixivUgoiraTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_pixiv_ugoira_url("https://i.pximg.net/preview.jpg")
 
-    def test_conversion_uses_every_frame_and_delay(self):
-        from app.services import pixiv_ugoira
-
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            archive = root / "animation.zip"
-            destination = root / "animation.mp4"
-            with zipfile.ZipFile(archive, "w") as output:
-                output.writestr("000000.jpg", b"first")
-                output.writestr("000001.jpg", b"second")
-
-            captured = {}
-
-            def fake_run(command, **options):
-                captured["command"] = command
-                captured["concat"] = (Path(options["cwd"]) / "frames.ffconcat").read_text(encoding="utf-8")
-                destination.write_bytes(b"mp4")
-
-                class Result:
-                    returncode = 0
-                    stderr = b""
-
-                return Result()
-
-            with patch.object(pixiv_ugoira.subprocess, "run", side_effect=fake_run):
-                pixiv_ugoira.convert_ugoira_zip_to_mp4(
-                    archive,
-                    [{"file": "000000.jpg", "delay": 60}, {"file": "000001.jpg", "delay": 120}],
-                    destination,
-                )
-
-            self.assertIn("duration 0.060000", captured["concat"])
-            self.assertIn("duration 0.120000", captured["concat"])
-            self.assertEqual(captured["concat"].count("file '000001.jpg'"), 2)
-            self.assertIn("libx264", captured["command"])
-            self.assertTrue(destination.exists())
-
     def test_conversion_rejects_unsafe_or_missing_frames(self):
         from app.services.pixiv_ugoira import convert_ugoira_zip_to_mp4, normalize_frames
 
@@ -101,17 +64,21 @@ class PixivUgoiraTests(unittest.TestCase):
             destination = root / "animation.mp4"
             convert_ugoira_zip_to_mp4(
                 archive,
-                [{"file": "000000.jpg", "delay": 80}, {"file": "000001.jpg", "delay": 120}],
+                [{"file": "000000.jpg", "delay": 200}, {"file": "000001.jpg", "delay": 800}],
                 destination,
             )
             probe = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", str(destination)],
+                ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,duration", "-of", "csv=p=0", str(destination)],
                 capture_output=True,
                 text=True,
                 check=True,
                 timeout=30,
             )
-            self.assertEqual(probe.stdout.strip(), "h264,64,48")
+            codec, width, height, duration, frames = probe.stdout.strip().split(",")
+            self.assertEqual((codec, width, height), ("h264", "64", "48"))
+            # Both frames, each for its own delay (the last one is held by repeating it).
+            self.assertGreaterEqual(int(frames), 2)
+            self.assertAlmostEqual(float(duration), 1.0, delta=0.1)
 
     def test_upload_endpoint_registers_converted_mp4(self):
         from app.routers import uploads

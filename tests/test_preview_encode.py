@@ -18,23 +18,17 @@ class PreviewEncodeTests(unittest.TestCase):
         cls.preview = preview_encode
         cls.runners = upload_job_runners
 
-    def _decodes(self, width, height, works):
-        with patch.object(self.preview, "get_video_info", return_value={"width": width, "height": height}), \
-             patch.object(self.preview, "_decode_works", side_effect=works) as probe:
-            return self.preview.preview_decodes(SOURCE), probe
-
-    def test_small_sources_skip_the_hardware_probe(self):
-        decodes, probe = self._decodes(854, 480, [])
-        self.assertEqual(decodes, [self.preview.SOFTWARE_DECODE])
-        probe.assert_not_called()
-
-    def test_first_working_hardware_decoder_is_used_with_software_behind_it(self):
-        decodes, _ = self._decodes(3840, 2160, [False, True])
-        self.assertEqual(decodes, [self.preview._hardware_decodes()[1], self.preview.SOFTWARE_DECODE])
-
-    def test_no_working_hardware_means_software(self):
-        decodes, _ = self._decodes(3840, 2160, [False, False])
-        self.assertEqual(decodes, [self.preview.SOFTWARE_DECODE])
+    def test_large_sources_use_the_first_hardware_decoder_that_works(self):
+        hardware, software = self.preview._hardware_decodes(), self.preview.SOFTWARE_DECODE
+        for size, works, expected in (
+            ((854, 480), [], [software]),  # small enough that probing costs more than it saves
+            ((3840, 2160), [False, True], [hardware[1], software]),
+            ((3840, 2160), [False, False], [software]),
+        ):
+            info = dict(zip(("width", "height"), size))
+            with patch.object(self.preview, "get_video_info", return_value=info), \
+                 patch.object(self.preview, "_decode_works", side_effect=works):
+                self.assertEqual(self.preview.preview_decodes(SOURCE), expected, (size, works))
 
     def test_decoder_options_come_before_the_input(self):
         cmd = self.preview.preview_command(SOURCE, Path("out.mp4"), HARDWARE)

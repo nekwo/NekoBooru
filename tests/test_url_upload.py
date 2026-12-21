@@ -103,6 +103,64 @@ class UrlUploadTests(unittest.TestCase):
         self.assertEqual(created.status_code, 200, created.text)
         self.assertEqual(created.json()["width"], 300)
 
+    def _from_url(self, url, handler, **body):
+        import httpx
+        from unittest.mock import patch
+
+        real_client = httpx.AsyncClient
+
+        def client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        with patch.object(httpx, "AsyncClient", client):
+            return self.client.post("/api/uploads/from-url", json={"url": url, **body})
+
+    def test_each_media_host_is_asked_the_way_it_accepts(self):
+        import httpx
+
+        seen = []
+
+        def serve(request):
+            seen.append(request)
+            return httpx.Response(200, content=b"image", headers={"content-type": "image/png"})
+
+        chan = "https://chan.sankakucomplex.com/en/posts/e8M5Yy3XpMz"
+        twimg = "https://pbs.twimg.com/media/HKSUfpEa0AALL8x"
+        browser, honest = "Mozilla/5.0", "NekoBooru/"
+        for url, page, fetched, referer, agent in (
+            # X: the original file. webp has no orig variant (404); 4096x4096 is full size in any format.
+            (f"{twimg}?format=jpg&name=900x900", None, f"{twimg}?format=jpg&name=orig", "https://pbs.twimg.com/", browser),
+            (f"{twimg}.jpg", None, f"{twimg}.jpg?format=jpg&name=orig", "https://pbs.twimg.com/", browser),
+            (f"{twimg}?format=webp&name=large", None, f"{twimg}?format=webp&name=4096x4096", "https://pbs.twimg.com/", browser),
+            # Sankaku's CDN only serves its app's referer.
+            ("https://v.sankakucomplex.com/a.mp4", chan, None, "https://sankaku.app/", browser),
+            # Danbooru and e621 turn away anything posing as a browser.
+            ("https://cdn.donmai.us/a.png", None, None, "https://cdn.donmai.us/", honest),
+            ("https://static1.e621.net/a.png", None, None, "https://static1.e621.net/", honest),
+            ("https://donmai.us.evil.example/a.png?name=900x900", chan, None, chan, browser),
+        ):
+            with self.subTest(url=url):
+                seen.clear()
+                response = self._from_url(url, serve, referer=page)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(str(seen[0].url), fetched or url)
+                self.assertEqual(seen[0].headers["referer"], referer)
+                self.assertTrue(seen[0].headers["user-agent"].startswith(agent), seen[0].headers["user-agent"])
+
+    def test_a_refused_or_non_web_url_is_not_imported(self):
+        import httpx
+
+        def hotlink(request):
+            if request.url.path == "/redirect.png":
+                return httpx.Response(200, content=b"placeholder", headers={"content-type": "image/png"})
+            return httpx.Response(302, headers={"location": "https://chan.sankakucomplex.com/redirect.png?e=1&m=x"})
+
+        refused = self._from_url("https://s.sankakucomplex.com/o/62/4e/abc.jpg", hotlink)
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertIn("hotlink placeholder", refused.json()["detail"])
+        for url in ("file:///etc/passwd", "ftp://example.com/a.png", "https:///a.png", "not a url"):
+            self.assertEqual(self._from_url(url, hotlink).status_code, 400, url)
+
     def test_the_same_file_cannot_download_twice_at_once(self):
         slow_url = self.image_url.replace("/picture.png", "/slow.png")
         first = {}
