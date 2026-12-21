@@ -87,7 +87,7 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
             return
         await jobs.update_job(job_id, status="downloading", operation="fediverse", ready_for=None, stages=jobs._stages("fediverse"), overall_progress=0, message="Resolving Fediverse post", error=None, cancel_requested=False)
         await jobs.set_progress(job_id, "fediverse", "resolve", 5, "Resolving Fediverse post")
-        from ..routers import uploads_fediverse
+        from ..routers import uploads, uploads_fediverse
 
         async with jobs._network_slots:
             result = await uploads_fediverse._upload_from_fediverse_impl(
@@ -117,8 +117,6 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
         await jobs._fail(job_id, exc)
     finally:
         if pending_tokens:
-            from ..routers import uploads
-
             for token in pending_tokens:
                 source_path = uploads.get_upload_path(token)
                 if source_path:

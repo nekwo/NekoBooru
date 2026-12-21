@@ -418,6 +418,67 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(partial.status_code, 206, partial.text)
         self.assertEqual(partial.content, content[:8])
 
+    def _run_fediverse_job(self, handler):
+        import httpx
+
+        real_client = httpx.AsyncClient
+
+        def client(*_args, **_kwargs):
+            return real_client(transport=httpx.MockTransport(handler), follow_redirects=True)
+
+        with patch("httpx.AsyncClient", side_effect=client):
+            response = self.client.post(
+                "/api/upload-jobs",
+                json={"kind": "fediverse", "sourceUrl": "https://social.test/@neko/123"},
+            )
+            self.assertEqual(response.status_code, 202, response.text)
+            return self._wait_for(response.json()["id"], {"content_ready", "failed"})
+
+    def test_fediverse_job_registers_every_attachment(self):
+        import httpx
+        from app.config import settings
+
+        def handler(request):
+            path = request.url.path
+            if path == "/api/v1/statuses/123":
+                return httpx.Response(200, json={
+                    "content": "<p>Two cats</p>",
+                    "tags": [{"name": "cat"}],
+                    "media_attachments": [
+                        {"url": "https://social.test/media/one.png"},
+                        {"url": "https://social.test/media/two.png"},
+                    ],
+                })
+            if path.startswith("/media/"):
+                return httpx.Response(200, content=path.encode(), headers={"content-type": "image/png"})
+            return httpx.Response(404)
+
+        before = set(settings.uploads_dir.glob("*"))
+        completed = self._run_fediverse_job(handler)
+
+        self.assertEqual(completed["status"], "content_ready", completed)
+        self.assertEqual(completed["readyFor"], "publish")
+        self.assertEqual(len(completed["artifacts"]), 2)
+        contents = {
+            self.client.get(f"/api/upload-artifacts/{artifact['id']}/content").content
+            for artifact in completed["artifacts"]
+        }
+        self.assertEqual(contents, {b"/media/one.png", b"/media/two.png"})
+        self.assertEqual(set(settings.uploads_dir.glob("*")), before)
+
+    def test_fediverse_job_reports_a_post_without_media(self):
+        import httpx
+
+        def handler(request):
+            if request.url.path == "/api/v1/statuses/123":
+                return httpx.Response(200, json={"media_attachments": []})
+            return httpx.Response(404)
+
+        failed = self._run_fediverse_job(handler)
+
+        self.assertEqual(failed["status"], "failed", failed)
+        self.assertIn("No media attachments found in this post", failed["error"]["message"])
+
     def test_x_filter_prevents_upscale_and_enforces_aspect_limit(self):
         from app.services.upload_job_runners import x_video_filter
 
