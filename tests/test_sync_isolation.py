@@ -178,6 +178,22 @@ class SyncIsolationTests(unittest.TestCase):
         self.assertEqual(push.json()["results"][0]["status"], "error")
         self._logout()
 
+    def _push(self, **change):
+        push = self.client.post("/api/sync/push", json={"changes": [{"type": "post", "op": "upsert", **change}]})
+        self.assertEqual(push.status_code, 200, push.text)
+        return push.json()["results"][0]
+
+    def test_07_editing_tags_through_sync_keeps_usage_counts_right(self):
+        self._login("alice", "alicepassword1")
+        created = self._push(contentToken=self._upload_token((40, 50, 60)), tags=["count_kept", "count_dropped"])
+        self.assertEqual(created["status"], "created")
+        edited = self._push(sha256=created["sha256"], tags=["count_kept", "count_added"])
+        self.assertEqual(edited["status"], "updated")
+        expected = {"count_kept": 1, "count_dropped": 0, "count_added": 1}
+        counts = {name: self.client.get(f"/api/tags/{name}").json()["usageCount"] for name in expected}
+        self.assertEqual(counts, expected)
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()

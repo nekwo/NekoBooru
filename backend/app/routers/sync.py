@@ -26,11 +26,11 @@ from ..database import get_db
 from ..config import settings
 from ..dependencies import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
-from ..models.post import PostTag
 from ..utils.hashing import calculate_md5, calculate_sha256
 from ..services.media import get_media_info, create_thumbnail, move_to_storage
 from .posts import process_tags_for_post
 from ..services.pending_uploads import get_upload_path, remove_upload_token
+from ..services.tagging import replace_tags_for_post
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
@@ -361,8 +361,7 @@ async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
         post.source = ch.source
         changed = True
     if ch.tags is not None:
-        await db.execute(delete(PostTag).where(PostTag.c.post_id == post.id))
-        await process_tags_for_post(db, post.id, ch.tags, owner_id=post.owner_id)
+        await replace_tags_for_post(db, post, ch.tags)
         changed = True
     if changed:
         post.updated_at = datetime.utcnow()
