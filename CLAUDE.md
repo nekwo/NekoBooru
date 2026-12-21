@@ -241,7 +241,7 @@ The model registry (one owner, served at `GET /api/auto-tags/registry` by `model
 11. Rebuild `frontend/dist`.
 
 Tests (`tests/test_auto_tags_*.py`, split by area; the API classes share `AutoTagApiTestCase` from [tests/auto_tag_support.py](tests/auto_tag_support.py)):
-12. Add the id to the model-listing / download-all assertions in `test_auto_tags_api_models.py` and add a tagging test to `test_auto_tags_runtime.py` mirroring the existing `pixai` / `cl` cases.
+12. Add the id to the model-listing / download-all assertions in `test_auto_tags_api_models.py` and add a tagging test to `test_auto_tags_runtime.py` mirroring the existing `pixai` / `cl` cases, with a row in its missing-runtime table.
 
 Docs: mention the model in [README.md](README.md)'s auto-tagging section.
 
