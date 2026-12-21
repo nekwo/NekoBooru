@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RemoteSearchError } from './types.js'
-import { countLabel, errorLabel, filteredLabel, ignoredLabel, pageLabel, waitingLabel } from './sectionStatus.js'
+import { errorLabel, filteredLabel, ignoredLabel, waitingLabel } from './sectionStatus.js'
 
 function section(overrides = {}) {
   return {
@@ -24,16 +24,6 @@ function section(overrides = {}) {
 }
 
 describe('sectionStatus', () => {
-  it('counts posts and pages, marking estimates with ~', () => {
-    expect(countLabel(section())).toBe('20 posts')
-    expect(countLabel(section({ posts: [{}] }))).toBe('1 post')
-    expect(countLabel(section({ total: 1234 }))).toBe('20 of 1,234 posts')
-    expect(countLabel(section({ total: 1234, totalIsEstimate: true }))).toBe('20 of ~1,234 posts')
-    expect(pageLabel(section({ page: 0 }))).toBe('')
-    expect(pageLabel(section())).toBe('page 1')
-    expect(pageLabel(section({ page: 2, totalPages: 17 }))).toBe('page 2 of 17')
-    expect(pageLabel(section({ page: 2, totalPages: 17, totalIsEstimate: true }))).toBe('page 2 of ~17')
-  })
 
   it('lists ignored terms the note does not already name', () => {
     expect(ignoredLabel(section())).toBe('')

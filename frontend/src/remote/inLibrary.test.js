@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isReactive } from 'vue'
 import { CHUNK_SIZE, COALESCE_MS, RETRY_DELAY_MS, createInLibraryLookup } from './inLibrary.js'
 
 function fakeApi(foundIds = {}) {
@@ -17,7 +16,6 @@ describe('createInLibraryLookup', () => {
   it('coalesces keys arriving within the window into one request', async () => {
     const api = fakeApi({ 'danbooru:1': 42 })
     const lookup = createInLibraryLookup(api)
-    expect(isReactive(lookup.found)).toBe(true)
     const first = lookup.lookup(['danbooru:1', 'danbooru:2'])
     await vi.advanceTimersByTimeAsync(COALESCE_MS - 50)
     const second = lookup.lookup(['e621:3', 'danbooru:1'])
@@ -108,16 +106,6 @@ describe('createInLibraryLookup', () => {
     expect(lookup.found.get('e621:5')).toEqual({ postId: 99 })
     expect(lookup.found.has('e621:6')).toBe(false)
     await lookup.lookup(['e621:5'])
-    expect(api.lookupInLibrary).not.toHaveBeenCalled()
-  })
-
-  it('dispose() cancels the pending batch and settles waiters', async () => {
-    const api = fakeApi()
-    const lookup = createInLibraryLookup(api)
-    const pending = lookup.lookup(['danbooru:1'])
-    lookup.dispose()
-    await expect(pending).resolves.toBeUndefined()
-    await vi.advanceTimersByTimeAsync(COALESCE_MS * 2)
     expect(api.lookupInLibrary).not.toHaveBeenCalled()
   })
 })

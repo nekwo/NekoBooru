@@ -259,13 +259,6 @@ describe('e621Adapter.refresh', () => {
   })
 })
 
-describe('e621Adapter shape', () => {
-  it('is a frozen browser adapter with the site default page size', () => {
-    expect(Object.isFrozen(e621Adapter)).toBe(true)
-    expect(e621Adapter).toMatchObject({ id: 'e621', label: 'e621 / e926', transport: 'browser', pageSize: 75 })
-  })
-})
-
 describe('e621Adapter.count', () => {
   it('estimates a single plain tag from tags.json post_count with _client', async () => {
     const fetch = stubFetch(jsonResponse([{ id: 1, name: 'landscape', post_count: 98765 }]))

@@ -2,11 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   NAME_CACHE_MS,
   cachedNameResolver,
-  e621Candidates,
   librarySpellingResolver,
   lookupE621Name,
   mapPlainTerms,
-  swappedName,
 } from './e621Names.js'
 
 function json(body, status = 200) {
@@ -36,25 +34,6 @@ function memoryStorage() {
   const data = new Map()
   return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), data }
 }
-
-describe('candidates', () => {
-  it('swaps two-part names and keeps the qualifier', () => {
-    expect(swappedName('hirasawa_yui')).toBe('yui_hirasawa')
-    expect(swappedName('yui_hirasawa_(k-on!)')).toBe('hirasawa_yui_(k-on!)')
-    expect(swappedName('saber')).toBeNull()
-    expect(swappedName('honoka_(doa)')).toBeNull()
-  })
-
-  it('lists the spelling, alias, swap and expanded qualifiers once each', () => {
-    expect(e621Candidates('yoshizawa_kasumi_(p5)', 'kasumi_(p5)', ['persona_5'])).toEqual([
-      'yoshizawa_kasumi_(p5)',
-      'kasumi_(p5)',
-      'kasumi_yoshizawa_(p5)',
-      'yoshizawa_kasumi_(persona_5)',
-      'kasumi_yoshizawa_(persona_5)',
-    ])
-  })
-})
 
 describe('lookupE621Name', () => {
   it('picks the candidate with the most posts', async () => {

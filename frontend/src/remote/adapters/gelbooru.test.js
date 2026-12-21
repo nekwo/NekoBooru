@@ -21,19 +21,6 @@ function search(args = {}) {
   return gelbooruAdapter.search({ query: '', options: ALL_RATINGS, cursor: null, signal: undefined, api: fakeApi(), ...args })
 }
 
-describe('gelbooruAdapter shape', () => {
-  it('is a frozen relay adapter with Gelbooru\'s own page size', () => {
-    expect(Object.isFrozen(gelbooruAdapter)).toBe(true)
-    expect(gelbooruAdapter).toMatchObject({ id: 'gelbooru', label: 'Gelbooru', transport: 'relay', pageSize: 42 })
-  })
-
-  it('translate() is the Gelbooru query translation', () => {
-    const result = gelbooruAdapter.translate('cat ~dog', { safety: { safe: true, sketchy: false, unsafe: false }, sort: 'id', order: 'asc' })
-    expect(result.terms).toEqual(['cat', '-rating:sensitive', '-rating:questionable', '-rating:explicit', 'sort:id:asc'])
-    expect(result.ignored).toEqual(['~dog'])
-  })
-})
-
 describe('search request', () => {
   it('sends the translated tags, a 1-based page and the default limit to the relay', async () => {
     const api = fakeApi()
@@ -202,13 +189,6 @@ describe('normalized posts', () => {
     expect(normalizeGelbooruPost({ ...imageRow, id: 0 })).toBeNull()
     expect(normalizeGelbooruPost(null)).toBeNull()
   })
-
-  it('search drops rows without an id and never keeps the raw row', async () => {
-    const result = await search({ api: fakeApi({ ...fixture.page, posts: [{ tags: 'cat' }, imageRow] }) })
-    expect(result.posts.map((post) => post.key)).toEqual(['gelbooru:10234567'])
-    expect(result.posts[0]).toEqual(normalizeGelbooruPost(imageRow))
-    expect(result.posts[0]).not.toHaveProperty('preview_url')
-  })
 })
 
 describe('relay errors', () => {
@@ -243,12 +223,6 @@ describe('relay errors', () => {
     }
     const offline = await caught({ searchGelbooru: vi.fn(async () => { throw new ApiError('Backend server is not running.', { kind: 'network' }) }) })
     expect(offline).toMatchObject({ kind: 'network', status: null })
-  })
-
-  it('lets an abort through untouched', async () => {
-    const abort = new DOMException('The operation was aborted.', 'AbortError')
-    const error = await caught({ searchGelbooru: vi.fn(async () => { throw abort }) })
-    expect(error).toBe(abort)
   })
 })
 

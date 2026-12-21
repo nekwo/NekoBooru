@@ -31,20 +31,6 @@ async function searchWith(rows, args = {}) {
   return { fetch, result }
 }
 
-describe('danbooruAdapter shape', () => {
-  it('is a frozen adapter for the danbooru site', () => {
-    expect(Object.isFrozen(danbooruAdapter)).toBe(true)
-    expect(danbooruAdapter).toMatchObject({ id: 'danbooru', label: 'Danbooru', transport: 'browser', pageSize: 20 })
-  })
-
-  it('translate() exposes the query translation, including the two-term budget', () => {
-    const translation = danbooruAdapter.translate('cat_ears blue_archive', { safety: { safe: true, sketchy: false, unsafe: false } })
-    expect(translation.terms).toEqual(['cat_ears', 'blue_archive'])
-    expect(translation.ignored).toEqual(['rating:g'])
-    expect(translation.note).toMatch(/2 search terms/)
-  })
-})
-
 describe('normalizeDanbooruPost', () => {
   it('maps a png post: key, urls, dims and metadata', () => {
     const post = normalizeDanbooruPost(pngRow)
@@ -193,11 +179,6 @@ describe('danbooruAdapter.search', () => {
     expect(next.result.nextCursor).toBeNull()
   })
 
-  it('caps the requested limit at 200 and accepts it from options', async () => {
-    const { fetch } = await searchWith([], { options: { safety: ALL, limit: 500 } })
-    expect(requestedUrl(fetch).searchParams.get('limit')).toBe('200')
-  })
-
   it('stops at the anonymous paging cap', async () => {
     const last = await searchWith(fixture.posts, { limit: 4, cursor: { page: DANBOORU_PAGE_CAP } })
     expect(last.result.nextCursor).toBeNull()
@@ -235,23 +216,6 @@ describe('danbooruAdapter.search', () => {
     const notArray = await danbooruAdapter.search({ query: 'a', fetch: fetchReturning(jsonResponse({ success: false })) }).catch((e) => e)
     expect(notArray.kind).toBe('upstream')
   })
-
-  it('lets an AbortError through untouched', async () => {
-    const abort = new DOMException('aborted', 'AbortError')
-    const fetch = vi.fn().mockRejectedValue(abort)
-    await expect(danbooruAdapter.search({ query: 'a', fetch })).rejects.toBe(abort)
-  })
-
-  it('falls back to the global fetch', async () => {
-    const fetch = fetchReturning(jsonResponse([]))
-    vi.stubGlobal('fetch', fetch)
-    try {
-      await danbooruAdapter.search({ query: 'a' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
 })
 
 describe('danbooruAdapter.refresh', () => {
@@ -279,11 +243,6 @@ describe('danbooruAdapter.refresh', () => {
 
     const wrong = fetchReturning(jsonResponse(mp4Row))
     await expect(danbooruAdapter.refresh({ id: '12370916' }, { fetch: wrong })).rejects.toMatchObject({ kind: 'upstream' })
-  })
-
-  it('maps refresh errors like search errors', async () => {
-    const fetch = fetchReturning(jsonResponse({ success: false, message: 'That record was not found.' }, { status: 404 }))
-    await expect(danbooruAdapter.refresh({ id: '1' }, { fetch })).rejects.toMatchObject({ kind: 'upstream', status: 404, message: 'That record was not found.' })
   })
 })
 

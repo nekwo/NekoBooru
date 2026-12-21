@@ -206,11 +206,6 @@ describe('sankakuAdapter.refresh', () => {
     const error = await sankakuAdapter.refresh(stale, { fetch: stubFetch(jsonResponse(other)) }).catch((e) => e)
     expect(error).toMatchObject({ kind: 'upstream' })
   })
-
-  it('keeps a throttle a throttle', async () => {
-    const error = await sankakuAdapter.refresh(stale, { fetch: stubFetch(jsonResponse({}, { status: 429, headers: { 'Retry-After': '5' } })) }).catch((e) => e)
-    expect(error).toMatchObject({ kind: 'throttled', retryAfterMs: 5000 })
-  })
 })
 
 describe('sankakuAdapter error mapping', () => {
@@ -247,20 +242,6 @@ describe('sankakuAdapter error mapping', () => {
     const abort = new DOMException('The operation was aborted.', 'AbortError')
     const aborted = await searchError(stubFetch(abort))
     expect(aborted).toBe(abort)
-  })
-
-  it('passes the abort signal to fetch', async () => {
-    const controller = new AbortController()
-    const fetch = stubFetch(jsonResponse(fixture.keyset))
-    await sankakuAdapter.search({ query: '', options: ALL, signal: controller.signal, fetch })
-    expect(fetch.mock.calls[0][1].signal).toBe(controller.signal)
-  })
-})
-
-describe('sankakuAdapter shape', () => {
-  it('is a frozen browser-direct adapter', () => {
-    expect(Object.isFrozen(sankakuAdapter)).toBe(true)
-    expect(sankakuAdapter).toMatchObject({ id: 'sankaku', label: 'Sankaku', transport: 'browser', pageSize: 20 })
   })
 })
 

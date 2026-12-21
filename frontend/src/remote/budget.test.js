@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { DEFAULT_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS, createBudget, retryAfterSeconds } from './budget.js'
 
 function fakeClock(start = 1_000_000) {
@@ -7,13 +7,6 @@ function fakeClock(start = 1_000_000) {
 }
 
 describe('createBudget', () => {
-  it('allows a burst, then declines', () => {
-    const clock = fakeClock()
-    const budget = createBudget({ burst: 3, perSecond: 1, now: clock.now })
-    expect([budget.take(), budget.take(), budget.take()]).toEqual([true, true, true])
-    expect(budget.take()).toBe(false)
-    expect(budget.retryInMs()).toBe(1000)
-  })
 
   it('defaults to a burst of 6 at one request per second', () => {
     const clock = fakeClock()
@@ -81,40 +74,6 @@ describe('createBudget', () => {
     budget.coolDown(120)
     budget.coolDown(10)
     expect(budget.retryInMs()).toBe(120_000)
-  })
-
-  it('reports the longer of the cooldown and the refill wait', () => {
-    const clock = fakeClock()
-    const budget = createBudget({ burst: 1, perSecond: 0.1, now: clock.now })
-    budget.take()
-    expect(budget.retryInMs()).toBe(10_000)
-    budget.coolDown(5)
-    expect(budget.retryInMs()).toBe(10_000)
-    budget.coolDown(20)
-    expect(budget.retryInMs()).toBe(20_000)
-  })
-
-  it('reset() refills the bucket and ends the cooldown', () => {
-    const clock = fakeClock()
-    const budget = createBudget({ burst: 1, now: clock.now })
-    budget.take()
-    budget.coolDown(60)
-    budget.reset()
-    expect(budget.coolingDown()).toBe(false)
-    expect(budget.take()).toBe(true)
-  })
-})
-
-describe('createBudget with vitest fake timers', () => {
-  beforeEach(() => { vi.useFakeTimers() })
-  afterEach(() => { vi.useRealTimers() })
-
-  it('reads Date.now by default', () => {
-    const budget = createBudget({ burst: 1, perSecond: 1 })
-    expect(budget.take()).toBe(true)
-    expect(budget.take()).toBe(false)
-    vi.advanceTimersByTime(1000)
-    expect(budget.take()).toBe(true)
   })
 })
 

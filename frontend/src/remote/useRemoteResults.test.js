@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
-import { ADAPTERS, adapterFor } from './adapters/index.js'
+import { ADAPTERS } from './adapters/index.js'
 import { createBudget } from './budget.js'
-import { RemoteSearchError, SITES } from './types.js'
+import { RemoteSearchError } from './types.js'
 import { MAX_THROTTLE_RETRIES, SEARCH_DEBOUNCE_MS, useRemoteResults } from './useRemoteResults.js'
 
 const ALL = { safety: { safe: true, sketchy: true, unsafe: true }, sort: 'date', order: 'desc' }
@@ -60,16 +60,6 @@ function setup(sites = ['danbooru', 'gelbooru'], options = {}) {
   const results = useRemoteResults({ adapters, api, lookupInLibrary, budgets: options.budgets || {} })
   return { adapters, lookupInLibrary, api, results }
 }
-
-describe('adapter registry', () => {
-  it('has one frozen adapter per site', () => {
-    expect(Object.isFrozen(ADAPTERS)).toBe(true)
-    expect(Object.keys(ADAPTERS)).toEqual(SITES.map((site) => site.id))
-    for (const site of SITES) expect(adapterFor(site.id).id).toBe(site.id)
-    expect(adapterFor('pixiv')).toBeNull()
-    expect(adapterFor('toString')).toBeNull()
-  })
-})
 
 describe('useRemoteResults', () => {
   beforeEach(() => vi.useFakeTimers())

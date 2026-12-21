@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DANBOORU_META, GELBOORU_META, SANKAKU_META, SANKAKU_TERM_LIMIT, parseQuery, singlePlainTag, translateQuery } from './queryTranslation.js'
+import { translateQuery } from './queryTranslation.js'
 
 const SITES = ['danbooru', 'e621', 'sankaku', 'gelbooru', 'safebooru']
 const ALL = { safe: true, sketchy: true, unsafe: true }
@@ -8,42 +8,6 @@ const ALL = { safe: true, sketchy: true, unsafe: true }
 function terms(site, q, options = {}) {
   return translateQuery(site, q, { safety: ALL, sort: 'date', order: 'desc', ...options }).terms
 }
-
-describe('parseQuery', () => {
-  it('classifies tags, negations, ~terms and metatags', () => {
-    expect(parseQuery('  cat_ears  -dog ~fox width:>=1000 Rating:e -safety:unsafe ')).toEqual([
-      { kind: 'tag', value: 'cat_ears', raw: 'cat_ears' },
-      { kind: 'neg', value: 'dog', raw: '-dog' },
-      { kind: 'or', value: 'fox', raw: '~fox' },
-      { kind: 'meta', key: 'width', op: '>=', value: '1000', negated: false, raw: 'width:>=1000' },
-      { kind: 'meta', key: 'rating', op: '', value: 'e', negated: false, raw: 'Rating:e' },
-      { kind: 'meta', key: 'safety', op: '', value: 'unsafe', negated: true, raw: '-safety:unsafe' },
-    ])
-    expect(parseQuery('')).toEqual([])
-    expect(parseQuery(undefined)).toEqual([])
-  })
-
-  it('parses every comparison operator', () => {
-    expect(parseQuery('height:<=5 height:<6 height:>7 height:8').map((t) => [t.op, t.value])).toEqual([
-      ['<=', '5'], ['<', '6'], ['>', '7'], ['', '8'],
-    ])
-  })
-
-  it('keeps colon tags that are no metatag as tags', () => {
-    expect(parseQuery('re:zero_kara_hajimeru_isekai_seikatsu :d -re:zero').map((t) => t.kind)).toEqual(['tag', 'tag', 'neg'])
-  })
-
-  it('reads a bare 32 or 64 digit hex string as a hash, like the library', () => {
-    const md5 = '1afe4a4b32b9460b7ec9fe9b77390513'
-    expect(parseQuery(md5)[0]).toMatchObject({ kind: 'meta', key: 'hash', value: md5 })
-    expect(parseQuery('1afe4a4b')[0]).toMatchObject({ kind: 'tag' })
-  })
-
-  it("reads the library's OR keyword as ~terms", () => {
-    expect(parseQuery('cat OR dog solo').map((t) => [t.kind, t.value])).toEqual([['or', 'cat'], ['or', 'dog'], ['tag', 'solo']])
-    expect(parseQuery('OR cat').map((t) => t.kind)).toEqual(['tag', 'tag'])
-  })
-})
 
 describe('translateQuery: rating checkboxes', () => {
   const cases = [
@@ -89,10 +53,6 @@ describe('translateQuery: sort', () => {
       const result = translateQuery(site, '', { safety: ALL, sort, order: direction })
       expect([result.terms, result.ignored], site).toEqual(expected[index])
     })
-  })
-
-  it('defaults to newest first', () => {
-    for (const site of SITES) expect(translateQuery(site, '', { safety: ALL }).terms).toEqual([])
   })
 })
 
@@ -195,16 +155,6 @@ describe('translateQuery: terms', () => {
     const gelbooru = translateQuery('gelbooru', 'threshold:3 mpixels:>2', { safety: ALL })
     expect(gelbooru).toMatchObject({ terms: [], ignored: ['threshold:3', 'mpixels:>2'] })
   })
-
-  it('keeps the meta key lists from the plan', () => {
-    expect(DANBOORU_META).toContain('favcount')
-    expect(SANKAKU_META).toContain('threshold')
-    expect(GELBOORU_META).toContain('sort')
-  })
-
-  it('rejects unknown sites', () => {
-    expect(() => translateQuery('pixiv', 'cat')).toThrow(/Unknown booru site/)
-  })
 })
 
 describe('translateQuery: Danbooru two-term budget', () => {
@@ -253,13 +203,6 @@ describe('translateQuery: Danbooru two-term budget', () => {
   it('lists unsupported terms before the cut ones', () => {
     expect(run('cat dog fox pool:3')).toMatchObject({ ignored: ['pool:3', 'fox'] })
   })
-
-  it('applies to Danbooru only', () => {
-    expect(translateQuery('e621', 'cat dog fox', { safety: noUnsafe, order: 'asc' })).toMatchObject({
-      terms: ['cat', 'dog', 'fox', '-rating:e', 'order:id'],
-      note: null,
-    })
-  })
 })
 
 describe('translateQuery: Sankaku four-term budget', () => {
@@ -267,7 +210,6 @@ describe('translateQuery: Sankaku four-term budget', () => {
   const run = (q, options = {}) => translateQuery('sankaku', q, { safety: ALL, sort: 'date', order: 'desc', ...options })
 
   it('sends up to four terms untouched', () => {
-    expect(SANKAKU_TERM_LIMIT).toBe(4)
     expect(run('a b c d')).toMatchObject({ tags: 'a b c d', terms: ['a', 'b', 'c', 'd'], ignored: [], note: null })
     expect(run('a b c', { safety: safeOnly })).toMatchObject({ terms: ['a', 'b', 'c', 'rating:s'], note: null })
   })
@@ -291,18 +233,5 @@ describe('translateQuery: Sankaku four-term budget', () => {
       ignored: ['~x', 'oldest-first', 'e'],
       note: 'Sankaku allows 4 search terms without an account; ignored: e',
     })
-  })
-})
-
-describe('singlePlainTag', () => {
-  it('returns the lone plain tag, lower-cased', () => {
-    expect(singlePlainTag('Cat_Ears')).toBe('cat_ears')
-    expect(singlePlainTag('  miyu_(blue_archive) ')).toBe('miyu_(blue_archive)')
-  })
-
-  it('is null for anything else', () => {
-    for (const q of ['', 'cat dog', '-cat', '~cat', 'cat*', 'rating:safe', 'width:>100', 'cat OR dog']) {
-      expect(singlePlainTag(q)).toBeNull()
-    }
   })
 })

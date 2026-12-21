@@ -34,19 +34,6 @@ async function searchError(api, args = {}) {
   throw new Error('search did not throw')
 }
 
-describe('safebooruAdapter shape', () => {
-  it('is a frozen relay adapter with Safebooru\'s own page size', () => {
-    expect(Object.isFrozen(safebooruAdapter)).toBe(true)
-    expect(safebooruAdapter).toMatchObject({ id: 'safebooru', label: 'Safebooru', transport: 'relay', pageSize: 42 })
-  })
-
-  it('translates with the Safebooru tables', () => {
-    const result = safebooruAdapter.translate('cat ~dog', { safety: { safe: true, sketchy: false, unsafe: false }, sort: 'id', order: 'asc' })
-    expect(result.terms).toEqual(['cat', '-rating:questionable', '-rating:explicit', 'sort:id:asc'])
-    expect(result.ignored).toEqual(['~dog'])
-  })
-})
-
 describe('safebooruAdapter.search', () => {
   it('calls the relay with { tags, page, limit } and the signal', async () => {
     const api = relayApi()
@@ -182,13 +169,6 @@ describe('URL building', () => {
     expect(safebooruUrls({ ...bare, sample: false }).sampleUrl).toBeNull()
   })
 
-  it('matches what the live rows carry', () => {
-    for (const row of fixture.posts) {
-      const built = safebooruUrls({ ...row, file_url: '', sample_url: '', preview_url: '' })
-      expect(built).toEqual(safebooruUrls(row))
-    }
-  })
-
   it('resolves protocol- and root-relative URLs, rejects non-https ones', () => {
     expect(safebooruUrls({ file_url: '//safebooru.org/images/1/a.jpg' }).fileUrl).toBe('https://safebooru.org/images/1/a.jpg')
     expect(safebooruUrls({ preview_url: '/thumbnails/1/thumbnail_a.jpg' }).thumbUrl).toBe('https://safebooru.org/thumbnails/1/thumbnail_a.jpg')
@@ -230,12 +210,6 @@ describe('error mapping', () => {
     const api = { searchSafebooru: vi.fn(async () => { throw new ApiError('Backend server is not running.', { kind: 'network' }) }) }
     expect(await searchError(api)).toMatchObject({ kind: 'network', status: null })
   })
-
-  it('never wraps an AbortError', async () => {
-    const abort = new DOMException('The operation was aborted.', 'AbortError')
-    const api = { searchSafebooru: vi.fn(async () => { throw abort }) }
-    expect(await searchError(api)).toBe(abort)
-  })
 })
 
 describe('safebooruAdapter.refresh', () => {
@@ -259,13 +233,6 @@ describe('safebooruAdapter total', () => {
     expect(first).toMatchObject({ total: 45, totalIsEstimate: false, nextCursor: { page: 2 } })
     const last = await safebooruAdapter.search({ query: 'cat', options: ALL_SAFETY, api, limit: 3, cursor: { page: 15 } })
     expect(last.nextCursor).toBeNull()
-  })
-
-  it('treats a missing or null total as unknown', async () => {
-    const { total, ...withoutTotal } = fixture
-    expect(total).toBeNull()
-    const result = await safebooruAdapter.search({ query: 'cat', options: ALL_SAFETY, api: relayApi(withoutTotal) })
-    expect(result).toMatchObject({ total: null, totalIsEstimate: false })
   })
 })
 

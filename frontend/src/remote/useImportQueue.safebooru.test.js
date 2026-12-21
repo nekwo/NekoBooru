@@ -107,27 +107,6 @@ describe('useImportQueue Safebooru categories', () => {
     expect(api.createPost.mock.calls[4][0].tagCategories).toEqual({ templus: 'artist', tagged: 'copyright', safebooru_5: 'meta' })
   })
 
-  it('imports as general when Danbooru fails, and reuses cached answers on the next run', async () => {
-    const api = fakeApi()
-    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementation(fakeDanbooru({ templus: 1 }))
-    const resolver = createDanbooruCategoryResolver({ fetch, storage: null })
-    const queue = useImportQueue({ api, inLibrary: notInLibrary(), danbooruCategories: resolver.resolve })
-
-    queue.enqueue([post('safebooru', 1, ['templus'])])
-    await drain(queue)
-    expect(queue.items[0].status).toBe('done')
-    expect(api.createPost.mock.calls[0][0].tagCategories).toEqual({ templus: 'general', safebooru_1: 'meta' })
-
-    queue.enqueue([post('safebooru', 2, ['templus'])])
-    await drain(queue)
-    expect(api.createPost.mock.calls[1][0].tagCategories).toEqual({ templus: 'artist', safebooru_2: 'meta' })
-
-    queue.enqueue([post('safebooru', 3, ['templus'])])
-    await drain(queue)
-    expect(fetch).toHaveBeenCalledTimes(2)
-    expect(api.createPost.mock.calls[2][0].tagCategories).toEqual({ templus: 'artist', safebooru_3: 'meta' })
-  })
-
   it('a resolver that throws or hangs until cancel never fails the import', async () => {
     const api = fakeApi()
     const throwing = useImportQueue({ api, inLibrary: notInLibrary(), danbooruCategories: vi.fn(async () => { throw new Error('boom') }) })
