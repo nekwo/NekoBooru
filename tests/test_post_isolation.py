@@ -254,6 +254,31 @@ class PostIsolationTests(unittest.TestCase):
         self.assertEqual(theirs.json()["results"], [])
         self._logout()
 
+    def test_09_optimize_preview_is_only_served_to_the_post_owner(self):
+        import io
+
+        from PIL import Image
+
+        self._login("alice", "alicepassword1")
+        noise = io.BytesIO()
+        Image.effect_noise((400, 400), 80).convert("RGB").save(noise, "JPEG", quality=95)
+        token = self.client.post("/api/uploads", files={"content": ("noise.jpg", noise.getvalue(), "image/jpeg")}).json()["token"]
+        post = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        preview = self.client.post(
+            "/api/posts/bulk-optimize", json={"postIds": [post["id"]], "imageMaxDimension": 100, "preview": True}
+        ).json()["results"][0]
+        self.assertEqual(preview["status"], "preview", preview)
+        # The session cookie alone is enough: the page loads this as an <img>/<video> src.
+        own = self.client.get(preview["previewUrl"])
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(own.headers["content-type"], "image/jpeg")
+        self._logout()
+
+        self.assertEqual(self.client.get(preview["previewUrl"]).status_code, 401)
+        self._login("bob", "bobpassword1")
+        self.assertEqual(self.client.get(preview["previewUrl"]).status_code, 404)
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()

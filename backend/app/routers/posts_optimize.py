@@ -124,6 +124,7 @@ def _store_optimize_preview(
     source: Path,
     output_extension: str,
     *,
+    owner_id: int,
     post_id: int,
     source_sha256: str,
     source_extension: str,
@@ -141,6 +142,7 @@ def _store_optimize_preview(
             "path": preview_path,
             "extension": output_extension.lower(),
             "expiresAt": time.time() + _OPTIMIZE_PREVIEW_TTL_SECONDS,
+            "ownerId": owner_id,
             "postId": post_id,
             "sourceSha256": source_sha256,
             "sourceExtension": source_extension.lower(),
@@ -442,6 +444,7 @@ async def _bulk_optimize_posts_impl(
                 preview_id, preview_url = _store_optimize_preview(
                     optimized_path,
                     output_extension,
+                    owner_id=post.owner_id,
                     post_id=post.id,
                     source_sha256=old_sha,
                     source_extension=old_extension,
@@ -570,12 +573,16 @@ async def _bulk_optimize_posts_impl(
 
 
 @router.get("/posts/optimize-previews/{preview_id}")
-async def serve_optimize_preview(preview_id: str):
-    """Serve a short-lived optimized media preview without changing the post."""
+async def serve_optimize_preview(preview_id: str, current_user: User = Depends(get_current_user)):
+    """Serve a short-lived optimized media preview without changing the post.
+
+    Only to the post's owner, the one user who can optimize it; 404 (not 403)
+    for anyone else, as the stored media does.
+    """
     _cleanup_optimize_previews()
     with _optimize_previews_lock:
         preview = _optimize_previews.get(preview_id)
-        if not preview:
+        if not preview or preview["ownerId"] != current_user.id:
             raise HTTPException(status_code=404, detail="Optimize preview not found or expired")
         file_path = preview["path"]
         extension = preview["extension"]
