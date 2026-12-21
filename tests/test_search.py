@@ -200,6 +200,32 @@ class AliasAwareSearchTests(unittest.TestCase):
         self.assertEqual(total, 1)
         self.assertEqual(posts[0].id, self.post_id)
 
+    def test_a_partly_matching_alias_does_not_hide_the_searched_tag(self):
+        """The series tag "pokemon" also matches the alias "sango_pokemon";
+        that used to swap the whole search for the alias's one character."""
+        from app.database import async_session
+        from app.models import Post, Tag
+        from app.services.search import search_posts
+
+        async def _run():
+            async with async_session() as session:
+                post = Post(sha256="e" * 64, filename="series.jpg", extension=".jpg", file_size=1)
+                post.tags.append(Tag(name="pokemon"))
+                session.add(post)
+                await session.commit()
+                found = [
+                    {p.id for p in (await search_posts(session, query="pokemon", semantic_search=semantic))[0]}
+                    for semantic in (False, True)
+                ]
+                series_id = post.id
+                await session.delete(post)
+                await session.commit()
+                return series_id, found
+
+        series_id, found = asyncio.run(_run())
+        for ids in found:
+            self.assertEqual(ids, {series_id, self.post_id})
+
     def test_semantic_search_keeps_the_rating_filters(self):
         """The gallery's rating checkboxes append -safety:<rating>; semantic
         expansion used to drop them, so unticking "safe" filtered nothing once

@@ -253,8 +253,21 @@ def _tag_name_condition(value: str, alias_map: dict[str, str] | None = None):
     normalized = _normalize_tag_query(value)
     if not normalized:
         return None
-    normalized = (alias_map or {}).get(normalized, normalized)
-    return _semantic_tag_name_condition(normalized)
+    return _searched_tag_condition(normalized, alias_map)
+
+
+def _searched_tag_condition(normalized: str, alias_map: dict[str, str] | None):
+    """Tags matching the searched name, plus the target of an alias it matches.
+
+    The alias adds to the search rather than replacing it: aliases match
+    fuzzily, so the series "tensei_goblin" also finds the alias
+    "eirene_tensei_goblin" of one character, which must not hide the series.
+    """
+    condition = _semantic_tag_name_condition(normalized)
+    target = (alias_map or {}).get(normalized)
+    if target and target != normalized:
+        return or_(condition, _semantic_tag_name_condition(target))
+    return condition
 
 
 def _post_has_tag_name_like(value: str, alias_map: dict[str, str] | None = None):
@@ -355,10 +368,9 @@ async def _semantic_expansion_conditions(
         # "shimakaze_(kancolle)" became "shimakaze__kancolle" and matched
         # nothing. Semantic expansion replaces the plain tag conditions
         # entirely, so a miss here silently returned zero results.
-        normalized = alias_map.get(normalized, normalized)
         tag_stmt = (
             select(Tag.name)
-            .where(_semantic_tag_name_condition(normalized))
+            .where(_searched_tag_condition(normalized, alias_map))
             .order_by(Tag.usage_count.desc(), Tag.name.asc())
             .limit(24)
         )
@@ -370,9 +382,10 @@ async def _semantic_expansion_conditions(
         if tag_names:
             subq = select(PostTag.c.post_id).join(Tag).where(Tag.name.in_(tag_names))
             conditions.append(Post.id.in_(subq))
-        analysis_condition = semantic_analysis_condition(normalized)
-        if analysis_condition is not None:
-            conditions.append(analysis_condition)
+        for term in dict.fromkeys((normalized, alias_map.get(normalized, normalized))):
+            analysis_condition = semantic_analysis_condition(term)
+            if analysis_condition is not None:
+                conditions.append(analysis_condition)
         if conditions:
             groups.append(or_(*conditions))
     return groups
