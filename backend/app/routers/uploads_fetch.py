@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..core import settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user
 from ..models import User
 from ..services.pending_uploads import MIME_TO_EXT, normalize_upload_extension, upload_tokens
 

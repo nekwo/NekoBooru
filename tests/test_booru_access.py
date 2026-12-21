@@ -140,7 +140,7 @@ class BooruAccessTests(unittest.TestCase):
             self._set_switch(False)
 
     def test_06_only_true_counts_as_enabled(self):
-        from app.services import booru_access
+        from app.accounts import booru_access
 
         for stored in ({"enabled": "yes"}, {"enabled": 1}, {}, None):
             data = self._stored()

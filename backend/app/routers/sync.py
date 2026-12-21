@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import calculate_md5, calculate_sha256, get_db, settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
 from ..services.media import get_media_info, create_thumbnail, move_to_storage
 from .posts import process_tags_for_post

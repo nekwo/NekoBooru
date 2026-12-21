@@ -6,9 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import get_db
-from ..dependencies import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import Pool, PoolPost, Post, Tag, User
-from ..services.auth import visible_owner_ids
 
 router = APIRouter(prefix="/api/pools", tags=["pools"])
 

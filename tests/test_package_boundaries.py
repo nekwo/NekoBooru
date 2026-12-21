@@ -16,7 +16,7 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 PACKAGES = {
     "core": "core runtime_paths process_wait ai_runtime_link",
     "models": "models",
-    "accounts": "dependencies services.auth services.booru_access routers.auth",
+    "accounts": "accounts",
     "media": "services.media services.video_encode services.preview_encode services.pixiv_ugoira services.pending_uploads",
     "boorus": (
         "services.booru_lookup services.booru_search services.booru_suggest services.site_imports "
@@ -45,7 +45,7 @@ PACKAGES = {
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models"}
+WITH_DOOR = {"core", "models", "accounts"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 
@@ -113,6 +113,8 @@ class PackageBoundaryTests(unittest.TestCase):
             for target in imported_modules(name, source, path.name == "__init__.py", modules):
                 _, package, *inside = target.split(".") if target.count(".") else (target, "")
                 if package not in WITH_DOOR or not inside or package_of(name) == package:
+                    continue
+                if name == "app.main" and inside[0] in {"router", "routes"}:
                     continue
                 past_the_door.add((name, target))
         self.assertEqual(past_the_door, set(), "import from the package itself, not from a file inside it")

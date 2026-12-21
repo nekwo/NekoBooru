@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ..dependencies import get_current_admin, get_current_user
+from ..accounts import get_current_admin, get_current_user
 from ..models import User
 from ..services import update_service
 

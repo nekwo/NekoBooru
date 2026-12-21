@@ -17,8 +17,9 @@ from .core import get_bundle_dir, settings
 # runtimes/python-ai venv reports torch and onnxruntime missing. Idempotent.
 link_ai_runtime()
 
-from .dependencies import get_current_user
-from .routers import uploads, upload_jobs, posts, tags, pools, notes, comments, sync, auto_tags, runtime, updates, site_imports, booru_search, settings as settings_router, auth as auth_router
+from .accounts import get_current_user
+from .accounts import router as auth_router
+from .routers import uploads, upload_jobs, posts, tags, pools, notes, comments, sync, auto_tags, runtime, updates, site_imports, booru_search, settings as settings_router
 from .startup import init_db
 
 # Configure logging
@@ -129,7 +130,7 @@ async def get_stats(current_user=Depends(get_current_user)):
     from sqlalchemy import select, func
     from .core import async_session
     from .models import Post, Tag, Pool
-    from .services.auth import visible_owner_ids
+    from .accounts import visible_owner_ids
 
     async with async_session() as session:
         owner_ids = await visible_owner_ids(session, current_user)

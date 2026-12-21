@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import desc, select
 
 from ..core import async_session, settings
-from ..dependencies import get_current_admin, get_current_user
+from ..accounts import get_current_admin, get_current_user
 from ..models import AutoTagJob, AutoTagSuggestion, User
 from ..services import auto_tag_jobs
 from ..services.booru_suggest import (

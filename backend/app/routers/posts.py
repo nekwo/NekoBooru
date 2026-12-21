@@ -7,9 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
-from ..services.auth import visible_owner_ids
 from ..services.media import (
     get_media_info,
     create_thumbnail,

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import settings
-from ..models import ApiToken, LibraryShare, Session, User
+from ..models import ApiToken, Session, User
 
 _PBKDF2_ITERATIONS = 600_000
 _PBKDF2_ALGO = "sha256"
@@ -102,14 +102,3 @@ async def get_api_token_user(db: AsyncSession, raw_token: str) -> User | None:
         token.last_used_at = now
     user_result = await db.execute(select(User).where(User.id == token.user_id))
     return user_result.scalars().first()
-
-
-async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
-    """This user's own id plus every owner who has shared their library with them."""
-    result = await db.execute(
-        select(LibraryShare.owner_id)
-        .join(User, User.id == LibraryShare.owner_id)
-        .where(LibraryShare.grantee_id == user.id, User.is_active.is_(True))
-    )
-    shared_owner_ids = [row[0] for row in result.all()]
-    return [user.id, *shared_owner_ids]

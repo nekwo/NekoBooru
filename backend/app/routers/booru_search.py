@@ -10,11 +10,9 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import get_db
-from ..dependencies import get_current_user
+from ..accounts import booru_search_allowed, get_current_user, require_booru_search, visible_owner_ids
 from ..models import User
 from ..services import booru_search
-from ..services.auth import visible_owner_ids
-from ..services.booru_access import booru_search_allowed, require_booru_search
 
 router = APIRouter(prefix="/api/booru-search", tags=["booru-search"])
 

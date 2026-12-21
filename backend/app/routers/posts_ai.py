@@ -11,9 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, get_db
-from ..dependencies import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import Post, User
-from ..services.auth import visible_owner_ids
 
 router = APIRouter()
 

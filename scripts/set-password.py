@@ -16,7 +16,7 @@ if not (Path.cwd() / "backend").exists():
     sys.exit("Run this from the NekoBooru repo root (the folder containing backend/ and data/).")
 sys.path.insert(0, str(Path.cwd() / "backend"))
 
-from app.services.auth import hash_password  # noqa: E402
+from app.accounts import hash_password  # noqa: E402
 
 db_path = Path.cwd() / "data" / "nekobooru.db"
 if not db_path.exists():

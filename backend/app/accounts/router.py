@@ -6,7 +6,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import get_db, settings
-from ..dependencies import SESSION_COOKIE_NAME, get_current_admin, get_current_user
 from ..models import (
     ApiToken,
     AutoTagJob,
@@ -22,14 +21,15 @@ from ..models import (
     User,
     ensure_default_categories,
 )
-from ..services.auth import (
+from .auth import (
     create_session,
     generate_api_token,
     hash_password,
     revoke_session,
     verify_password,
 )
-from ..services.booru_access import booru_search_allowed
+from .booru_access import booru_search_allowed
+from .current_user import SESSION_COOKIE_NAME, get_current_admin, get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

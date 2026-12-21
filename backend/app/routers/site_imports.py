@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..dependencies import get_current_user
+from ..accounts import get_current_user
 from ..models import User
 from ..services.site_imports import danbooru_names, gelbooru_post_for_import, gelbooru_search_for_import
 

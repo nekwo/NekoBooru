@@ -69,7 +69,7 @@ def _migrate(conn):
 
     # Multi-user: ownership columns. Nullable at the DB level - NULL means
     # "not yet claimed" and is only possible on a pre-existing install before
-    # its first-admin bootstrap runs (see routers/auth.py), which backfills
+    # its first-admin bootstrap runs (see accounts/router.py), which backfills
     # every such row to the new admin in one transaction.
     for table in ("posts", "pools", "upload_jobs", "auto_tag_jobs"):
         if not _column_exists(conn, table, "owner_id"):

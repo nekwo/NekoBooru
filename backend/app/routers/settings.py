@@ -9,9 +9,8 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import get_db, settings, SettingsManager
-from ..dependencies import get_current_admin, get_current_user
+from ..accounts import get_current_admin, get_current_user, visible_owner_ids
 from ..models import Post, User
-from ..services.auth import visible_owner_ids
 from ..services.data_directory import migrate_data_directory
 from ..services import ytdlp_manager
 from ..services.auto_tagger import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS

@@ -8,10 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import booru_spelling, get_db, normalize_tag
-from ..dependencies import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from ..services import danbooru_alias_sync
-from ..services.auth import visible_owner_ids
 from ..services.tagging import TagAliasConflict, alias_tag, tag_spelling
 
 router = APIRouter(prefix="/api", tags=["tags"])

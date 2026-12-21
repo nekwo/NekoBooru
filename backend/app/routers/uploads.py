@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..core import settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user
 from ..models import User
 from ..services.media import check_ffmpeg_available
 from ..services.pending_uploads import get_upload_path, normalize_upload_extension, upload_tokens

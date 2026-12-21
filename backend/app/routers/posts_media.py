@@ -13,9 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import get_db, settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import Favorite, Post, User
-from ..services.auth import visible_owner_ids
 from ..services.media import convert_video_to_gif
 
 router = APIRouter()

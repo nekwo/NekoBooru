@@ -6,7 +6,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..dependencies import get_current_admin, get_current_user
+from ..accounts import get_current_admin, get_current_user
 from ..models import User
 from ..services import ai_runtime_installer
 from ..services.app_restart import request_restart

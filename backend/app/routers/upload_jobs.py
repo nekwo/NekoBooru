@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, get_db, settings
-from ..dependencies import get_current_user
+from ..accounts import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
 from ..services.pending_uploads import remove_upload_token, upload_tokens
