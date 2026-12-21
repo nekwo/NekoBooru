@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models import Post, Tag, PostTag, Favorite, PoolPost, TagAlias
+from ..utils.tag_names import normalize_tag
 from .ai_analysis import semantic_analysis_condition
-from .tagging import normalize_tag
 
 
 class TokenType(Enum):
@@ -220,7 +220,7 @@ def _escape_like(value: str) -> str:
 def _normalize_tag_query(value: str) -> str:
     """Normalize a searched tag exactly the way a written tag is normalized.
 
-    Tags are stored through tagging.normalize_tag(), which flattens the booru
+    Tags are stored through normalize_tag(), which flattens the booru
     qualifier syntax: both the model's ``miyu (blue archive)`` and Danbooru's
     ``miyu_(blue_archive)`` become ``miyu_blue_archive``. Searching used to only
     collapse whitespace, so a name pasted from a booru — or copied out of the

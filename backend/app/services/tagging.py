@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Post, Tag, TagAlias, TagCategory, TagImplication
 from ..models.post import PostTag
+from ..utils.tag_names import booru_spelling, normalize_tag
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted
 # the media, not what it shows. Filed under "user" unless the caller names a
@@ -44,22 +45,10 @@ def qualifier_display_name(raw: str) -> str | None:
     return text.replace("_", " ").strip()
 
 
-def booru_spelling(raw: str) -> str:
-    """A tag the way boorus write it: lowercase and underscored, punctuation kept."""
-    return re.sub(r"\s+", "_", str(raw or "").strip().lower()).strip("_")
-
-
 def tag_spelling(tag: Tag) -> str:
     """The booru spelling of a stored tag, recovered from its display name."""
     candidate = booru_spelling(tag.display_name or "")
     return candidate if candidate and normalize_tag(candidate) == tag.name else tag.name
-
-
-def normalize_tag(raw: str) -> str:
-    tag = re.sub(r"\s+", "_", str(raw or "").strip().lower())
-    tag = re.sub(r"[^\w:.-]+", "_", tag)
-    tag = re.sub(r"_+", "_", tag)
-    return tag.strip("_")
 
 
 async def process_tags_for_post(

@@ -25,7 +25,7 @@ class TagQueryNormalizationTests(unittest.TestCase):
 
     def test_query_normalizer_matches_the_write_normalizer(self):
         from app.services.search import _normalize_tag_query
-        from app.services.tagging import normalize_tag
+        from app.utils.tag_names import normalize_tag
 
         cases = [
             "shimakaze_(kancolle)",
@@ -58,7 +58,7 @@ class TagQueryNormalizationTests(unittest.TestCase):
         """
         import re
 
-        from app.services.tagging import normalize_tag
+        from app.utils.tag_names import normalize_tag
 
         legacy = re.sub(r"[^\w:.-]+", "_", "shimakaze_(kancolle)").strip("_")
         self.assertEqual(legacy, "shimakaze__kancolle")

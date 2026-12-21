@@ -51,8 +51,6 @@ KNOWN_UPWARD = {
     ("app.database", "app.models"),
     ("app.database", "app.services.sync"),
     ("app.routers.tags", "app.services.auto_tagger"),
-    ("app.services.booru_search", "app.services.tagging"),
-    ("app.services.booru_suggest", "app.services.tagging"),
 }
 
 

@@ -33,7 +33,7 @@ SANKAKU_SOURCE = "(posts.source LIKE '%sankakucomplex.com%' OR posts.source LIKE
 
 def sankaku_tags(con: sqlite3.Connection) -> list[dict]:
     """Qualified character/copyright tags on posts imported from Sankaku."""
-    from app.services.tagging import booru_spelling, normalize_tag  # type: ignore
+    from app.utils.tag_names import booru_spelling, normalize_tag  # type: ignore
 
     rows = con.execute(
         f"""

@@ -13,6 +13,7 @@ from ..models import Post, Tag, TagCategory, Favorite, User
 from ..models.post import PostTag, tag_detail_dict
 from ..services.auth import visible_owner_ids
 from ..utils.hashing import calculate_md5, calculate_sha256
+from ..utils.tag_names import normalize_tag
 from ..services.media import (
     get_media_info,
     create_thumbnail,
@@ -20,7 +21,6 @@ from ..services.media import (
 )
 from ..services.pending_uploads import get_upload_path, remove_upload_token
 from ..services.search import search_posts
-from ..services.tagging import normalize_tag
 from ..services.tagging import process_tags_for_post as apply_tags_for_post
 from ..services.tagging import replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize

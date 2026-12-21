@@ -12,7 +12,8 @@ from ..dependencies import get_current_user
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from ..services import danbooru_alias_sync
 from ..services.auth import visible_owner_ids
-from ..services.tagging import TagAliasConflict, alias_tag, booru_spelling, normalize_tag, tag_spelling
+from ..services.tagging import TagAliasConflict, alias_tag, tag_spelling
+from ..utils.tag_names import booru_spelling, normalize_tag
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
