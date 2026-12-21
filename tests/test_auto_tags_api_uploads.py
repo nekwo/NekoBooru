@@ -112,6 +112,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         by_name = {row["name"]: row for row in detail.json()["tagDetails"]}
         self.assertEqual(by_name["instagram_user_rrruri_cos"]["category"], "user")
         self.assertEqual(by_name["power_user_badge"]["category"], "general")
+        self.assertIn("user", [row["name"] for row in self.client.get("/api/tag-categories").json()])
         # No stored spelling, so it falls back to the underscore-free name.
         self.assertEqual(by_name["power_user_badge"]["displayName"], "power user badge")
 

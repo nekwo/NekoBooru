@@ -137,7 +137,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         end = extension.index("/* registry:end */")
         self.assertEqual(json.loads(extension[start:end]), registry)
 
-    def test_download_all_leaves_out_opt_in_models_and_unselected_semantic_backends(self):
+    def test_download_all_leaves_out_opt_in_models_which_can_be_asked_for_alone(self):
         before = self.client.get("/api/auto-tags/settings").json()
         self.addCleanup(self.client.put, "/api/auto-tags/settings", json={"settings": before})
 
@@ -150,6 +150,10 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertLessEqual({"wd", "camie", "pixai", "haruka", selected}, ids)
             # CL Tagger is gated and 2.3 GB, so it is opt-in.
             self.assertFalse(({"cl", "qwen", "qwen_gguf_q4", "qwen_gguf_q8"} - {selected}) & ids)
+
+        with patch("app.routers.auto_tags.start_model_download", return_value={"id": "job"}) as start:
+            self.assertEqual(self.client.post("/api/auto-tags/models/cl/download").json(), {"id": "job"})
+        start.assert_called_once_with(["cl"])
 
     def test_model_download_cancel_marks_queued_models_cancelled(self):
         from app.services import auto_tagger
