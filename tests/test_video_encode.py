@@ -86,6 +86,11 @@ class VideoEncodeTests(unittest.TestCase):
         self.assertNotIn("-hwaccel_output_format", cmd)
         self.assertNotIn("scale_cuda", cmd[cmd.index("-vf") + 1])
 
+    def test_social_copies_of_rotated_sources_keep_their_shape(self):
+        # FFmpeg turns the picture upright before scaling, so the size must be upright too.
+        _, (cmd,) = self._optimize(None, social_compatible=True, info={"rotation": -90})
+        self.assertIn("scale=1068:1900", cmd[cmd.index("-vf") + 1])
+
     def test_social_copies_are_compatible_h264_from_the_gpu_too(self):
         result, (cmd,) = self._optimize("NVIDIA", social_compatible=True, info={"frameRate": 60.0})
         self.assertEqual(result["compatibility"], "social")

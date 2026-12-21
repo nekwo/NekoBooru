@@ -455,6 +455,9 @@ def _optimize_video_to_temp(
     source_codec = str(source_info.get("codec") or "").lower()
     source_width = int(source_info.get("width") or 0)
     source_height = int(source_info.get("height") or 0)
+    if abs(int(source_info.get("rotation") or 0)) % 180 == 90:
+        # The stored picture lies on its side; FFmpeg turns it upright before the filters.
+        source_width, source_height = source_height, source_width
     source_max_dimension = max(
         source_width,
         source_height,
