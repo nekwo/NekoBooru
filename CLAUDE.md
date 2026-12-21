@@ -151,6 +151,8 @@ tests/               backend unittest suite
 data/ config/ logs/ models/   gitignored runtime dirs
 ```
 
+Backend modules are grouped into packages that may only import downwards (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list.
+
 Booru plumbing has single owners; change the rule there, not in a client:
 
 - **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/booru-import-rules.js](browser-extension/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/remote/importRules.js`. Both suites run `browser-extension/booru-import-rules.fixture.json`.
