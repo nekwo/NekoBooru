@@ -30,6 +30,7 @@ from ..utils.hashing import calculate_md5, calculate_sha256
 from ..services.media import get_media_info, create_thumbnail, move_to_storage
 from .posts import process_tags_for_post
 from ..services.pending_uploads import get_upload_path, remove_upload_token
+from ..services.similarity import phash_for_media
 from ..services.tagging import replace_tags_for_post
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
@@ -329,6 +330,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             duration=media_info.get("duration"),
             safety=ch.safety or "safe",
             source=ch.source,
+            phash=phash_for_media(final_path, thumb_path, extension),
             md5=md5,
         )
         db.add(post)

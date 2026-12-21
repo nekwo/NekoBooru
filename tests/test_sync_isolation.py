@@ -194,6 +194,15 @@ class SyncIsolationTests(unittest.TestCase):
         self.assertEqual(counts, expected)
         self._logout()
 
+    def test_08_synced_posts_are_found_by_similar_search(self):
+        self._login("alice", "alicepassword1")
+        first, second = (self._push(contentToken=self._upload_token(color), tags=[]) for color in [(90, 0, 0), (0, 90, 0)])
+        similar = self.client.get(f"/api/posts/{first['serverId']}/similar")
+        self.assertEqual(similar.status_code, 200, similar.text)
+        # Flat images all hash alike, so the second must be a match.
+        self.assertIn(second["serverId"], [item["post"]["id"] for item in similar.json()["results"]])
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()
