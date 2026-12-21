@@ -18,8 +18,3 @@ def calculate_md5(file_path: Path) -> str:
         for byte_block in iter(lambda: f.read(1 << 20), b""):
             md5_hash.update(byte_block)
     return md5_hash.hexdigest()
-
-
-def calculate_sha256_from_bytes(data: bytes) -> str:
-    """Calculate SHA256 hash from bytes."""
-    return hashlib.sha256(data).hexdigest()
