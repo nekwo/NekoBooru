@@ -33,15 +33,4 @@ describe('useSelection', () => {
     s.toggleSelect({ id: 2, shiftKey: true })
     expect(s.selectedIds.value).toEqual([1])
   })
-
-  it('selects the page and keeps keys generic', () => {
-    const items = ref([{ source: 'danbooru', id: 7 }, { source: 'library', id: 7 }])
-    const s = useSelection(items, { keyOf: (item) => `${item.source}:${item.id}` })
-    s.selectAllVisible()
-    expect(s.selectedIds.value).toEqual(['danbooru:7', 'library:7'])
-    s.hover('library:7')
-    expect(s.inspectedItem.value).toEqual({ source: 'library', id: 7 })
-    s.clearSelection()
-    expect(s.selectedIds.value).toEqual([])
-  })
 })

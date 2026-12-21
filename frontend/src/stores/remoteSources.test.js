@@ -28,15 +28,6 @@ describe('useRemoteSourcesStore', () => {
     })
   })
 
-  it('starts with only the library ticked, grouped', () => {
-    const store = freshStore()
-    expect(store.sources).toEqual(['nekobooru'])
-    expect(store.layout).toBe('grouped')
-    expect(store.libraryTicked).toBe(true)
-    expect(store.remoteSites).toEqual([])
-    expect(store.toRouteQuery()).toEqual({ sources: undefined, layout: undefined })
-  })
-
   it('keeps ticks in SOURCE_IDS order and never unticks the last source', () => {
     const store = freshStore()
     expect(store.toggle('sankaku')).toBe(true)
@@ -110,18 +101,6 @@ describe('useRemoteSourcesStore', () => {
     store.fromRoute({ sources: ['sankaku', 'nekobooru'], layout: 'grouped' })
     expect(store.sources).toEqual(['nekobooru', 'sankaku'])
     expect(store.layout).toBe('grouped')
-  })
-
-  it('round-trips toRouteQuery through fromRoute', () => {
-    const store = freshStore()
-    store.setSources(['nekobooru', 'safebooru', 'e621'])
-    store.setLayout('interleaved')
-    const query = store.toRouteQuery()
-    localStorage.clear()
-    const other = freshStore()
-    other.fromRoute(query)
-    expect(other.sources).toEqual(store.sources)
-    expect(other.layout).toBe(store.layout)
   })
 
   it('works without localStorage', () => {

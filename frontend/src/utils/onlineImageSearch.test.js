@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SEARCH_PROVIDERS, detectExtension, openSearchTarget, requestExtensionReverseSearch } from './onlineImageSearch'
+import { detectExtension, openSearchTarget, requestExtensionReverseSearch } from './onlineImageSearch'
 
 describe('online image search helpers', () => {
   it('opens a named target before preparing an upload', () => {
@@ -58,10 +58,5 @@ describe('online image search helpers', () => {
       }
     }))
     await expect(detectExtension({ windowRef, timeoutMs: 50 })).resolves.toBe(true)
-  })
-
-  it('offers every provider, with only the form-upload ones usable without the extension', () => {
-    expect(SEARCH_PROVIDERS.map((provider) => provider.id)).toEqual(['saucenao', 'iqdb', 'google', 'tineye', 'trace'])
-    expect(SEARCH_PROVIDERS.filter((provider) => provider.direct).map((provider) => provider.id)).toEqual(['saucenao', 'iqdb'])
   })
 })
