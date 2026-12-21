@@ -18,11 +18,11 @@ from ..services.media import (
     create_thumbnail,
     move_to_storage,
 )
+from ..services.pending_uploads import get_upload_path, remove_upload_token
 from ..services.search import search_posts
 from ..services.tagging import normalize_tag
 from ..services.tagging import process_tags_for_post as apply_tags_for_post
 from ..services.tagging import replace_tags_for_post
-from .uploads import get_upload_path, remove_upload_token
 from . import posts_ai, posts_media, posts_optimize
 
 router = APIRouter(prefix="/api", tags=["posts"])

@@ -115,6 +115,7 @@ class PixivUgoiraTests(unittest.TestCase):
 
     def test_upload_endpoint_registers_converted_mp4(self):
         from app.routers import uploads
+        from app.services import pending_uploads
 
         class FakeResponse:
             headers = {"content-length": "7"}
@@ -160,9 +161,9 @@ class PixivUgoiraTests(unittest.TestCase):
 
             token = result["token"]
             self.assertEqual(result["frameCount"], 1)
-            self.assertEqual(uploads.upload_tokens[token], upload_dir / f"{token}.mp4")
+            self.assertEqual(pending_uploads.upload_tokens[token], upload_dir / f"{token}.mp4")
             self.assertFalse((upload_dir / f"{token}.ugoira.zip").exists())
-            uploads.remove_upload_token(token)
+            pending_uploads.remove_upload_token(token)
 
 
 if __name__ == "__main__":

@@ -28,7 +28,9 @@ from sqlalchemy import select
 from ..config import settings
 from ..database import async_session
 from ..models import UploadArtifact
+from .fediverse_import import import_fediverse_post
 from .media import get_video_info
+from .pending_uploads import get_upload_path, remove_upload_token
 from .preview_encode import preview_command, preview_decodes
 
 logger = logging.getLogger(__name__)
@@ -87,12 +89,8 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
             return
         await jobs.update_job(job_id, status="downloading", operation="fediverse", ready_for=None, stages=jobs._stages("fediverse"), overall_progress=0, message="Resolving Fediverse post", error=None, cancel_requested=False)
         await jobs.set_progress(job_id, "fediverse", "resolve", 5, "Resolving Fediverse post")
-        from ..routers import uploads, uploads_fediverse
-
         async with jobs._network_slots:
-            result = await uploads_fediverse._upload_from_fediverse_impl(
-                uploads_fediverse.FediverseRequest(url=job.source_url or "")
-            )
+            result = await import_fediverse_post(job.source_url or "")
         if cancel.is_set():
             raise jobs.JobCancelled()
         imported = result.get("uploads") or []
@@ -101,13 +99,13 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
         directory = jobs._job_dir(job_id)
         for index, item in enumerate(imported, start=1):
             token = item.get("token")
-            source_path = uploads.get_upload_path(token)
+            source_path = get_upload_path(token)
             if not source_path or not source_path.exists():
                 raise jobs.JobError("attachment_missing", "A resolved Fediverse attachment was unavailable.", retryable=True)
             extension = jobs._media_extension(item.get("filename"), mimetypes.guess_type(source_path.name)[0])
             final = directory / f"source-{index}{extension}"
             source_path.replace(final)
-            uploads.remove_upload_token(token)
+            remove_upload_token(token)
             pending_tokens.discard(token)
             await jobs.set_progress(job_id, "fediverse", "download", 30 + int(index / len(imported) * 55), f"Downloaded attachment {index} of {len(imported)}")
             await _register_artifact(job_id, "source", final, Path(item.get("filename") or final.name).name, {"mimeType": mimetypes.guess_type(final.name)[0], "attachmentIndex": index})
@@ -118,10 +116,10 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
     finally:
         if pending_tokens:
             for token in pending_tokens:
-                source_path = uploads.get_upload_path(token)
+                source_path = get_upload_path(token)
                 if source_path:
                     source_path.unlink(missing_ok=True)
-                uploads.remove_upload_token(token)
+                remove_upload_token(token)
 
 
 def _safe_title(value: str) -> str:

@@ -479,6 +479,11 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(failed["status"], "failed", failed)
         self.assertIn("No media attachments found in this post", failed["error"]["message"])
 
+    def test_from_fediverse_answers_with_the_import_error_status(self):
+        response = self.client.post("/api/uploads/from-fediverse", json={"url": "ftp://social.test/1"})
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.json()["detail"], "Invalid URL")
+
     def test_x_filter_prevents_upscale_and_enforces_aspect_limit(self):
         from app.services.upload_job_runners import x_video_filter
 
@@ -545,7 +550,7 @@ class UploadTokenRecoveryTests(unittest.TestCase):
         import uuid as uuid_lib
         from unittest.mock import PropertyMock, patch
 
-        from app.routers import uploads
+        from app.services import pending_uploads
 
         with tempfile.TemporaryDirectory() as tmp:
             uploads_dir = Path(tmp)
@@ -553,28 +558,28 @@ class UploadTokenRecoveryTests(unittest.TestCase):
             saved = uploads_dir / f"{token}.jpg"
             saved.write_bytes(b"image-bytes")
 
-            with patch.object(type(uploads.settings), "uploads_dir",
+            with patch.object(type(pending_uploads.settings), "uploads_dir",
                               new_callable=PropertyMock, return_value=uploads_dir):
-                uploads.upload_tokens.clear()  # stand in for the restart
-                recovered = uploads.get_upload_path(token)
+                pending_uploads.upload_tokens.clear()  # stand in for the restart
+                recovered = pending_uploads.get_upload_path(token)
                 self.assertEqual(recovered, saved)
                 # Recovered entries are cached so the next lookup skips the disk.
-                self.assertEqual(uploads.upload_tokens.get(token), saved)
+                self.assertEqual(pending_uploads.upload_tokens.get(token), saved)
 
     def test_only_issued_token_shapes_reach_the_filesystem(self):
         from unittest.mock import PropertyMock, patch
 
-        from app.routers import uploads
+        from app.services import pending_uploads
 
         with tempfile.TemporaryDirectory() as tmp:
             uploads_dir = Path(tmp)
             (uploads_dir / "secret.jpg").write_bytes(b"x")
 
-            with patch.object(type(uploads.settings), "uploads_dir",
+            with patch.object(type(pending_uploads.settings), "uploads_dir",
                               new_callable=PropertyMock, return_value=uploads_dir):
-                uploads.upload_tokens.clear()
+                pending_uploads.upload_tokens.clear()
                 # The token is interpolated into a glob, so anything that is not
                 # a UUID must be refused rather than probing the directory.
                 for bad in ("../../etc/passwd", "not-a-uuid", "*", "secret", "", None):
                     with self.subTest(token=bad):
-                        self.assertIsNone(uploads.get_upload_path(bad))
+                        self.assertIsNone(pending_uploads.get_upload_path(bad))

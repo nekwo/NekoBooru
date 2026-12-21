@@ -18,7 +18,8 @@ from ..database import async_session, get_db
 from ..dependencies import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
-from . import posts, uploads
+from ..services.pending_uploads import remove_upload_token, upload_tokens
+from . import posts
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -28,7 +29,7 @@ router = APIRouter(prefix="/api", tags=["upload-jobs"])
 # database - UploadJob.owner_id exists but isn't read here. A job_id is a
 # random uuid4 (128 bits), generated fresh per job and never enumerable, so
 # it already functions as an unguessable capability token - the same model
-# this codebase already uses for upload_tokens in uploads.py. Jobs are also
+# this codebase already uses for upload_tokens in services/pending_uploads.py. Jobs are also
 # ephemeral (auto-expired by cleanup_loop) and only become a real, owned
 # piece of content once /publish creates a Post, which - unlike this file -
 # does stamp the correct owner_id (see _publish below). Revisit this if jobs
@@ -201,7 +202,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await asyncio.to_thread(shutil.copy2, source_path, copied_path)
         if cancel_event.is_set():
             raise jobs.JobCancelled()
-        uploads.upload_tokens[token] = copied_path
+        upload_tokens[token] = copied_path
         await jobs.set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
         await jobs.set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
         await jobs.set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
@@ -256,7 +257,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await jobs._fail(job_id, exc)
     finally:
         if token:
-            uploads.remove_upload_token(token)
+            remove_upload_token(token)
         if copied_path:
             copied_path.unlink(missing_ok=True)
 

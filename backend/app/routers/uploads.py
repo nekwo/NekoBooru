@@ -14,6 +14,7 @@ from ..config import settings
 from ..dependencies import get_current_user
 from ..models import User
 from ..services.media import check_ffmpeg_available
+from ..services.pending_uploads import get_upload_path, normalize_upload_extension, upload_tokens
 from ..services.pixiv_ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
 from . import uploads_fediverse, uploads_fetch
 
@@ -31,18 +32,6 @@ class UploadAutoTagPreviewRequest(BaseModel):
     settings: dict = {}
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
-
-# In-memory store for upload tokens (maps token -> temp file path)
-# In production, you might want to use Redis or a database table
-upload_tokens: dict[str, Path] = {}
-
-
-def normalize_upload_extension(extension: str) -> str:
-    """Map browser/OS JPEG variants to the app's canonical stored extension."""
-    ext = (extension or "").lower()
-    if ext == ".jfif":
-        return ".jpg"
-    return ext
 
 
 @router.post("")
@@ -78,40 +67,6 @@ async def upload_file(content: UploadFile = File(...), current_user: User = Depe
     upload_tokens[token] = temp_path
 
     return {"token": token}
-
-
-def get_upload_path(token: str) -> Path | None:
-    """Get the temporary file path for an upload token.
-
-    ``upload_tokens`` is in-process, so a restart — a crash, an update, the dev
-    server reloading on a file change — drops every pending token and the user
-    sees "Invalid or expired content token" even though their file uploaded
-    fine and is still sitting on disk. The temp file is named after the token,
-    so recover it from the filesystem when the map has no entry.
-    """
-    path = upload_tokens.get(token)
-    if path:
-        return path
-
-    # The token reaches the glob below, so only accept the UUIDs save_upload()
-    # issues; anything else could try to escape the uploads directory.
-    try:
-        uuid.UUID(str(token))
-    except (AttributeError, TypeError, ValueError):
-        return None
-
-    uploads_dir = Path(settings.uploads_dir)
-    if not uploads_dir.is_dir():
-        return None
-    recovered = next((item for item in uploads_dir.glob(f"{token}.*") if item.is_file()), None)
-    if recovered:
-        upload_tokens[token] = recovered
-    return recovered
-
-
-def remove_upload_token(token: str):
-    """Remove an upload token after processing."""
-    upload_tokens.pop(token, None)
 
 
 UPLOAD_MEDIA_TYPES = {

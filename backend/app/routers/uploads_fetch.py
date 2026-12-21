@@ -1,12 +1,11 @@
 """Uploads fetched from a URL: direct downloads (/from-url, with progress) and yt-dlp,
 plus the per-host user-agent, referer and URL normalisation rules.
 
-Included into routers.uploads.router. Names it
-needs from routers.uploads (the upload-token store, its logger) are looked up as
-``uploads.<name>`` at call time.
+Included into routers.uploads.router.
 """
 
 import asyncio
+import logging
 import re
 import time
 import uuid
@@ -21,6 +20,9 @@ from pydantic import BaseModel
 from ..config import settings
 from ..dependencies import get_current_user
 from ..models import User
+from ..services.pending_uploads import MIME_TO_EXT, normalize_upload_extension, upload_tokens
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -85,18 +87,6 @@ def ytdlp_error_detail(message: str, url: str, raw_error: str = "") -> dict:
         "hint": "Try updating yt-dlp, uploading cookies for login-gated sites, or right-clicking the actual media element instead of the page.",
         "rawError": raw_error[:1000],
     }
-
-
-# Mapping of content-type to extension
-MIME_TO_EXT = {
-    'image/jpeg': '.jpg',
-    'image/jfif': '.jpg',
-    'image/png': '.png',
-    'image/gif': '.gif',
-    'image/webp': '.webp',
-    'video/webm': '.webm',
-    'video/mp4': '.mp4',
-}
 
 
 @router.post("/from-url")
@@ -165,7 +155,7 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
 
                 if not extension:
                     # Try to get from URL path
-                    url_extension = uploads.normalize_upload_extension(url_path.suffix.lower())
+                    url_extension = normalize_upload_extension(url_path.suffix.lower())
                     if url_extension in settings.allowed_extensions:
                         extension = url_extension
                     else:
@@ -200,7 +190,7 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
                         progress["done"] = True
 
             # Store token mapping
-            uploads.upload_tokens[token] = temp_path
+            upload_tokens[token] = temp_path
 
             # Generate a filename from the URL
             filename = url_path.name if url_path.name else f"image{extension}"
@@ -405,7 +395,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
                 # posts, which yt-dlp can still read logged out.
                 if 'cookiefile' not in ydl_opts or not _is_account_refusal(str(exc)):
                     raise
-                uploads.logger.info("yt-dlp: account cookies refused for %s, retrying logged out", urlparse(url).netloc)
+                logger.info("yt-dlp: account cookies refused for %s, retrying logged out", urlparse(url).netloc)
                 anonymous = {key: value for key, value in ydl_opts.items() if key != 'cookiefile'}
                 return _run_ytdlp(anonymous)
 
@@ -451,7 +441,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
             )
 
         # Store token mapping
-        uploads.upload_tokens[token] = downloaded_file
+        upload_tokens[token] = downloaded_file
 
         # Generate filename from title
         safe_title = "".join(c for c in info['title'] if c.isalnum() or c in ' -_').strip()[:100]
@@ -481,7 +471,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
                 potential_path.unlink()
 
         error_msg = str(e)
-        uploads.logger.warning("yt-dlp failed for host=%s path=%s error=%s", urlparse(url).netloc, urlparse(url).path, error_msg)
+        logger.warning("yt-dlp failed for host=%s path=%s error=%s", urlparse(url).netloc, urlparse(url).path, error_msg)
         if "Unsupported URL" in error_msg:
             raise HTTPException(
                 status_code=400,
@@ -505,9 +495,3 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
     finally:
         if request_cookie_file and request_cookie_file.exists():
             request_cookie_file.unlink(missing_ok=True)
-
-
-# Imported last, not first: routers.uploads imports this module while it is itself
-# loading, and the names above are only read through it at call time. Either
-# module can then be imported first.
-from . import uploads  # noqa: E402

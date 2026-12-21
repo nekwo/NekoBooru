@@ -30,7 +30,7 @@ from ..models.post import PostTag
 from ..utils.hashing import calculate_md5, calculate_sha256
 from ..services.media import get_media_info, create_thumbnail, move_to_storage
 from .posts import process_tags_for_post
-from .uploads import get_upload_path, remove_upload_token
+from ..services.pending_uploads import get_upload_path, remove_upload_token
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
