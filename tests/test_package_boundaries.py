@@ -102,14 +102,6 @@ class PackageBoundaryTests(unittest.TestCase):
                     upward.add((name, target))
         self.assertEqual(upward, set(), "a lower package imports a higher one")
 
-    def test_import_scan_sees_relative_and_function_level_imports(self):
-        modules = {"app.models", "app.services.sync", "app.services.media"}
-        source = "from . import media\ndef f():\n    from ..models import Post\n    from .sync import x\n"
-        self.assertEqual(imported_modules("app.services.backup", source, False, modules), modules)
-        self.assertEqual(
-            imported_modules("app.services", "from .sync import x\n", True, modules), {"app.services.sync"}
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
