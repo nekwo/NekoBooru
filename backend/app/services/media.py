@@ -1,10 +1,12 @@
 import os
 import subprocess
 import shutil
+import signal
 import logging
 import tempfile
 import sys
 import json
+import time
 from pathlib import Path
 from PIL import Image
 
@@ -48,6 +50,64 @@ def prefer_unshimmed_media_tools() -> Path | None:
             logger.info("Using ffmpeg from %s instead of the Chocolatey shim", real_dir)
             return real_dir
     return None
+
+
+def _child_processes() -> list[tuple[int, str]]:
+    """(pid, program name) of the processes this one started."""
+    if sys.platform != "win32":
+        try:
+            listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        rows = [line.split(None, 2) for line in listing.splitlines()]
+        return [(int(row[0]), Path(row[2].strip()).name) for row in rows if len(row) == 3 and int(row[1]) == os.getpid()]
+
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessEntry(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    for function in (kernel32.Process32FirstW, kernel32.Process32NextW):
+        function.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    entry = ProcessEntry(dwSize=ctypes.sizeof(ProcessEntry))
+    children = []
+    more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        if entry.th32ParentProcessID == os.getpid():
+            children.append((entry.th32ProcessID, entry.szExeFile))
+        more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel32.CloseHandle(snapshot)
+    return children
+
+
+def stop_media_tools() -> None:
+    """Kill every FFmpeg this process started, for when the server stops.
+
+    They are found through the system because yt-dlp starts its own, which
+    nothing here holds a handle to. Left alone they outlive the server and, on
+    Windows, keep their files locked.
+    """
+    # A killed one may still be listed for a moment, or a thread may be starting its next.
+    for _ in range(10):
+        tools = [pid for pid, name in _child_processes() if name.lower().removesuffix(".exe") in {"ffmpeg", "ffprobe"}]
+        if not tools:
+            return
+        for pid in tools:
+            try:
+                os.kill(pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+            except OSError:
+                pass  # already gone
+        time.sleep(0.1)
 
 
 _FFMPEG_FOUND = False

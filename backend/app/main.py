@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
+        await upload_job_service.stop_active_jobs()
         from .services import booru_search
 
         await booru_search.close_media_client()

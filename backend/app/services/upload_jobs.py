@@ -33,6 +33,7 @@ from .upload_job_runners import (
     request_render,
     request_sample,
     sha256_file,
+    stop_active_jobs,
 )
 
 

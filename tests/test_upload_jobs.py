@@ -1,5 +1,6 @@
 import io
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -433,6 +434,40 @@ class UploadJobApiTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 202, response.text)
             return self._wait_for(response.json()["id"], {"content_ready", "failed"})
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_server_shutdown_stops_a_running_clip_download(self):
+        import subprocess
+        import threading
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        started = threading.Event()
+        running = []
+
+        def download(_url, directory, prefix, *_args, **_kwargs):
+            # yt-dlp cuts a range with an FFmpeg of its own, writing in real time here.
+            running.append(subprocess.Popen(
+                ["ffmpeg", "-v", "error", "-y", "-re", "-f", "lavfi", "-i", "testsrc", "-t", "10", str(directory / f"{prefix}.mp4")]
+            ))
+            started.set()
+            running[0].wait()
+            raise RuntimeError("download stopped")
+
+        with patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
+             patch("app.services.upload_job_runners._download_section", side_effect=download), \
+             patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+             TestClient(app, cookies=self.client.cookies) as server:
+            job = server.post(
+                "/api/upload-jobs",
+                json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "selection": {"startMs": 0, "endMs": 5_000}},
+            ).json()
+            self.assertTrue(started.wait(10))
+        self.assertNotEqual(running[0].poll(), 0, "FFmpeg ran to its end")
+
+        with TestClient(app, cookies=self.client.cookies) as restarted:
+            self.assertEqual(restarted.get(f"/api/upload-jobs/{job['id']}").json()["status"], "interrupted")
 
     def test_fediverse_job_registers_every_attachment(self):
         import httpx

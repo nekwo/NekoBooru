@@ -29,7 +29,7 @@ from ..config import settings
 from ..database import async_session
 from ..models import UploadArtifact
 from .fediverse_import import import_fediverse_post
-from .media import get_video_info
+from .media import get_video_info, stop_media_tools
 from .pending_uploads import get_upload_path, remove_upload_token
 from .preview_encode import preview_command, preview_decodes
 
@@ -364,6 +364,22 @@ def _run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progre
             proc.kill()
     if code != 0:
         raise jobs.JobError("ffmpeg_failed", "FFmpeg could not process the selected clip.", retryable=True, remediation="Review the backend log and media-tool diagnostics.")
+
+
+async def stop_active_jobs() -> None:
+    """End the running jobs because the server is stopping.
+
+    Their rows keep the active status, so the next start marks them interrupted
+    and removes the partial files, which needs FFmpeg to have let go of them.
+    """
+    tasks, cancel_events = list(jobs._tasks.values()), list(jobs._cancel_events.values())
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    # Cancelling a task does not stop its worker thread: these and the kill do.
+    for event in cancel_events:
+        event.set()
+    stop_media_tools()
 
 
 def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span, label=None):
