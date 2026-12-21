@@ -7,4 +7,4 @@ the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **Tag merges and renames are not logged for the posts they touch: sync clients only see the tag rows change (and a rename never logs the old name as deleted), so log an upsert per affected post and a delete for the old name** · tags/sync · `_merge_tag` and `alias_tag` in `backend/app/services/tagging.py` move `post_tags` with Core statements, which the ORM listeners in `backend/app/services/sync.py` do not see · **TAKEN 2026-12-21 L1-todos**
+- [ ] **Deleting a tag is not logged for the posts that carried it, so sync clients keep it on them; log them before the delete** · tags/sync · `delete_tag` in `backend/app/routers/tags.py`, `log_posts_with_tag` in `backend/app/services/tagging.py` · UNCLAIMED
