@@ -1,6 +1,9 @@
 # Backend package map (draft)
 
-Status: proposal, nothing here has moved yet. It covers `backend/app/` only.
+Status: steps 1 and 2 of the order of work are done, so nothing imports upwards
+and `tests/test_package_boundaries.py` keeps it that way. The package folders do
+not exist yet; that test holds the module-to-package list until they do. This
+covers `backend/app/` only.
 
 Goal: feature packages with one small public door each, importing only
 downwards. It stays one app in one process, and API URLs do not change.
@@ -13,7 +16,7 @@ ones inside functions) at `d1d288e`, then checking it against the layout below.
 Lowest first. A package may import the ones above it in this table, never the
 ones below it.
 
-| # | Package | Owns | Imports today (once the fixes below land) |
+| # | Package | Owns | Imports |
 |---|---|---|---|
 | 1 | `core` | config, paths, database engine, settings store, hashing, tag-name spelling, backup | nothing |
 | 2 | `models` | tables, schema creation, migrations, default categories | core |
@@ -59,15 +62,16 @@ Four placements are less obvious:
   backup first, and a GGUF model download starts the llama.cpp install.
 - **`booru_access` is in `accounts`.** `/api/auth/me` reports the permission.
 
-## What points upwards today
+## What pointed upwards
 
-With that placement, five imports point the wrong way. They have three causes.
+With that placement, five imports pointed the wrong way, from three causes. All
+are fixed.
 
-| Import | Why it exists | Fix |
+| Import | Why it existed | Fix |
 |---|---|---|
-| `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | move `normalize_tag` and `booru_spelling` to `core/tag_names.py` |
-| `routers/tags` -> `auto_tagger` | reads one flag, `booruSuggestEnabled` | a small `booru_suggest_enabled()` in `boorus` that reads the settings store |
-| `database` -> `models`, `database` -> `services/sync` | `init_db` runs the whole startup sequence | schema and seeding go to `models/schema.py`; the sequence goes to `app/startup.py` |
+| `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | `normalize_tag` and `booru_spelling` are in `utils/tag_names.py` |
+| `routers/tags` -> `auto_tagger` | read one flag, `booruSuggestEnabled` | `booru_suggest_enabled()` in `booru_suggest` reads the settings store |
+| `database` -> `models`, `database` -> `services/sync` | `init_db` ran the whole startup sequence | schema and seeding are in `models/schema.py`; the sequence is in `startup.py` |
 
 The startup sequence must keep its order: create and migrate tables, register the
 sync listeners, seed the sync log, then seed categories. `map_sankaku_tags.py`
@@ -90,19 +94,19 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 
 | Package | Modules today | Move elsewhere |
 |---|---|---|
-| core | `config` [217], `runtime_paths` [141], `database` [533], `S/settings` [251], `S/backup` [57], `utils/hashing` [25] | from `database`: migrations, default categories, `init_db`. From `S/settings`: `migrate_data_directory` to system |
-| models | `models/*` (11 table modules) | - |
+| core | `config` [217], `runtime_paths` [141], `database` [87], `S/settings` [251], `S/backup` [57], `utils/hashing` [25], `utils/tag_names` [16] | from `S/settings`: `migrate_data_directory` to system |
+| models | `models/*` (11 table modules and `schema` [428]) | - |
 | accounts | `dependencies` [45], `S/auth` [115], `S/booru_access` [31], `R/auth` [360] | - |
 | media | `S/media` [659], `S/video_encode` [143], `S/preview_encode` [65], `S/pixiv_ugoira` [104], `S/pending_uploads` [65] | - |
-| boorus | `S/booru_search` [378], `S/booru_suggest` [440], `S/booru_lookup` [279], `S/site_imports` [523], `S/e621_names` [100], `S/online_image_search` [208], `R/booru_search` [151], `R/site_imports` [57] | Gelbooru credentials and shared HTTP in `S/booru_suggest` deserve their own files here |
-| tags | `S/tagging` [350], `S/danbooru_alias_sync` [207], `S/entity_tag_cleanup` [120], `R/tags` [604] | tag-name functions to core |
+| boorus | `S/booru_search` [378], `S/booru_suggest` [445], `S/booru_lookup` [279], `S/site_imports` [523], `S/e621_names` [100], `S/online_image_search` [208], `R/booru_search` [151], `R/site_imports` [57] | Gelbooru credentials and shared HTTP in `S/booru_suggest` deserve their own files here |
+| tags | `S/tagging` [339], `S/danbooru_alias_sync` [207], `S/entity_tag_cleanup` [120], `R/tags` [603] | - |
 | ai | `S/auto_tagger/` (13 files), `S/auto_tag_jobs` [637], `S/ai_analysis` [396], `S/ai_runtime_installer` [470], `R/auto_tags` [386] | - |
 | library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
 | sync | `S/sync` [219], `R/sync` [525] | its copy of post creation to library |
 | system | `S/app_restart` [88], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
 | web | the end of `main.py` | - |
-| top level | `main` [235], `process_wait` [39], `ai_runtime_link` [80] | `/api/stats` in `main` to library |
+| top level | `main` [235], `startup` [32], `process_wait` [39], `ai_runtime_link` [80] | `/api/stats` in `main` to library |
 
 `process_wait` and `ai_runtime_link` stay at the top of `app/`. The launchers
 import them before config is loaded, and importing anything under `core` would
@@ -142,10 +146,9 @@ handler as a function. One `library` service should own it.
 
 Each step lands on its own with the tests passing.
 
-1. **Boundary test.** Fail on any upward import, with today's five as a list that
-   may only shrink.
-2. **Fix the three causes** where the files are now. The list is then empty.
-3. **`web` and `startup.py`** out of `main.py` and `database.py`.
+1. **Boundary test.** Done.
+2. **Fix the three causes** where the files are now. Done.
+3. **`web`** out of `main.py`.
 4. **Move packages from the bottom up**, one commit each, no behaviour changes.
    Turn on the "import only through the door" check per package as it moves.
 5. **Merge post creation** into one library service, then remove the four
