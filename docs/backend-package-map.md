@@ -78,12 +78,11 @@ sync listeners, seed the sync log, then seed categories. `map_sankaku_tags.py`
 calls `init_db()` too and needs the full sequence, or its alias changes silently
 stop reaching the sync log.
 
-Four import cycles end up inside one package. The door rule allows them, but they
+Three import cycles end up inside one package. The door rule allows them, but they
 are worth removing:
 
 | Cycle | Package | Fix |
 |---|---|---|
-| `media` <-> `video_encode` | media | put `_subprocess_options` in `media/process.py` |
 | `site_imports` <-> `e621_names` | boorus | move `swapped_name` into `site_imports` |
 | `posts` <-> `posts_optimize` | library | move `_post_by_sha256` into a library service |
 | `upload_jobs` <-> `upload_job_runners` | uploads | split out the job state both use |
@@ -96,8 +95,8 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 |---|---|---|
 | core (done) | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` | - |
 | models (done) | 11 table modules and `schema` | - |
-| accounts | `dependencies` [45], `S/auth` [115], `S/booru_access` [31], `R/auth` [360] | - |
-| media | `S/media` [659], `S/video_encode` [143], `S/preview_encode` [65], `S/pixiv_ugoira` [104], `S/pending_uploads` [65] | - |
+| accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `router` | - |
+| media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
 | boorus | `S/booru_search` [378], `S/booru_suggest` [445], `S/booru_lookup` [279], `S/site_imports` [523], `S/e621_names` [100], `S/online_image_search` [208], `R/booru_search` [151], `R/site_imports` [57] | Gelbooru credentials and shared HTTP in `S/booru_suggest` deserve their own files here |
 | tags | `S/tagging` [339], `S/danbooru_alias_sync` [207], `S/entity_tag_cleanup` [120], `R/tags` [603] | - |
 | ai | `S/auto_tagger/` (13 files), `S/auto_tag_jobs` [637], `S/ai_analysis` [396], `S/ai_runtime_installer` [470], `R/auto_tags` [386] | - |
@@ -123,7 +122,7 @@ light import does not load every route.
 | core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling` |
 | models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
 | accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
-| media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload` (new, replaces writing to `upload_tokens`), `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
+| media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled` (new), `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `DANBOORU`, `DANBOORU_USER_AGENT`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
 | ai | tagging: `tag_media`, `tag_media_async` (today `_tag_media_async`), `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
@@ -149,8 +148,8 @@ How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 - [x] Boundary test, and no upward imports
 - [x] `core`
 - [x] `models`
-- [ ] `accounts`
-- [ ] `media`
+- [x] `accounts`
+- [x] `media`
 - [ ] `boorus`
 - [ ] `tags`
 - [ ] `ai`

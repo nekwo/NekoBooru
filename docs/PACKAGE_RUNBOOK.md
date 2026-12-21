@@ -95,6 +95,7 @@ because both edit the same importers. Helpers may read in parallel; one lane wri
    - **Clean:** move it whole with `git mv`.
 5. **Lower pieces first.** Anything a lower package should own moves down first.
 6. **Move**, using the traps below. Write the door from the importers found in step 2.
+   When a file is split, check that every old line is in one of the new files.
 7. **Switch every importer** to the door.
 8. **Tell the guard.** In `tests/test_package_boundaries.py`, replace the package's
    module list with its folder name and add it to `WITH_DOOR`. Outside imports
