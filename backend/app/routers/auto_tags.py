@@ -11,7 +11,7 @@ from sqlalchemy import desc, select
 
 from ..config import settings
 from ..database import async_session
-from ..dependencies import get_current_user
+from ..dependencies import get_current_admin, get_current_user
 from ..models import AutoTagJob, AutoTagSuggestion, User
 from ..services import auto_tag_jobs
 from ..services.booru_suggest import (
@@ -110,7 +110,7 @@ async def get_auto_tag_settings(current_user: User = Depends(get_current_user)):
 
 
 @router.put("/settings")
-async def put_auto_tag_settings(body: AutoTagSettingsBody, current_user: User = Depends(get_current_user)):
+async def put_auto_tag_settings(body: AutoTagSettingsBody, current_user: User = Depends(get_current_admin)):
     return save_options(body.settings).__dict__
 
 
@@ -128,7 +128,7 @@ async def get_auto_tag_status(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/model/download")
-async def download_auto_tag_model(current_user: User = Depends(get_current_user)):
+async def download_auto_tag_model(current_user: User = Depends(get_current_admin)):
     try:
         return download_model()
     except RuntimeError as exc:
@@ -146,7 +146,7 @@ async def get_auto_tag_models(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/models/{model_id}/download")
-async def download_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_user)):
+async def download_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
         return start_model_download([model_id])
     except ValueError as exc:
@@ -156,7 +156,7 @@ async def download_one_auto_tag_model(model_id: str, current_user: User = Depend
 
 
 @router.post("/models/download-all")
-async def download_all_auto_tag_models(current_user: User = Depends(get_current_user)):
+async def download_all_auto_tag_models(current_user: User = Depends(get_current_admin)):
     try:
         ids = download_all_model_ids()
         return start_model_download(ids)
@@ -170,7 +170,7 @@ async def get_auto_tag_download_job(current_user: User = Depends(get_current_use
 
 
 @router.post("/models/download-job/cancel")
-async def cancel_auto_tag_download_job(current_user: User = Depends(get_current_user)):
+async def cancel_auto_tag_download_job(current_user: User = Depends(get_current_admin)):
     try:
         return cancel_model_download()
     except RuntimeError as exc:
@@ -199,7 +199,7 @@ async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(
 
 
 @router.delete("/models/{model_id}")
-async def delete_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_user)):
+async def delete_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
         return delete_model_cache(model_id)
     except ValueError as exc:
@@ -209,7 +209,7 @@ async def delete_one_auto_tag_model(model_id: str, current_user: User = Depends(
 
 
 @router.put("/huggingface-token")
-async def put_huggingface_token(body: HuggingFaceTokenBody, current_user: User = Depends(get_current_user)):
+async def put_huggingface_token(body: HuggingFaceTokenBody, current_user: User = Depends(get_current_admin)):
     try:
         save_huggingface_token(body.token)
     except ValueError as exc:
@@ -218,13 +218,13 @@ async def put_huggingface_token(body: HuggingFaceTokenBody, current_user: User =
 
 
 @router.delete("/huggingface-token")
-async def delete_huggingface_token_endpoint(current_user: User = Depends(get_current_user)):
+async def delete_huggingface_token_endpoint(current_user: User = Depends(get_current_admin)):
     delete_huggingface_token()
     return tagger_status()
 
 
 @router.put("/gelbooru-credentials")
-async def put_gelbooru_credentials(body: GelbooruCredentialsBody, current_user: User = Depends(get_current_user)):
+async def put_gelbooru_credentials(body: GelbooruCredentialsBody, current_user: User = Depends(get_current_admin)):
     try:
         save_gelbooru_credentials(body.userId, body.apiKey)
     except ValueError as exc:
@@ -233,13 +233,13 @@ async def put_gelbooru_credentials(body: GelbooruCredentialsBody, current_user: 
 
 
 @router.delete("/gelbooru-credentials")
-async def delete_gelbooru_credentials_endpoint(current_user: User = Depends(get_current_user)):
+async def delete_gelbooru_credentials_endpoint(current_user: User = Depends(get_current_admin)):
     delete_gelbooru_credentials()
     return tagger_status()
 
 
 @router.put("/worker-token")
-async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(get_current_user)):
+async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(get_current_admin)):
     try:
         save_tagger_worker_token(body.token)
     except ValueError as exc:
@@ -248,7 +248,7 @@ async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(g
 
 
 @router.delete("/worker-token")
-async def delete_worker_token_endpoint(current_user: User = Depends(get_current_user)):
+async def delete_worker_token_endpoint(current_user: User = Depends(get_current_admin)):
     delete_tagger_worker_token()
     return tagger_status()
 

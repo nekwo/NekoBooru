@@ -127,10 +127,13 @@ async function loadInstanceOptions() {
     const settings = await res.json()
     booruSuggestLoaded = settings.booruSuggestEnabled === true
     booruSuggestInput.checked = booruSuggestLoaded
-    booruSuggestInput.disabled = false
-    booruSuggestState.textContent = booruSuggestLoaded
+    const me = await NekoAuth.authFetch(`${url}/api/auth/me`)
+    const isAdmin = me.ok && (await me.json()).isAdmin === true
+    booruSuggestInput.disabled = !isAdmin
+    booruSuggestState.textContent = (booruSuggestLoaded
       ? 'On. Remote tags appear in the popup marked with the board they came from.'
-      : 'Off. The popup can only suggest tags already in your library.'
+      : 'Off. The popup can only suggest tags already in your library.')
+      + (isAdmin ? '' : ' Only an admin of the instance can change this.')
   } catch (e) {
     booruSuggestState.textContent = `Could not read it from the instance (${e.message}). Save your instance URL first, or change this in the web UI.`
   }

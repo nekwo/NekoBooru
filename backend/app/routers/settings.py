@@ -183,7 +183,7 @@ async def get_settings(current_user: User = Depends(get_current_user)):
 
 
 @router.put("/server")
-async def update_server_settings(request: ServerSettingsRequest, current_user: User = Depends(get_current_user)):
+async def update_server_settings(request: ServerSettingsRequest, current_user: User = Depends(get_current_admin)):
     """Persist host/port/CORS settings for the next backend start."""
     host = str(request.host or "").strip() or "127.0.0.1"
     if host == "localhost":
@@ -278,7 +278,7 @@ async def update_booru_search_settings(
 
 
 @router.put("/data-dir")
-async def update_data_dir(request: UpdateDataDirRequest, current_user: User = Depends(get_current_user)):
+async def update_data_dir(request: UpdateDataDirRequest, current_user: User = Depends(get_current_admin)):
     """Update data directory path."""
     settings_manager = SettingsManager(settings.config_file)
     
@@ -337,7 +337,7 @@ async def update_data_dir(request: UpdateDataDirRequest, current_user: User = De
 
 
 @router.post("/migrate")
-async def migrate_data(request: UpdateDataDirRequest, current_user: User = Depends(get_current_user)):
+async def migrate_data(request: UpdateDataDirRequest, current_user: User = Depends(get_current_admin)):
     """Migrate data from current location to new location."""
     settings_manager = SettingsManager(settings.config_file)
     old_path = settings.data_dir
@@ -353,7 +353,7 @@ async def migrate_data(request: UpdateDataDirRequest, current_user: User = Depen
 
 
 @router.post("/ytdlp-cookies")
-async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User = Depends(get_current_user)):
+async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User = Depends(get_current_admin)):
     """Upload yt-dlp cookies file."""
     # Validate file extension
     if not file.filename.endswith('.txt'):
@@ -392,7 +392,7 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
 
 
 @router.delete("/ytdlp-cookies")
-async def delete_ytdlp_cookies(current_user: User = Depends(get_current_user)):
+async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
     """Delete the uploaded yt-dlp cookies file."""
     cookies_file = settings.config_dir / COOKIES_FILENAME
 
@@ -423,13 +423,13 @@ async def get_ytdlp_status(current_user: User = Depends(get_current_user)):
 
 
 @router.put("/ytdlp")
-async def update_ytdlp_settings(request: YtdlpSettingsRequest, current_user: User = Depends(get_current_user)):
+async def update_ytdlp_settings(request: YtdlpSettingsRequest, current_user: User = Depends(get_current_admin)):
     """Persist yt-dlp update policy."""
     return ytdlp_manager.save_settings(request.model_dump())
 
 
 @router.post("/ytdlp/update")
-async def update_ytdlp(request: YtdlpUpdateRequest, current_user: User = Depends(get_current_user)):
+async def update_ytdlp(request: YtdlpUpdateRequest, current_user: User = Depends(get_current_admin)):
     """Start a background yt-dlp pip update in the backend Python environment."""
     try:
         return await ytdlp_manager.start_update(request.target)

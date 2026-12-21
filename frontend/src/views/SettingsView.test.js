@@ -35,9 +35,12 @@ vi.mock('../api/client', () => {
 })
 
 import SettingsView from './SettingsView.vue'
+import { useAuthStore } from '../stores/auth'
 
-async function mountSettings() {
-  const wrapper = mount(SettingsView, { global: { plugins: [createPinia()] } })
+async function mountSettings({ isAdmin = true } = {}) {
+  const pinia = createPinia()
+  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin }
+  const wrapper = mount(SettingsView, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
 }
@@ -86,6 +89,31 @@ describe('SettingsView', () => {
     expect(wrapper.get('.bulk-defaults-note').text()).toContain('WD Tagger')
     expect(wrapper.get('.users-table').text()).toContain('Browser Extension')
     expect(wrapper.find('.preview-modal').exists()).toBe(false)
+  })
+
+  it('leaves out what only an admin can change, but keeps tagging your own library', async () => {
+    const { api } = await import('../api/client')
+    api.updateAutoTagSettings = vi.fn()
+    api.createAutoTagJob = vi.fn(async () => ({ id: 7, status: 'completed', dryRun: true, processed: 0, total: 0 }))
+    const wrapper = await mountSettings({ isAdmin: false })
+    expect(wrapper.findAll('.settings-section h2').map((h) => h.text())).toEqual([
+      'Search',
+      'AI Model Defaults',
+      'Browser Extension',
+      'Directory Information',
+      'Runtime & Packaging',
+      'Auto Tagging',
+      'Account & Sharing',
+    ])
+    expect(wrapper.get('.settings-header-count').text()).toBe('0 of 7 open')
+    for (const adminOnly of ['Enable AI features', 'Semantic search', 'Hugging Face token', 'Model Registry', 'Save Settings']) {
+      expect(wrapper.text()).not.toContain(adminOnly)
+    }
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Preview Job').trigger('click')
+    await flushPromises()
+    expect(api.createAutoTagJob).toHaveBeenCalled()
+    expect(api.updateAutoTagSettings).not.toHaveBeenCalled()
   })
 
   it('saves the browser extension defaults', async () => {

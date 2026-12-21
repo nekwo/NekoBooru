@@ -206,6 +206,38 @@ class AuthApiTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 403)
         self.client.post("/api/auth/logout")
 
+    def test_09_non_admin_cannot_change_the_server(self):
+        login = self.client.post("/api/auth/login", json={"username": "bob", "password": "hunter2222"})
+        self.assertEqual(login.status_code, 200, login.text)
+        for method, path in (
+            ("PUT", "/api/settings/server"),
+            ("PUT", "/api/settings/data-dir"),
+            ("POST", "/api/settings/migrate"),
+            ("POST", "/api/settings/ytdlp-cookies"),
+            ("DELETE", "/api/settings/ytdlp-cookies"),
+            ("PUT", "/api/settings/ytdlp"),
+            ("POST", "/api/settings/ytdlp/update"),
+            ("POST", "/api/runtime/ai/install"),
+            ("POST", "/api/runtime/ai/cancel-install"),
+            ("POST", "/api/runtime/restart"),
+            ("PUT", "/api/updates/settings"),
+            ("PUT", "/api/auto-tags/settings"),
+            ("POST", "/api/auto-tags/model/download"),
+            ("POST", "/api/auto-tags/models/wd/download"),
+            ("POST", "/api/auto-tags/models/download-all"),
+            ("POST", "/api/auto-tags/models/download-job/cancel"),
+            ("DELETE", "/api/auto-tags/models/wd"),
+            ("PUT", "/api/auto-tags/huggingface-token"),
+            ("DELETE", "/api/auto-tags/huggingface-token"),
+            ("PUT", "/api/auto-tags/gelbooru-credentials"),
+            ("DELETE", "/api/auto-tags/gelbooru-credentials"),
+            ("PUT", "/api/auto-tags/worker-token"),
+            ("DELETE", "/api/auto-tags/worker-token"),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self.client.request(method, path).status_code, 403)
+        self.client.post("/api/auth/logout")
+
     def test_10_deactivated_user_cannot_log_in(self):
         login = self.client.post(
             "/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"}

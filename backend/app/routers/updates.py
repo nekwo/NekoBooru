@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ..dependencies import get_current_user
+from ..dependencies import get_current_admin, get_current_user
 from ..models import User
 from ..services import update_service
 
@@ -26,7 +26,7 @@ async def get_update_status(auto: bool = False, current_user: User = Depends(get
 
 
 @router.put("/settings")
-async def put_update_settings(request: UpdateSettingsRequest, current_user: User = Depends(get_current_user)):
+async def put_update_settings(request: UpdateSettingsRequest, current_user: User = Depends(get_current_admin)):
     return update_service.save_settings(request.model_dump())
 
 

@@ -3,10 +3,13 @@
 import { computed, ref } from 'vue'
 import api from '../api/client'
 
-export function useSettingsPreferences() {
+// Sections that only change the server itself, so only admins get them.
+const ADMIN_SECTION_IDS = ['data-storage', 'server', 'video-downloads-yt-dlp', 'app-updates', 'restart']
+
+export function useSettingsPreferences({ isAdmin }) {
   const SETTINGS_SECTIONS_KEY = 'nekobooru.settingsSectionsOpen'
   // Order matches the sections rendered in the template above.
-  const settingsSectionIds = [
+  const allSectionIds = [
     'data-storage',
     'search',
     'ai-model-defaults',
@@ -20,6 +23,9 @@ export function useSettingsPreferences() {
     'restart',
     'account-sharing',
   ]
+  const settingsSectionIds = computed(() => (
+    isAdmin.value ? allSectionIds : allSectionIds.filter((id) => !ADMIN_SECTION_IDS.includes(id))
+  ))
   const openSections = ref({})
   const SEARCH_PREDICTION_KEY = 'nekobooru.searchPredictionEnabled'
   const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
@@ -39,7 +45,7 @@ export function useSettingsPreferences() {
     message: '',
   })
 
-  const openSectionCount = computed(() => settingsSectionIds.filter((id) => openSections.value[id] === true).length)
+  const openSectionCount = computed(() => settingsSectionIds.value.filter((id) => openSections.value[id] === true).length)
 
   function isSectionOpen(id) {
     return openSections.value[id] === true
@@ -51,10 +57,10 @@ export function useSettingsPreferences() {
   }
 
   function setAllSections(open) {
-    openSections.value = settingsSectionIds.reduce((memo, id) => {
+    openSections.value = settingsSectionIds.value.reduce((memo, id) => {
       memo[id] = open
       return memo
-    }, {})
+    }, { ...openSections.value })
     persistSectionState()
   }
 
@@ -67,7 +73,7 @@ export function useSettingsPreferences() {
     } catch {
       saved = {}
     }
-    openSections.value = settingsSectionIds.reduce((memo, id) => {
+    openSections.value = allSectionIds.reduce((memo, id) => {
       memo[id] = saved?.[id] === true
       return memo
     }, {})

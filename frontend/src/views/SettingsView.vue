@@ -10,6 +10,7 @@
     </div>
 
     <CollapsibleSection
+      v-if="authStore.isAdmin"
       title="Data Storage"
       :open="isSectionOpen('data-storage')"
       @toggle="toggleSection('data-storage')"
@@ -45,7 +46,7 @@
           </small>
         </span>
       </label>
-      <label class="toggle-card">
+      <label v-if="authStore.isAdmin" class="toggle-card">
         <input type="checkbox" v-model="autoTagSettings.semanticSearchEnabled" @change="saveSemanticSearchSetting" />
         <span>
           <strong>Semantic search</strong>
@@ -74,6 +75,7 @@
     </CollapsibleSection>
 
     <CollapsibleSection
+      v-if="authStore.isAdmin"
       title="Server"
       :open="isSectionOpen('server')"
       @toggle="toggleSection('server')"
@@ -82,6 +84,7 @@
     </CollapsibleSection>
 
     <CollapsibleSection
+      v-if="authStore.isAdmin"
       title="Video Downloads (yt-dlp)"
       :open="isSectionOpen('video-downloads-yt-dlp')"
       @toggle="toggleSection('video-downloads-yt-dlp')"
@@ -123,6 +126,7 @@
     </CollapsibleSection>
 
     <CollapsibleSection
+      v-if="authStore.isAdmin"
       title="App Updates"
       :open="isSectionOpen('app-updates')"
       @toggle="toggleSection('app-updates')"
@@ -137,10 +141,15 @@
     >
       <p class="section-description">
         Optional local AI tagging for imports, individual posts, and your existing library.
-        It is disabled by default and not bundled with the app — turn it on here to set it up.
+        <template v-if="authStore.isAdmin">
+          It is disabled by default and not bundled with the app — turn it on here to set it up.
+        </template>
+        <template v-else>
+          {{ autoTagSettings.enabled ? 'An admin chooses the models it uses.' : 'An admin has not turned it on for this server.' }}
+        </template>
       </p>
 
-      <label class="toggle-card ai-master-toggle">
+      <label v-if="authStore.isAdmin" class="toggle-card ai-master-toggle">
         <input type="checkbox" v-model="autoTagSettings.enabled" @change="saveAutoTagSettings" />
         <span>
           <strong>Enable AI features</strong>
@@ -149,17 +158,20 @@
       </label>
 
       <div v-if="autoTagSettings.enabled" class="ai-config-body">
-      <SettingsAiRuntime :runtime="runtime" :auto-tag="autoTag" :models="models" />
+      <template v-if="authStore.isAdmin">
+        <SettingsAiRuntime :runtime="runtime" :auto-tag="autoTag" :models="models" />
 
-      <SettingsModelRegistry :auto-tag="autoTag" :models="models" />
+        <SettingsModelRegistry :auto-tag="autoTag" :models="models" />
 
-      <SettingsAiPipeline :auto-tag="autoTag" />
+        <SettingsAiPipeline :auto-tag="autoTag" />
+      </template>
 
       <SettingsBulkJob :bulk="bulk" :auto-tag="autoTag" />
       </div>
     </CollapsibleSection>
 
     <CollapsibleSection
+      v-if="authStore.isAdmin"
       title="Restart"
       :open="isSectionOpen('restart')"
       @toggle="toggleSection('restart')"
@@ -201,6 +213,7 @@
 
 <script setup>
 import { onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import api from '../api/client'
 import CollapsibleSection from '../components/CollapsibleSection.vue'
 import BooruSearchAdminCard from '../components/BooruSearchAdminCard.vue'
@@ -229,15 +242,16 @@ import { useSettingsYtdlp } from '../composables/useSettingsYtdlp'
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()
+const { isAdmin } = storeToRefs(authStore)
 
-const prefs = useSettingsPreferences()
+const prefs = useSettingsPreferences({ isAdmin })
 const server = useSettingsServer()
 const ytdlp = useSettingsYtdlp({ server })
 const autoTag = useSettingsAutoTag()
 const runtime = useSettingsRuntime({ autoTag })
 const models = useSettingsModels({ autoTag, runtime })
 const aiModels = useSettingsAiModels({ autoTag, models })
-const bulk = useSettingsBulkJob({ autoTag, models })
+const bulk = useSettingsBulkJob({ autoTag, models, isAdmin })
 const account = useSettingsAccount()
 
 const {

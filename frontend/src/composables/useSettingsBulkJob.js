@@ -3,7 +3,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import api from '../api/client'
 
-export function useSettingsBulkJob({ autoTag, models }) {
+export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
   const { autoTagSettings, saveAutoTagSettings } = autoTag
   const { enabledModels } = models
 
@@ -72,7 +72,8 @@ export function useSettingsBulkJob({ autoTag, models }) {
 
   async function startAutoTagJob(dryRun) {
     try {
-      await saveAutoTagSettings()
+      // Anyone can tag their own library; only admins can change what it is tagged with.
+      if (isAdmin.value) await saveAutoTagSettings()
       previewSuggestions.value = []
       showPreviewModal.value = false
       autoTagJob.value = await api.createAutoTagJob({
@@ -162,6 +163,7 @@ export function useSettingsBulkJob({ autoTag, models }) {
     if (autoTagPollTimer) clearInterval(autoTagPollTimer)
   })
   return {
+    isAdmin,
     autoTagMode,
     autoTagEstimate,
     autoTagJob,

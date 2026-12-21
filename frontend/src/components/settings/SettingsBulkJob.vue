@@ -19,7 +19,7 @@
       <div class="bulk-actions">
         <div class="bulk-action-group">
           <span>Setup</span>
-          <button class="btn action-tooltip" :data-tooltip="bulkActionHelp.save" @click="saveAutoTagSettings" :disabled="savingAutoTags">
+          <button v-if="isAdmin" class="btn action-tooltip" :data-tooltip="bulkActionHelp.save" @click="saveAutoTagSettings" :disabled="savingAutoTags">
             {{ savingAutoTags ? 'Saving...' : 'Save Settings' }}
           </button>
           <button class="btn btn-secondary action-tooltip" :data-tooltip="bulkActionHelp.estimate" @click="estimateAutoTags">Estimate</button>
@@ -104,6 +104,7 @@ const props = defineProps({
 })
 
 const {
+  isAdmin,
   autoTagMode,
   autoTagEstimate,
   autoTagJob,
