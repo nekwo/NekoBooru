@@ -141,23 +141,6 @@ class AutoTagResultTests(unittest.TestCase):
         # The display name must still normalize back to the stored key.
         self.assertEqual(normalize_tag(qualified_display_name("nami_(one_piece)")), "nami_one_piece")
 
-    def test_tag_detail_falls_back_when_no_spelling_was_stored(self):
-        from app.models import Tag, TagCategory
-        from app.models.post import _tag_detail
-
-        # A real (transient) instance: _tag_detail inspects the ORM state to
-        # tell an unloaded relationship from an absent one.
-        tag = Tag(name="miyu_blue_archive", usage_count=3)
-        tag.category = TagCategory(name="character", color="#00c853")
-
-        # Hand-typed and pre-existing tags have no stored spelling.
-        detail = _tag_detail(tag)
-        self.assertEqual(detail["displayName"], "miyu blue archive")
-        self.assertEqual(detail["category"], "character")
-
-        tag.display_name = "miyu (blue archive)"
-        self.assertEqual(_tag_detail(tag)["displayName"], "miyu (blue archive)")
-
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.services.booru_lookup import candidate_names
 

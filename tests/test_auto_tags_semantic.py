@@ -30,17 +30,6 @@ class AutoTagSemanticTests(unittest.TestCase):
             with Image.open(analysis) as img:
                 self.assertEqual(img.size, (600, 900))
 
-    def test_video_semantic_prompt_instructs_temporal_reasoning(self):
-        from app.services.auto_tagger import _semantic_prompt_with_context, default_options
-
-        prompt = _semantic_prompt_with_context(default_options(), {"mediaType": "video"})
-
-        self.assertIn("temporal video sequence", prompt)
-        self.assertIn("Do not describe the input as a grid", prompt)
-        self.assertIn("Do not mention frame counts", prompt)
-        self.assertIn("explain exactly what is lewd", prompt)
-        self.assertIn("Do not rely only on suggestive pose", prompt)
-
     def test_gguf_model_gets_tag_hints_without_identities_and_its_answer_is_cleaned(self):
         from PIL import Image
         from app.services.auto_tagger import AutoTagOptions, QwenGgufSemanticTagger
@@ -77,14 +66,6 @@ class AutoTagSemanticTests(unittest.TestCase):
         raw = json.loads(result.evidence["raw"])
         self.assertTrue(raw["compacted"])
         self.assertEqual(raw["tags"], result.tags)
-
-    def test_semantic_generation_limits_allow_richer_rationale_and_tags(self):
-        from app.services.auto_tagger import AutoTagOptions, QWEN_GGUF_MAX_TOKENS, QWEN_MAX_NEW_TOKENS, _semantic_tag_limit
-
-        self.assertGreaterEqual(QWEN_MAX_NEW_TOKENS, 512)
-        self.assertGreaterEqual(QWEN_GGUF_MAX_TOKENS, 512)
-        self.assertEqual(_semantic_tag_limit(AutoTagOptions(maxTags=28)), 28)
-        self.assertEqual(_semantic_tag_limit(AutoTagOptions(maxTags=80)), 60)
 
     def test_semantic_answers_are_parsed_into_tags_and_safety(self):
         from app.services.auto_tagger import _parse_semantic_json

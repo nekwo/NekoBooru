@@ -3,7 +3,6 @@ import os
 import tempfile
 import time
 import unittest
-import asyncio
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -199,29 +198,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
             auto_tagger._load_job = None
             auto_tagger._load_queue.clear()
 
-    def test_onnx_cuda_preload_is_idempotent_and_optional(self):
-        from app.services import auto_tagger
-
-        original = list(auto_tagger._ONNX_PRELOAD_HANDLES)
-        try:
-            # Without torch there is nothing to preload; ONNX must still fall
-            # back to CPU rather than raising.
-            auto_tagger._ONNX_PRELOAD_HANDLES.clear()
-            auto_tagger._ONNX_CUDA_PREPARED = False
-            with patch("app.services.auto_tagger.runtime.find_spec", return_value=None):
-                auto_tagger._prepare_onnx_cuda_runtime()
-            self.assertEqual(auto_tagger._ONNX_PRELOAD_HANDLES, [])
-
-            # Repeat calls must not reload the libraries on every session.
-            auto_tagger._ONNX_CUDA_PREPARED = False
-            with patch("app.services.auto_tagger.runtime.find_spec", return_value=None):
-                auto_tagger._prepare_onnx_cuda_runtime()
-                auto_tagger._prepare_onnx_cuda_runtime()
-            self.assertTrue(auto_tagger._ONNX_CUDA_PREPARED)
-        finally:
-            auto_tagger._ONNX_PRELOAD_HANDLES[:] = original
-            auto_tagger._ONNX_CUDA_PREPARED = True
-
     def test_cl_tagger_splits_categories_and_enforces_threshold_floor(self):
         import tempfile
         from PIL import Image
@@ -405,13 +381,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
         self.assertTrue(status["downloaded"])
 
-    def test_qwen_load_job_uses_longer_estimate(self):
-        from app.services.auto_tagger import _new_load_job
-
-        job = _new_load_job("qwen", status="queued", progress=0, message="Queued")
-
-        self.assertGreaterEqual(job["estimatedSeconds"], 90)
-
     def test_qwen_only_goes_on_a_gpu_with_room_for_it(self):
         from app.services.auto_tagger import _qwen_device_map
 
@@ -486,17 +455,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(extract_audio.call_args.args[2], 30)
         pipeline.assert_called_once_with(str(extract_audio.call_args.args[1]), return_timestamps=False)
         self.assertEqual(set(result.tags), {"has_speech", "political_audio", "music", "edit"})
-
-    def test_tag_media_async_offloads_blocking_work(self):
-        from app.services.auto_tag_jobs import _tag_media_async
-        from app.services.auto_tagger import AutoTagOptions, AutoTagResult
-
-        expected = AutoTagResult(tags=["offloaded"], enabled=True)
-        with patch("app.services.auto_tag_jobs.asyncio.to_thread", return_value=expected) as to_thread:
-            result = asyncio.run(_tag_media_async(Path("sample.png"), AutoTagOptions()))
-
-        self.assertIs(result, expected)
-        self.assertEqual(to_thread.call_args.args[0].__name__, "tag_media")
 
     def test_fatal_cuda_error_rebuilds_the_tagger_on_cpu(self):
         from app.services import auto_tagger

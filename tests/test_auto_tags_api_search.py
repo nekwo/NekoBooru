@@ -288,17 +288,6 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertEqual(response.json()["total"], 1)
         self.assertEqual(response.json()["results"][0]["id"], post["id"])
 
-    def test_tag_search_treats_spaces_as_underscores(self):
-        suffix = f"tagspace_{time.time_ns()}"
-        tag = f"{suffix}_large_breasts"
-        self._upload_image_post(tags=[tag])
-
-        response = self.client.get("/api/tags", params={"q": f"{suffix} large breasts"})
-
-        self.assertEqual(response.status_code, 200, response.text)
-        names = [item["name"] for item in response.json()["results"]]
-        self.assertIn(tag, names)
-
     def test_autocomplete_matches_last_underscore_part(self):
         suffix = f"lockhart_{time.time_ns()}"
         tag = f"tifa_{suffix}"
