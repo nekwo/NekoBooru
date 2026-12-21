@@ -13,7 +13,8 @@ from ..database import get_db
 from ..dependencies import get_current_admin, get_current_user
 from ..models import Post, User
 from ..services.auth import visible_owner_ids
-from ..services.settings import SettingsManager, migrate_data_directory
+from ..services.data_directory import migrate_data_directory
+from ..services.settings import SettingsManager
 from ..services import ytdlp_manager
 from ..services.auto_tagger import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
 

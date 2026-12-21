@@ -36,7 +36,7 @@ PACKAGES = {
     ),
     "sync": "services.sync routers.sync",
     "system": (
-        "services.app_restart services.runtime_diagnostics services.update_service services.ytdlp_manager "
+        "services.app_restart services.data_directory services.runtime_diagnostics services.update_service services.ytdlp_manager "
         "system_tray routers.settings routers.runtime routers.updates"
     ),
     "main": "main startup",
