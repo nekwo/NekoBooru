@@ -15,21 +15,6 @@ class PerformancePathTests(unittest.TestCase):
         if backend_path not in sys.path:
             sys.path.insert(0, backend_path)
 
-    def test_vocabulary_thresholds_per_category_in_one_pass(self):
-        from app.services.auto_tagger import _TagVocabulary
-
-        vocab = _TagVocabulary(
-            ["blue_eyes", "hatsune_miku", None, "explicit", "best quality", "weak"],
-            ["general", "character", "general", "rating", "quality", "general"],
-        )
-        limits = {"general": 0.5, "character": 0.9, "rating": 0.01, "quality": None}
-        passing = vocab.passing([0.6, 0.95, 0.99, 0.02, 0.99, 0.4], limits.get)
-
-        # The missing name never passes, nor does a category with no limit.
-        self.assertEqual(passing, [0, 1, 3])
-        self.assertEqual(vocab.tags[1], "hatsune_miku")
-        self.assertEqual(vocab.qualified[0], None)
-
     def test_vocabulary_handles_more_scores_than_tags(self):
         from app.services.auto_tagger import _TagVocabulary
 

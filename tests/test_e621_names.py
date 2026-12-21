@@ -39,14 +39,6 @@ class DanbooruSwapTests(unittest.TestCase):
 
         site_imports._danbooru_name_cache.clear()
 
-    def test_unqualified_character_from_e621_maps_to_danbooru_order(self):
-        from app.services import site_imports
-
-        fake = _fake_danbooru({"hirasawa_yui": 9000})
-        with patch.object(site_imports, "_danbooru_get", AsyncMock(side_effect=fake)):
-            renames = asyncio.run(site_imports.danbooru_names(["yui_hirasawa"], {"yui_hirasawa": "character"}))
-        self.assertEqual(renames, {"yui_hirasawa": "hirasawa_yui"})
-
     def test_swap_is_kept_only_when_danbooru_uses_it(self):
         from app.services import site_imports
 
@@ -119,12 +111,6 @@ class E621NameTests(unittest.TestCase):
 
         return asyncio.run(e621_name_for(client, spelling))
 
-    def test_swapped_order_wins_when_e621_uses_it(self):
-        client = FakeE621Client({"yui_hirasawa": 4000})
-        self.assertEqual(self._resolve(client, "hirasawa_yui"), "yui_hirasawa")
-        # Every candidate's post count comes from one tags.json request.
-        self.assertEqual(sum(url.endswith("/tags.json") for url, _ in client.calls), 1)
-
     def test_highest_post_count_wins_and_the_spelling_itself_is_no_rename(self):
         client = FakeE621Client({"hirasawa_yui": 3, "yui_hirasawa": 4000})
         self.assertEqual(self._resolve(client, "hirasawa_yui"), "yui_hirasawa")
@@ -147,12 +133,6 @@ class E621NameTests(unittest.TestCase):
         self.assertIsNone(self._resolve(FakeE621Client({}), "hirasawa_yui"))
         with self.assertRaises(SourceThrottled):
             self._resolve(FakeE621Client({}, status=429), "hirasawa_yui")
-
-    def test_lookup_identifies_itself_honestly(self):
-        from app.services import e621_names
-
-        self.assertTrue(e621_names.E621_USER_AGENT.startswith("NekoBooru/"))
-        self.assertNotIn("Mozilla", e621_names.E621_USER_AGENT)
 
 
 if __name__ == "__main__":

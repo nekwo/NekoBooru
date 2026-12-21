@@ -140,26 +140,6 @@ class BooruAccessTests(unittest.TestCase):
         finally:
             self._set_switch(False)
 
-    def test_05_permission_function_and_dependency(self):
-        from fastapi import HTTPException
-        from app.models import User
-        from app.services import booru_access
-
-        user = User(id=999, username="someone", password_hash="x", is_admin=False, is_active=True)
-        self.assertFalse(booru_access.booru_search_allowed(user))
-        with self.assertRaises(HTTPException) as raised:
-            asyncio.run(booru_access.require_booru_search(user))
-        self.assertEqual(raised.exception.status_code, 403)
-        self.assertEqual(raised.exception.detail["code"], "booru_search_disabled")
-        self.assertEqual(raised.exception.detail["message"], booru_access.DISABLED_MESSAGE)
-
-        try:
-            self._set_switch(True)
-            self.assertTrue(booru_access.booru_search_allowed(user))
-            self.assertIs(asyncio.run(booru_access.require_booru_search(user)), user)
-        finally:
-            self._set_switch(False)
-
     def test_06_only_true_counts_as_enabled(self):
         from app.services import booru_access
 

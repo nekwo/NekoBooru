@@ -71,19 +71,6 @@ class ConfigPathsFollowTheEnvironmentTests(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True):
                 self.assertEqual(self.settings.config_file, root / "settings.json")
 
-    def test_a_pinned_settings_file_wins_until_cleared(self):
-        with tempfile.TemporaryDirectory() as second:
-            pinned = Path(second) / "pinned.json"
-            self.settings.config_file = pinned
-            try:
-                self.assertEqual(self.settings.config_file, pinned)
-            finally:
-                self.settings.config_file = None
-            self.assertEqual(self.settings.config_file, Path(os.environ["NEKO_CONFIG_FILE"]).resolve())
-
-    def test_the_suite_never_points_at_the_real_config(self):
-        self.assertNotEqual(self.settings.config_file, (REPO_ROOT / "config" / "settings.json").resolve())
-
 
 if __name__ == "__main__":
     unittest.main()

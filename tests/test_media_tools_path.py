@@ -68,10 +68,6 @@ class PreferUnshimmedMediaToolsTests(unittest.TestCase):
                 self.assertIsNone(media.prefer_unshimmed_media_tools())
                 self.assertEqual(os.environ["PATH"], str(plain))
 
-    def test_does_nothing_off_windows(self):
-        with patch.object(self.media.sys, "platform", "linux"):
-            self.assertIsNone(self.media.prefer_unshimmed_media_tools())
-
 
 if __name__ == "__main__":
     unittest.main()

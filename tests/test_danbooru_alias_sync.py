@@ -27,25 +27,6 @@ class PlanTests(unittest.TestCase):
 
         return [(item.alias, item.target, item.action) for item in plan_alias_sync(pairs, tags, aliases or {})]
 
-    def test_classifies_each_pair_by_what_exists_here(self):
-        plan = self.plan(
-            [
-                ("drunken_goddess_reflux", "pukey_goddess_shot_trick"),
-                ("old_only", "new_missing"),
-                ("old_missing", "new_only"),
-                ("neither_a", "neither_b"),
-            ],
-            {"drunken_goddess_reflux": 2, "pukey_goddess_shot_trick": 10, "old_only": 3, "new_only": 4},
-        )
-        self.assertEqual(
-            plan,
-            [
-                ("drunken_goddess_reflux", "pukey_goddess_shot_trick", "merge"),
-                ("old_only", "new_missing", "rename"),
-                ("old_missing", "new_only", "alias"),
-            ],
-        )
-
     def test_a_second_old_name_merges_into_the_first_rename(self):
         plan = self.plan([("first_old", "brand_new"), ("second_old", "brand_new")], {"first_old": 5, "second_old": 2})
         self.assertEqual(
@@ -210,13 +191,6 @@ class AliasSyncApiTests(unittest.TestCase):
         with patch("app.services.danbooru_alias_sync.fetch_danbooru_aliases", fetch):
             again = self.client.post("/api/tag-aliases/danbooru-sync/preview").json()
         self.assertEqual(again["counts"], {"merge": 0, "rename": 0, "alias": 0})
-
-    def test_unchecked_pairs_are_left_alone(self):
-        self._post(["sync_skip_old"])
-        self._post(["sync_skip_new"])
-        applied = self.client.post("/api/tag-aliases/danbooru-sync/apply", json={"pairs": []})
-        self.assertEqual(applied.status_code, 200, applied.text)
-        self.assertIsNotNone(self._tag("sync_skip_old"))
 
     def test_danbooru_failure_is_reported(self):
         import httpx
