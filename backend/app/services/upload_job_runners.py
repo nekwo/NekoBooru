@@ -8,7 +8,6 @@ time, so a patch on ``app.services.upload_jobs.<name>`` still reaches these runn
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import logging
 import mimetypes
@@ -25,7 +24,7 @@ import aiofiles
 import httpx
 from sqlalchemy import select
 
-from ..core import async_session, settings
+from ..core import async_session, calculate_sha256, settings
 from ..models import UploadArtifact
 from .fediverse_import import import_fediverse_post
 from ..media import (
@@ -416,7 +415,7 @@ async def _register_artifact(job_id: str, role: str, path: Path, filename: str, 
     root = settings.cache_dir.resolve()
     relative = str(path.resolve().relative_to(root)).replace("\\", "/")
     expires = datetime.utcnow() + jobs.JOB_TTL
-    digest = await asyncio.to_thread(sha256_file, path)
+    digest = await asyncio.to_thread(calculate_sha256, path)
 
     async with async_session() as session:
         artifact = UploadArtifact(
@@ -437,14 +436,6 @@ async def _register_artifact(job_id: str, role: str, path: Path, filename: str, 
         await session.commit()
         await session.refresh(artifact)
         return artifact
-
-
-def sha256_file(path: Path) -> str:
-    digest_hash = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest_hash.update(chunk)
-    return digest_hash.hexdigest()
 
 
 def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = False, decode_check: bool = True) -> dict:

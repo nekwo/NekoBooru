@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core import async_session, get_db, settings
+from ..core import async_session, calculate_sha256, get_db, settings
 from ..accounts import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
@@ -194,7 +194,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             raise jobs.JobCancelled()
         await jobs.update_job(job_id, status="publishing", operation="publish", ready_for=None, overall_progress=0, stages=jobs._stages("publish"), metrics={}, error=None)
         await jobs.set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
-        digest = await asyncio.to_thread(jobs.sha256_file, source_path)
+        digest = await asyncio.to_thread(calculate_sha256, source_path)
         if digest != artifact.sha256:
             raise jobs.JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
         await jobs.set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")

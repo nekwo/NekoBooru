@@ -8,13 +8,13 @@ re-encoded copies still need the browser extension's visual-search stack.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import time
 import urllib.parse
 from pathlib import Path
 
 import httpx
 
+from ..core import calculate_md5
 from .booru_suggest import DANBOORU, GELBOORU, _get_json, gelbooru_credentials
 
 USER_AGENT = "NekoBooru/1.0 (per-post exact lookup)"
@@ -28,14 +28,6 @@ CACHE_TTL_SECONDS = 900.0
 CACHE_MAX_ENTRIES = 512
 
 _cache: dict[str, tuple[float, dict]] = {}
-
-
-def calculate_md5(file_path: Path) -> str:
-    digest = hashlib.md5()  # noqa: S324 - compatibility identifier, not security
-    with file_path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _danbooru_match(row: dict) -> dict | None:

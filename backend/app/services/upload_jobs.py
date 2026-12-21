@@ -31,7 +31,6 @@ from .upload_job_runners import (
     _run_sample,
     request_render,
     request_sample,
-    sha256_file,
     stop_active_jobs,
 )
 
