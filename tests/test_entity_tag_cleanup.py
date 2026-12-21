@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 
 from app.core import Base  # noqa: E402
 from app.models import Post, Tag, TagAlias, TagCategory, User  # noqa: E402
-from app.models.post import PostTag  # noqa: E402
+from app.models import PostTag  # noqa: E402
 from app.services.entity_tag_cleanup import clean_entity_tags, repaired_name  # noqa: E402
 
 

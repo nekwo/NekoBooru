@@ -111,7 +111,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertEqual(extension.json()["modelDefaults"], defaults)
 
     def test_ytdlp_accepts_temporary_cookie_payload(self):
-        from app.media import pending_uploads
+        from app.media import get_upload_path, remove_upload_token
 
         captured = {}
         real_import = __import__
@@ -149,13 +149,13 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertTrue(captured["cookiefile"])
         self.assertFalse(Path(captured["cookiefile"]).exists())
         token = response.json()["token"]
-        temp_path = pending_uploads.get_upload_path(token)
+        temp_path = get_upload_path(token)
         self.assertTrue(temp_path.exists())
         temp_path.unlink(missing_ok=True)
-        pending_uploads.remove_upload_token(token)
+        remove_upload_token(token)
 
     def test_ytdlp_retries_logged_out_when_account_is_refused(self):
-        from app.media import pending_uploads
+        from app.media import get_upload_path, remove_upload_token
 
         attempts = []
         real_import = __import__
@@ -199,8 +199,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertTrue(attempts[0])
         self.assertIsNone(attempts[1])
         token = response.json()["token"]
-        pending_uploads.get_upload_path(token).unlink(missing_ok=True)
-        pending_uploads.remove_upload_token(token)
+        get_upload_path(token).unlink(missing_ok=True)
+        remove_upload_token(token)
 
     def test_huggingface_token_lifecycle_does_not_echo_secret(self):
         with patch.dict(os.environ, {"HF_TOKEN": "", "HUGGINGFACE_HUB_TOKEN": ""}):

@@ -154,9 +154,11 @@ backend/app/
   main.py            FastAPI app
   core/              settings, database, settings store, hashing, tag-name spelling, backup
   runtime_paths.py   package-aware path resolution — the only place paths are decided
-  routers/           API endpoints (auto_tags, posts, tags, uploads, settings, ...)
-  models/            SQLAlchemy models
-  services/          business logic (auto_tagger, auto_tag_jobs, media, search, tagging, ...)
+  models/            SQLAlchemy tables, schema and migrations
+  accounts/          sign-in, tokens, sharing, current user
+  media/             FFmpeg, thumbnails, smaller copies, storage, pending uploads
+  routers/           API endpoints not in a package yet (auto_tags, posts, tags, uploads, settings, ...)
+  services/          logic not in a package yet (auto_tagger, auto_tag_jobs, search, tagging, ...)
 frontend/src/
   views/             HomeView, PostView, UploadView, SettingsView, ...
   components/        reusable components

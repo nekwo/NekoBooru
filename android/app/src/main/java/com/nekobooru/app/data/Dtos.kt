@@ -42,7 +42,7 @@ data class HealthDto(
     val service: String = "",
 )
 
-/** Mirrors backend TokenLoginRequest (app/routers/auth.py POST /api/auth/token-login). */
+/** Mirrors backend TokenLoginRequest (app/accounts/router.py POST /api/auth/token-login). */
 @Serializable
 data class TokenLoginRequestDto(
     val username: String,

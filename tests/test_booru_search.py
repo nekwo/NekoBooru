@@ -126,7 +126,7 @@ class BooruSearchTests(unittest.TestCase):
     def _seed_library(cls) -> dict:
         from app.core import async_session
         from app.models import Post, Tag
-        from app.models.post import PostTag
+        from app.models import PostTag
 
         rows = [
             ("a_danbooru", cls.admin_id, ["danbooru_1"], False),
