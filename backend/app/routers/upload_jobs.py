@@ -74,6 +74,9 @@ class PublishRequest(BaseModel):
     source: str | None = None
     autoTag: bool = False
     autoTagProfile: str | None = None
+    # As on POST /api/posts: the category/spelling the client already knows, keyed by tag name.
+    tagCategories: dict[str, str] = Field(default_factory=dict)
+    tagDisplayNames: dict[str, str] = Field(default_factory=dict)
 
 
 def _http_error(exc: jobs.JobError) -> HTTPException:
@@ -225,6 +228,8 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                     source=request.source or job.source_url,
                     autoTag=request.autoTag,
                     autoTagProfile=request.autoTagProfile,
+                    tagCategories=request.tagCategories,
+                    tagDisplayNames=request.tagDisplayNames,
                 ),
                 current_user=owner,
                 db=session,

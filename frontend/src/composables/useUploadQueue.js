@@ -173,6 +173,15 @@ export function useUploadQueue({ autoTagUploads }) {
     }, 5000)
   }
 
+  function tagMetadata(upload) {
+    const meta = tagsStore.tagMetadataFor(upload.tags)
+    // The library's own metadata wins; the AI preview fills in tags it has never seen.
+    return {
+      tagCategories: { ...pickFor(upload.tags, upload.aiCategories), ...meta.categories },
+      tagDisplayNames: { ...pickFor(upload.tags, upload.aiDisplayNames), ...meta.displayNames },
+    }
+  }
+
   async function uploadAll() {
     uploading.value = true
 
@@ -198,6 +207,7 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || upload.job.source?.canonicalUrl || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            ...tagMetadata(upload),
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
         } else if (!upload.token) {
@@ -230,19 +240,17 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            ...tagMetadata(upload),
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, artifact.id)
         } else {
-          const meta = tagsStore.tagMetadataFor(upload.tags)
           created = await api.createPost({
             contentToken: upload.token,
             tags: upload.tags,
             safety: upload.safety,
             source: upload.source || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
-            // The library's own metadata wins; the AI preview fills in tags it has never seen.
-            tagCategories: { ...pickFor(upload.tags, upload.aiCategories), ...meta.categories },
-            tagDisplayNames: { ...pickFor(upload.tags, upload.aiDisplayNames), ...meta.displayNames },
+            ...tagMetadata(upload),
           })
           upload.postId = created?.id
         }

@@ -514,10 +514,12 @@ class UploadJobApiTests(unittest.TestCase):
             json={
                 "artifactId": artifact["id"],
                 "revision": ready["revision"],
-                "tags": ["durable_upload"],
+                "tags": ["durable_upload", "publish_teio_peak_joy"],
                 "safety": "safe",
                 "source": "https://example.test/source",
                 "autoTag": False,
+                "tagCategories": {"publish_teio_peak_joy": "character"},
+                "tagDisplayNames": {"publish_teio_peak_joy": "publish teio (peak joy)"},
             },
         )
         self.assertEqual(publish.status_code, 202, publish.text)
@@ -526,6 +528,10 @@ class UploadJobApiTests(unittest.TestCase):
         post = self.client.get(f"/api/posts/{completed['resultPostId']}").json()
         self.assertEqual(post["sha256"], artifact["sha256"])
         self.assertEqual(post["source"], "https://example.test/source")
+        details = {tag["name"]: tag for tag in post["tagDetails"]}
+        self.assertEqual(details["publish_teio_peak_joy"]["category"], "character")
+        self.assertEqual(details["publish_teio_peak_joy"]["displayName"], "publish teio (peak joy)")
+        self.assertEqual(details["durable_upload"]["category"], "general")
 
 
 if __name__ == "__main__":
