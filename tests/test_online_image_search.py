@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 
 class OnlineImageSearchTests(unittest.TestCase):
@@ -68,58 +68,45 @@ class OnlineImageSearchTests(unittest.TestCase):
         self.assertEqual(sankaku[0]["fileUrl"], "https://s.sankakucomplex.com/o/62/4e/sample.jpg")
         self.assertEqual(sankaku[0]["rating"], "safe")
 
-    def test_gelbooru_exact_query_uses_saved_credentials(self):
-        from app.services import online_image_search
-
-        with patch.object(
-            online_image_search,
-            "gelbooru_credentials",
-            return_value=("9455", "gelbooru_test_secret"),
-        ):
-            query = online_image_search._gelbooru_post_query("c" * 32, 10)
-
-        self.assertEqual(query["tags"], f"md5:{'c' * 32}")
-        self.assertEqual(query["user_id"], "9455")
-        self.assertEqual(query["api_key"], "gelbooru_test_secret")
-
-    def test_exact_lookup_hashes_once_and_combines_provider_results(self):
+    def test_exact_lookup_combines_every_board_and_remembers_the_answer(self):
+        import httpx
         from app.services import online_image_search
 
         online_image_search._cache.clear()
         data = b"nekobooru exact lookup"
+        md5 = hashlib.md5(data).hexdigest()
+        answers = {
+            "danbooru.donmai.us": [{"id": 1, "md5": md5}],
+            "gelbooru.com": {"post": [{"id": 2, "md5": md5}]},
+            "sankakuapi.com": [{"id": "abc3", "md5": md5}],
+        }
+        real_client, seen = httpx.AsyncClient, {}
+
+        def board(request):
+            self.assertNotIn(request.url.host, seen, "a remembered answer must not be asked for again")
+            seen[request.url.host] = request.url
+            return httpx.Response(200, json=answers[request.url.host])
+
+        def client(**kwargs):
+            return real_client(transport=httpx.MockTransport(board), **kwargs)
+
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "sample.png"
             file_path.write_bytes(data)
-            get_json = AsyncMock(side_effect=[
-                [{"id": 1, "md5": hashlib.md5(data).hexdigest()}],
-                {"post": [{"id": 2, "md5": hashlib.md5(data).hexdigest()}]},
-                [{"id": "abc3", "md5": hashlib.md5(data).hexdigest()}],
-            ])
-            with patch.object(online_image_search, "_get_json", get_json):
+            with patch.object(online_image_search.httpx, "AsyncClient", client), patch.object(
+                online_image_search, "gelbooru_credentials", return_value=("9455", "gelbooru_test_secret")
+            ):
                 result = asyncio.run(online_image_search.find_exact_online_matches(file_path))
+                again = asyncio.run(online_image_search.find_exact_online_matches(file_path))
 
-        self.assertEqual(result["md5"], hashlib.md5(data).hexdigest())
+        self.assertEqual(again, result)
+        self.assertEqual(result["md5"], md5)
         self.assertEqual([row["provider"] for row in result["matches"]], ["danbooru", "gelbooru", "sankaku"])
         self.assertEqual([row["count"] for row in result["providers"]], [1, 1, 1])
-        self.assertEqual(get_json.await_count, 3)
-        sankaku_url = get_json.await_args_list[2].args[1]
-        self.assertTrue(sankaku_url.startswith("https://sankakuapi.com/posts?"))
-        self.assertIn(f"md5%3A{hashlib.md5(data).hexdigest()}", sankaku_url)
-
-    def test_answered_exact_lookup_is_cached(self):
-        from app.services import online_image_search
-
-        online_image_search._cache.clear()
-        with tempfile.TemporaryDirectory() as tmp:
-            file_path = Path(tmp) / "sample.png"
-            file_path.write_bytes(b"cached exact lookup")
-            get_json = AsyncMock(side_effect=[[{"id": 1}], {"post": []}, []])
-            with patch.object(online_image_search, "_get_json", get_json):
-                first = asyncio.run(online_image_search.find_exact_online_matches(file_path))
-                second = asyncio.run(online_image_search.find_exact_online_matches(file_path))
-
-        self.assertIs(first, second)
-        self.assertEqual(get_json.await_count, 3)
+        self.assertEqual({url.params["tags"] for url in seen.values()}, {f"md5:{md5}"})
+        self.assertEqual(seen["gelbooru.com"].params["user_id"], "9455")
+        self.assertEqual(seen["gelbooru.com"].params["api_key"], "gelbooru_test_secret")
+        self.assertNotIn("gelbooru_test_secret", str(result))
 
 
 if __name__ == "__main__":
