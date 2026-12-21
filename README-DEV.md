@@ -65,7 +65,7 @@ This error means the Vite dev server can't connect to the backend.
 
 **Solution:**
 1. Ensure the backend is running on port 8772
-2. Check `backend/app/config.py` for the port configuration
+2. Check `backend/app/core/config.py` for the port configuration
 3. Verify no other application is using port 8772
 
 ### Port Already in Use
@@ -73,7 +73,7 @@ This error means the Vite dev server can't connect to the backend.
 If you get a "port already in use" error:
 
 **Backend (port 8772):**
-- Change the port in `backend/app/config.py` or set `NEKO_PORT` environment variable
+- Change the port in `backend/app/core/config.py` or set `NEKO_PORT` environment variable
 - Or stop the conflicting service
 
 **Frontend (port 5173):**

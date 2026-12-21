@@ -132,7 +132,7 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true", help="write the display names (default is a dry run)")
     args = parser.parse_args()
 
-    from app.config import settings  # type: ignore
+    from app.core import settings  # type: ignore
 
     db = Path(settings.database_path)
     if not db.exists():

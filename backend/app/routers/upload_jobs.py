@@ -13,8 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import settings
-from ..database import async_session, get_db
+from ..core import async_session, get_db, settings
 from ..dependencies import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs

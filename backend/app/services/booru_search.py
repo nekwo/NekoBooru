@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, Tag
 from ..models.post import PostTag
-from ..utils.tag_names import normalize_tag
+from ..core import normalize_tag
 from . import site_imports
 from .booru_suggest import gelbooru_credentials
 

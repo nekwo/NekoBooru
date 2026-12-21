@@ -6,14 +6,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..database import get_db
-from ..config import settings
+from ..core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
 from ..dependencies import get_current_user
 from ..models import Post, Tag, TagCategory, Favorite, User
 from ..models.post import PostTag, tag_detail_dict
 from ..services.auth import visible_owner_ids
-from ..utils.hashing import calculate_md5, calculate_sha256
-from ..utils.tag_names import normalize_tag
 from ..services.media import (
     get_media_info,
     create_thumbnail,

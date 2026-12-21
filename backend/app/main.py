@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .ai_runtime_link import link_ai_runtime
-from .config import settings, get_bundle_dir
+from .core import get_bundle_dir, settings
 
 # Every launcher imports this module, including run.py's reload worker and a
 # bare `uvicorn app.main:app`, which never pass through run_prod.py or
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
         from .services import booru_search
 
         await booru_search.close_media_client()
-        from .database import get_engine
+        from .core import get_engine
         from .services.app_restart import exit_if_restarting, restart_pending
 
         if restart_pending():
@@ -127,7 +127,7 @@ async def get_info():
 async def get_stats(current_user=Depends(get_current_user)):
     """Get database statistics for this user's own library (plus anything shared with them)."""
     from sqlalchemy import select, func
-    from .database import async_session
+    from .core import async_session
     from .models import Post, Tag, Pool
     from .services.auth import visible_owner_ids
 

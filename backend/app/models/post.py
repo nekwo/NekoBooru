@@ -2,7 +2,7 @@ from datetime import datetime
 from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Table, inspect
 from sqlalchemy.orm import relationship
 
-from ..database import Base
+from ..core import Base
 
 
 def _tag_detail(tag) -> dict:

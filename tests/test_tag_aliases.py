@@ -67,7 +67,7 @@ class TagAliasMergeTests(unittest.TestCase):
 
         from fastapi.testclient import TestClient
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
         reset_engine_for_tests()
         cls.client = TestClient(app)
@@ -81,7 +81,7 @@ class TagAliasMergeTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
@@ -219,7 +219,7 @@ class TagAliasMergeTests(unittest.TestCase):
         if repo_root not in sys.path:
             sys.path.insert(0, repo_root)
         import map_sankaku_tags
-        from app.config import settings
+        from app.core import settings
 
         self._post(
             ["hitomi_(dead_or_alive)", "dead_or_alive", "beach"],

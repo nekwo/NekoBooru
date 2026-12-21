@@ -44,9 +44,9 @@ class AliasAwareSearchTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
         from fastapi.testclient import TestClient
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
-        # app.database's engine is a module-level singleton fixed at first
+        # app.core.database's engine is a module-level singleton fixed at first
         # import; under `unittest discover` every test class in the process
         # would otherwise share whichever class's database happened to be
         # created first, regardless of this class's own NEKO_DATA_DIR above.
@@ -59,7 +59,7 @@ class AliasAwareSearchTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client_context.__exit__(None, None, None)
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         sys.path.pop(0)
@@ -72,7 +72,7 @@ class AliasAwareSearchTests(unittest.TestCase):
 
     @staticmethod
     async def _seed_aliased_post():
-        from app.database import async_session
+        from app.core import async_session
         from app.models import Post, Tag, TagAlias, TagCategory
 
         async with async_session() as session:
@@ -97,7 +97,7 @@ class AliasAwareSearchTests(unittest.TestCase):
     def test_searching_an_alias_finds_posts_tagged_with_its_target(self):
         """Semantic search replaces the tag conditions outright, so it needs its
         own alias lookup and its own handling of the booru spelling."""
-        from app.database import async_session
+        from app.core import async_session
         from app.services.search import search_posts
 
         async def _search(query, semantic):
@@ -114,7 +114,7 @@ class AliasAwareSearchTests(unittest.TestCase):
     def test_a_partly_matching_alias_does_not_hide_the_searched_tag(self):
         """The series tag "pokemon" also matches the alias "sango_pokemon";
         that used to swap the whole search for the alias's one character."""
-        from app.database import async_session
+        from app.core import async_session
         from app.models import Post, Tag
         from app.services.search import search_posts
 
@@ -141,7 +141,7 @@ class AliasAwareSearchTests(unittest.TestCase):
         """The gallery's rating checkboxes append -safety:<rating>; semantic
         expansion used to drop them, so unticking "safe" filtered nothing once
         a tag was typed. The fixture post is safe."""
-        from app.database import async_session
+        from app.core import async_session
         from app.services.search import search_posts
 
         async def _search(query):
@@ -334,7 +334,7 @@ class HashSearchTests(unittest.TestCase):
     def test_hash_and_colon_queries_find_the_right_posts(self):
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from app.database import Base
+        from app.core import Base
         from app.models import Post, Tag
         from app.services.search import search_posts
 

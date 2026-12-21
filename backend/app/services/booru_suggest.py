@@ -36,9 +36,7 @@ import urllib.parse
 
 import httpx
 
-from ..config import settings
-from ..utils.tag_names import normalize_tag
-from .settings import SettingsManager
+from ..core import normalize_tag, settings, SettingsManager
 
 logger = logging.getLogger(__name__)
 

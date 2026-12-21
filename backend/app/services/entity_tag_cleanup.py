@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models import Tag, TagAlias, TagCategory
-from ..utils.tag_names import normalize_tag
+from ..core import normalize_tag
 from .tagging import _merge_tag
 
 ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z]+);", re.I)

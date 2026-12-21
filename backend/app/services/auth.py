@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import settings
+from ..core import settings
 from ..models import ApiToken, LibraryShare, Session, User
 
 _PBKDF2_ITERATIONS = 600_000

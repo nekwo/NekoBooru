@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Post, SyncLog, Tag, TagAlias, TagCategory, TagImplication
 from ..models.post import PostTag
-from ..utils.tag_names import booru_spelling, normalize_tag
+from ..core import booru_spelling, normalize_tag
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted
 # the media, not what it shows. Filed under "user" unless the caller names a

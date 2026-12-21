@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import aiofiles
 import httpx
 
-from ..config import settings
+from ..core import settings
 from .pending_uploads import MIME_TO_EXT, normalize_upload_extension, upload_tokens
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}

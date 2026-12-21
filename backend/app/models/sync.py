@@ -1,7 +1,7 @@
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, DateTime
 
-from ..database import Base
+from ..core import Base
 
 
 class SyncLog(Base):

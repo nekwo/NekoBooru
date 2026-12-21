@@ -6,7 +6,7 @@ import logging
 from importlib.util import find_spec
 from pathlib import Path
 
-from ...config import settings
+from ...core import settings
 from .core import MODEL_REGISTRY, QWEN_GGUF_MMPROJ_FILE
 from .options import huggingface_token
 

@@ -44,9 +44,9 @@ class AutoTagApiTestCase(unittest.TestCase):
 
         from fastapi.testclient import TestClient
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
-        # app.database's engine is a module-level singleton fixed at first
+        # app.core.database's engine is a module-level singleton fixed at first
         # import; under `unittest discover` every test class in the process
         # would otherwise share whichever class's database happened to be
         # created first, regardless of this class's own NEKO_DATA_DIR above.
@@ -65,7 +65,7 @@ class AutoTagApiTestCase(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():

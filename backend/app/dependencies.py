@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request
 
-from .database import async_session
+from .core import async_session
 from .models import User
 from .services.auth import get_api_token_user, get_session_user
 

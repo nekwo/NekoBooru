@@ -10,8 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ..config import settings
-from .settings import SettingsManager
+from ..core import settings, SettingsManager
 
 
 VALID_POLICIES = {"manual", "startup_latest", "startup_pinned"}

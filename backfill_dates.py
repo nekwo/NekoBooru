@@ -36,7 +36,7 @@ SNOWFLAKE_EPOCH_MS = 1288834974657  # Twitter/X epoch (2010-11-04)
 def db_path_from_config() -> Path:
     """Resolve the live database path from the backend settings."""
     sys.path.insert(0, str(Path(__file__).parent / "backend"))
-    from app.config import settings  # type: ignore
+    from app.core import settings  # type: ignore
     return Path(settings.database_path)
 
 

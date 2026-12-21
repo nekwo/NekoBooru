@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Tag, TagAlias
-from ..utils.tag_names import normalize_tag
+from ..core import normalize_tag
 from .site_imports import DANBOORU, DANBOORU_USER_AGENT
 from .tagging import TagAliasConflict, alias_tag
 

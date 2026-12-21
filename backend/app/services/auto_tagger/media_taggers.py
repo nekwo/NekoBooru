@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from ...config import settings
+from ...core import settings
 from .cache import _hf_cache_dir, _qwen_gguf_paths
 from .core import (
     AutoTagOptions,

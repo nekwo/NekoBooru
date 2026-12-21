@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from PIL import Image
 
-from ..config import settings
+from ..core import settings
 from .video_encode import VideoEncode, run_encode
 
 logger = logging.getLogger(__name__)

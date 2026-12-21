@@ -9,11 +9,11 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
     """Posts carry their file's MD5, the id boorus publish, and older posts get it backfilled."""
 
     def _stored_file_md5(self, post):
-        from app.config import settings
+        from app.core import settings
         from app.models import Post
 
         async def read():
-            from app.database import async_session
+            from app.core import async_session
 
             async with async_session() as session:
                 row = await session.get(Post, post["id"])
@@ -25,7 +25,7 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
         from app.models import Post
 
         async def write():
-            from app.database import async_session
+            from app.core import async_session
 
             async with async_session() as session:
                 row = await session.get(Post, post_id)
@@ -40,7 +40,7 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
         self.assertEqual(stored, actual)
 
     def test_backfill_fills_posts_without_one_and_marks_missing_files(self):
-        from app.config import settings
+        from app.core import settings
         from app.models import Post
         from app.services.content_md5 import backfill_md5s
 
@@ -50,7 +50,7 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
             self._set_md5(post["id"], None)
 
         async def remove_file_and_backfill():
-            from app.database import async_session
+            from app.core import async_session
 
             async with async_session() as session:
                 row = await session.get(Post, gone["id"])

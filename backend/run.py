@@ -2,7 +2,7 @@
 """Development server launcher for NekoBooru."""
 
 import uvicorn
-from app.config import settings
+from app.core import settings
 
 if __name__ == "__main__":
     print(f"\n{'='*50}")

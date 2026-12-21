@@ -19,11 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..database import async_session, get_db
-from ..config import settings
+from ..core import async_session, calculate_md5, calculate_sha256, get_db, settings
 from ..dependencies import get_current_user
 from ..models import Post, Tag, User
-from ..utils.hashing import calculate_md5, calculate_sha256
 from ..services.media import create_thumbnail, get_media_info, optimize_media_to_temp
 from ..services.tagging import process_tags_for_post as apply_tags_for_post
 

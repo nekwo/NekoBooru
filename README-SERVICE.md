@@ -113,7 +113,7 @@ This will:
   ```
 
 **Port already in use:**
-- Change the port in `backend/app/config.py` or set `NEKO_PORT` environment variable
+- Change the port in `backend/app/core/config.py` or set `NEKO_PORT` environment variable
 - Or stop the conflicting service
 
 ### Configuration
@@ -124,4 +124,4 @@ The service will automatically:
 - Restart automatically if it crashes
 - Log all output to systemd journal
 
-To modify settings, edit `/opt/nekobooru/backend/app/config.py` or use environment variables with the `NEKO_` prefix.
+To modify settings, edit `/opt/nekobooru/backend/app/core/config.py` or use environment variables with the `NEKO_` prefix.

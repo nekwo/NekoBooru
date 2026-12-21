@@ -15,7 +15,7 @@ class AuthApiTests(unittest.TestCase):
 
     Needs a database with zero users at the start, so it calls
     ``reset_engine_for_tests()`` in setUpClass - see that function's
-    docstring in app/database.py for why every DB-backed test class needs it,
+    docstring in app/core/database.py for why every DB-backed test class needs it,
     not just this one.
     """
 
@@ -44,9 +44,9 @@ class AuthApiTests(unittest.TestCase):
 
         from fastapi.testclient import TestClient
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
-        # app.database's engine is a module-level singleton fixed at first
+        # app.core.database's engine is a module-level singleton fixed at first
         # import; under `unittest discover` every test class in the process
         # would otherwise share whichever class's database happened to be
         # created first, regardless of this class's own NEKO_DATA_DIR above -
@@ -60,7 +60,7 @@ class AuthApiTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
@@ -79,7 +79,7 @@ class AuthApiTests(unittest.TestCase):
         /api/posts, since that endpoint requires a logged-in user now.
         """
         import hashlib
-        from app.database import async_session
+        from app.core import async_session
         from app.models import Favorite, Pool, Post, SyncLog
 
         stamp = time.time_ns()
@@ -101,7 +101,7 @@ class AuthApiTests(unittest.TestCase):
 
     def _query_row(self, model_name, **filters):
         from app import models
-        from app.database import async_session
+        from app.core import async_session
         from sqlalchemy import select
 
         model = getattr(models, model_name)

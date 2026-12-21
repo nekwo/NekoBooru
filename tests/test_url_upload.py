@@ -53,7 +53,7 @@ class UrlUploadTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from PIL import Image
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
         reset_engine_for_tests()
         cls.client = TestClient(app)
@@ -74,7 +74,7 @@ class UrlUploadTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.client.__exit__(None, None, None)
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():

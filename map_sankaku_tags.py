@@ -33,7 +33,7 @@ SANKAKU_SOURCE = "(posts.source LIKE '%sankakucomplex.com%' OR posts.source LIKE
 
 def sankaku_tags(con: sqlite3.Connection) -> list[dict]:
     """Qualified character/copyright tags on posts imported from Sankaku."""
-    from app.utils.tag_names import booru_spelling, normalize_tag  # type: ignore
+    from app.core import booru_spelling, normalize_tag  # type: ignore
 
     rows = con.execute(
         f"""
@@ -59,7 +59,7 @@ def sankaku_tags(con: sqlite3.Connection) -> list[dict]:
 
 
 async def apply_mappings(mappings: list[tuple[dict, str]]) -> list[str]:
-    from app.database import async_session  # type: ignore
+    from app.core import async_session  # type: ignore
     from app.services.tagging import TagAliasConflict, alias_tag  # type: ignore
     from app.startup import init_db  # type: ignore
 
@@ -84,7 +84,7 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true", help="merge the tags (default is a dry run)")
     args = parser.parse_args()
 
-    from app.config import settings  # type: ignore
+    from app.core import settings  # type: ignore
     from app.services.site_imports import MAX_NAME_LOOKUPS, danbooru_names  # type: ignore
 
     db = Path(settings.database_path)

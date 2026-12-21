@@ -9,7 +9,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from ...config import settings
+from ...core import settings
 from ..media import check_ffmpeg_available
 from .. import auto_tagger as _at
 from .cache import model_cache_status

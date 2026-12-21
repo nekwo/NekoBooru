@@ -19,8 +19,7 @@ import aiofiles
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
-from ..config import settings
-from ..database import async_session
+from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
 from .media import check_ffmpeg_available
 from .upload_job_runners import (

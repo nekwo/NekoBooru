@@ -7,13 +7,12 @@ from sqlalchemy import select, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..database import get_db
+from ..core import booru_spelling, get_db, normalize_tag
 from ..dependencies import get_current_user
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from ..services import danbooru_alias_sync
 from ..services.auth import visible_owner_ids
 from ..services.tagging import TagAliasConflict, alias_tag, tag_spelling
-from ..utils.tag_names import booru_spelling, normalize_tag
 
 router = APIRouter(prefix="/api", tags=["tags"])
 

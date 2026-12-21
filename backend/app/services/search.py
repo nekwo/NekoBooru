@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models import Post, Tag, PostTag, Favorite, PoolPost, TagAlias
-from ..utils.tag_names import normalize_tag
+from ..core import normalize_tag
 from .ai_analysis import semantic_analysis_condition
 
 

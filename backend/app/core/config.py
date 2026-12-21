@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 from pydantic import PrivateAttr, model_validator
 from pydantic_settings import BaseSettings
-from .runtime_paths import runtime_paths
-from .services.settings import SettingsManager
+from ..runtime_paths import runtime_paths
+from .settings_store import SettingsManager
 
 
 def get_base_dir() -> Path:

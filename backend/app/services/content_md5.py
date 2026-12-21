@@ -13,10 +13,8 @@ import logging
 
 from sqlalchemy import select
 
-from ..config import settings
-from ..database import async_session
+from ..core import async_session, calculate_md5, settings
 from ..models import Post
-from ..utils.hashing import calculate_md5
 
 logger = logging.getLogger(__name__)
 

@@ -19,8 +19,7 @@ from pathlib import Path
 # Add backend to path
 sys.path.insert(0, str(Path(__file__).parent / "backend"))
 
-from app.config import settings
-from app.database import async_session
+from app.core import async_session, settings
 from app.models import Post
 from app.services.media import check_ffmpeg_available, create_thumbnail
 from sqlalchemy import select

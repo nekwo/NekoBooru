@@ -9,7 +9,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from ..config import settings
+from ..core import settings
 from ..runtime_paths import runtime_paths
 from .app_restart import restart_status
 from . import ytdlp_manager

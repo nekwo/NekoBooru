@@ -22,11 +22,9 @@ from sqlalchemy import select, delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..database import get_db
-from ..config import settings
+from ..core import calculate_md5, calculate_sha256, get_db, settings
 from ..dependencies import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
-from ..utils.hashing import calculate_md5, calculate_sha256
 from ..services.media import get_media_info, create_thumbnail, move_to_storage
 from .posts import process_tags_for_post
 from ..services.pending_uploads import get_upload_path, remove_upload_token

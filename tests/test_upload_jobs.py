@@ -38,9 +38,9 @@ class UploadJobApiTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
         from fastapi.testclient import TestClient
         from app.main import app
-        from app.database import reset_engine_for_tests
+        from app.core.database import reset_engine_for_tests
 
-        # app.database's engine is a module-level singleton fixed at first
+        # app.core.database's engine is a module-level singleton fixed at first
         # import; under `unittest discover` every test class in the process
         # would otherwise share whichever class's database happened to be
         # created first, regardless of this class's own NEKO_DATA_DIR above.
@@ -58,7 +58,7 @@ class UploadJobApiTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.client_context.__exit__(None, None, None)
         import asyncio
-        from app.database import get_engine
+        from app.core import get_engine
 
         asyncio.run(get_engine().dispose())
         sys.path.pop(0)
@@ -471,7 +471,7 @@ class UploadJobApiTests(unittest.TestCase):
 
     def test_fediverse_job_registers_every_attachment(self):
         import httpx
-        from app.config import settings
+        from app.core import settings
 
         def handler(request):
             path = request.url.path

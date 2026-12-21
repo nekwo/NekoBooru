@@ -79,8 +79,8 @@ class BooruSearchTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
         from fastapi.testclient import TestClient
-        from app.config import settings
-        from app.database import reset_engine_for_tests
+        from app.core import settings
+        from app.core.database import reset_engine_for_tests
         from app.main import app
 
         # Own settings.json: the switch must never leak into another class.
@@ -108,8 +108,7 @@ class BooruSearchTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.admin.put("/api/settings/booru-search", json={"enabled": False})
         cls.admin.__exit__(None, None, None)
-        from app.config import settings
-        from app.database import get_engine
+        from app.core import get_engine, settings
 
         settings.config_file = cls._previous_config_file
         asyncio.run(get_engine().dispose())
@@ -125,7 +124,7 @@ class BooruSearchTests(unittest.TestCase):
 
     @classmethod
     def _seed_library(cls) -> dict:
-        from app.database import async_session
+        from app.core import async_session
         from app.models import Post, Tag
         from app.models.post import PostTag
 

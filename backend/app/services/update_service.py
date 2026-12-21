@@ -8,8 +8,7 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ..config import settings
-from .settings import SettingsManager
+from ..core import settings, SettingsManager
 
 DEFAULT_OWNER = "m0nnnna"
 DEFAULT_REPO = "NekoBooru"

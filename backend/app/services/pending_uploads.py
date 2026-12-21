@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from ..config import settings
+from ..core import settings
 
 # Mapping of content-type to extension
 MIME_TO_EXT = {

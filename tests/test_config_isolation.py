@@ -12,7 +12,7 @@ class ConfigPathsFollowTheEnvironmentTests(unittest.TestCase):
     """settings' runtime folders must track NEKO_* after the first import.
 
     Under `unittest discover` the whole suite shares one process, so whichever
-    test imports app.config first would otherwise fix config_file for every
+    test imports app.core first would otherwise fix config_file for every
     later test class - and a test that imported it with no NEKO_* set pointed
     the suite at the owner's real config/settings.json.
     """
@@ -23,7 +23,7 @@ class ConfigPathsFollowTheEnvironmentTests(unittest.TestCase):
         cls._previous_env = {key: os.environ.get(key) for key in cls._keys()}
         os.environ.update(cls._env(Path(cls.first.name)))
         sys.path.insert(0, str(REPO_ROOT / "backend"))
-        from app.config import settings
+        from app.core import settings
 
         cls.settings = settings
 

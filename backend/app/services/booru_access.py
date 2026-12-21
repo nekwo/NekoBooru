@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from fastapi import Depends, HTTPException
 
-from ..config import settings
+from ..core import settings, SettingsManager
 from ..dependencies import get_current_user
 from ..models import User
-from .settings import SettingsManager
 
 DISABLED_MESSAGE = "Booru search is disabled on this instance. An admin can enable it in Settings."
 

@@ -18,7 +18,7 @@ from app.ai_runtime_link import link_ai_runtime
 
 link_ai_runtime()
 
-from app.config import settings
+from app.core import settings
 from app.main import app
 from app.runtime_paths import runtime_paths
 from app.system_tray import start_windows_tray

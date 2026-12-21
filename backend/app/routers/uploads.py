@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ..config import settings
+from ..core import settings
 from ..dependencies import get_current_user
 from ..models import User
 from ..services.media import check_ffmpeg_available
@@ -136,7 +136,7 @@ async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPrevi
     if opts.enabled and opts.inheritSimilarTags:
         phash = await asyncio.to_thread(compute_dhash, temp_path)
         if phash:
-            from ..database import async_session
+            from ..core import async_session
             async with async_session() as db:
                 size = await asyncio.to_thread(image_size, temp_path)
                 await merge_similar_post_tags(db, result, phash, None, opts, owner_id=owner_id, size=size)

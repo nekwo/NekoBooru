@@ -4,8 +4,7 @@ from __future__ import annotations
 import os
 from dataclasses import asdict
 
-from ...config import settings
-from ..settings import SettingsManager
+from ...core import settings, SettingsManager
 from .core import AutoTagOptions, QWEN_SEMANTIC_MODEL_IDS
 from .runtime import _normalize_torch_device
 from .semantic import _clean_semantic_prompt

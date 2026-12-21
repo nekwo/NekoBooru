@@ -6,8 +6,8 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from ..config import settings
-from ..database import get_engine
+from .config import settings
+from .database import get_engine
 
 logger = logging.getLogger(__name__)
 

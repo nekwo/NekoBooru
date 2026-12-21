@@ -25,7 +25,7 @@ This is the most important rule in this repo. It applies to Python, JS, Vue, she
 
 Instead:
 
-- **Backend runtime locations** — always go through [backend/app/runtime_paths.py](backend/app/runtime_paths.py) / `settings` from [backend/app/config.py](backend/app/config.py): `settings.data_dir`, `settings.config_dir`, `settings.config_file`, `settings.models_dir`, `settings.logs_dir`, `settings.cache_dir`, `settings.runtimes_dir`. These already resolve correctly for source checkouts, frozen PyInstaller builds, and portable mode, and each honors a `NEKO_*` env override.
+- **Backend runtime locations** — always go through [backend/app/runtime_paths.py](backend/app/runtime_paths.py) / `settings` from [backend/app/core/config.py](backend/app/core/config.py): `settings.data_dir`, `settings.config_dir`, `settings.config_file`, `settings.models_dir`, `settings.logs_dir`, `settings.cache_dir`, `settings.runtimes_dir`. These already resolve correctly for source checkouts, frozen PyInstaller builds, and portable mode, and each honors a `NEKO_*` env override.
 - **Locating files relative to code** — `Path(__file__).resolve().parents[N] / "..."`, never a literal root.
 - **Scripts** — use the script's own directory (`%~dp0` in batch, `$PSScriptRoot` in PowerShell, `$(dirname "$0")` in sh) and relative paths from there.
 - **Tests** — build temp dirs with `tempfile.TemporaryDirectory()` and point the `NEKO_*` env vars at them (see `AutoTagApiTestCase.setUpClass` in [tests/auto_tag_support.py](tests/auto_tag_support.py) for the established pattern).
@@ -152,7 +152,7 @@ Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, plus the 
 ```
 backend/app/
   main.py            FastAPI app
-  config.py          settings (wraps runtime_paths)
+  core/              settings, database, settings store, hashing, tag-name spelling, backup
   runtime_paths.py   package-aware path resolution — the only place paths are decided
   routers/           API endpoints (auto_tags, posts, tags, uploads, settings, ...)
   models/            SQLAlchemy models

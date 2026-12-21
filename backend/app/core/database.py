@@ -58,7 +58,7 @@ def reset_engine_for_tests():
 
     Uses ``async_session.configure(bind=...)`` rather than replacing the
     ``async_session`` object, so code elsewhere that already did
-    ``from .database import async_session`` keeps working - it's the same
+    ``from app.core import async_session`` keeps working - it's the same
     sessionmaker, now pointed at the new engine. Code that needs the engine
     itself calls ``get_engine()`` rather than importing the name.
     """

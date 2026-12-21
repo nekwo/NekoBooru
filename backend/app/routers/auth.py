@@ -5,8 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import settings
-from ..database import get_db
+from ..core import get_db, settings
 from ..dependencies import SESSION_COOKIE_NAME, get_current_admin, get_current_user
 from ..models import (
     ApiToken,

@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 
-from ..config import settings
-from ..database import async_session
+from ..core import async_session, settings
 from ..dependencies import get_current_admin, get_current_user
 from ..models import AutoTagJob, AutoTagSuggestion, User
 from ..services import auto_tag_jobs

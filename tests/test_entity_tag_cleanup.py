@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from sqlalchemy import insert, select  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
-from app.database import Base  # noqa: E402
+from app.core import Base  # noqa: E402
 from app.models import Post, Tag, TagAlias, TagCategory, User  # noqa: E402
 from app.models.post import PostTag  # noqa: E402
 from app.services.entity_tag_cleanup import clean_entity_tags, repaired_name  # noqa: E402

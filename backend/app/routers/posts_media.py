@@ -12,8 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..database import get_db
-from ..config import settings
+from ..core import get_db, settings
 from ..dependencies import get_current_user
 from ..models import Favorite, Post, User
 from ..services.auth import visible_owner_ids

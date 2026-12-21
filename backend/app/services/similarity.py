@@ -163,8 +163,7 @@ def start_backfill() -> dict:
 
 
 async def _run_backfill() -> None:
-    from ..config import settings
-    from ..database import async_session
+    from ..core import async_session, settings
 
     global _backfill
     try:

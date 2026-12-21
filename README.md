@@ -135,8 +135,7 @@ nekobooru/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py        # FastAPI app
-│   │   ├── config.py      # Configuration
-│   │   ├── database.py    # Database setup
+│   │   ├── core/          # Settings, database, shared basics
 │   │   ├── routers/       # API endpoints
 │   │   ├── models/        # SQLAlchemy models
 │   │   └── services/      # Business logic
