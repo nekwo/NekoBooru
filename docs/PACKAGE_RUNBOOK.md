@@ -48,7 +48,9 @@ other goes. Say in the commit what overlapped and what was kept.
 
 - The old file is deleted in the commit that moves it. No re-export at the old path.
 - Every importer is updated with it: app, tests, root scripts, `scripts/`,
-  `nekobooru.spec`, `CLAUDE.md` and docs.
+  `nekobooru.spec`, `CLAUDE.md` and current docs. Finished plans keep the old paths.
+- Tests use the door too, except for what only tests need
+  (`app.core.database.reset_engine_for_tests`) and what they patch.
 - API URLs, stored settings keys and the database do not change in a move.
 - Comments say what the code does, not where it used to live.
 
@@ -95,7 +97,8 @@ because both edit the same importers. Helpers may read in parallel; one lane wri
 6. **Move**, using the traps below. Write the door from the importers found in step 2.
 7. **Switch every importer** to the door.
 8. **Tell the guard.** In `tests/test_package_boundaries.py`, replace the package's
-   module list with its folder name. Outside imports past its door then fail.
+   module list with its folder name and add it to `WITH_DOOR`. Outside imports
+   past its door then fail.
 9. **Prove it.** All backend tests pass, `app.main` starts, and the list of routes is
    the same as before, in the same order.
 10. **Final sweep**, once per package, by someone who did not do the move: no old
@@ -125,8 +128,9 @@ A new package needs a job no package owns, a row in the map and a place in the o
 - **Folder depth.** `Path(__file__).parents[N]` changes when a file moves deeper. A
   miss in the path module silently puts `data/`, `config/` and `models/` in the wrong
   place.
-- **Import order.** `app/process_wait.py` and `app/ai_runtime_link.py` run before
-  config is loaded, so they stay directly under `app/`, outside every door.
+- **Import order.** `app/process_wait.py`, `app/ai_runtime_link.py` and
+  `app/runtime_paths.py` run before config is loaded, so they stay directly under
+  `app/`, outside every door.
 - **Doors load everything behind them.** Keep AI packages imported inside functions
   (CLAUDE.md rule 4), or the base install stops starting.
 - **A module and an object with one name.** `core/settings.py` beside a `settings`

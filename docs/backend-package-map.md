@@ -69,7 +69,7 @@ are fixed.
 
 | Import | Why it existed | Fix |
 |---|---|---|
-| `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | `normalize_tag` and `booru_spelling` are in `utils/tag_names.py` |
+| `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | `normalize_tag` and `booru_spelling` are in `core/tag_names.py` |
 | `routers/tags` -> `auto_tagger` | read one flag, `booruSuggestEnabled` | `booru_suggest_enabled()` in `booru_suggest` reads the settings store |
 | `database` -> `models`, `database` -> `services/sync` | `init_db` ran the whole startup sequence | schema and seeding are in `models/schema.py`; the sequence is in `startup.py` |
 
@@ -94,8 +94,8 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 
 | Package | Modules today | Move elsewhere |
 |---|---|---|
-| core | `config` [217], `runtime_paths` [141], `database` [87], `S/settings` [251], `S/backup` [57], `utils/hashing` [25], `utils/tag_names` [16] | from `S/settings`: `migrate_data_directory` to system |
-| models | `models/*` (11 table modules and `schema` [428]) | - |
+| core (done) | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` | - |
+| models (done) | 11 table modules and `schema` | - |
 | accounts | `dependencies` [45], `S/auth` [115], `S/booru_access` [31], `R/auth` [360] | - |
 | media | `S/media` [659], `S/video_encode` [143], `S/preview_encode` [65], `S/pixiv_ugoira` [104], `S/pending_uploads` [65] | - |
 | boorus | `S/booru_search` [378], `S/booru_suggest` [445], `S/booru_lookup` [279], `S/site_imports` [523], `S/e621_names` [100], `S/online_image_search` [208], `R/booru_search` [151], `R/site_imports` [57] | Gelbooru credentials and shared HTTP in `S/booru_suggest` deserve their own files here |
@@ -104,13 +104,13 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
 | sync | `S/sync` [219], `R/sync` [525] | its copy of post creation to library |
-| system | `S/app_restart` [88], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
+| system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
 | web | the end of `main.py` | - |
-| top level | `main` [235], `startup` [32], `process_wait` [39], `ai_runtime_link` [80] | `/api/stats` in `main` to library |
+| top level | `main` [235], `startup` [31], `process_wait` [39], `ai_runtime_link` [80], `runtime_paths` [141] | `/api/stats` in `main` to library |
 
-`process_wait` and `ai_runtime_link` stay at the top of `app/`. The launchers
-import them before config is loaded, and importing anything under `core` would
-load config first.
+`process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.
+The launchers run them before config is loaded, and importing anything under
+`core` would load config first. Any package may import `runtime_paths` directly.
 
 ## Doors
 
@@ -120,8 +120,8 @@ light import does not load every route.
 
 | Package | Door |
 |---|---|
-| core | `settings`, `runtime_paths`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `dispose_engine` (new), `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling` |
-| models | the tables, `tag_detail_dict`, `ensure_default_categories` |
+| core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling` |
+| models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
 | accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload` (new, replaces writing to `upload_tokens`), `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled` (new), `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `DANBOORU`, `DANBOORU_USER_AGENT`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
@@ -147,8 +147,8 @@ handler as a function. One `library` service should own it.
 How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 
 - [x] Boundary test, and no upward imports
-- [ ] `core`
-- [ ] `models`
+- [x] `core`
+- [x] `models`
 - [ ] `accounts`
 - [ ] `media`
 - [ ] `boorus`
