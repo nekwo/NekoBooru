@@ -168,7 +168,7 @@ tests/               backend unittest suite
 data/ config/ logs/ models/   gitignored runtime dirs
 ```
 
-Backend modules are grouped into packages that may only import downwards (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list.
+Backend modules are grouped into packages that may only import downwards (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Moving or adding backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
 
 Booru plumbing has single owners; change the rule there, not in a client:
 

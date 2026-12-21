@@ -1,9 +1,9 @@
 # Backend package map (draft)
 
-Status: steps 1 and 2 of the order of work are done, so nothing imports upwards
-and `tests/test_package_boundaries.py` keeps it that way. The package folders do
-not exist yet; that test holds the module-to-package list until they do. This
-covers `backend/app/` only.
+Status: nothing imports upwards, and `tests/test_package_boundaries.py` keeps it
+that way. Packages move into their folders one at a time ([progress](#progress));
+that test holds the module list of those that have not. This covers
+`backend/app/` only.
 
 Goal: feature packages with one small public door each, importing only
 downwards. It stays one app in one process, and API URLs do not change.
@@ -142,33 +142,20 @@ row, tags) are written three times, in `R/posts`, `R/sync` and
 `R/posts_optimize`, and have drifted apart. The upload jobs also call the HTTP
 handler as a function. One `library` service should own it.
 
-## Order of work
+## Progress
 
-Each step lands on its own with the tests passing.
+How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 
-1. **Boundary test.** Done.
-2. **Fix the three causes** where the files are now. Done.
-3. **`web`** out of `main.py`.
-4. **Move packages from the bottom up**, one commit each, no behaviour changes.
-   Turn on the "import only through the door" check per package as it moves.
-5. **Merge post creation** into one library service, then remove the four
-   cycles inside packages.
-
-## Traps when moving files
-
-- **Tests that stop testing.** About 16 patches (such as
-  `booru_suggest.suggest_tags`) work only because the caller imports inside a
-  function. Import from a door instead and the patch misses silently. Patch where
-  the name is used.
-- **`database.engine`** is replaced at run time by the tests. A door that
-  re-exports it hands out a stale copy.
-- **Folder depth.** `runtime_paths.py` finds the project with `parents[2]`. One
-  folder deeper it would put `data/`, `config/` and `models/` in the wrong place.
-  `main.py`'s frontend lookup has the same problem.
-- **Name clashes.** `core/settings.py` beside a `settings` object, and
-  `core/runtime_paths.py` beside a `runtime_paths` object, are ambiguous. Use
-  `settings_store.py` and `paths.py`.
-- **Packaging.** `nekobooru.spec` lists old module paths. Only a packaged build
-  proves that part.
-- **Route order** matters in `R/posts`, `R/uploads` and `main.py`.
-- **Scripts.** Several root scripts and `scripts/` import these modules by path.
+- [x] Boundary test, and no upward imports
+- [ ] `core`
+- [ ] `models`
+- [ ] `accounts`
+- [ ] `media`
+- [ ] `boorus`
+- [ ] `tags`
+- [ ] `ai`
+- [ ] `library`, including one owner for post creation
+- [ ] `uploads`
+- [ ] `sync`
+- [ ] `system`
+- [ ] `web`
