@@ -65,9 +65,10 @@ so").
 
 ## 4. Every row ends one of three ways
 
-- **DONE**: a commit that fixes it with a test; the test's red output
-  from before the fix is pasted in the commit body. A test that cannot fail
-  is not a test.
+- **DONE**: a commit that fixes it, with the one test CLAUDE.md rule 8 asks
+  for; the test's red output from before the fix is pasted in the commit
+  body. A test that cannot fail is not a test. A row with no behaviour change
+  (a move, a doc) needs none.
 - **REFUTED**: the tree no longer has the problem; the evidence (file,
   symbol, commit) is named.
 - **DESIGN**: a lane cannot decide it (an owner choice, an external

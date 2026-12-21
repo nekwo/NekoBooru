@@ -80,11 +80,28 @@ Python: `from __future__ import annotations`, dataclasses, `pathlib`, type hints
 
 ### 6. 800 lines per file, split by functionality
 
-No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components under `frontend/src/components/<area>/`, composables under `frontend/src/composables/`, behaviour-preserving, with a mount test.
+No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components under `frontend/src/components/<area>/`, composables under `frontend/src/composables/`, behaviour-preserving, with a mount test only if no test renders the view yet.
 
 ### 7. One concern per commit
 
 Every commit carries exactly one change a reviewer could accept or revert on its own: one fix, one feature, one move, one doc update. Two fixes found together are two commits; a build-script tweak noticed while landing is its own commit, not part of the landing's queue edits. A code move (split, rename) never shares a commit with a behaviour change. `frontend/dist/` is always its own "Rebuild frontend assets" commit. Queue edits ride the commit that does the work (the landing commit deletes its row), or go alone when they are pure bookkeeping.
+
+### 8. Few tests: what consumers use, and security
+
+Write only two kinds of test:
+
+- **Consumption**: use the feature the way its real consumer does and check what that consumer gets. For the backend that is an HTTP request, or a package's public functions when another package is the consumer; for the web app, the rendered view and what the user does in it; for the extension, the function or message its pages use.
+- **Security**: a user, token or input that must be refused is refused. Cover login, admin-only actions, one account reaching another's library, path and URL handling, and secrets staying out of responses. Any change to one of these needs a test.
+
+Keep them minimal:
+
+- Look for an existing test first, and extend it rather than adding one beside it. One test per behaviour; a new edge case earns a test only if it broke, or would lose data or access.
+- A bug fix gets one test that fails without the fix. A move, rename, restyle or doc change gets none: the existing tests are its check.
+- Do not test private helpers, call order, constants, the framework, test helpers, or that a mock returns what it was told to. Do not assert on log text or source code, and do not add snapshots.
+- Fake only what leaves the process or is slow (other sites, model inference, ffmpeg), not our own code.
+- If a refactor breaks a test but no consumer would notice, the test is wrong: rewrite it against the consumer, or delete it. Prune such tests in files you are already changing, in their own commit; never delete the only cover for a consumer behaviour or a security rule.
+
+Two guards check the repo's structure instead, and stay the exception: package boundaries (`tests/test_package_boundaries.py`) and the shipped model-registry copies (`test_model_registry_is_served_once_for_every_surface`).
 
 ---
 
