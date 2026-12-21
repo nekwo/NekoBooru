@@ -1,21 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  DANBOORU_CATEGORY_STORAGE_KEY,
   DANBOORU_CATEGORY_TTL_MS,
   createDanbooruCategoryResolver,
-  danbooruCategoryName,
-  danbooruLookupName,
 } from './danbooruCategories.js'
 
 function jsonResponse(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body }
 }
 
-function memoryStorage(initial = {}) {
-  const data = { ...initial }
+function memoryStorage() {
+  const data = {}
   return {
-    data,
     getItem: (key) => (key in data ? data[key] : null),
     setItem: (key, value) => { data[key] = String(value) },
   }
@@ -30,8 +26,7 @@ function fakeDanbooru(known = {}) {
   })
 }
 
-const requestedNames = (fetch, call) => new URL(fetch.mock.calls[call][0]).searchParams.get('search[name_comma]').split(',')
-
+// Batches, throttling and the category map: danbooruCategories.fixture.test.js.
 describe('danbooruCategories', () => {
   let clock = 1_000_000
   const now = () => clock
@@ -44,35 +39,6 @@ describe('danbooruCategories', () => {
     vi.useRealTimers()
   })
 
-  it('maps Danbooru category numbers and rejects names name_comma cannot carry', () => {
-    expect([0, 1, 3, 4, 5, 2, 9, null].map(danbooruCategoryName))
-      .toEqual(['general', 'artist', 'copyright', 'character', 'meta', 'general', 'general', 'general'])
-    expect(danbooruLookupName(' Miyu_(Blue_Archive) ')).toBe('miyu_(blue_archive)')
-    expect(danbooruLookupName('a,b')).toBe('')
-    expect(danbooruLookupName('two words')).toBe('')
-    expect(danbooruLookupName('')).toBe('')
-  })
-
-  it('asks 80 names per request with only name and category', async () => {
-    const names = Array.from({ length: 170 }, (_, index) => `tag_${index}`)
-    const fetch = fakeDanbooru({ tag_0: 1, tag_85: 4, tag_169: 3, tag_10: 5 })
-    const { resolve } = createDanbooruCategoryResolver({ fetch, storage: null, now })
-
-    const answer = await resolve(names)
-
-    expect(fetch).toHaveBeenCalledTimes(3)
-    expect(requestedNames(fetch, 0)).toHaveLength(80)
-    expect(requestedNames(fetch, 1)).toHaveLength(80)
-    expect(requestedNames(fetch, 2)).toHaveLength(10)
-    const url = new URL(fetch.mock.calls[0][0])
-    expect(url.origin + url.pathname).toBe('https://danbooru.donmai.us/tags.json')
-    expect(url.searchParams.get('only')).toBe('name,category')
-    expect(url.searchParams.get('limit')).toBe('80')
-    expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' })
-    expect(answer).toMatchObject({ tag_0: 'artist', tag_85: 'character', tag_169: 'copyright', tag_10: 'meta', tag_1: 'general' })
-    expect(Object.keys(answer)).toHaveLength(170)
-  })
-
   it('answers repeated names from the cache for a day, across page loads', async () => {
     const storage = memoryStorage()
     const fetch = fakeDanbooru({ templus: 1 })
@@ -80,7 +46,8 @@ describe('danbooruCategories', () => {
     expect(await first.resolve(['templus', 'solo'])).toEqual({ templus: 'artist', solo: 'general' })
     expect(await first.resolve(['solo', 'templus'])).toEqual({ templus: 'artist', solo: 'general' })
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(storage.data[DANBOORU_CATEGORY_STORAGE_KEY])).toEqual({ templus: ['artist', clock], solo: ['general', clock] })
+    // A lookup carries neither cookies nor this instance's address.
+    expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' })
 
     // A new page with the same storage reuses the answers...
     const second = createDanbooruCategoryResolver({ fetch, storage, now })
@@ -107,13 +74,6 @@ describe('danbooruCategories', () => {
     expect(await resolve(['templus'])).toEqual({})
     expect(await resolve(['templus'])).toEqual({ templus: 'artist' })
     expect(fetch).toHaveBeenCalledTimes(4)
-  })
-
-  it('stops after a throttled batch instead of trying the rest', async () => {
-    const fetch = vi.fn(async () => jsonResponse({}, 429))
-    const { resolve } = createDanbooruCategoryResolver({ fetch, storage: null, now, batchSize: 2 })
-    expect(await resolve(['a', 'b', 'c', 'd'])).toEqual({})
-    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('gives up on a request that outlives its timeout or an abort', async () => {

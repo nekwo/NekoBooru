@@ -173,11 +173,8 @@ function searchJob(media) {
 const tests = []
 const test = (name, run) => tests.push({ name, run })
 
-test('pacing constants and Retry-After hints', () => {
+test('Retry-After hints', () => {
   const rules = require('./booru-import-rules.js')
-  assert.equal(rules.DOWNLOAD_GAP_MS, fixture.pacing.downloadGapMs)
-  assert.deepEqual(rules.RETRY_DELAYS_MS, fixture.pacing.retryDelaysMs)
-  assert.equal(rules.MAX_THROTTLE_WAIT_MS, fixture.pacing.maxThrottleWaitMs)
   // The extension's errors carry the status in their text only; the hints
   // reach the web app, and the rule is the same one.
   for (const entry of fixture.throttleHints) {

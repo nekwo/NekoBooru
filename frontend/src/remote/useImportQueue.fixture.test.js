@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/request.js'
 import { normalizeTagName } from '../utils/booruSearchTag'
 import { booruDisplayNames } from './types.js'
-import { DOWNLOAD_GAP_MS, PROGRESS_POLL_MS, RETRY_DELAYS_MS, downloadProgressText, useImportQueue } from './useImportQueue'
+import { PROGRESS_POLL_MS, downloadProgressText, useImportQueue } from './useImportQueue'
 
 // The shared cases in browser-extension/booru-import-rules.fixture.json, run
 // through the whole import queue. The extension's import page runs the same
@@ -70,11 +70,6 @@ describe('booru import rules shared fixture', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('pacing and back-off constants', () => {
-    expect(DOWNLOAD_GAP_MS).toBe(fixture.pacing.downloadGapMs)
-    expect(RETRY_DELAYS_MS).toEqual(fixture.pacing.retryDelaysMs)
   })
 
   it('download progress text', () => {

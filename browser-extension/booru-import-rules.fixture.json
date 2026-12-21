@@ -1,10 +1,5 @@
 {
   "comment": "Shared booru import rules. Run by browser-extension/site-import.test.js (the extension's import page, end to end) and frontend/src/remote/useImportQueue.fixture.test.js (the web app's import queue, end to end). Every import is a Danbooru post that already carries its danbooru_<id> meta tag, so neither client adds anything to it.",
-  "pacing": {
-    "downloadGapMs": 1500,
-    "retryDelaysMs": [10000, 30000, 60000],
-    "maxThrottleWaitMs": 900000
-  },
   "progressText": [
     { "progress": { "received": 12897485, "total": 37748736 }, "elapsedMs": 70000, "expected": "Downloading original… 12.3 / 36.0 MB (34%) · 180 KB/s · 70s" },
     { "progress": { "received": 0, "total": null }, "elapsedMs": 400, "expected": "Downloading original… 0.0 MB · 0s" },

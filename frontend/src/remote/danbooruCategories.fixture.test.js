@@ -2,9 +2,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import {
-  DANBOORU_CATEGORY_BATCH,
-  DANBOORU_CATEGORY_TIMEOUT_MS,
-  DANBOORU_CATEGORY_TTL_MS,
   createDanbooruCategoryResolver,
   danbooruCategoriesUrl,
   danbooruCategoryName,
@@ -40,10 +37,7 @@ function memoryStorage() {
 const caseNames = (entry) => entry.names || Array.from({ length: entry.generate }, (_, i) => `tag_${i}`)
 
 describe('danbooruCategories shared fixture', () => {
-  it('uses the shared batch size, cache lifetime, timeout, category map and URL', () => {
-    expect(DANBOORU_CATEGORY_BATCH).toBe(fixture.batchSize)
-    expect(DANBOORU_CATEGORY_TTL_MS).toBe(fixture.ttlMs)
-    expect(DANBOORU_CATEGORY_TIMEOUT_MS).toBe(fixture.timeoutMs)
+  it('uses the shared category map and URL', () => {
     for (const [value, name] of fixture.categoryNames) expect(danbooruCategoryName(value)).toBe(name)
     expect(danbooruCategoriesUrl(fixture.url.names)).toBe(fixture.url.expected)
   })

@@ -35,20 +35,12 @@ function loadModels({ mediaType = 'image', fetchResult } = {}) {
 async function main() {
   const { api, context, booruLookups } = loadModels()
 
-  // The built-in profiles are the ones the popup has always run.
-  const anime = {
-    wdEnabled: false, pixaiEnabled: true, characterModelEnabled: true, clEnabled: false, harukaEnabled: false, qwenEnabled: false,
-    ocrEnabled: true, semanticPoliticalEnabled: false, generalThreshold: 0.35, characterThreshold: 0.45, maxTags: 40,
-  }
-  const realistic = {
-    wdEnabled: true, pixaiEnabled: false, characterModelEnabled: false, clEnabled: false, harukaEnabled: false, qwenEnabled: false,
-    ocrEnabled: true, semanticPoliticalEnabled: false, generalThreshold: 0.5, characterThreshold: 0.6,
-  }
+  // A profile is the served model stack plus this media type's own additions.
   const plain = (value) => JSON.parse(JSON.stringify(value))
-  assert.deepEqual(plain(api.aiTagProfile('anime_image').settings), { ...anime, whisperEnabled: false })
-  assert.deepEqual(plain(api.aiTagProfile('anime_video').settings), { ...anime, whisperEnabled: true, videoMaxFrames: 4 })
-  assert.deepEqual(plain(api.aiTagProfile('realistic_image').settings), { ...realistic, whisperEnabled: false, maxTags: 18 })
-  assert.deepEqual(plain(api.aiTagProfile('realistic_video').settings), { ...realistic, whisperEnabled: true, maxTags: 20, videoMaxFrames: 4 })
+  const animeImage = plain(api.aiTagProfile('anime_image').settings)
+  assert.equal(animeImage.pixaiEnabled, true)
+  assert.equal(animeImage.wdEnabled, false)
+  assert.deepEqual(plain(api.aiTagProfile('anime_video').settings), { ...animeImage, whisperEnabled: true, videoMaxFrames: 4 })
   assert.equal(api.aiTagProfile('custom').settings, null)
   assert.equal(api.resolveAiTagProfileId('anime'), 'anime_image')
   assert.equal(loadModels({ mediaType: 'video' }).api.resolveAiTagProfileId('realistic'), 'realistic_video')

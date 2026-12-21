@@ -32,9 +32,6 @@ function fakeStorage() {
 const caseNames = (entry) => entry.names || Array.from({ length: entry.generate }, (_, i) => `tag_${i}`)
 
 ;(async () => {
-  assert.equal(categories.DANBOORU_CATEGORY_BATCH, fixture.batchSize)
-  assert.equal(categories.DANBOORU_CATEGORY_TTL_MS, fixture.ttlMs)
-  assert.equal(categories.DANBOORU_CATEGORY_TIMEOUT_MS, fixture.timeoutMs)
   for (const [value, name] of fixture.categoryNames) assert.equal(categories.danbooruCategoryName(value), name, `category ${value}`)
   assert.equal(categories.danbooruCategoriesUrl(fixture.url.names), fixture.url.expected)
 

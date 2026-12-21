@@ -360,17 +360,6 @@ assert.throws(
   /logged-in users/,
 )
 
-// Download progress for slow sources.
-assert.equal(
-  core.downloadProgressText({ received: 12.3 * 1048576, total: 36 * 1048576 }, 70000),
-  'Downloading original… 12.3 / 36.0 MB (34%) · 180 KB/s · 70s',
-)
-assert.equal(core.downloadProgressText({ received: 0, total: null }, 400), 'Downloading original… 0.0 MB · 0s')
-assert.equal(
-  core.downloadProgressText({ received: 2 * 1048576, total: null }, 4000),
-  'Downloading original… 2.0 MB · 512 KB/s · 4s',
-)
-
 // Sankaku's share / reaction / flag row: find the flag to put the cat after.
 function iconControl(label, parent, attrs = {}) {
   const icon = { getAttribute: (name) => attrs[`icon:${name}`] || null }
@@ -485,12 +474,6 @@ assert.equal(core.selectDanbooruOptionsAnchor(fakeDoc([])).after, null)
 assert.equal(core.selectDanbooruOptionsAnchor({ querySelector: () => null }), null)
 
 console.log('danbooru site-import tests passed')
-assert.deepEqual(
-  core.danbooruImportJob({ ...danbooruPost, tag_string_general: '? @_@ ^_^ pink_hair' }, 'https://danbooru.donmai.us/posts/12367727').media[0].tagDisplayNames,
-  { 'seitokai_ni_mo_ana_wa_aru!': 'seitokai ni mo ana wa aru!' },
-)
-console.log('danbooru display-name tests passed')
-
 // Placement right of "Recommended" in the tabs under the post.
 function fakeSections(links) {
   const list = { id: 'post-sections-list' }

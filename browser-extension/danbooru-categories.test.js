@@ -2,7 +2,9 @@ const assert = require('node:assert/strict')
 const categories = require('./danbooru-categories.js')
 
 // Run with: node browser-extension/danbooru-categories.test.js
-// Every Danbooru response here is a fake; nothing touches the network.
+// Every Danbooru response here is a fake; nothing touches the network. Batches,
+// caching, throttling and the category map are the shared cases in
+// danbooru-categories.fixture.test.js.
 
 function fakeDanbooru(known = {}) {
   const calls = []
@@ -15,15 +17,6 @@ function fakeDanbooru(known = {}) {
   return { fetch, calls }
 }
 
-function fakeStorage() {
-  const data = {}
-  return {
-    data,
-    get: async (key) => (key in data ? { [key]: data[key] } : {}),
-    set: async (values) => { Object.assign(data, values) },
-  }
-}
-
 function safebooruJob(tags, tagCategories = {}) {
   return {
     kind: 'safebooru',
@@ -34,51 +27,10 @@ function safebooruJob(tags, tagCategories = {}) {
 }
 
 async function main() {
-  assert.deepEqual([0, 1, 3, 4, 5, 2].map(categories.danbooruCategoryName), ['general', 'artist', 'copyright', 'character', 'meta', 'general'])
-  const url = new URL(categories.danbooruCategoriesUrl(['a', 'miyu_(blue_archive)']))
-  assert.equal(url.origin + url.pathname, 'https://danbooru.donmai.us/tags.json')
-  assert.equal(url.searchParams.get('search[name_comma]'), 'a,miyu_(blue_archive)')
-  assert.equal(url.searchParams.get('only'), 'name,category')
-  assert.equal(url.searchParams.get('limit'), '2')
-
-  // 80 names per request; unknown names come back general.
-  {
-    const names = Array.from({ length: 170 }, (_, index) => `tag_${index}`)
-    const danbooru = fakeDanbooru({ tag_0: 1, tag_100: 4 })
-    const answer = await categories.resolveDanbooruCategories(names, { fetch: danbooru.fetch, storage: null })
-    assert.deepEqual(danbooru.calls.map((call) => call.url.searchParams.get('search[name_comma]').split(',').length), [80, 80, 10])
-    assert.equal(danbooru.calls[0].init.credentials, 'include')
-    assert.equal(answer.tag_0, 'artist')
-    assert.equal(answer.tag_100, 'character')
-    assert.equal(answer.tag_1, 'general')
-    assert.equal(Object.keys(answer).length, 170)
-  }
-
-  // Cached a day in storage, then asked again.
-  {
-    const storage = fakeStorage()
-    const danbooru = fakeDanbooru({ templus: 1 })
-    let clock = 1000
-    const options = { fetch: danbooru.fetch, storage, now: () => clock }
-    assert.deepEqual(await categories.resolveDanbooruCategories(['templus'], options), { templus: 'artist' })
-    assert.deepEqual(storage.data[categories.DANBOORU_CATEGORY_STORAGE_KEY], { templus: ['artist', 1000] })
-    clock += categories.DANBOORU_CATEGORY_TTL_MS - 1
-    assert.deepEqual(await categories.resolveDanbooruCategories(['templus'], options), { templus: 'artist' })
-    assert.equal(danbooru.calls.length, 1)
-    clock += 1
-    await categories.resolveDanbooruCategories(['templus'], options)
-    assert.equal(danbooru.calls.length, 2)
-  }
-
   // Failures leave the tags out (they stay general) and never throw.
   {
     const failing = async () => { throw new TypeError('Failed to fetch') }
     assert.deepEqual(await categories.resolveDanbooruCategories(['templus'], { fetch: failing, storage: null }), {})
-    let throttled = 0
-    const tooMany = async () => { throttled += 1; return { ok: false, status: 429, json: async () => ({}) } }
-    const many = Array.from({ length: 200 }, (_, index) => `t${index}`)
-    assert.deepEqual(await categories.resolveDanbooruCategories(many, { fetch: tooMany, storage: null }), {})
-    assert.equal(throttled, 1)
     const hanging = (input, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
     assert.deepEqual(await categories.resolveDanbooruCategories(['templus'], { fetch: hanging, storage: null, timeoutMs: 10 }), {})
   }
@@ -96,6 +48,8 @@ async function main() {
       solo: 'general',
       safebooru_55: 'meta',
     })
+    // The browser's own Danbooru login is used.
+    assert.equal(danbooru.calls[0].init.credentials, 'include')
     assert.deepEqual(danbooru.calls[0].url.searchParams.get('search[name_comma]').split(','), ['templus', 'miyu_(blue_archive)', 'solo'])
 
     const failed = safebooruJob(['templus'])
