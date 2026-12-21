@@ -34,6 +34,7 @@ from ..media import (
     preview_decodes,
     remove_upload_token,
     stop_media_tools,
+    subprocess_options,
 )
 
 logger = logging.getLogger(__name__)
@@ -339,7 +340,9 @@ def _watch_partial_files(dest_dir: Path, prefix: str, estimate: int, done: threa
 
 
 def _run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progress) -> None:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    proc = subprocess.Popen(
+        cmd, **subprocess_options(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    )
     output: list[str] = []
     try:
         assert proc.stdout is not None
@@ -465,9 +468,7 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
             raise jobs.JobError("x_audio_mismatch", "Final audio is not AAC-LC mono/stereo.")
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=format_name:stream=codec_type,sample_aspect_ratio", "-of", "json", str(path)],
-            capture_output=True,
-            text=True,
-            timeout=30,
+            **subprocess_options(capture_output=True, text=True, timeout=30),
         )
         try:
             details = json.loads(probe.stdout) if probe.returncode == 0 else {}
@@ -478,7 +479,7 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
         if "mp4" not in format_names or video_stream.get("sample_aspect_ratio") not in {"1:1", None}:
             raise jobs.JobError("x_container_mismatch", "Final media is not square-pixel MP4.")
     if decode_check:
-        decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], capture_output=True, timeout=max(60, int(duration * 3)))
+        decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], **subprocess_options(capture_output=True, timeout=max(60, int(duration * 3))))
         if decode.returncode != 0:
             raise jobs.JobError("decode_failed", "Rendered clip failed the complete decode check.")
     output_limit = min(settings.max_upload_size, 512 * 1024 * 1024) if strict_x else ORIGINAL_MAX_BYTES
@@ -576,10 +577,10 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
             timeline = directory / "timeline.jpg"
             await jobs.set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
             fps = max(0.01, 12 / max(duration, 0.5))
-            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], check=True, timeout=max(120, int(duration)))
+            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], **subprocess_options(check=True, timeout=max(120, int(duration))))
             waveform = directory / "waveform.jpg"
             await jobs.set_progress(job_id, "sample", "waveform", 90, "Generating audio waveform")
-            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], capture_output=True, timeout=max(120, int(duration)))
+            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], **subprocess_options(capture_output=True, timeout=max(120, int(duration))))
             await jobs.set_progress(job_id, "sample", "verify", 95, "Verifying preview")
             info = await asyncio.to_thread(_verify_video, preview_part, duration)
             preview_part.replace(preview_path)

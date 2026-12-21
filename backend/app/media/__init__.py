@@ -11,7 +11,12 @@ from .preview_encode import preview_command, preview_decodes
 from .probe import get_media_info, get_video_info
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
-from .tools import check_ffmpeg_available, prefer_unshimmed_media_tools, stop_media_tools
+from .tools import (
+    check_ffmpeg_available,
+    prefer_unshimmed_media_tools,
+    stop_media_tools,
+    subprocess_options,
+)
 from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
 
 __all__ = [
@@ -33,5 +38,6 @@ __all__ = [
     "register_upload",
     "remove_upload_token",
     "stop_media_tools",
+    "subprocess_options",
     "validate_pixiv_ugoira_url",
 ]

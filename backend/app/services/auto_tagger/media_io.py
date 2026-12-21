@@ -16,7 +16,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from ...core import settings
-from ...media import check_ffmpeg_available
+from ...media import check_ffmpeg_available, subprocess_options
 from .. import auto_tagger as _at
 from .core import (
     AutoTagOptions,
@@ -475,8 +475,7 @@ def _extract_audio(source: Path, dest: Path, max_seconds: int) -> bool:
                 "ffmpeg", "-y", "-i", str(source), "-t", str(max_seconds),
                 "-vn", "-ac", "1", "-ar", "16000", str(dest),
             ],
-            capture_output=True,
-            timeout=60,
+            **subprocess_options(capture_output=True, timeout=60),
         )
         return proc.returncode == 0 and dest.exists()
     except Exception:
@@ -563,9 +562,7 @@ def _probe_duration(path: Path) -> float | None:
     try:
         proc = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", str(path)],
-            capture_output=True,
-            text=True,
-            timeout=15,
+            **subprocess_options(capture_output=True, text=True, timeout=15),
         )
         if proc.returncode == 0:
             return float(proc.stdout.strip())
@@ -603,8 +600,7 @@ def _extract_frame(source: Path, dest: Path, timestamp: float) -> bool:
                 "ffmpeg", "-y", "-ss", f"{timestamp:.3f}", "-i", str(source),
                 "-frames:v", "1", "-q:v", "2", str(dest),
             ],
-            capture_output=True,
-            timeout=20,
+            **subprocess_options(capture_output=True, timeout=20),
         )
         return proc.returncode == 0 and dest.exists()
     except Exception:

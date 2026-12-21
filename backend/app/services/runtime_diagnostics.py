@@ -10,6 +10,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from ..core import settings
+from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
 from .app_restart import restart_status
 from . import ytdlp_manager
@@ -33,12 +34,14 @@ def _tool_version(command: str, args: list[str]) -> dict:
     try:
         proc = subprocess.run(
             [path, *args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            timeout=5,
-            check=False,
+            **subprocess_options(
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+                timeout=5,
+                check=False,
+            ),
         )
         version = (proc.stdout or "").splitlines()[0] if proc.stdout else None
     except Exception as exc:  # noqa: BLE001
