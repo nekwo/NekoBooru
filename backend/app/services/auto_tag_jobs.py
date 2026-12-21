@@ -11,8 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from ..core import async_session
-from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag
-from ..models.post import PostTag
+from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
 from .auto_tagger import (
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,

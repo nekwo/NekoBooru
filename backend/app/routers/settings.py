@@ -461,8 +461,7 @@ async def get_dashboard(
 ):
     """Rich library statistics for the dashboard view - this user's own library plus
     whatever's shared with them, or (admin-only, via ``userId``) another user's."""
-    from ..models import Tag, TagCategory, Pool, Favorite, Comment, Note
-    from ..models.post import PostTag
+    from ..models import Tag, TagCategory, Pool, Favorite, Comment, Note, PostTag
 
     image_exts = ['.jpg', '.jpeg', '.png', '.webp']
     gif_exts = ['.gif']

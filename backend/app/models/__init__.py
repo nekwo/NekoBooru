@@ -1,4 +1,5 @@
-from .post import Post, PostTag
+"""The database tables, and bringing a database up to them."""
+from .post import Post, PostTag, tag_detail_dict
 from .tag import Tag, TagCategory, TagImplication, TagAlias
 from .pool import Pool, PoolPost
 from .note import Note
@@ -9,3 +10,31 @@ from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis
 from .upload_job import UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, LibraryShare
+from .schema import create_schema, ensure_default_categories
+
+__all__ = [
+    "ApiToken",
+    "AutoTagJob",
+    "AutoTagSuggestion",
+    "Comment",
+    "Favorite",
+    "LibraryShare",
+    "Note",
+    "Pool",
+    "PoolPost",
+    "Post",
+    "PostAiAnalysis",
+    "PostTag",
+    "Session",
+    "SyncLog",
+    "Tag",
+    "TagAlias",
+    "TagCategory",
+    "TagImplication",
+    "UploadArtifact",
+    "UploadJob",
+    "User",
+    "create_schema",
+    "ensure_default_categories",
+    "tag_detail_dict",
+]

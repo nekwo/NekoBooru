@@ -4,8 +4,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from .core import async_session
-from .models import User
-from .models.schema import create_schema, ensure_default_categories
+from .models import User, create_schema, ensure_default_categories
 from .services.sync import backfill_sync_log_if_empty, register_sync_listeners
 
 

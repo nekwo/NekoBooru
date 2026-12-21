@@ -13,8 +13,7 @@ from sqlalchemy import delete, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import Post, SyncLog, Tag, TagAlias, TagCategory, TagImplication
-from ..models.post import PostTag
+from ..models import Post, SyncLog, Tag, TagAlias, TagCategory, TagImplication, PostTag
 from ..core import booru_spelling, normalize_tag
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted

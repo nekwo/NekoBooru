@@ -45,7 +45,7 @@ PACKAGES = {
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core"}
+WITH_DOOR = {"core", "models"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 

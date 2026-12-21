@@ -20,8 +20,8 @@ from ..models import (
     TagCategory,
     UploadJob,
     User,
+    ensure_default_categories,
 )
-from ..models.schema import ensure_default_categories
 from ..services.auth import (
     create_session,
     generate_api_token,

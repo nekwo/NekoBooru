@@ -19,8 +19,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Post, Tag
-from ..models.post import PostTag
+from ..models import Post, Tag, PostTag
 from ..core import normalize_tag
 from . import site_imports
 from .booru_suggest import gelbooru_credentials
