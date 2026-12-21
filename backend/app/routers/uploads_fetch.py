@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from ..core import settings
 from ..accounts import get_current_user
 from ..models import User
-from ..services.pending_uploads import MIME_TO_EXT, normalize_upload_extension, upload_tokens
+from ..services.pending_uploads import MIME_TO_EXT, normalize_upload_extension, register_upload
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
                         progress["done"] = True
 
             # Store token mapping
-            upload_tokens[token] = temp_path
+            register_upload(token, temp_path)
 
             # Generate a filename from the URL
             filename = url_path.name if url_path.name else f"image{extension}"
@@ -441,7 +441,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
             )
 
         # Store token mapping
-        upload_tokens[token] = downloaded_file
+        register_upload(token, downloaded_file)
 
         # Generate filename from title
         safe_title = "".join(c for c in info['title'] if c.isalnum() or c in ' -_').strip()[:100]

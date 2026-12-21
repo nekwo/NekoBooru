@@ -60,6 +60,11 @@ def get_upload_path(token: str) -> Path | None:
     return recovered
 
 
+def register_upload(token: str, path: Path) -> None:
+    """Remember where an upload's file is until it becomes a post."""
+    upload_tokens[token] = path
+
+
 def remove_upload_token(token: str):
     """Remove an upload token after processing."""
     upload_tokens.pop(token, None)

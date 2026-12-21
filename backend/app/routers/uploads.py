@@ -14,7 +14,7 @@ from ..core import settings
 from ..accounts import get_current_user
 from ..models import User
 from ..services.media import check_ffmpeg_available
-from ..services.pending_uploads import get_upload_path, normalize_upload_extension, upload_tokens
+from ..services.pending_uploads import get_upload_path, normalize_upload_extension, register_upload
 from ..services.pixiv_ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
 from . import uploads_fediverse, uploads_fetch
 
@@ -64,7 +64,7 @@ async def upload_file(content: UploadFile = File(...), current_user: User = Depe
         raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
 
     # Store token mapping
-    upload_tokens[token] = temp_path
+    register_upload(token, temp_path)
 
     return {"token": token}
 
@@ -258,6 +258,7 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
     archive_path = settings.uploads_dir / f"{token}.ugoira.zip"
     output_path = settings.uploads_dir / f"{token}.mp4"
     max_download_bytes = 512 * 1024 * 1024
+    registered = False
     try:
         timeout = httpx.Timeout(120.0, connect=20.0)
         async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
@@ -280,7 +281,8 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
                         await output.write(chunk)
 
         await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
-        upload_tokens[token] = output_path
+        register_upload(token, output_path)
+        registered = True
         return {
             "token": token,
             "filename": f"pixiv-ugoira-{token}.mp4",
@@ -298,7 +300,7 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     finally:
         archive_path.unlink(missing_ok=True)
-        if token not in upload_tokens:
+        if not registered:
             output_path.unlink(missing_ok=True)
 
 

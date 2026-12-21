@@ -12,7 +12,7 @@ import aiofiles
 import httpx
 
 from ..core import settings
-from .pending_uploads import MIME_TO_EXT, normalize_upload_extension, upload_tokens
+from .pending_uploads import MIME_TO_EXT, normalize_upload_extension, register_upload
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
@@ -188,7 +188,7 @@ async def import_fediverse_post(url: str) -> dict:
                 async with aiofiles.open(temp_path, "wb") as f:
                     await f.write(media_resp.content)
 
-                upload_tokens[token] = temp_path
+                register_upload(token, temp_path)
                 url_path = Path(urlparse(media_url).path)
                 filename = url_path.name if url_path.name else f"media{actual_ext}"
                 if Path(filename).suffix.lower() != actual_ext:

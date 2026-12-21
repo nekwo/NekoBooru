@@ -17,7 +17,7 @@ from ..core import async_session, get_db, settings
 from ..accounts import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
-from ..services.pending_uploads import remove_upload_token, upload_tokens
+from ..services.pending_uploads import remove_upload_token, register_upload
 from . import posts
 
 
@@ -204,7 +204,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await asyncio.to_thread(shutil.copy2, source_path, copied_path)
         if cancel_event.is_set():
             raise jobs.JobCancelled()
-        upload_tokens[token] = copied_path
+        register_upload(token, copied_path)
         await jobs.set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
         await jobs.set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
         await jobs.set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
