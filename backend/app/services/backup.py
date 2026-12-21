@@ -21,13 +21,13 @@ def backups_dir() -> Path:
     return d
 
 
-async def create_backup(label: str = "auto") -> Path:
+async def create_backup(label: str = "auto", *, prune: bool = True) -> Path:
     """Snapshot the SQLite database to ``data/backups`` and return the path.
 
     Uses ``VACUUM INTO``, which produces a single consistent, compacted copy of
     a live (WAL) database without the ``-wal``/``-shm`` sidecars and without
     holding a long write lock. Runs under AUTOCOMMIT because VACUUM cannot run
-    inside an open transaction.
+    inside an open transaction. ``prune=False`` leaves the older backups alone.
     """
     label = "".join(c if c.isalnum() or c in "-_" else "-" for c in (label or "auto")) or "auto"
     # Microseconds too: VACUUM INTO refuses an existing file, so two backups in
@@ -39,7 +39,8 @@ async def create_backup(label: str = "auto") -> Path:
         conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
         await conn.execute(text(f"VACUUM INTO '{safe}'"))
     logger.info("Created database backup: %s", dest)
-    _prune_old_backups()
+    if prune:
+        _prune_old_backups()
     return dest
 
 
