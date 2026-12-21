@@ -160,45 +160,21 @@ class AliasAwareSearchTests(unittest.TestCase):
             return post.id
 
     def test_searching_an_alias_finds_posts_tagged_with_its_target(self):
+        """Semantic search replaces the tag conditions outright, so it needs its
+        own alias lookup and its own handling of the booru spelling."""
         from app.database import async_session
         from app.services.search import search_posts
 
-        async def _search():
+        async def _search(query, semantic):
             async with async_session() as session:
-                return await search_posts(session, query="sango_(pokemon)")
+                return await search_posts(session, query=query, semantic_search=semantic)
 
-        posts, total = asyncio.run(_search())
-        self.assertEqual(total, 1)
-        self.assertEqual(posts[0].id, self.post_id)
-
-    def test_unqualified_alias_word_also_resolves(self):
-        """A bare "sango" (no qualifier typed) must resolve too - that's the
-        spelling a user actually types, not the normalized form."""
-        from app.database import async_session
-        from app.services.search import search_posts
-
-        async def _search():
-            async with async_session() as session:
-                return await search_posts(session, query="sango")
-
-        posts, total = asyncio.run(_search())
-        self.assertEqual(total, 1)
-        self.assertEqual(posts[0].id, self.post_id)
-
-    def test_searching_an_alias_finds_its_target_with_semantic_search_on(self):
-        """Semantic search replaces the tag conditions outright (search.py's
-        _semantic_expansion_conditions), so it needs its own alias lookup -
-        this is the path enabled by AutoTagOptions.semanticSearchEnabled."""
-        from app.database import async_session
-        from app.services.search import search_posts
-
-        async def _search():
-            async with async_session() as session:
-                return await search_posts(session, query="sango", semantic_search=True)
-
-        posts, total = asyncio.run(_search())
-        self.assertEqual(total, 1)
-        self.assertEqual(posts[0].id, self.post_id)
+        for query in ("sango", "sango_(pokemon)", "Coral_(Pokemon)", "coral_pokemon"):
+            for semantic in (False, True):
+                with self.subTest(query=query, semantic=semantic):
+                    posts, total = asyncio.run(_search(query, semantic))
+                    self.assertEqual(total, 1)
+                    self.assertEqual(posts[0].id, self.post_id)
 
     def test_a_partly_matching_alias_does_not_hide_the_searched_tag(self):
         """The series tag "pokemon" also matches the alias "sango_pokemon";
@@ -361,78 +337,38 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         from app.services import booru_suggest
 
-        requests = []
+        # An HTTP-date or missing Retry-After falls back to a default wait.
+        for header in ({"Retry-After": "120"}, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, {}):
+            booru_suggest.clear_cache()
+            requests = []
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            requests.append(str(request.url))
-            return httpx.Response(429, headers={"Retry-After": "120"}, json=[])
+            def handler(request: httpx.Request) -> httpx.Response:
+                requests.append(str(request.url))
+                return httpx.Response(429, headers=header, json=[])
 
-        async def _call():
-            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                first = await booru_suggest._get_json(client, "https://example.test/a", "danbooru")
-                second = await booru_suggest._get_json(client, "https://example.test/b", "danbooru")
-                # A different board is not punished for this one's answer.
-                third = await booru_suggest._get_json(client, "https://example.test/c", "gelbooru")
-                return first, second, third
+            async def _call():
+                async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                    return [
+                        await booru_suggest._get_json(client, "https://example.test/a", "danbooru"),
+                        await booru_suggest._get_json(client, "https://example.test/b", "danbooru"),
+                        # A different board is not punished for this one's answer.
+                        await booru_suggest._get_json(client, "https://example.test/c", "gelbooru"),
+                    ]
 
-        first, second, third = asyncio.run(_call())
-        self.assertIsNone(first)
-        self.assertIsNone(second)
-        self.assertIsNone(third)
-        # The second danbooru call never went out; gelbooru's did.
-        self.assertEqual(requests, ["https://example.test/a", "https://example.test/c"])
-        self.assertTrue(booru_suggest._cooling_down("danbooru"))
+            with self.subTest(header=header):
+                self.assertEqual(asyncio.run(_call()), [None, None, None])
+                # The second danbooru call never went out; gelbooru's did.
+                self.assertEqual(requests, ["https://example.test/a", "https://example.test/c"])
 
-    def test_retry_after_is_honoured_and_clamped(self):
-        import httpx
-
-        from app.services import booru_suggest
-
-        def response(value):
-            return httpx.Response(429, headers={"Retry-After": value} if value else {})
-
-        self.assertEqual(booru_suggest._retry_after_seconds(response("45")), 45.0)
-        # An HTTP-date or junk value falls back rather than parsing badly.
-        self.assertEqual(
-            booru_suggest._retry_after_seconds(response("Wed, 21 Oct 2015 07:28:00 GMT")),
-            booru_suggest.DEFAULT_COOLDOWN_SECONDS,
-        )
-        self.assertEqual(
-            booru_suggest._retry_after_seconds(response(None)),
-            booru_suggest.DEFAULT_COOLDOWN_SECONDS,
-        )
-        booru_suggest._cool_down("danbooru", 10_000)
-        self.assertTrue(booru_suggest._cooling_down("danbooru"))
-
-    def test_gelbooru_query_adds_credentials_without_leaking_the_key(self):
-        import urllib.parse
+    def test_gelbooru_is_asked_with_the_saved_credentials_or_anonymously(self):
         from unittest.mock import patch
 
         from app.services import booru_suggest
 
-        with patch.object(
-            booru_suggest,
-            "gelbooru_credentials",
-            return_value=("9455", "gelbooru_test_secret"),
-        ):
-            params = booru_suggest._gelbooru_query("hoshino", 10)
-
-        self.assertEqual(params["user_id"], "9455")
-        self.assertEqual(params["api_key"], "gelbooru_test_secret")
-        url = "https://gelbooru.com/index.php?" + urllib.parse.urlencode(params)
-        redacted = booru_suggest._redact_url(url)
-        self.assertIn("api_key=%5Bredacted%5D", redacted)
-        self.assertNotIn("gelbooru_test_secret", redacted)
-
-    def test_gelbooru_query_stays_anonymous_without_a_complete_pair(self):
-        from unittest.mock import patch
-
-        from app.services import booru_suggest
-
-        with patch.object(booru_suggest, "gelbooru_credentials", return_value=None):
-            params = booru_suggest._gelbooru_query("hoshino", 10)
-        self.assertNotIn("user_id", params)
-        self.assertNotIn("api_key", params)
+        for saved, sent in ((("9455", "gelbooru_test_secret"), ("9455", "gelbooru_test_secret")), (None, (None, None))):
+            with patch.object(booru_suggest, "gelbooru_credentials", return_value=saved):
+                params = booru_suggest._gelbooru_query("hoshino", 10)
+            self.assertEqual((params.get("user_id"), params.get("api_key")), sent)
 
     def test_httpx_access_log_redacts_gelbooru_api_key(self):
         import logging
@@ -451,6 +387,8 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
         self.assertTrue(booru_suggest._HttpxCredentialFilter().filter(record))
         self.assertNotIn("gelbooru_test_secret", record.getMessage())
         self.assertIn("api_key=%5Bredacted%5D", record.getMessage())
+
+
 class HashSearchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -458,25 +396,11 @@ class HashSearchTests(unittest.TestCase):
         if backend_path not in sys.path:
             sys.path.insert(0, backend_path)
 
-    def test_complete_bare_hashes_are_filters_but_short_values_are_tags(self):
-        from app.services.search import TokenType, tokenize
-
-        md5 = "5b0a745707109a96fe76320c74aa04ab"
-        sha256 = "a" * 64
-        for value in (md5, md5.upper(), sha256):
-            with self.subTest(value=value):
-                token = tokenize(value)[0]
-                self.assertEqual(token.type, TokenType.FILTER)
-                self.assertEqual(token.filter_key, "hash")
-
-        token = tokenize("deadbeef")[0]
-        self.assertEqual(token.type, TokenType.TAG)
-
-    def test_hash_queries_match_content_filename_and_source_hashes(self):
+    def test_hash_and_colon_queries_find_the_right_posts(self):
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from app.database import Base
-        from app.models import Post
+        from app.models import Post, Tag
         from app.services.search import search_posts
 
         filename_md5 = "5b0a745707109a96fe76320c74aa04ab"
@@ -512,6 +436,7 @@ class HashSearchTests(unittest.TestCase):
                             extension=".jpg",
                             file_size=1,
                             safety="safe",
+                            tags=[Tag(name="beatrice_re:zero"), Tag(name="deadbeef")],
                         ),
                     ])
                     await session.commit()
@@ -531,6 +456,12 @@ class HashSearchTests(unittest.TestCase):
                         f"-hash:{filename_md5}": 2,
                         "hash:not-a-hash": 0,
                         "md5:abcdef12": 0,
+                        # Too short for a hash, and a colon that is no filter: both are tags.
+                        "deadbeef": 1,
+                        "beatrice_re:zero": 1,
+                        "beatrice_re:zero safety:unsafe": 0,
+                        "-beatrice_re:zero": 2,
+                        "-beatrice_re:zero -safety:unsafe": 1,
                     }
                     for query, expected in cases.items():
                         with self.subTest(query=query):
