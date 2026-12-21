@@ -32,12 +32,12 @@ class AutoTagResultTests(unittest.TestCase):
         from app.services.auto_tagger import AutoTagOptions, AutoTagResult
 
         wd = AutoTagResult(
-            tags=["1girl", "card_medium", "outline"], safety="safe", categories={"1girl": "general"}, model="wd", enabled=True
+            tags=["1girl", "card_medium", "outline"], safety="unsafe", categories={"1girl": "general"}, model="wd", enabled=True
         )
         camie = AutoTagResult(
             character_tags=["miyu_blue_archive", "c.c."],
             copyright_tags=["blue_archive"],
-            safety="unsafe",
+            safety="safe",
             categories={"miyu_blue_archive": "character", "c.c.": "character", "blue_archive": "copyright"},
             display_names={"miyu_blue_archive": "miyu (blue archive)"},
             model="camie",
@@ -64,6 +64,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(result.categories["code_geass"], "copyright")
         self.assertEqual(result.categories["c.c."], "character")
         self.assertEqual(result.display_names["miyu_blue_archive"], "miyu (blue archive)")
+        # The strictest rating any model gave.
         self.assertEqual(result.safety, "unsafe")
         self.assertIsNone(result.error)
 

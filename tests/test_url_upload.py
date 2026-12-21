@@ -150,7 +150,10 @@ class UrlUploadTests(unittest.TestCase):
     def test_a_refused_or_non_web_url_is_not_imported(self):
         import httpx
 
+        asked = []
+
         def hotlink(request):
+            asked.append(request.url)
             if request.url.path == "/redirect.png":
                 return httpx.Response(200, content=b"placeholder", headers={"content-type": "image/png"})
             return httpx.Response(302, headers={"location": "https://chan.sankakucomplex.com/redirect.png?e=1&m=x"})
@@ -158,8 +161,10 @@ class UrlUploadTests(unittest.TestCase):
         refused = self._from_url("https://s.sankakucomplex.com/o/62/4e/abc.jpg", hotlink)
         self.assertEqual(refused.status_code, 400, refused.text)
         self.assertIn("hotlink placeholder", refused.json()["detail"])
+        asked.clear()
         for url in ("file:///etc/passwd", "ftp://example.com/a.png", "https:///a.png", "not a url"):
             self.assertEqual(self._from_url(url, hotlink).status_code, 400, url)
+        self.assertEqual(asked, [])
 
     def test_the_same_file_cannot_download_twice_at_once(self):
         slow_url = self.image_url.replace("/picture.png", "/slow.png")
