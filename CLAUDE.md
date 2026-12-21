@@ -11,7 +11,7 @@ NekoBooru — a self-hosted, multi-account booru-style image/video gallery.
 - **Browser extension**: MV3 extension in [browser-extension/](browser-extension/)
 - **Optional AI auto-tagging**: local ONNX/torch model stack, off by default and not part of the base install
 
-Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/dependencies.py](backend/app/dependencies.py) (session cookie or API token), and reads are limited to `visible_owner_ids()` from [backend/app/services/auth.py](backend/app/services/auth.py). Besides the sign-in routes, `/api/health` and `/api/info`, two endpoints take no user: `/api/auto-tags/infer`, which checks the tagger worker token instead, and `/api/posts/optimize-previews/{id}`, whose short-lived random id is the only key. The backend binds loopback by default.
+Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/dependencies.py](backend/app/dependencies.py) (session cookie or API token), and reads are limited to `visible_owner_ids()` from [backend/app/services/auth.py](backend/app/services/auth.py). Besides the sign-in routes, `/api/health` and `/api/info`, one endpoint takes no user: `/api/auto-tags/infer`, which checks the tagger worker token instead. The backend binds loopback by default.
 
 ---
 
