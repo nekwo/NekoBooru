@@ -11,7 +11,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
 
     def test_jfif_upload_is_normalized_to_jpg(self):
         from PIL import Image
-        from app.services.pending_uploads import get_upload_path, remove_upload_token
+        from app.media import get_upload_path, remove_upload_token
 
         image_path = Path(self.tmp.name) / f"sample-{time.time_ns()}.jfif"
         Image.new("RGB", (32, 32), (120, 80, 200)).save(image_path, format="JPEG")
@@ -84,7 +84,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
 
     def test_pending_upload_is_served_for_preview(self):
         """The popup can only preview yt-dlp media by asking the server for it."""
-        from app.services.pending_uploads import remove_upload_token
+        from app.media import remove_upload_token
 
         token = self._upload_image_token()
         try:

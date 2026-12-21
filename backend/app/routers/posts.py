@@ -9,12 +9,7 @@ from sqlalchemy.orm import selectinload
 from ..core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
 from ..accounts import get_current_user, visible_owner_ids
 from ..models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
-from ..services.media import (
-    get_media_info,
-    create_thumbnail,
-    move_to_storage,
-)
-from ..services.pending_uploads import get_upload_path, remove_upload_token
+from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
 from ..services.search import search_posts
 from ..services.tagging import process_tags_for_post as apply_tags_for_post
 from ..services.tagging import replace_tags_for_post

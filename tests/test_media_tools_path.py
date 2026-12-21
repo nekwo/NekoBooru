@@ -24,9 +24,9 @@ class PreferUnshimmedMediaToolsTests(unittest.TestCase):
         cls._previous_env = {key: os.environ.get(key) for key in cls._env}
         os.environ.update(cls._env)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-        from app.services import media
+        from app.media import tools
 
-        cls.media = media
+        cls.media = tools
 
     @classmethod
     def tearDownClass(cls):

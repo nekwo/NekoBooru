@@ -17,7 +17,7 @@ from ..core import async_session, get_db, settings
 from ..accounts import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
-from ..services.pending_uploads import remove_upload_token, register_upload
+from ..media import register_upload, remove_upload_token
 from . import posts
 
 
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api", tags=["upload-jobs"])
 # database - UploadJob.owner_id exists but isn't read here. A job_id is a
 # random uuid4 (128 bits), generated fresh per job and never enumerable, so
 # it already functions as an unguessable capability token - the same model
-# this codebase already uses for upload_tokens in services/pending_uploads.py. Jobs are also
+# this codebase already uses for upload_tokens in media/pending_uploads.py. Jobs are also
 # ephemeral (auto-expired by cleanup_loop) and only become a real, owned
 # piece of content once /publish creates a Post, which - unlike this file -
 # does stamp the correct owner_id (see _publish below). Revisit this if jobs

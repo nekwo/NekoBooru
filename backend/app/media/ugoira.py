@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .media import _subprocess_options
+from .tools import subprocess_options
 
 
 MAX_FRAME_COUNT = 2000
@@ -91,7 +91,7 @@ def convert_ugoira_zip_to_mp4(archive_path: Path, frames: list[dict], destinatio
             str(destination),
         ]
         try:
-            result = subprocess.run(command, **_subprocess_options(cwd=temp_dir, capture_output=True, timeout=900))
+            result = subprocess.run(command, **subprocess_options(cwd=temp_dir, capture_output=True, timeout=900))
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
             destination.unlink(missing_ok=True)
             raise RuntimeError("FFmpeg could not convert the Pixiv animation") from exc

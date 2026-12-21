@@ -25,9 +25,8 @@ from sqlalchemy.orm import selectinload
 from ..core import calculate_md5, calculate_sha256, get_db, settings
 from ..accounts import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
-from ..services.media import get_media_info, create_thumbnail, move_to_storage
+from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
 from .posts import process_tags_for_post
-from ..services.pending_uploads import get_upload_path, remove_upload_token
 from ..services.similarity import phash_for_media
 from ..services.tagging import replace_tags_for_post
 

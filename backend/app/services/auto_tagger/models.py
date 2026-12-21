@@ -9,7 +9,7 @@ import time
 import uuid
 from importlib.util import find_spec
 
-from ..media import check_ffmpeg_available
+from ...media import check_ffmpeg_available
 from .. import auto_tagger as _at
 from .cache import _model_cache_paths, _qwen_gguf_dir, _repo_cache_path, model_cache_status
 from .core import (

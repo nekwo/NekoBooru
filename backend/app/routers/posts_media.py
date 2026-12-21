@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 from ..core import get_db, settings
 from ..accounts import get_current_user, visible_owner_ids
 from ..models import Favorite, Post, User
-from ..services.media import convert_video_to_gif
+from ..media import convert_video_to_gif
 
 router = APIRouter()
 

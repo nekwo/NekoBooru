@@ -111,7 +111,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertEqual(extension.json()["modelDefaults"], defaults)
 
     def test_ytdlp_accepts_temporary_cookie_payload(self):
-        import app.services.pending_uploads as pending_uploads
+        from app.media import pending_uploads
 
         captured = {}
         real_import = __import__
@@ -155,7 +155,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         pending_uploads.remove_upload_token(token)
 
     def test_ytdlp_retries_logged_out_when_account_is_refused(self):
-        import app.services.pending_uploads as pending_uploads
+        from app.media import pending_uploads
 
         attempts = []
         real_import = __import__

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent / "backend"))
 
 from app.core import async_session, settings
 from app.models import Post
-from app.services.media import check_ffmpeg_available, create_thumbnail
+from app.media import check_ffmpeg_available, create_thumbnail
 from sqlalchemy import select
 
 VIDEO_EXTS = {".mp4", ".webm"}

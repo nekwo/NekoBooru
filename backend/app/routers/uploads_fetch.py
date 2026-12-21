@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from ..core import settings
 from ..accounts import get_current_user
 from ..models import User
-from ..services.pending_uploads import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
 
 logger = logging.getLogger(__name__)
 

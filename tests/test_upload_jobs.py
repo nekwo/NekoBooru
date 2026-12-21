@@ -591,7 +591,7 @@ class UploadTokenRecoveryTests(unittest.TestCase):
         import uuid as uuid_lib
         from unittest.mock import PropertyMock, patch
 
-        from app.services import pending_uploads
+        from app.media import pending_uploads
 
         with tempfile.TemporaryDirectory() as tmp:
             uploads_dir = Path(tmp)
@@ -610,7 +610,7 @@ class UploadTokenRecoveryTests(unittest.TestCase):
     def test_only_issued_token_shapes_reach_the_filesystem(self):
         from unittest.mock import PropertyMock, patch
 
-        from app.services import pending_uploads
+        from app.media import pending_uploads
 
         with tempfile.TemporaryDirectory() as tmp:
             uploads_dir = Path(tmp)

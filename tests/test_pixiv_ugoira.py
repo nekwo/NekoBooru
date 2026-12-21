@@ -19,7 +19,7 @@ class PixivUgoiraTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def test_url_validation_only_accepts_pixiv_cdn_zip(self):
-        from app.services.pixiv_ugoira import validate_pixiv_ugoira_url
+        from app.media import validate_pixiv_ugoira_url
 
         valid = "https://i.pximg.net/img-zip-ugoira/img/2021/09/01/00/00/00/92781927_ugoira1920x1080.zip"
         self.assertEqual(validate_pixiv_ugoira_url(valid), valid)
@@ -29,7 +29,7 @@ class PixivUgoiraTests(unittest.TestCase):
             validate_pixiv_ugoira_url("https://i.pximg.net/preview.jpg")
 
     def test_conversion_rejects_unsafe_or_missing_frames(self):
-        from app.services.pixiv_ugoira import convert_ugoira_zip_to_mp4, normalize_frames
+        from app.media import convert_ugoira_zip_to_mp4, normalize_frames
 
         with self.assertRaises(ValueError):
             normalize_frames([{"file": "../escape.jpg", "delay": 60}])
@@ -48,7 +48,7 @@ class PixivUgoiraTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is not installed")
     def test_real_conversion_produces_playable_mp4(self):
-        from app.services.pixiv_ugoira import convert_ugoira_zip_to_mp4
+        from app.media import convert_ugoira_zip_to_mp4
 
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -82,7 +82,7 @@ class PixivUgoiraTests(unittest.TestCase):
 
     def test_upload_endpoint_registers_converted_mp4(self):
         from app.routers import uploads
-        from app.services import pending_uploads
+        from app.media import pending_uploads
 
         class FakeResponse:
             headers = {"content-length": "7"}

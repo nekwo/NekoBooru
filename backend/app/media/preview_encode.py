@@ -10,7 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .media import _subprocess_options, get_video_info
+from .probe import get_video_info
+from .tools import subprocess_options
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ def _decode_works(source: Path, decode: tuple[list[str], str]) -> bool:
     args, video_filter = decode
     cmd = ["ffmpeg", "-v", "error", *args, "-i", str(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"]
     try:
-        return subprocess.run(cmd, **_subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
+        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

@@ -13,9 +13,15 @@ from pydantic import BaseModel
 from ..core import settings
 from ..accounts import get_current_user
 from ..models import User
-from ..services.media import check_ffmpeg_available
-from ..services.pending_uploads import get_upload_path, normalize_upload_extension, register_upload
-from ..services.pixiv_ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
+from ..media import (
+    check_ffmpeg_available,
+    convert_ugoira_zip_to_mp4,
+    get_upload_path,
+    normalize_frames,
+    normalize_upload_extension,
+    register_upload,
+    validate_pixiv_ugoira_url,
+)
 from . import uploads_fediverse, uploads_fetch
 
 logger = logging.getLogger(__name__)

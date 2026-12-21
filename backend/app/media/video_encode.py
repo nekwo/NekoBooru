@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .tools import subprocess_options
+
 logger = logging.getLogger(__name__)
 
 # The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
@@ -102,14 +104,12 @@ def _gpu_attempts(job: VideoEncode) -> list[Attempt]:
 def _works(job: VideoEncode, attempt: Attempt) -> bool:
     # Encode a few real frames: the card, the driver, the FFmpeg build, and the source
     # format can each rule an attempt out.
-    from .media import _subprocess_options
-
     cmd = [
         "ffmpeg", "-v", "error", *attempt.decode, "-i", str(job.source), "-map", "0:v:0", "-vf", ",".join(attempt.filters),
         *attempt.codec, *job.shared, "-frames:v", "3", "-f", "null", "-",
     ]
     try:
-        return subprocess.run(cmd, **_subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
+        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

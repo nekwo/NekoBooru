@@ -21,7 +21,7 @@ from sqlalchemy.orm import selectinload
 
 from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
-from .media import check_ffmpeg_available
+from ..media import check_ffmpeg_available
 from .upload_job_runners import (
     RENDER_PROFILES,
     _register_artifact,

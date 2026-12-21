@@ -9,9 +9,9 @@ class VideoEncodeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-        from app.services import media, video_encode
+        from app.media import optimize, video_encode
 
-        cls.media = media
+        cls.media = optimize
         cls.encode = video_encode
 
     def setUp(self):

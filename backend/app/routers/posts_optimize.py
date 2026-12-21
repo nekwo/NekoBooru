@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 from ..core import async_session, calculate_md5, calculate_sha256, get_db, settings
 from ..accounts import get_current_user
 from ..models import Post, Tag, User
-from ..services.media import create_thumbnail, get_media_info, optimize_media_to_temp
+from ..media import create_thumbnail, get_media_info, optimize_media_to_temp
 from ..services.tagging import process_tags_for_post as apply_tags_for_post
 
 router = APIRouter()

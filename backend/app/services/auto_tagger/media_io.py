@@ -16,7 +16,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from ...core import settings
-from ..media import check_ffmpeg_available
+from ...media import check_ffmpeg_available
 from .. import auto_tagger as _at
 from .core import (
     AutoTagOptions,

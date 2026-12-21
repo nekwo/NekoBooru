@@ -12,7 +12,7 @@ import aiofiles
 import httpx
 
 from ..core import settings
-from .pending_uploads import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}

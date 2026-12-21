@@ -1,0 +1,94 @@
+"""The size and length of a media file."""
+import json
+import subprocess
+from pathlib import Path
+
+from PIL import Image
+
+from .tools import subprocess_options
+
+
+def get_image_dimensions(file_path: Path) -> tuple[int, int]:
+    """Get width and height of an image."""
+    with Image.open(file_path) as img:
+        return img.size
+
+
+def get_video_info(file_path: Path) -> dict:
+    """Get video dimensions and duration using ffprobe."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries",
+                "stream=codec_type,codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,field_order,channels:stream_side_data=rotation",
+                "-show_entries", "format=duration,bit_rate",
+                "-of", "json",
+                str(file_path),
+            ],
+            **subprocess_options(capture_output=True, text=True, timeout=30),
+        )
+        if result.returncode == 0:
+            payload = json.loads(result.stdout or "{}")
+            streams = payload.get("streams") or []
+            stream = next((item for item in streams if item.get("codec_type") == "video"), {})
+            audio_stream = next((item for item in streams if item.get("codec_type") == "audio"), {})
+            format_info = payload.get("format") or {}
+            frame_rate_raw = str(stream.get("avg_frame_rate") or "0/0")
+            numerator, _, denominator = frame_rate_raw.partition("/")
+            try:
+                frame_rate = float(numerator) / float(denominator) if float(denominator) else None
+            except (TypeError, ValueError, ZeroDivisionError):
+                frame_rate = None
+            return {
+                "width": int(stream.get("width") or 0) or None,
+                "height": int(stream.get("height") or 0) or None,
+                "duration": float(format_info["duration"]) if format_info.get("duration") else None,
+                "codec": str(stream.get("codec_name") or "").lower() or None,
+                "videoBitrateKbps": (
+                    round(int(stream["bit_rate"]) / 1000)
+                    if stream.get("bit_rate") else None
+                ),
+                "bitrateKbps": (
+                    round(int(format_info["bit_rate"]) / 1000)
+                    if format_info.get("bit_rate") else None
+                ),
+                "profile": str(stream.get("profile") or "") or None,
+                "pixelFormat": str(stream.get("pix_fmt") or "").lower() or None,
+                "fieldOrder": str(stream.get("field_order") or "").lower() or None,
+                "frameRate": frame_rate,
+                "rotation": next((int(item["rotation"]) for item in stream.get("side_data_list") or [] if item.get("rotation")), 0),
+                "audioCodec": str(audio_stream.get("codec_name") or "").lower() or None,
+                "audioChannels": int(audio_stream.get("channels") or 0) or None,
+            }
+    except (subprocess.TimeoutExpired, FileNotFoundError, ValueError, json.JSONDecodeError):
+        pass
+    return {
+        "width": None,
+        "height": None,
+        "duration": None,
+        "codec": None,
+        "videoBitrateKbps": None,
+        "bitrateKbps": None,
+        "profile": None,
+        "pixelFormat": None,
+        "fieldOrder": None,
+        "frameRate": None,
+        "audioCodec": None,
+        "audioChannels": None,
+    }
+
+
+def get_media_info(file_path: Path, extension: str) -> dict:
+    """Get media dimensions and duration."""
+    ext = extension.lower()
+    if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        try:
+            width, height = get_image_dimensions(file_path)
+            return {"width": width, "height": height, "duration": None}
+        except Exception:
+            return {"width": None, "height": None, "duration": None}
+    elif ext in (".webm", ".mp4"):
+        return get_video_info(file_path)
+    return {"width": None, "height": None, "duration": None}

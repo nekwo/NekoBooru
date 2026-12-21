@@ -99,7 +99,7 @@ a = Analysis(
         'app.routers.comments',
         'app.routers.settings',
         'app.services',
-        'app.services.media',
+        'app.media',
         'app.services.search',
     ],
     hookspath=[],
