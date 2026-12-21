@@ -27,7 +27,7 @@ ones below it.
 | 7 | `ai` | taggers, tagging jobs, stored analysis, AI runtime install | core, models, accounts, media, boorus, tags |
 | 8 | `library` | posts, search, similarity, pools, notes, comments | core, models, accounts, media, boorus, tags, ai |
 | 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, ai, library |
-| 10 | `sync` | change log, pull and push | core, models, accounts, media, tags |
+| 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
 | 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, ai |
 | 12 | `web` | serving the built frontend | core, accounts |
 | - | `main.py`, `startup.py` | wiring only | everything |
@@ -37,7 +37,7 @@ flowchart TD
   main[main.py and startup.py] --> web & system & sync & uploads
   uploads --> library
   library --> ai
-  sync --> tags & media
+  sync --> library
   system --> ai
   ai --> tags & media
   tags --> boorus
@@ -123,12 +123,12 @@ light import does not load every route.
 | core | `settings`, `runtime_paths`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `dispose_engine` (new), `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling` |
 | models | the tables, `tag_detail_dict`, `ensure_default_categories` |
 | accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
-| media | `prefer_unshimmed_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload` (new, replaces writing to `upload_tokens`), `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
+| media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload` (new, replaces writing to `upload_tokens`), `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled` (new), `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `DANBOORU`, `DANBOORU_USER_AGENT`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
-| tags | `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
+| tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
 | ai | tagging: `tag_media`, `tag_media_async` (today `_tag_media_async`), `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
-| library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `run_backfill` |
-| uploads | `recover_and_cleanup`, `cleanup_loop` |
+| library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `phash_for_media`, `run_backfill` |
+| uploads | `recover_and_cleanup`, `cleanup_loop`, `stop_active_jobs` |
 | sync | `register_sync_listeners`, `backfill_sync_log_if_empty` |
 | system | `maybe_update_on_startup`, `restart_pending`, `exit_if_restarting`, `register_restart_handler`, `exit_when_server_stops`, `start_windows_tray` |
 | web | `install_frontend` (new) |
