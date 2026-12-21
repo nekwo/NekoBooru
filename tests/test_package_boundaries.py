@@ -1,7 +1,8 @@
-"""Backend packages may only import downwards (docs/backend-package-map.md).
+"""Backend packages only import downwards, and only through each other's door.
 
-The packages do not exist as folders yet, so PACKAGES says which one each module
-belongs to. A module without an entry of its own belongs to its parent's package.
+The order is docs/backend-package-map.md. Until every package has its folder,
+PACKAGES says which one each module belongs to; a module without an entry of its
+own belongs to its parent's package.
 """
 from __future__ import annotations
 
@@ -43,6 +44,8 @@ PACKAGES = {
 }
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
+# Packages that have their folder, so the rest may import only from their door.
+WITH_DOOR = {"core"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 
@@ -101,6 +104,18 @@ class PackageBoundaryTests(unittest.TestCase):
                 if target_package and ORDER.index(target_package) > ORDER.index(package):
                     upward.add((name, target))
         self.assertEqual(upward, set(), "a lower package imports a higher one")
+
+    def test_packages_are_entered_through_their_door(self):
+        modules = backend_modules()
+        past_the_door = set()
+        for name, path in modules.items():
+            source = path.read_text(encoding="utf-8-sig")
+            for target in imported_modules(name, source, path.name == "__init__.py", modules):
+                _, package, *inside = target.split(".") if target.count(".") else (target, "")
+                if package not in WITH_DOOR or not inside or package_of(name) == package:
+                    continue
+                past_the_door.add((name, target))
+        self.assertEqual(past_the_door, set(), "import from the package itself, not from a file inside it")
 
 
 if __name__ == "__main__":
