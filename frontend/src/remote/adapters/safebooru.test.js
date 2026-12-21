@@ -6,7 +6,6 @@ import {
   SAFEBOORU_MAX_PAGE,
   normalizeSafebooruPost,
   safebooruAdapter,
-  safebooruSafety,
   safebooruUrls,
 } from './safebooru.js'
 
@@ -167,7 +166,6 @@ describe('rating mapping', () => {
     ['explicit', 'unsafe'], ['e', 'unsafe'], ['Explicit', 'unsafe'],
     ['', 'safe'], [undefined, 'safe'],
   ])('%s -> %s', (rating, safety) => {
-    expect(safebooruSafety(rating)).toBe(safety)
     expect(normalizeSafebooruPost({ ...fixture.posts[0], rating }).safety).toBe(safety)
   })
 })

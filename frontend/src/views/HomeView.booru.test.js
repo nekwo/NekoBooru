@@ -149,13 +149,19 @@ describe('HomeView with booru search switched off', () => {
     expect(wrapper.get('.home-view').html()).toMatchSnapshot()
   })
 
-  it('ignores saved booru sources and leaves the URL alone', async () => {
-    const baseline = (await mountHome()).wrapper.get('.home-view').html()
-    document.body.innerHTML = ''
+  it('shows no booru UI and asks no booru, even with booru sources saved', async () => {
+    const searches = Object.values(hoisted.adapters).map((adapter) => vi.spyOn(adapter, 'search'))
     const { wrapper, router } = await mountHome({ sources: ['danbooru'], layout: 'interleaved' })
-    expect(wrapper.get('.home-view').html()).toBe(baseline)
+    await wrapper.get('.select-toggle').trigger('click')
+    await wrapper.findAll('.batch-header button').find((b) => b.text() === 'Select page').trigger('click')
+    expect(batchTitle(wrapper)).toBe('3 selected')
+    for (const booruUi of ['.booru-results', '.remote-section', '.library-section-header', '.import-card']) {
+      expect(wrapper.find(booruUi).exists(), booruUi).toBe(false)
+    }
+    expect(wrapper.get('select[aria-label="Posts per page"]').text()).not.toContain('Default')
     expect(router.currentRoute.value.query).toEqual({})
     expect(globalThis.fetch.mock.calls[0][0]).toContain('&limit=42&')
+    for (const search of searches) expect(search).not.toHaveBeenCalled()
   })
 })
 

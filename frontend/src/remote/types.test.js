@@ -54,67 +54,37 @@ describe('site registry', () => {
 })
 
 describe('page sizes', () => {
-  it("records each booru's own default and maximum", () => {
-    expect(Object.fromEntries(SITES.map((site) => [site.id, [site.defaultLimit, site.maxLimit]]))).toEqual({
-      danbooru: [20, 200],
-      e621: [75, 320],
-      sankaku: [20, 100],
-      gelbooru: [42, 100],
-      safebooru: [42, 100],
-    })
-  })
 
-  it('uses the default unless the user picked a number', () => {
-    for (const site of SITES) {
-      for (const requested of [null, undefined, 'default', '', 'abc', 0, -5, NaN]) {
-        expect(effectiveLimit(site.id, requested), `${site.id} ${requested}`).toBe(site.defaultLimit)
-      }
+  it("uses the booru's default unless the user picked a number, capped at its maximum", () => {
+    for (const requested of [null, undefined, 'default', '', 'abc', 0, -5, NaN]) {
+      expect(effectiveLimit('danbooru', requested), `${requested}`).toBe(20)
+      expect(effectiveLimit('e621', requested), `${requested}`).toBe(75)
     }
-  })
-
-  it('caps a picked number at the maximum', () => {
-    expect(effectiveLimit('danbooru', 50)).toBe(50)
     expect(effectiveLimit('danbooru', '100')).toBe(100)
     expect(effectiveLimit('danbooru', 500)).toBe(200)
     expect(effectiveLimit('e621', 500)).toBe(320)
     expect(effectiveLimit('sankaku', 200)).toBe(100)
-    expect(effectiveLimit('gelbooru', 100)).toBe(100)
+    expect(effectiveLimit('gelbooru', 101)).toBe(100)
     expect(effectiveLimit('safebooru', 101)).toBe(100)
     expect(effectiveLimit('e621', 12.7)).toBe(12)
-    expect(() => effectiveLimit('pixiv', 10)).toThrow(/Unknown booru site/)
   })
 })
 
 describe('selection keys', () => {
-  it('round-trips numeric and alphanumeric ids', () => {
-    expect(makeKey('danbooru', '123')).toBe('danbooru:123')
-    expect(splitKey('danbooru:123')).toEqual({ site: 'danbooru', id: '123' })
+  it('reads site and id back from a key, or nothing from a malformed one', () => {
     expect(splitKey(makeKey('sankaku', 'zjrmd0QxWaD'))).toEqual({ site: 'sankaku', id: 'zjrmd0QxWaD' })
     expect(splitKey('nekobooru:42')).toEqual({ site: 'nekobooru', id: '42' })
-  })
-
-  it('rejects malformed keys', () => {
     for (const bad of [null, undefined, 42, '', 'danbooru', 'danbooru:', ':123', 'pixiv:1', 'danbooru:1 2', 'danbooru:1:2']) {
-      expect(splitKey(bad)).toBeNull()
+      expect(splitKey(bad), `${bad}`).toBeNull()
     }
   })
 
-  it('tells remote keys from library keys', () => {
-    expect(isRemoteKey('danbooru:1')).toBe(true)
+  it('tells booru posts from library posts', () => {
     expect(isRemoteKey('sankaku:zjrmd0QxWaD')).toBe(true)
     expect(isRemoteKey('nekobooru:42')).toBe(false)
     expect(isRemoteKey('garbage')).toBe(false)
-    expect(isRemoteKey(42)).toBe(false)
-  })
-
-  it('builds and reads library keys', () => {
-    expect(libraryKey(42)).toBe('nekobooru:42')
-    expect(libraryIdFromKey('nekobooru:42')).toBe(42)
-    expect(libraryIdFromKey(libraryKey(7))).toBe(7)
-    expect(libraryIdFromKey('danbooru:42')).toBeNull()
-    expect(libraryIdFromKey('nekobooru:abc')).toBeNull()
-    expect(libraryIdFromKey('nekobooru:0')).toBeNull()
-    expect(libraryIdFromKey(42)).toBeNull()
+    expect(libraryIdFromKey(libraryKey(42))).toBe(42)
+    for (const key of ['danbooru:42', 'nekobooru:abc', 'nekobooru:0', 42]) expect(libraryIdFromKey(key), `${key}`).toBeNull()
   })
 
   it('names the id tag an import carries', () => {

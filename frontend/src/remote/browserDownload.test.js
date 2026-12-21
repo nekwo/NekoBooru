@@ -56,13 +56,13 @@ describe('import queue with a browser-downloading adapter', () => {
 
   it('uploads the bytes the browser downloaded instead of asking the backend to fetch', async () => {
     const client = api()
-    const file = new File([new Uint8Array([1])], 'abc.png', { type: 'image/png' })
-    const adapters = { danbooru: { refresh: async (p) => p, download: vi.fn(async () => file) } }
+    vi.stubGlobal('fetch', vi.fn(async () => fileResponse([1, 2, 3])))
+    const adapters = { danbooru: { ...danbooruAdapter, refresh: async (p) => p } }
     const queue = useImportQueue({ api: client, adapters, inLibrary })
     queue.enqueue([post()])
     await queue.start()
-    expect(adapters.danbooru.download).toHaveBeenCalledTimes(1)
-    expect(client.uploadFile).toHaveBeenCalledWith(file)
+    vi.unstubAllGlobals()
+    expect(client.uploadFile.mock.calls[0][0]).toMatchObject({ name: 'abc.png', size: 3 })
     expect(client.fetchFromUrl).not.toHaveBeenCalled()
     expect(client.createPost.mock.calls[0][0]).toMatchObject({ contentToken: 'browser' })
   })
@@ -76,9 +76,5 @@ describe('import queue with a browser-downloading adapter', () => {
     expect(client.uploadFile).not.toHaveBeenCalled()
     expect(client.fetchFromUrl).toHaveBeenCalledTimes(1)
     expect(client.createPost.mock.calls[0][0]).toMatchObject({ contentToken: 'backend' })
-  })
-
-  it('is what the Danbooru adapter does', () => {
-    expect(typeof danbooruAdapter.download).toBe('function')
   })
 })

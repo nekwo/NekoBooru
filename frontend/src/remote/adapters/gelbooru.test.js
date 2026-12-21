@@ -229,13 +229,18 @@ describe('relay errors', () => {
     expect(await caught(failingApi(503, 'Service Unavailable'))).toMatchObject({ kind: 'throttled', status: 503 })
   })
 
-  it('credentials, disabled, bad parameters, upstream and network', async () => {
-    const credentials = await caught(failingApi(400, { code: 'gelbooru_credentials_missing', message: 'Gelbooru rejected the saved API credentials' }, 'Gelbooru rejected the saved API credentials'))
-    expect(credentials).toMatchObject({ kind: 'credentials', status: 400, message: 'Gelbooru rejected the saved API credentials' })
-    expect(await caught(failingApi(403, { code: 'booru_search_disabled', message: 'Booru search is disabled' }))).toMatchObject({ kind: 'disabled', status: 403 })
-    expect(await caught(failingApi(400, 'page must be between 1 and 500'))).toMatchObject({ kind: 'query', status: 400 })
-    expect(await caught(failingApi(502, { code: 'upstream_error', message: 'Gelbooru returned HTTP 500' }))).toMatchObject({ kind: 'upstream', status: 502 })
-    expect(await caught(failingApi(403, 'Admin only'))).toMatchObject({ kind: 'upstream', status: 403 })
+  it('tells missing credentials, a switched-off search, a bad query and an outage apart', async () => {
+    const message = 'Gelbooru rejected the saved API credentials'
+    const cases = [
+      [400, { code: 'gelbooru_credentials_missing', message }, { kind: 'credentials', message }],
+      [403, { code: 'booru_search_disabled', message: 'Booru search is disabled' }, { kind: 'disabled' }],
+      [400, 'page must be between 1 and 500', { kind: 'query' }],
+      [502, { code: 'upstream_error', message: 'Gelbooru returned HTTP 500' }, { kind: 'upstream' }],
+      [403, 'Admin only', { kind: 'upstream' }],
+    ]
+    for (const [status, detail, expected] of cases) {
+      expect(await caught(failingApi(status, detail, detail.message))).toMatchObject({ status, ...expected })
+    }
     const offline = await caught({ searchGelbooru: vi.fn(async () => { throw new ApiError('Backend server is not running.', { kind: 'network' }) }) })
     expect(offline).toMatchObject({ kind: 'network', status: null })
   })

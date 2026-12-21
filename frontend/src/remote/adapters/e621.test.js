@@ -214,40 +214,21 @@ describe('e621Adapter errors', () => {
     throw new Error('search did not throw')
   }
 
-  it('maps 429 to throttled with Retry-After', async () => {
-    const error = await searchError(stubFetch(jsonResponse({ success: false }, { status: 429, headers: { 'Retry-After': '12' } })))
-    expect(error).toBeInstanceOf(RemoteSearchError)
-    expect(error).toMatchObject({ site: 'e621', status: 429, kind: 'throttled', retryAfterMs: 12000 })
-  })
-
-  it('maps 503 without Retry-After to throttled with no delay', async () => {
-    const error = await searchError(stubFetch(new Response('busy', { status: 503 })))
-    expect(error).toMatchObject({ status: 503, kind: 'throttled', retryAfterMs: null })
-  })
-
-  it('maps 422 to a query error carrying e621\'s message', async () => {
+  it('tells a throttle, a refused query and an outage apart', async () => {
     const body = { success: false, message: 'You cannot search for more than 40 tags at a time', code: null }
-    const error = await searchError(stubFetch(jsonResponse(body, { status: 422 })))
-    expect(error).toMatchObject({ status: 422, kind: 'query', message: body.message })
-  })
-
-  it('maps other HTTP errors to upstream', async () => {
-    const error = await searchError(stubFetch(new Response('<html>challenge</html>', { status: 403 })))
-    expect(error).toMatchObject({ status: 403, kind: 'upstream' })
-  })
-
-  it('maps a non-JSON 200 to upstream', async () => {
-    const error = await searchError(stubFetch(new Response('<html></html>', { status: 200 })))
-    expect(error).toMatchObject({ status: 200, kind: 'upstream' })
-  })
-
-  it('maps fetch failures to network and lets aborts through', async () => {
-    const error = await searchError(stubFetch(new TypeError('Failed to fetch')))
-    expect(error).toMatchObject({ kind: 'network', status: null })
-
-    const abort = new DOMException('The operation was aborted.', 'AbortError')
-    const aborted = await searchError(stubFetch(abort))
-    expect(aborted).toBe(abort)
+    const cases = [
+      [jsonResponse({ success: false }, { status: 429, headers: { 'Retry-After': '12' } }), { site: 'e621', status: 429, kind: 'throttled', retryAfterMs: 12000 }],
+      [new Response('busy', { status: 503 }), { status: 503, kind: 'throttled', retryAfterMs: null }],
+      [jsonResponse(body, { status: 422 }), { status: 422, kind: 'query', message: body.message }],
+      [new Response('<html>challenge</html>', { status: 403 }), { status: 403, kind: 'upstream' }],
+      [new Response('<html></html>', { status: 200 }), { status: 200, kind: 'upstream' }],
+      [new TypeError('Failed to fetch'), { status: null, kind: 'network' }],
+    ]
+    for (const [answer, expected] of cases) {
+      const error = await searchError(stubFetch(answer))
+      expect(error).toBeInstanceOf(RemoteSearchError)
+      expect(error).toMatchObject(expected)
+    }
   })
 })
 

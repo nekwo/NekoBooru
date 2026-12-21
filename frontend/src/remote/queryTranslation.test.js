@@ -99,10 +99,9 @@ describe('translateQuery: sort', () => {
 describe('translateQuery: terms', () => {
   it('passes plain tags, negations and wildcards everywhere, as typed', () => {
     for (const site of SITES) {
-      expect(terms(site, 'Cat_Ears'), site).toEqual(['Cat_Ears'])
-      expect(terms(site, '-dog'), site).toEqual(['-dog'])
-      expect(terms(site, 'miyu_*'), site).toEqual(['miyu_*'])
-      expect(terms(site, '*_(blue_archive)'), site).toEqual(['*_(blue_archive)'])
+      for (const term of ['Cat_Ears', '-dog', 'miyu_*', '*_(blue_archive)', 're:zero_kara_hajimeru_isekai_seikatsu', '-re:zero', ':d', '1afe4a4b']) {
+        expect(terms(site, term), `${site} ${term}`).toEqual([term])
+      }
     }
   })
 
@@ -117,7 +116,8 @@ describe('translateQuery: terms', () => {
   })
 
   it("sends the library's OR group as ~terms", () => {
-    expect(terms('e621', 'cat OR dog')).toEqual(['~cat', '~dog'])
+    expect(terms('e621', 'cat OR dog solo')).toEqual(['solo', '~cat', '~dog'])
+    expect(terms('e621', 'OR cat')).toEqual(['OR', 'cat'])
     expect(translateQuery('gelbooru', 'cat OR dog solo', { safety: ALL }).ignored).toEqual(['cat', 'dog'])
   })
 

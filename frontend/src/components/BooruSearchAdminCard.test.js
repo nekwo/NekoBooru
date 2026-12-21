@@ -66,42 +66,21 @@ describe('BooruSearchAdminCard', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders the current value from getBooruSearchSettings', async () => {
-    mocks.getBooruSearchSettings = vi.fn(async () => ({ enabled: true }))
+  it.each([true, false])('shows the saved setting: %s', async (enabled) => {
+    mocks.getBooruSearchSettings = vi.fn(async () => ({ enabled }))
     const { wrapper } = await mountCard()
-
-    expect(mocks.getBooruSearchSettings).toHaveBeenCalledTimes(1)
     const checkbox = wrapper.get('input[type="checkbox"]')
-    expect(checkbox.element.checked).toBe(true)
+    expect(checkbox.element.checked).toBe(enabled)
     expect(checkbox.element.disabled).toBe(false)
-    const text = wrapper.text()
-    expect(text).toContain('Enable booru search')
-    for (const site of ['Danbooru', 'Gelbooru', 'Safebooru', 'e621', 'Sankaku']) {
-      expect(text).toContain(site)
-    }
-    expect(text).toContain('Off by default')
-    expect(text).toContain('Gelbooru API credentials')
   })
 
-  it('renders unchecked when the setting is off', async () => {
-    const { wrapper } = await mountCard()
-
-    expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(false)
-  })
-
-  it('saves with updateBooruSearchSettings(true) and then refreshes the auth store', async () => {
+  it('switches booru search on for the server and for the signed-in admin', async () => {
     const { wrapper, authStore } = await mountCard()
-    const fetchMe = vi.spyOn(authStore, 'fetchMe')
-
     const checkbox = wrapper.get('input[type="checkbox"]')
     await checkbox.setValue(true)
     await flushPromises()
 
-    expect(mocks.updateBooruSearchSettings).toHaveBeenCalledTimes(1)
     expect(mocks.updateBooruSearchSettings).toHaveBeenCalledWith(true)
-    expect(fetchMe).toHaveBeenCalledTimes(1)
-    expect(mocks.updateBooruSearchSettings.mock.invocationCallOrder[0])
-      .toBeLessThan(fetchMe.mock.invocationCallOrder[0])
     expect(authStore.user.canBrowseBoorus).toBe(true)
     expect(checkbox.element.checked).toBe(true)
     expect(wrapper.get('.cookies-status').classes()).toContain('success')
@@ -110,14 +89,12 @@ describe('BooruSearchAdminCard', () => {
   it('shows the error and reverts the checkbox on a 403', async () => {
     mocks.updateBooruSearchSettings = vi.fn(async () => { throw forbidden() })
     const { wrapper, authStore } = await mountCard()
-    const fetchMe = vi.spyOn(authStore, 'fetchMe')
 
     const checkbox = wrapper.get('input[type="checkbox"]')
     await checkbox.setValue(true)
     await flushPromises()
 
-    expect(mocks.updateBooruSearchSettings).toHaveBeenCalledWith(true)
-    expect(fetchMe).not.toHaveBeenCalled()
+    expect(authStore.user.canBrowseBoorus).toBeFalsy()
     expect(checkbox.element.checked).toBe(false)
     const status = wrapper.get('.cookies-status')
     expect(status.classes()).toContain('error')

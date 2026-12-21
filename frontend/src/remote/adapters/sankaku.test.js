@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fixture from '../fixtures/sankaku.json'
 import { RemoteSearchError } from '../types.js'
-import { HIDDEN_MESSAGE, normalizeSankakuPost, sankakuAdapter, sankakuSafety, tagPostCount, thumbExpiresAt } from './sankaku.js'
+import { HIDDEN_MESSAGE, normalizeSankakuPost, sankakuAdapter, sankakuSafety } from './sankaku.js'
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 const ALL = { safety: { safe: true, sketchy: true, unsafe: true }, sort: 'date', order: 'desc' }
@@ -274,8 +274,6 @@ describe('sankakuAdapter total estimate', () => {
   it("estimates a one-tag query from the matching tag row's post_count", async () => {
     const result = await sankakuAdapter.search({ query: 'Azur_Lane', options: ALL, fetch: stubFetch(jsonResponse(withCounts())) })
     expect(result).toMatchObject({ total: 151234, totalIsEstimate: true })
-    expect(tagPostCount(withCounts().data, 'azur_lane')).toBe(151234)
-    expect(tagPostCount(withCounts().data, 'labcoat')).toBeNull()
   })
 
   it('leaves the total unknown for anything but a single plain tag', async () => {
@@ -323,11 +321,10 @@ describe('sankakuAdapter name mapping', () => {
 describe('sankakuAdapter thumbnail expiry', () => {
   const thumb = fixture.keyset.data[0].preview_url
 
-  it("reads the signed preview URL's expiry", () => {
-    expect(thumbExpiresAt(thumb)).toBe(1791872997 * 1000)
-    expect(thumbExpiresAt('https://v.sankakucomplex.com/data/preview/a.jpg')).toBeNull()
+  it('knows when a signed preview URL has expired', () => {
     expect(sankakuAdapter.thumbExpired({ thumbUrl: thumb }, 1791872997 * 1000 - 1)).toBe(false)
     expect(sankakuAdapter.thumbExpired({ thumbUrl: thumb }, 1791872997 * 1000)).toBe(true)
+    expect(sankakuAdapter.thumbExpired({ thumbUrl: 'https://v.sankakucomplex.com/data/preview/a.jpg' }, 1791872997 * 1000)).toBe(false)
   })
 
   it('fetches a fresh signed thumbnail for a post', async () => {

@@ -109,7 +109,7 @@ describe('booru import rules shared fixture', () => {
       expect(api.restorePost.mock.calls).toEqual(entry.restored ? [[entry.duplicate.postId]] : [])
       expect(api.updatePost).toHaveBeenCalledTimes(1)
       expect(api.updatePost.mock.calls[0]).toEqual([entry.duplicate.postId, entry.expected])
-      expect(queue.items[0].status).toBe('done')
+      expect(queue.items[0]).toMatchObject({ status: 'done', duplicate: true, postId: entry.duplicate.postId })
     })
   }
 
