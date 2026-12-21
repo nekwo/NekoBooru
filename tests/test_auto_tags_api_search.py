@@ -64,16 +64,10 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertEqual(added["categoryColor"], rows[0]["categoryColor"] and added["categoryColor"])
         self.assertTrue(added["categoryColor"].startswith("#"))
 
-    def test_remote_suggestions_stay_out_of_plain_autocomplete(self):
-        from unittest.mock import patch
-
-        self._upload_image_post(tags=["plain_probe_local"])
-        self._set_auto_tag_settings(booruSuggestEnabled=True)
-        with patch("app.services.booru_suggest.suggest_tags") as suggest:
-            response = self.client.get("/api/tags/autocomplete", params={"q": "plain_probe"})
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual([row["name"] for row in response.json()], ["plain_probe_local"])
-        suggest.assert_not_called()
+        # Only a caller that asks for them gets them.
+        with patch("app.services.booru_suggest.suggest_tags", new=AsyncMock(return_value=remote)):
+            plain = self.client.get("/api/tags/autocomplete", params={"q": "suggest_probe"}).json()
+        self.assertEqual([row["name"] for row in plain], ["suggest_probe_local"])
 
     def test_saved_qwen_analysis_powers_semantic_search(self):
         post = self._upload_image_post(tags=["ordinary_tag"], safety="safe")
@@ -240,6 +234,32 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertEqual(search.status_code, 200, search.text)
         self.assertEqual(search.json()["total"], 1)
         self.assertEqual(search.json()["results"][0]["id"], post["id"])
+
+    def test_an_anime_scene_match_is_saved_and_searchable(self):
+        post = self._upload_image_post(tags=["ordinary_tag"])
+        description = "Even the Student Council Has Its Holes, Season 1, Episode 1, at 00:09:32"
+
+        def save(kind, model):
+            evidence = {
+                "kind": kind,
+                "modelId": kind,
+                "parsed": {"summary": description, "rationale": description, "tags": ["season_1", "s01e01"]},
+                "raw": "Even.the.Student.Council.S01E01.720p.mkv",
+            }
+            return self.client.post(
+                f"/api/posts/{post['id']}/ai-analysis", json={"suggestion": {"model": model, "evidence": evidence}}
+            ).json()
+
+        # A tagger that describes nothing is not stored as a description.
+        self.assertEqual(save("wd", "WD")["saved"], 0)
+        [row] = save("trace_moe", "trace.moe")["results"]
+        self.assertEqual((row["modelId"], row["modelName"]), ("trace_moe", "trace.moe"))
+        self.assertEqual(row["summary"], description)
+        self.assertEqual(row["semanticTags"], ["season_1", "s01e01"])
+
+        self._set_auto_tag_settings(semanticSearchEnabled=True)
+        found = self.client.get("/api/posts", params={"q": "s01e01"}).json()
+        self.assertEqual([item["id"] for item in found["results"]], [post["id"]])
 
     def test_autocomplete_prefers_word_boundary_prefix_over_compound_prefix(self):
         prefix = f"cowrank_{time.time_ns()}"

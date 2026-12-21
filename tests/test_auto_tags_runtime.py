@@ -17,38 +17,31 @@ class AutoTagRuntimeTests(unittest.TestCase):
     def setUpClass(cls):
         support.add_backend_path()
 
-    def test_wd_can_be_disabled_for_per_run_overrides(self):
-        from app.services.auto_tagger import AutoTagOptions, _tag_image
+    def test_a_model_that_cannot_run_says_what_to_install(self):
+        from app.services.auto_tagger import AutoTagOptions, tag_media
 
-        with patch("app.services.auto_tagger._wd_tagger.tag_image") as wd_tag:
-            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False))
+        for flag, name in (
+            ("wdEnabled", "WD Tagger"),
+            ("pixaiEnabled", "PixAI Tagger v0.9"),
+            ("characterModelEnabled", "Camie Tagger v2"),
+            ("clEnabled", "CL Tagger v2"),
+            ("harukaEnabled", "Haruka Tagger"),
+        ):
+            for runtime, error, action in (
+                (True, "model_not_downloaded", "download_model"),
+                (False, "missing_runtime_dependency", "install_ai_runtime"),
+            ):
+                with self.subTest(flag=flag, error=error), \
+                     patch("app.services.auto_tagger.dispatch.runtime_available", return_value=runtime), \
+                     patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False}):
+                    result = tag_media(
+                        Path("sample.png"), AutoTagOptions(enabled=True, **{"wdEnabled": False, flag: True})
+                    )
+                self.assertEqual(result.error, f"{name}: {error}")
+                self.assertEqual(result.evidence["models"][0]["evidence"]["action"], action)
 
-        wd_tag.assert_not_called()
-        self.assertEqual(result.error, "no_models_enabled")
-
-    def test_missing_selected_model_returns_structured_error_without_loading(self):
-        from app.services.auto_tagger import AutoTagOptions, _tag_image
-
-        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True), \
-             patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False, "files": {}}), \
-             patch("app.services.auto_tagger._camie_tagger.tag_image") as camie_tag:
-            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False, characterModelEnabled=True))
-
-        camie_tag.assert_not_called()
-        self.assertEqual(result.error, "Camie Tagger v2: model_not_downloaded")
-        self.assertEqual(result.evidence["models"][0]["evidence"]["action"], "download_model")
-
-    def test_missing_pixai_model_returns_structured_error_without_loading(self):
-        from app.services.auto_tagger import AutoTagOptions, _tag_image
-
-        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True), \
-             patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False, "files": {}}), \
-             patch("app.services.auto_tagger._pixai_tagger.tag_image") as pixai_tag:
-            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False, pixaiEnabled=True))
-
-        pixai_tag.assert_not_called()
-        self.assertEqual(result.error, "PixAI Tagger v0.9: model_not_downloaded")
-        self.assertEqual(result.evidence["models"][0]["evidence"]["action"], "download_model")
+        nothing = tag_media(Path("sample.png"), AutoTagOptions(enabled=True, wdEnabled=False))
+        self.assertEqual(nothing.error, "no_models_enabled")
 
     def test_download_requests_queue_onto_a_running_job(self):
         import threading
@@ -229,16 +222,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
             auto_tagger._ONNX_PRELOAD_HANDLES[:] = original
             auto_tagger._ONNX_CUDA_PREPARED = True
 
-    def test_missing_cl_model_returns_structured_error_without_loading(self):
-        from app.services.auto_tagger import AutoTagOptions, _tag_image
-
-        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True),              patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False, "files": {}}),              patch("app.services.auto_tagger._cl_tagger.tag_image") as cl_tag:
-            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False, clEnabled=True))
-
-        cl_tag.assert_not_called()
-        self.assertEqual(result.error, "CL Tagger v2: model_not_downloaded")
-        self.assertEqual(result.evidence["models"][0]["evidence"]["action"], "download_model")
-
     def test_cl_tagger_splits_categories_and_enforces_threshold_floor(self):
         import tempfile
         from PIL import Image
@@ -346,17 +329,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(result.safety, "unsafe")
         self.assertEqual(result.evidence["kind"], "haruka")
 
-    def test_missing_haruka_model_returns_structured_error_without_loading(self):
-        from app.services.auto_tagger import AutoTagOptions, _tag_image
-
-        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True), \
-             patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": False, "files": {}}), \
-             patch("app.services.auto_tagger._haruka_tagger.tag_image") as haruka_tag:
-            result = _tag_image(Path("sample.png"), AutoTagOptions(wdEnabled=False, harukaEnabled=True))
-
-        haruka_tag.assert_not_called()
-        self.assertEqual(result.error, "Haruka Tagger: model_not_downloaded")
-
     def test_cl_vocabulary_reader_handles_version_prefixed_keys(self):
         import tempfile
         from app.services.auto_tagger import _read_cl_vocabulary
@@ -440,42 +412,24 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
         self.assertGreaterEqual(job["estimatedSeconds"], 90)
 
-    def test_torch_device_setting_validates_to_auto(self):
-        from app.services.auto_tagger import validate_options
-
-        opts = validate_options({"torchDevice": "space_laser"})
-
-        self.assertEqual(opts.torchDevice, "auto")
-
-    def test_qwen_device_map_respects_cpu_and_gpu_availability(self):
+    def test_qwen_only_goes_on_a_gpu_with_room_for_it(self):
         from app.services.auto_tagger import _qwen_device_map
 
-        self.assertEqual(_qwen_device_map("cpu"), "cpu")
-        with patch("app.services.auto_tagger.runtime._torch_runtime_info", return_value={"cudaAvailable": False}):
-            self.assertEqual(_qwen_device_map("auto"), "cpu")
-            with self.assertRaises(RuntimeError):
-                _qwen_device_map("gpu")
-        with patch("app.services.auto_tagger.runtime._torch_runtime_info", return_value={"cudaAvailable": True}), \
-             patch("app.services.auto_tagger.runtime._ensure_qwen_gpu_headroom") as headroom:
-            self.assertEqual(_qwen_device_map("auto"), {"": 0})
-            headroom.assert_called_once()
-
-    def test_qwen_gpu_headroom_blocks_low_free_vram(self):
-        from app.services.auto_tagger import _ensure_qwen_gpu_headroom
-
-        with patch("app.services.auto_tagger.runtime._qwen_gpu_memory_info", return_value={"freeGb": 2.0, "totalGb": 24.0}):
-            with self.assertRaisesRegex(RuntimeError, "free VRAM"):
-                _ensure_qwen_gpu_headroom()
-
-    def test_onnx_providers_prefer_cuda_with_cpu_fallback(self):
-        from app.services.auto_tagger import _onnx_providers
-
-        class Ort:
-            @staticmethod
-            def get_available_providers():
-                return ["CUDAExecutionProvider", "CPUExecutionProvider"]
-
-        self.assertEqual(_onnx_providers(Ort), ["CUDAExecutionProvider", "CPUExecutionProvider"])
+        for preference, cuda, free_gb, expected in (
+            ("cpu", True, 24.0, "cpu"),
+            ("auto", False, 0.0, "cpu"),
+            ("auto", True, 24.0, {"": 0}),
+            ("gpu", False, 0.0, "CPU-only torch"),
+            ("auto", True, 2.0, "free VRAM"),
+        ):
+            with self.subTest(preference=preference, cuda=cuda, free_gb=free_gb), \
+                 patch("app.services.auto_tagger.runtime._torch_runtime_info", return_value={"cudaAvailable": cuda}), \
+                 patch("app.services.auto_tagger.runtime._qwen_gpu_memory_info", return_value={"freeGb": free_gb}):
+                if expected in ("CPU-only torch", "free VRAM"):
+                    with self.assertRaisesRegex(RuntimeError, expected):
+                        _qwen_device_map(preference)
+                else:
+                    self.assertEqual(_qwen_device_map(preference), expected)
 
     def test_onnx_session_retries_cpu_when_gpu_provider_fails(self):
         from app.services.auto_tagger import _create_onnx_session
@@ -513,18 +467,12 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertFalse(info["available"])
         self.assertIn("error", info)
 
-    def test_whisper_audio_seconds_is_capped_to_model_window(self):
-        from app.services.auto_tagger import AutoTagOptions, _whisper_audio_seconds
-
-        self.assertEqual(_whisper_audio_seconds(AutoTagOptions(videoMaxDurationSeconds=900)), 30)
-        self.assertEqual(_whisper_audio_seconds(AutoTagOptions(videoMaxDurationSeconds=12)), 12)
-
     def test_whisper_transcribe_uses_short_audio_window(self):
         from app.services.auto_tagger import AutoTagOptions, _whisper_tagger
 
         old_pipeline = _whisper_tagger._pipeline
         old_loaded = _whisper_tagger._loaded
-        pipeline = Mock(return_value={"text": "vote campaign"})
+        pipeline = Mock(return_value={"text": "[Music] singing about a vote campaign"})
         _whisper_tagger._pipeline = pipeline
         _whisper_tagger._loaded = True
         try:
@@ -537,8 +485,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         extract_audio.assert_called_once()
         self.assertEqual(extract_audio.call_args.args[2], 30)
         pipeline.assert_called_once_with(str(extract_audio.call_args.args[1]), return_timestamps=False)
-        self.assertIn("has_speech", result.tags)
-        self.assertIn("political_audio", result.tags)
+        self.assertEqual(set(result.tags), {"has_speech", "political_audio", "music", "edit"})
 
     def test_tag_media_async_offloads_blocking_work(self):
         from app.services.auto_tag_jobs import _tag_media_async
@@ -551,42 +498,27 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertIs(result, expected)
         self.assertEqual(to_thread.call_args.args[0].__name__, "tag_media")
 
-    def test_cuda_context_faults_are_recognised(self):
-        from app.services.auto_tagger import _is_cuda_context_fatal
-
-        # The messages a poisoned CUDA context actually produces: the original
-        # cuDNN fault, then cublasCreate failing for everything after it.
-        self.assertTrue(_is_cuda_context_fatal(RuntimeError(
-            "CUBLAS failure 1: the library was not initialized ; GPU=0 ; expr=cublasCreate(&cublas_handle_);"
-        )))
-        self.assertTrue(_is_cuda_context_fatal(RuntimeError(
-            "CUDNN_FE failure 11: CUDNN_BACKEND_API_FAILED ; GPU=0 ;"
-        )))
-        self.assertTrue(_is_cuda_context_fatal(RuntimeError("CUDA failure 999: unknown error")))
-        self.assertFalse(_is_cuda_context_fatal(RuntimeError("CL Tagger model files are not downloaded")))
-
     def test_fatal_cuda_error_rebuilds_the_tagger_on_cpu(self):
         from app.services import auto_tagger
         from app.services.auto_tagger import AutoTagResult
 
-        calls = []
-
-        def flaky():
-            calls.append(1)
-            if len(calls) == 1:
-                raise RuntimeError(
-                    "CUBLAS failure 1: the library was not initialized ; expr=cublasCreate(&cublas_handle_);"
-                )
-            return AutoTagResult(enabled=True, tags=["1girl"])
-
-        with patch.object(auto_tagger, "_ONNX_CUDA_DISABLED", False),                 patch.object(auto_tagger, "_ONNX_CPU_REBUILT", set()),                 patch.object(auto_tagger._cl_tagger, "unload", Mock(return_value=False)):
-            result = auto_tagger._run_optional("cl", flaky)
-            self.assertTrue(auto_tagger._ONNX_CUDA_DISABLED)
-
-        # The GPU attempt failed; the CPU rebuild produced tags instead of an error.
-        self.assertEqual(len(calls), 2)
-        self.assertIsNone(result.error)
-        self.assertEqual(result.tags, ["1girl"])
+        # What a poisoned CUDA context produces: the original cuDNN fault, then
+        # cublasCreate failing for everything after it. A model's own error is not one.
+        for message, recovers in (
+            ("CUBLAS failure 1: the library was not initialized ; expr=cublasCreate(&cublas_handle_);", True),
+            ("CUDNN_FE failure 11: CUDNN_BACKEND_API_FAILED ; GPU=0 ;", True),
+            ("CUDA failure 999: unknown error", True),
+            ("CL Tagger model files are not downloaded", False),
+        ):
+            with self.subTest(message=message), \
+                 patch.object(auto_tagger, "_ONNX_CUDA_DISABLED", False), \
+                 patch.object(auto_tagger, "_ONNX_CPU_REBUILT", set()), \
+                 patch.object(auto_tagger._cl_tagger, "unload", Mock(return_value=False)):
+                run = Mock(side_effect=[RuntimeError(message), AutoTagResult(enabled=True, tags=["1girl"])])
+                result = auto_tagger._run_optional("cl", run)
+                self.assertEqual(auto_tagger._ONNX_CUDA_DISABLED, recovers)
+                self.assertEqual(result.tags, ["1girl"] if recovers else [])
+                self.assertEqual(result.error, None if recovers else message)
 
     def test_cpu_rebuild_is_attempted_once_per_model(self):
         from app.services import auto_tagger

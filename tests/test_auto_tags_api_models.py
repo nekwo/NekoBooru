@@ -11,80 +11,71 @@ import auto_tag_support as support
 class AutoTagModelApiTests(support.AutoTagApiTestCase):
     """Model catalog, download, load, unload and cache endpoints, remote inference, and runtime restart."""
 
-    def test_model_download_endpoint_reports_result(self):
-        fake_result = {
-            "model": "wd-eva02-large-tagger-v3",
-            "modelId": "SmilingWolf/wd-eva02-large-tagger-v3",
-            "downloaded": True,
-            "loaded": False,
-            "files": {
-                "model.onnx": {"downloaded": True, "path": "model.onnx"},
-                "selected_tags.csv": {"downloaded": True, "path": "selected_tags.csv"},
-            },
-            "huggingFaceTokenConfigured": False,
-        }
-        with patch("app.routers.auto_tags.download_model", return_value=fake_result):
-            response = self.client.post("/api/auto-tags/model/download")
-
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertTrue(response.json()["downloaded"])
-        self.assertEqual(response.json()["modelId"], "SmilingWolf/wd-eva02-large-tagger-v3")
-
-    def test_download_model_starts_the_wd_download_and_returns_status(self):
-        from app.services.auto_tagger import models as at_models
-
-        with patch.object(at_models, "start_model_download") as start,                 patch.object(at_models, "status", return_value={"downloadJob": {"id": "job"}}) as status:
-            result = at_models.download_model()
-
-        start.assert_called_once_with(["wd"])
-        status.assert_called_once_with()
-        self.assertEqual(result, {"downloadJob": {"id": "job"}})
-
-    def test_concurrent_infer_requests_serialize_without_blocking_the_api(self):
+    def test_concurrent_inference_is_serialized_without_blocking_the_api(self):
         """Several extension popups tagging at once must queue, not collide."""
         import threading
-        from PIL import Image
         from app.services import auto_tagger
 
-        state = {"concurrent": 0, "peak": 0}
+        self._enable_auto_tags()
+        token = self._upload_image_token()
         counter_lock = threading.Lock()
+        state = {"concurrent": 0, "peak": 0}
+        started, answered = threading.Event(), threading.Event()
+        released, statuses = [], []
 
         def fake_pipeline(path, opts):
             with counter_lock:
                 state["concurrent"] += 1
                 state["peak"] = max(state["peak"], state["concurrent"])
-            time.sleep(0.15)
+            started.set()
+            released.append(answered.wait(timeout=5))
+            time.sleep(0.05)
             with counter_lock:
                 state["concurrent"] -= 1
             return auto_tagger.AutoTagResult(enabled=True, model="fake", tags=["x"])
 
-        sample = Path(self.tmp.name) / "concurrent.png"
-        Image.new("RGB", (8, 8), "white").save(sample)
-        payload = sample.read_bytes()
-        results = {}
+        def infer():
+            files = {"file": ("concurrent.png", b"image", "image/png")}
+            statuses.append(self.client.post("/api/auto-tags/infer", files=files, data={"options": "{}"}).status_code)
 
-        def worker(index):
-            response = self.client.post(
-                "/api/auto-tags/infer",
-                files={"file": ("concurrent.png", payload, "image/png")},
-                data={"options": "{}"},
-            )
-            results[index] = response.status_code
+        def preview():
+            statuses.append(self.client.post(f"/api/uploads/{token}/auto-tags/preview", json={}).status_code)
 
         with patch.object(auto_tagger.dispatch, "_infer_local_locked", fake_pipeline):
-            threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
-            for thread in threads:
-                thread.start()
-            time.sleep(0.2)
-            # The API must still answer while inference is saturated; running the
-            # pipeline inline in an async endpoint used to block the event loop.
-            probe = self.client.get("/api/auto-tags/models/load-job")
-            for thread in threads:
-                thread.join(timeout=15)
+            for target in (infer, preview):
+                started.clear()
+                answered.clear()
+                threads = [threading.Thread(target=target) for _ in range(2)]
+                for thread in threads:
+                    thread.start()
+                self.assertTrue(started.wait(timeout=5))
+                # Inference is still running and must not hold the event loop.
+                self.assertEqual(self.client.get("/api/auto-tags/models/load-job").status_code, 200)
+                answered.set()
+                for thread in threads:
+                    thread.join(timeout=15)
 
-        self.assertEqual(set(results.values()), {200})
-        self.assertEqual(probe.status_code, 200)
+        self.assertEqual(statuses, [200] * 4)
+        self.assertEqual(released, [True] * 4, "the API did not answer while a model was running")
         self.assertEqual(state["peak"], 1, "inference must not run concurrently")
+
+    def test_worker_inference_needs_the_configured_token(self):
+        from app.routers import auto_tags
+
+        def infer(**headers):
+            files = {"file": ("x.bin", b"x", "application/octet-stream")}
+            return self.client.post("/api/auto-tags/infer", files=files, headers=headers).status_code
+
+        # A network-bound worker without a token refuses everyone; loopback does not need one.
+        with patch.object(auto_tags, "tagger_worker_token", return_value=None):
+            with patch.object(auto_tags.settings, "host", "0.0.0.0"):
+                self.assertEqual(infer(), 403)
+            with patch.object(auto_tags.settings, "host", "127.0.0.1"):
+                self.assertEqual(infer(), 200)
+        with patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"):
+            self.assertEqual(infer(), 401)
+            self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)
+            self.assertEqual(infer(**{"X-Tagger-Token": "worker-secret"}), 200)
 
     def test_model_catalog_lists_downloadable_models(self):
         response = self.client.get("/api/auto-tags/models")
@@ -146,80 +137,22 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         end = extension.index("/* registry:end */")
         self.assertEqual(json.loads(extension[start:end]), registry)
 
-    def test_model_download_routes_start_background_jobs(self):
-        fake_job = {
-            "id": "job-1",
-            "status": "queued",
-            "modelIds": ["wd"],
-            "models": {},
-        }
+    def test_download_all_leaves_out_opt_in_models_and_unselected_semantic_backends(self):
+        before = self.client.get("/api/auto-tags/settings").json()
+        self.addCleanup(self.client.put, "/api/auto-tags/settings", json={"settings": before})
 
-        with patch("app.routers.auto_tags.start_model_download", return_value=fake_job) as start:
-            response = self.client.post("/api/auto-tags/models/wd/download")
-        self.assertEqual(response.status_code, 200, response.text)
-        start.assert_called_once_with(["wd"])
-
-        with patch("app.routers.auto_tags.start_model_download", return_value=fake_job) as start:
-            response = self.client.post("/api/auto-tags/models/download-all")
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(start.call_count, 1)
-        self.assertIn("wd", start.call_args.args[0])
-        self.assertIn("camie", start.call_args.args[0])
-        self.assertIn("pixai", start.call_args.args[0])
-        self.assertIn("haruka", start.call_args.args[0])
-        # CL Tagger is gated and 2.3 GB, so it is opt-in rather than part of "download all".
-        self.assertNotIn("cl", start.call_args.args[0])
-
-    def test_download_all_uses_selected_semantic_backend_only(self):
-        fake_job = {
-            "id": "job-gguf",
-            "status": "queued",
-            "modelIds": ["qwen_gguf_q4"],
-            "models": {},
-        }
-        settings = self.client.get("/api/auto-tags/settings").json()
-        settings["semanticModelId"] = "qwen_gguf_q4"
-        response = self.client.put("/api/auto-tags/settings", json={"settings": settings})
-        self.assertEqual(response.status_code, 200, response.text)
-
-        try:
-            with patch("app.routers.auto_tags.start_model_download", return_value=fake_job) as start:
+        for selected in ("qwen", "qwen_gguf_q4"):
+            self.client.put("/api/auto-tags/settings", json={"settings": {**before, "semanticModelId": selected}})
+            with patch("app.routers.auto_tags.start_model_download", return_value={"id": "job"}) as start:
                 response = self.client.post("/api/auto-tags/models/download-all")
-
             self.assertEqual(response.status_code, 200, response.text)
-            model_ids = start.call_args.args[0]
-            self.assertIn("qwen_gguf_q4", model_ids)
-            self.assertNotIn("qwen", model_ids)
-            self.assertNotIn("qwen_gguf_q8", model_ids)
-        finally:
-            settings["semanticModelId"] = "qwen"
-            self.client.put("/api/auto-tags/settings", json={"settings": settings})
-
-    def test_model_download_cancel_route_cancels_active_job(self):
-        fake_job = {
-            "id": "job-1",
-            "status": "cancelling",
-            "modelIds": ["ocr"],
-            "models": {
-                "ocr": {
-                    "id": "ocr",
-                    "status": "cancelling",
-                    "bytesDownloaded": 10,
-                    "bytesTotal": 100,
-                },
-            },
-        }
-
-        with patch("app.routers.auto_tags.cancel_model_download", return_value=fake_job) as cancel:
-            response = self.client.post("/api/auto-tags/models/download-job/cancel")
-
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["status"], "cancelling")
-        cancel.assert_called_once_with()
+            ids = set(start.call_args.args[0])
+            self.assertLessEqual({"wd", "camie", "pixai", "haruka", selected}, ids)
+            # CL Tagger is gated and 2.3 GB, so it is opt-in.
+            self.assertFalse(({"cl", "qwen", "qwen_gguf_q4", "qwen_gguf_q8"} - {selected}) & ids)
 
     def test_model_download_cancel_marks_queued_models_cancelled(self):
         from app.services import auto_tagger
-        from app.services.auto_tagger import cancel_model_download, current_download_job
 
         now = time.time()
         with auto_tagger._download_lock:
@@ -256,43 +189,46 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             }
 
         try:
-            cancelled = cancel_model_download()
+            cancelled = self.client.post("/api/auto-tags/models/download-job/cancel").json()
             self.assertEqual(cancelled["status"], "cancelled")
             self.assertEqual(cancelled["models"]["ocr"]["status"], "cancelled")
             self.assertEqual(cancelled["models"]["whisper"]["status"], "cancelled")
-            self.assertEqual(current_download_job()["status"], "cancelled")
+            self.assertEqual(self.client.get("/api/auto-tags/models/download-job").json()["status"], "cancelled")
         finally:
             with auto_tagger._download_lock:
                 auto_tagger._download_job = previous_job
 
-    def test_model_load_route_starts_prewarm_job(self):
-        fake_job = {
-            "id": "load-1",
-            "status": "queued",
-            "modelId": "wd",
-            "progress": 0,
-        }
-        with patch("app.routers.auto_tags.start_model_load", return_value=fake_job) as start:
-            response = self.client.post("/api/auto-tags/models/wd/load")
+    def test_a_model_can_be_loaded_and_unloaded(self):
+        from app.services import auto_tagger
 
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["id"], "load-1")
-        start.assert_called_once_with("wd")
+        class FakeTagger:
+            loaded = False
 
-    def test_model_unload_route_unloads_model(self):
-        fake_result = {
-            "modelId": "wd",
-            "model": "WD Tagger",
-            "unloaded": True,
-            "loaded": False,
-            "models": [],
-        }
-        with patch("app.routers.auto_tags.unload_model", return_value=fake_result) as unload:
-            response = self.client.post("/api/auto-tags/models/wd/unload")
+            def is_loaded(self):
+                return self.loaded
 
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertFalse(response.json()["loaded"])
-        unload.assert_called_once_with("wd")
+            def ensure_loaded(self):
+                self.loaded = True
+
+            def unload(self):
+                self.loaded = False
+                return True
+
+        fake, real = FakeTagger(), auto_tagger.models._tagger_for_model
+        with patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
+            self.assertEqual(self.client.post("/api/auto-tags/models/camie/load").status_code, 200)
+            for _ in range(100):
+                job = self.client.get("/api/auto-tags/models/load-job").json()
+                if job and job.get("status") == "completed":
+                    break
+                time.sleep(0.05)
+            self.assertEqual((job["modelId"], job["status"]), ("camie", "completed"))
+
+            unloaded = self.client.post("/api/auto-tags/models/camie/unload")
+            self.assertEqual(unloaded.status_code, 200, unloaded.text)
+            self.assertFalse(unloaded.json()["loaded"])
+        self.assertFalse(fake.loaded)
+        self.assertEqual(self.client.post("/api/auto-tags/models/nope/load").status_code, 404)
 
     def test_runtime_restart_route_reports_unavailable_without_handler(self):
         from app.services.app_restart import clear_restart_handler

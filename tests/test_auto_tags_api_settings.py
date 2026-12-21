@@ -71,42 +71,6 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertEqual(loaded.status_code, 200, loaded.text)
         self.assertEqual(loaded.json(), updated.json())
 
-    def test_ai_model_defaults_are_shared_with_extension_compatibility(self):
-        updated = self.client.put(
-            "/api/settings/ai-model-defaults",
-            json={
-                "modelDefaults": {
-                    "wdEnabled": True,
-                    "pixaiEnabled": False,
-                    "characterModelEnabled": True,
-                    "qwenEnabled": False,
-                    "ocrEnabled": True,
-                    "whisperEnabled": True,
-                }
-            },
-        )
-        self.assertEqual(updated.status_code, 200, updated.text)
-        self.assertEqual(
-            updated.json()["modelDefaults"],
-            {
-                "wdEnabled": True,
-                "pixaiEnabled": False,
-                "characterModelEnabled": True,
-                "qwenEnabled": False,
-                "semanticPoliticalEnabled": False,
-                "ocrEnabled": True,
-                "whisperEnabled": True,
-            },
-        )
-
-        loaded = self.client.get("/api/settings/ai-model-defaults")
-        self.assertEqual(loaded.status_code, 200, loaded.text)
-        self.assertEqual(loaded.json(), updated.json())
-
-        extension = self.client.get("/api/settings/extension")
-        self.assertEqual(extension.status_code, 200, extension.text)
-        self.assertEqual(extension.json()["modelDefaults"], updated.json()["modelDefaults"])
-
     def test_ai_model_defaults_include_profile_specific_stacks(self):
         updated = self.client.put(
             "/api/settings/ai-model-defaults",
@@ -140,6 +104,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         self.assertTrue(defaults["profileDefaults"]["realistic"]["qwenEnabled"])
         self.assertTrue(defaults["profileDefaults"]["realistic"]["semanticPoliticalEnabled"])
 
+        # The web app and the extension read the same stack.
+        self.assertEqual(self.client.get("/api/settings/ai-model-defaults").json()["modelDefaults"], defaults)
         extension = self.client.get("/api/settings/extension")
         self.assertEqual(extension.status_code, 200, extension.text)
         self.assertEqual(extension.json()["modelDefaults"], defaults)
@@ -278,12 +244,30 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertFalse(response.json()["gelbooruCredentialsConfigured"])
 
-    def test_semantic_model_setting_validates_to_known_backend(self):
-        from app.services.auto_tagger import validate_options
+    def test_saved_auto_tag_settings_are_normalized(self):
+        from app.services.auto_tagger import DEFAULT_SEMANTIC_PROMPT, validate_options
+        from app.services.auto_tagger.core import LEGACY_SEMANTIC_PROMPTS
 
-        self.assertEqual(validate_options({"semanticModelId": "qwen_gguf_q4"}).semanticModelId, "qwen_gguf_q4")
-        self.assertEqual(validate_options({"semanticModelId": "qwen_gguf_q8"}).semanticModelId, "qwen_gguf_q8")
-        self.assertEqual(validate_options({"semanticModelId": "bogus"}).semanticModelId, "qwen")
+        before = self.client.get("/api/auto-tags/settings").json()
+        self.addCleanup(self.client.put, "/api/auto-tags/settings", json={"settings": before})
+        for key, sent, stored in (
+            ("semanticModelId", "qwen_gguf_q8", "qwen_gguf_q8"),
+            ("semanticModelId", "bogus", "qwen"),
+            ("torchDevice", "space_laser", "auto"),
+            ("qwenVideoMaxFrames", 99, 64),
+            ("videoFrameTime", "12.5", 12.5),
+            ("videoFrameTime", -3, 0.0),
+            ("videoFrameTime", "nonsense", None),
+            ("semanticPrompt", "Return tags about city_pop.", "Return tags about city_pop."),
+            ("semanticPrompt", "x" * 5000, "x" * 4000),
+        ):
+            saved = self.client.put("/api/auto-tags/settings", json={"settings": {**before, key: sent}})
+            self.assertEqual(saved.status_code, 200, saved.text)
+            self.assertEqual(self.client.get("/api/auto-tags/settings").json()[key], stored, (key, sent))
+
+        # An empty prompt, or a saved copy of an older built-in one, becomes the current default.
+        for prompt in ("  ", next(iter(LEGACY_SEMANTIC_PROMPTS))):
+            self.assertEqual(validate_options({"semanticPrompt": prompt}).semanticPrompt, DEFAULT_SEMANTIC_PROMPT)
 
 
 if __name__ == "__main__":
