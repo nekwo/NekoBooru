@@ -180,6 +180,38 @@ class TagAliasMergeTests(unittest.TestCase):
         implications = [(row["antecedent"], row["consequent"]) for row in self.client.get("/api/tag-implications").json()]
         self.assertIn(("ayane_doa", "dead_or_alive"), implications)
 
+    def _synced_by(self, change):
+        """The sync feed after ``change()``: {(type, key): change}, as a client that was up to date sees it."""
+        pull = lambda since: self.client.get("/api/sync/changes", params={"since": since, "limit": 2000}).json()
+        cursor = pull(0)["cursor"]
+        response = change()
+        self.assertEqual(response.status_code, 200, response.text)
+        return {(row["type"], row["key"]): row for row in pull(cursor)["changes"]}
+
+    def test_a_merge_reaches_sync_clients(self):
+        moved = self._post(["sync_merge_old"])
+        both = self._post(["sync_merge_old", "sync_merge_new"])
+        untouched = self._post(["sync_merge_new"])
+
+        feed = self._synced_by(
+            lambda: self.client.post("/api/tag-aliases", json={"alias": "sync_merge_old", "target": "sync_merge_new"})
+        )
+        self.assertEqual(feed[("tag", "sync_merge_old")]["op"], "delete")
+        for post in (moved, both):
+            self.assertIn(("post", post["sha256"]), feed)
+            self.assertEqual(feed[("post", post["sha256"])]["data"]["tags"], ["sync_merge_new"])
+        self.assertNotIn(("post", untouched["sha256"]), feed)
+
+    def test_a_rename_reaches_sync_clients(self):
+        post = self._post(["sync_rename_old"])
+        feed = self._synced_by(
+            lambda: self.client.post("/api/tag-aliases", json={"alias": "sync_rename_old", "target": "sync_rename_new"})
+        )
+        self.assertEqual(feed[("tag", "sync_rename_new")]["op"], "upsert")
+        self.assertIn(("tag", "sync_rename_old"), feed)
+        self.assertEqual(feed[("tag", "sync_rename_old")]["op"], "delete")
+        self.assertEqual(feed[("post", post["sha256"])]["data"]["tags"], ["sync_rename_new"])
+
     def test_mapping_script_only_touches_tags_on_sankaku_posts(self):
         import sqlite3
 

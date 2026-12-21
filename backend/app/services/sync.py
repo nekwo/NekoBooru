@@ -12,10 +12,11 @@ and do *not* re-trigger ORM events (no recursion).
 import logging
 from datetime import datetime
 
-from sqlalchemy import event, func, insert, select
+from sqlalchemy import event, func, insert, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog
+from .tagging import log_posts_with_tag
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,11 @@ def register_sync_listeners():
 
     @event.listens_for(Tag, "after_update")
     def _tag_update(mapper, connection, target):
+        renamed_from = inspect(target).attrs.name.history.deleted
+        if renamed_from:
+            # Clients key tags by name, and their posts hold the old one.
+            _log(connection, "tag", renamed_from[0], "delete", target.owner_id)
+            connection.execute(log_posts_with_tag(target.id))
         _log(connection, "tag", target.name, "upsert", target.owner_id)
 
     @event.listens_for(Tag, "after_delete")

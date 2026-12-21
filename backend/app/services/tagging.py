@@ -287,8 +287,27 @@ async def _owned_tag(db: AsyncSession, owner_id: int, name: str) -> Tag | None:
     return found.scalars().first()
 
 
+def log_posts_with_tag(tag_id: int):
+    """The statement that logs every post carrying the tag as changed, for sync clients.
+
+    A post's synced data holds its tags' names, but a merge or a rename never
+    writes the post row itself, so nothing else would log it.
+    """
+    from sqlalchemy import literal
+
+    from ..models import SyncLog
+
+    posts = (
+        select(literal("post"), Post.sha256, literal("upsert"), literal(datetime.utcnow()), Post.owner_id)
+        .join(PostTag, PostTag.c.post_id == Post.id)
+        .where(PostTag.c.tag_id == tag_id)
+    )
+    return insert(SyncLog.__table__).from_select(["entity_type", "entity_key", "op", "ts", "user_id"], posts)
+
+
 async def _merge_tag(db: AsyncSession, source: Tag, target: Tag) -> int:
     """Move every post, alias, and implication from ``source`` onto ``target``."""
+    await db.execute(log_posts_with_tag(source.id))
     source_posts = set(
         (await db.execute(select(PostTag.c.post_id).where(PostTag.c.tag_id == source.id))).scalars().all()
     )
