@@ -9,3 +9,5 @@ Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
+- [ ] **The app version is written in three places with two values (4.0.0 and 4.1.0); keep one and read it everywhere** · backend · `backend/app/main.py` (twice), `backend/app/services/runtime_diagnostics.py`, `backend/app/services/update_service.py` · UNCLAIMED
+- [ ] **The yt-dlp cookies file name is spelled in three places; give settings one `ytdlp_cookies_file`** · backend · `backend/app/routers/settings.py`, `backend/app/routers/uploads_fetch.py`, `backend/app/services/upload_jobs.py` · UNCLAIMED
