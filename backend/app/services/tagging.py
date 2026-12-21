@@ -9,11 +9,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..models import Post, Tag, TagAlias, TagCategory, TagImplication
+from ..models import Post, SyncLog, Tag, TagAlias, TagCategory, TagImplication
 from ..models.post import PostTag
 from ..utils.tag_names import booru_spelling, normalize_tag
 
@@ -293,10 +293,6 @@ def log_posts_with_tag(tag_id: int):
     A post's synced data holds its tags' names, but a merge or a rename never
     writes the post row itself, so nothing else would log it.
     """
-    from sqlalchemy import literal
-
-    from ..models import SyncLog
-
     posts = (
         select(literal("post"), Post.sha256, literal("upsert"), literal(datetime.utcnow()), Post.owner_id)
         .join(PostTag, PostTag.c.post_id == Post.id)
