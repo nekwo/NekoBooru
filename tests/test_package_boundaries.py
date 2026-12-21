@@ -50,7 +50,6 @@ CONTAINERS = {"app", "app.routers", "app.services"}
 KNOWN_UPWARD = {
     ("app.database", "app.models"),
     ("app.database", "app.services.sync"),
-    ("app.routers.tags", "app.services.auto_tagger"),
 }
 
 

@@ -122,6 +122,11 @@ class _RequestBudget:
 _budget = _RequestBudget(RATE_LIMIT_BURST, RATE_LIMIT_PER_SECOND)
 
 
+def booru_suggest_enabled() -> bool:
+    """Whether autocomplete may ask the boorus; the AI tagging settings hold the switch."""
+    return bool(SettingsManager(settings.config_file).get_auto_tag_settings().get("booruSuggestEnabled", False))
+
+
 def gelbooru_credentials() -> tuple[str, str] | None:
     """Configured ``(user_id, api_key)`` without exposing either via settings JSON."""
     saved_user_id, saved_api_key = SettingsManager(settings.config_file).get_gelbooru_credentials()

@@ -215,8 +215,6 @@ class TagAliasMergeTests(unittest.TestCase):
         self.assertEqual(merged["sankakuName"], "hitomi_(dead_or_alive)")
 
     def test_alias_autocomplete_can_ask_the_boorus_with_the_setting_off(self):
-        from types import SimpleNamespace
-
         self._post(["kokoro_(doa)"])
         remote_row = {
             "name": "kokoro_dead_or_alive_xtreme",
@@ -227,8 +225,7 @@ class TagAliasMergeTests(unittest.TestCase):
             "remoteCount": 12,
             "usageCount": 0,
         }
-        options = SimpleNamespace(booruSuggestEnabled=False)
-        with patch("app.services.auto_tagger.load_options", return_value=options), patch(
+        with patch("app.services.booru_suggest.booru_suggest_enabled", return_value=False), patch(
             "app.services.booru_suggest.suggest_tags", AsyncMock(return_value=[remote_row])
         ):
             gated = self.client.get("/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true"}).json()

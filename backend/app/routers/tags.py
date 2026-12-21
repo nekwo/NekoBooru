@@ -196,12 +196,10 @@ async def autocomplete_tags(
     if not include_remote or len(rows) >= limit:
         return rows
 
-    from ..services.auto_tagger import load_options
+    from ..services.booru_suggest import booru_suggest_enabled, suggest_tags
 
-    if not force_remote and not getattr(load_options(), "booruSuggestEnabled", False):
+    if not force_remote and not booru_suggest_enabled():
         return rows
-
-    from ..services.booru_suggest import suggest_tags
 
     known = {row["name"] for row in rows}
     remote = [row for row in await suggest_tags(q, limit=limit) if row["name"] not in known]
