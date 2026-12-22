@@ -126,6 +126,8 @@ class PostIsolationTests(unittest.TestCase):
         direct = self.client.get(f"/api/posts/{post['id']}")
         self.assertEqual(direct.status_code, 200)
 
+        refused = self.client.put(f"/api/posts/{post['id']}", json={"safety": "whatever"})
+        self.assertEqual(refused.status_code, 400, refused.text)
         updated = self.client.put(f"/api/posts/{post['id']}", json={"source": "https://example.test/mine"})
         self.assertEqual(updated.status_code, 200, updated.text)
         self.assertEqual(updated.json()["source"], "https://example.test/mine")

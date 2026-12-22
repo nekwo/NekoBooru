@@ -59,6 +59,11 @@ class BulkUpdateRequest(BaseModel):
     safety: Optional[str] = None
 
 
+def _require_safety(safety: str | None) -> None:
+    if safety is not None and safety not in {"safe", "sketchy", "unsafe"}:
+        raise HTTPException(status_code=400, detail="Unsupported safety rating")
+
+
 def _duplicate_post_answer(exc: DuplicatePost | FileInAnotherLibrary, current_user_id: int) -> HTTPException:
     post = exc.post if isinstance(exc, DuplicatePost) else None
     detail = {
@@ -239,6 +244,7 @@ async def update_post(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a post."""
+    _require_safety(request.safety)
     # Without its tags: once loaded here, the reload below would keep the old ones.
     result = await db.execute(select(Post).where(Post.id == post_id, Post.owner_id == current_user.id))
     post = result.scalars().first()
@@ -327,8 +333,7 @@ async def bulk_update_posts(
     tag_mode = (request.tagMode or "").strip().lower()
     if tag_mode and tag_mode not in TAG_MODES:
         raise HTTPException(status_code=400, detail="Unsupported tag mode")
-    if request.safety is not None and request.safety not in {"safe", "sketchy", "unsafe"}:
-        raise HTTPException(status_code=400, detail="Unsupported safety rating")
+    _require_safety(request.safety)
 
     updated = await edit_posts(
         db, current_user.id, request.postIds, tag_mode=tag_mode, tags=request.tags, safety=request.safety
