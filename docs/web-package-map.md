@@ -15,12 +15,12 @@ below it.
 |---|---|---|---|
 | 1 | `api` | every call to our own server | nothing |
 | 2 | `ui` | pager, fold-out section, dialog frame, sizes and durations, unsaved-changes check | nothing |
-| 3 | `account` | who is signed in, sign-in and user screens | api |
+| 3 | `account` | who is signed in, sign-in and user screens, what to say when that is refused | api |
 | 4 | `media` | the image and video viewer, making a smaller copy of a file | api, ui |
 | 5 | `boorus` | searching boorus, their tag spelling, importing from them, which ones are ticked | api, account |
 | 6 | `tags` | tag inputs and lists, the Tags screen | api, ui, boorus |
 | 7 | `ai` | the AI model list the server describes | api |
-| 8 | `posts` | the library's posts as a list: which posts are known, the search's address, cards, grid | api |
+| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, the search's address, cards, grid | api |
 | 9 | `pools` | the pool screens, the pool list others add to | api, posts |
 | 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts |
 | 11 | `upload` | the Upload screen, video clips | api, ui, tags, ai |
@@ -99,6 +99,7 @@ The other packages are small enough to stay flat.
   (`mirrorSourcesInto`), so the ticked sources can be kept in the address.
 - **The library search's address is in `posts`.** The grid in `gallery` uses it, and so
   does `app/openingRoute.js`, which sends the first request while the grid still loads.
+  Whose library is searched is part of it; `tags` is below `posts` and is handed it.
 - **A booru's post page is in `post`.** It is the same page frame as a library post.
 - **Making a smaller copy is in `media`.** The post page and the gallery's batch panel
   share the choices, the job, the preview and the confirm dialog; each adds only its
