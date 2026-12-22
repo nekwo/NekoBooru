@@ -59,6 +59,29 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(released, [True] * 4, "the API did not answer while a model was running")
         self.assertEqual(state["peak"], 1, "inference must not run concurrently")
 
+    def test_starting_a_download_does_not_stall_the_api(self):
+        import threading
+
+        started, answered, released = threading.Event(), threading.Event(), []
+
+        def slow_start(ids):
+            started.set()
+            released.append(answered.wait(timeout=3))
+            return {"id": "job"}
+
+        with patch("app.ai.routes.auto_tags.start_model_download", slow_start):
+            for path in ("models/qwen_gguf_q4/download", "models/download-all"):
+                started.clear()
+                answered.clear()
+                request = threading.Thread(target=self.client.post, args=(f"/api/auto-tags/{path}",))
+                request.start()
+                self.assertTrue(started.wait(timeout=5))
+                self.assertEqual(self.client.get("/api/auto-tags/models/load-job").status_code, 200)
+                answered.set()
+                request.join(timeout=10)
+
+        self.assertEqual(released, [True, True], "the API did not answer while a download was starting")
+
     def test_worker_inference_needs_the_configured_token(self):
         from app.ai.routes import auto_tags
 

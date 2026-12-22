@@ -144,7 +144,8 @@ async def get_auto_tag_models(current_user: User = Depends(get_current_user)):
 @router.post("/models/{model_id}/download")
 async def download_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
-        return start_model_download([model_id])
+        # Reads the model cache, and for a GGUF model runs a process to look for llama.cpp.
+        return await asyncio.to_thread(start_model_download, [model_id])
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:
@@ -155,7 +156,7 @@ async def download_one_auto_tag_model(model_id: str, current_user: User = Depend
 async def download_all_auto_tag_models(current_user: User = Depends(get_current_admin)):
     try:
         ids = download_all_model_ids()
-        return start_model_download(ids)
+        return await asyncio.to_thread(start_model_download, ids)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
