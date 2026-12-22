@@ -14,14 +14,13 @@ from .auth import (
     create_session,
     generate_api_token,
     revoke_session,
-    sign_out_everywhere,
 )
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
-from .passwords import MIN_PASSWORD_LENGTH, hash_new_password
+from .passwords import MIN_PASSWORD_LENGTH
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
-from .sign_in import check_sign_in
-from .users import add_first_admin, add_user, has_any_user
+from .sign_in import check_own_password, check_sign_in
+from .users import add_first_admin, add_user, has_any_user, set_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -56,6 +55,11 @@ class UpdateUserRequest(BaseModel):
     isActive: bool | None = None
     isAdmin: bool | None = None
     password: str | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current: str
+    new: str
 
 
 class SharesRequest(BaseModel):
@@ -212,14 +216,34 @@ async def update_user(
             raise HTTPException(status_code=400, detail="You cannot remove your own admin access")
         user.is_admin = payload.isAdmin
     if payload.password is not None:
-        user.password_hash = await hash_new_password(payload.password)
-        # Whoever had the old password may still be signed in with it.
-        await sign_out_everywhere(
-            db, user.id, keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None
+        await set_password(
+            db,
+            user,
+            payload.password,
+            keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None,
         )
 
     await db.commit()
     return user.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# Self-service: password
+# ---------------------------------------------------------------------------
+
+@router.post("/password")
+async def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every other session and API token of the account ends; the session that asked stays."""
+    await check_own_password(current_user, payload.current)
+    user = await db.get(User, current_user.id)
+    await set_password(db, user, payload.new, keep_session=request.cookies.get(SESSION_COOKIE_NAME))
+    await db.commit()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------

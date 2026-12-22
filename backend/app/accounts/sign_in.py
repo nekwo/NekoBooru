@@ -17,6 +17,8 @@ from .passwords import password_matches
 _BY_ADDRESS = AttemptLimit(10, forget_every=60)
 _BY_NAME = AttemptLimit(50, forget_every=30)
 _BY_KNOWN_VISITOR = AttemptLimit(10, forget_every=60)
+# Someone at a browser left signed in; what strangers do elsewhere does not count here.
+_OWN_PASSWORD = AttemptLimit(10, forget_every=60)
 
 _MOST_KNOWN = 10_000
 _known: OrderedDict[tuple[str, str], None] = OrderedDict()
@@ -39,6 +41,17 @@ async def check_sign_in(request: Request, username: str, password: str) -> User:
         raise HTTPException(status_code=403, detail="This account has been deactivated")
     _remember(name, visitor)
     return user
+
+
+async def check_own_password(user: User, password: str) -> None:
+    """That whoever is signed in also knows the password."""
+    attempt = await take_turn((_OWN_PASSWORD, user.id))
+    if not await password_matches(password, user.password_hash):
+        # Not 401, which clients take for a lost session.
+        raise HTTPException(
+            status_code=403, detail={"code": "wrong_password", "message": "That is not your current password."}
+        )
+    attempt.succeeded()
 
 
 def _remember(name: str, visitor: str) -> None:

@@ -191,6 +191,35 @@ class SignInTests(ServerTestCase):
             someone_else = self.sign_in("10.0.0.2", **rita, **{"X-Forwarded-For": "198.51.100.10"})
             self.assertEqual(someone_else.status_code, 200)
 
+    def test_changing_your_password_needs_the_old_one_and_signs_out_everywhere_else(self):
+        sara = self.account("sara")
+        here, elsewhere = self.visitor("192.0.2.21"), self.visitor("192.0.2.22")
+        for browser in (here, elsewhere):
+            self.assertEqual(browser.post("/api/auth/login", json=sara).status_code, 200)
+        token = self.sign_in("192.0.2.22", **sara, path="token-login").json()["token"]
+        phone = self.visitor("192.0.2.23", Authorization=f"Bearer {token}")
+        self.assertEqual(phone.get("/api/auth/me").status_code, 200)
+
+        def change(current, new="another password", browser=here):
+            answer = browser.post("/api/auth/password", json={"current": current, "new": new})
+            return answer.status_code, (answer.json().get("detail") or {})
+
+        self.assertEqual(self.visitor().post("/api/auth/password", json={"current": "", "new": ""}).status_code, 401)
+        with clock():
+            status, detail = change("wrong")
+            self.assertEqual((status, detail["code"]), (403, "wrong_password"))
+            status, detail = change(sara["password"], new="short")
+            self.assertEqual((status, detail["code"]), (422, "password_too_short"))
+            self.assertEqual(elsewhere.get("/api/auth/me").status_code, 200)
+
+            self.assertEqual(change(sara["password"])[0], 200)
+            self.assertEqual([browser.get("/api/auth/me").status_code for browser in (here, elsewhere, phone)], [200, 401, 401])
+            self.assertEqual(self.sign_in("192.0.2.24", **sara).status_code, 401)
+            self.assertEqual(self.sign_in("192.0.2.24", "sara", "another password").status_code, 200)
+
+            guesses = [change("wrong")[0] for _ in range(10)]
+            self.assertEqual((guesses[0], guesses[-1]), (403, 429))
+
 
 if __name__ == "__main__":
     unittest.main()

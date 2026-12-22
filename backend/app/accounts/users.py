@@ -17,6 +17,7 @@ from ..models import (
     User,
     ensure_default_categories,
 )
+from .auth import sign_out_everywhere
 from .passwords import hash_new_password
 
 # Whose something is. Empty only in a database from before there were accounts.
@@ -51,6 +52,12 @@ async def add_user(db: AsyncSession, username: str, password: str, *, is_admin: 
     user = await _add(db, username, password, is_admin=is_admin)
     await ensure_default_categories(db, user.id)
     return user
+
+
+async def set_password(db: AsyncSession, user: User, password: str, *, keep_session: str | None = None) -> None:
+    """Give an account a new password and end what the old one opened, except the session given."""
+    user.password_hash = await hash_new_password(password)
+    await sign_out_everywhere(db, user.id, keep_session=keep_session)
 
 
 async def _add(db: AsyncSession, username: str, password: str, *, is_admin: bool) -> User:
