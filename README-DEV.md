@@ -125,6 +125,7 @@ Backend configuration can be set via environment variables with the `NEKO_` pref
 - `NEKO_ALLOW_PRIVATE_FETCH` - Set to `true` to let pasted links point at this machine or your own network (default: off, because any account could then read your router or other devices through the server).
 - `NEKO_API_DOCS` - Set to `true` to open the API's documentation (`/docs`, `/redoc`, `/openapi.json`) to everyone who can reach the server (default: off).
 - `NEKO_HTTPS_ONLY` - Set to `true` when the site is only ever reached over HTTPS (default: off): browsers then refuse plain HTTP for its address, and remember that for a year.
+- `NEKO_ORIGIN_SECRET` - For a server behind a CDN: a long random text the CDN adds to every request as the header `X-Origin-Secret`. Requests without it get 403, except `/api/health` and `/api/health/ready` (default: empty, everyone is answered).
 - `NEKO_DEBUG` - Debug mode (default: True)
 
 Example:

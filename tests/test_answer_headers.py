@@ -67,6 +67,20 @@ class AnswerHeadersTests(support.AutoTagApiTestCase):
             # The web app's page, as at any address the server does not know.
             self.assertNotIn("openapi", answer.text.lower(), path)
 
+    def test_with_an_origin_secret_only_the_cdn_is_answered(self):
+        from pydantic import SecretStr
+
+        from app.core import settings
+
+        with patch.object(settings, "origin_secret", SecretStr("known to the CDN")):
+            for path in ("/", "/api/auth/status", "/api/posts"):
+                self.assertEqual(self.client.get(path).status_code, 403, path)
+                wrong = self.client.get(path, headers={"X-Origin-Secret": "known to the CD"})
+                self.assertEqual(wrong.status_code, 403, path)
+                right = self.client.get(path, headers={"X-Origin-Secret": "known to the CDN"})
+                self.assertEqual(right.status_code, 200, path)
+            self.assertEqual(self.client.get("/api/health").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

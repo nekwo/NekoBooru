@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings
 from ..runtime_paths import runtime_paths
 from .settings_store import SettingsManager
@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     https_only: bool = False
     # The API's documentation: /docs, /redoc and /openapi.json, for anyone who asks.
     api_docs: bool = False
+    # What the CDN in front sends in X-Origin-Secret. When set, a request without it is refused,
+    # so that nobody goes around the CDN. Empty: everyone is answered.
+    origin_secret: SecretStr = SecretStr("")
 
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't
