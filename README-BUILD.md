@@ -5,12 +5,12 @@ This guide explains how to build distribution packages for Windows and Ubuntu/Li
 ## Prerequisites
 
 ### Windows
-- Python 3.8+
+- Python 3.10+
 - Node.js and npm
 - PowerShell (for creating ZIP archives)
 
 ### Ubuntu/Linux
-- Python 3.8+
+- Python 3.10+
 - Node.js and npm
 - dpkg-deb (for .deb packages, optional)
 

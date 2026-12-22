@@ -14,7 +14,7 @@ Simply run `start.bat` - it will:
 
 ### Prerequisites
 
-1. **Python 3.8+** - Usually pre-installed on Ubuntu
+1. **Python 3.10+** - Usually pre-installed on Ubuntu
 2. **ffmpeg** (optional but recommended for video thumbnails):
    ```bash
    sudo apt-get update

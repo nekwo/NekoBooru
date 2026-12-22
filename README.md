@@ -66,7 +66,7 @@ Search other boorus from the home search bar and import what you pick.
 ## Quick Start
 
 ### Prerequisites
-- Python 3.8+
+- Python 3.10+
 - Node.js and npm
 - FFmpeg (optional, for video thumbnails)
 
