@@ -6,13 +6,14 @@ Included into posts.router.
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
-from ...core import get_db, settings
-from ...accounts import get_current_user, visible_owner_ids
+from ...core import settings
+from ...accounts import for_signed_in_user, visible_to
+from ...media import small_file_response
 from ...models import Post, User
 from ..file_types import VIDEO_EXTENSIONS, content_type
 from ..stored_files import gif_copy
@@ -20,8 +21,8 @@ from ..stored_files import gif_copy
 router = APIRouter()
 
 
-async def _media_post(filename: str, current_user: User, db: AsyncSession) -> Post:
-    """The post a media/thumb filename belongs to.
+def _media_post(filename: str, current_user: User, db: Session) -> Post:
+    """The post a media/thumb filename belongs to, with only its file's name loaded.
 
     Filenames are ``{sha256}{ext}`` - content-addressed, so the URL itself
     carries no owner info. Look the post up by its hash prefix and 404 (not
@@ -29,12 +30,14 @@ async def _media_post(filename: str, current_user: User, db: AsyncSession) -> Po
     The rest of the name is still the caller's: compare the whole path with the
     post's own before opening it, or ``<sha256>\\..\\..`` climbs out on Windows.
     """
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(select(Post).where(Post.sha256 == filename[:64], Post.owner_id.in_(owner_ids)))
-    post = result.scalars().first()
-    if not post:
+    row = db.execute(
+        select(Post.sha256, Post.extension).where(
+            Post.sha256 == filename[:64], visible_to(Post.owner_id, current_user)
+        )
+    ).first()
+    if not row:
         raise HTTPException(status_code=404, detail="File not found")
-    return post
+    return Post(sha256=row.sha256, extension=row.extension)
 
 
 # Media serving routes
@@ -42,9 +45,8 @@ async def _media_post(filename: str, current_user: User, db: AsyncSession) -> Po
 async def serve_post_media(
     subdir: str,
     filename: str,
+    request: Request,
     format: Optional[str] = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
 ):
     """Serve original post media files.
 
@@ -52,7 +54,7 @@ async def serve_post_media(
     transcoded from the video. The conversion is cached so repeat requests are
     cheap. The stored file is never modified.
     """
-    post = await _media_post(filename, current_user, db)
+    post = await for_signed_in_user(request, lambda db, user: _media_post(filename, user, db))
     file_path = settings.posts_dir / post.content_path
     if f"{subdir}/{filename}" != post.content_path or not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
@@ -73,13 +75,17 @@ async def serve_post_media(
 async def serve_thumbnail(
     subdir: str,
     filename: str,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    request: Request,
 ):
     """Serve thumbnail files."""
-    post = await _media_post(filename, current_user, db)
-    file_path = settings.thumbs_dir / post.thumb_path
-    if f"{subdir}/{filename}" != post.thumb_path or not file_path.exists():
-        raise HTTPException(status_code=404, detail="Thumbnail not found")
 
-    return FileResponse(file_path, media_type="image/jpeg")
+    def find(db: Session, user: User) -> Response:
+        post = _media_post(filename, user, db)
+        response = None
+        if f"{subdir}/{filename}" == post.thumb_path:
+            response = small_file_response(settings.thumbs_dir / post.thumb_path, "image/jpeg")
+        if response is None:
+            raise HTTPException(status_code=404, detail="Thumbnail not found")
+        return response
+
+    return await for_signed_in_user(request, find)

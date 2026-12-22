@@ -1,7 +1,7 @@
 """Whose libraries a user may see."""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import LibraryShare, User
@@ -9,13 +9,22 @@ from ..models import LibraryShare, User
 
 async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
     """This user's own id plus every owner who has shared their library with them."""
-    result = await db.execute(
+    result = await db.execute(_owners_sharing_with(user))
+    shared_owner_ids = [row[0] for row in result.all()]
+    return [user.id, *shared_owner_ids]
+
+
+def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:
+    """The rule of visible_owner_ids() as a condition, for a query that should not need two trips."""
+    return or_(owner_id == user.id, owner_id.in_(_owners_sharing_with(user)))
+
+
+def _owners_sharing_with(user: User):
+    return (
         select(LibraryShare.owner_id)
         .join(User, User.id == LibraryShare.owner_id)
         .where(LibraryShare.grantee_id == user.id, User.is_active.is_(True))
     )
-    shared_owner_ids = [row[0] for row in result.all()]
-    return [user.id, *shared_owner_ids]
 
 
 class UnknownUsers(LookupError):

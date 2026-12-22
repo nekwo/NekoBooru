@@ -12,6 +12,7 @@ from .pending_uploads import (
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
+from .serving import small_file_response
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tools import (
@@ -48,6 +49,7 @@ __all__ = [
     "register_upload",
     "remove_abandoned_uploads",
     "remove_upload_token",
+    "small_file_response",
     "stop_media_tools",
     "subprocess_options",
     "upright",
