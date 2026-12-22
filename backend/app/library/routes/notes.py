@@ -1,13 +1,14 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ...core import get_db
-from ...accounts import get_current_user
+from ...accounts import for_signed_in_user, get_current_user
 from ...models import Note, Post, User
-from .access import require_own_post, require_visible_post
+from .access import check_visible_post, require_own_post
 
 router = APIRouter(prefix="/api", tags=["notes"])
 
@@ -39,15 +40,14 @@ async def _own_note(db: AsyncSession, user: User, note_id: int) -> Note:
 
 
 @router.get("/posts/{post_id}/notes")
-async def list_notes(
-    post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
-):
+async def list_notes(post_id: int, request: Request):
     """List all notes on a post."""
-    await require_visible_post(db, current_user, post_id)
 
-    result = await db.execute(select(Note).where(Note.post_id == post_id))
-    notes = list(result.scalars().all())
-    return [n.to_dict() for n in notes]
+    def read(db: Session, user: User) -> list[dict]:
+        check_visible_post(db, user, post_id)
+        return [note.to_dict() for note in db.scalars(select(Note).where(Note.post_id == post_id))]
+
+    return await for_signed_in_user(request, read)
 
 
 @router.post("/posts/{post_id}/notes")
