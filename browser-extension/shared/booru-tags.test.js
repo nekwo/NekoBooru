@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const booru = require('./booru-tags.js')
 
-// Run with: node browser-extension/booru-tags.test.js
+// Run with: node browser-extension/shared/booru-tags.test.js
 // The upload popup's booru tag reader, fed the HTML-escaped text that
 // Gelbooru-engine and Moebooru JSON hand out.
 

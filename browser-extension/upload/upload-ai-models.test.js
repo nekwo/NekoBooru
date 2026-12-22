@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-// Run with: node browser-extension/upload-ai-models.test.js
+// Run with: node browser-extension/upload/upload-ai-models.test.js
 // upload-ai-models.js is a plain popup script; load it the way upload.html does,
 // with the globals it reads from upload.js stubbed.
 

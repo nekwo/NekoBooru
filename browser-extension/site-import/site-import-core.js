@@ -20,7 +20,7 @@
 
   // The Gelbooru engine's dapi JSON HTML-escapes text ('girls&#039;_frontline',
   // '&gt;_&lt;'); html-entities.js owns the decoder.
-  const { decodeHtmlEntities: decodeEntities } = root.NekoBooruEntities || require('./html-entities.js')
+  const { decodeHtmlEntities: decodeEntities } = root.NekoBooruEntities || require('../shared/html-entities.js')
 
   function safebooruImportJob(payload, scraped, pageUrl, fallbackOriginalUrl = '') {
     const postId = safebooruPostId(pageUrl)

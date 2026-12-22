@@ -234,21 +234,21 @@ the extension needs to be signed/packaged.
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Extension manifest (MV3). |
-| `background.js` | Registers the context menus and opens the popups; the service worker entry. |
-| `background-x-media.js` / `background-site-import.js` / `background-reverse-search.js` | The worker's X media cache, booru tag lookups and site-import windows, and reverse image search (pulled in by `background.js` via `importScripts`). |
-| `upload.html` / `upload.js` / `upload.css` | The upload popup UI + logic (CSS shared with the picker). `upload.js` is the entry and loads last. |
-| `upload-ai-models.js` | Upload popup AI model lists: profile defaults, model-key array, id→flag map, runtime requirements. |
-| `upload-ai-controls.js` / `upload-ai-preview.js` | Upload popup AI tagging: model picker, profiles, loads, and the suggestion preview. |
-| `upload-preview.js` / `upload-tags.js` / `upload-media-fetch.js` | Upload popup media preview, tag box, and getting media (cookies, X capture, content token) to the server. |
-| `picker.html` / `picker.js` | The "insert from NekoBooru" browse/search popup. |
-| `options.html` / `options.js` | Settings page (instance URL). |
-| `track-cursor.js` | Content script on every page: right-click cursor/media tracking and frame capture; `track-cursor-paste.js` (pasting media into the page) and `track-cursor-x.js` (X capture bridge and post buttons) load before it. |
-| `trace-moe-buttons.js` | trace.moe content script: the result player's NekoBooru button. |
-| `trace-moe-core.js` | trace.moe helpers: filename parsing, scene description, Danbooru series lookup. |
-| `site-import-core.js` | One-click site-import jobs (Pixiv, Danbooru, Gelbooru, Safebooru); assembles `globalThis.NekoBooruSiteImport` from `site-import-shared.js` (host/tag helpers), `site-import-sankaku.js` (Sankaku jobs) and `site-import-controls.js` (button placement, progress text), which load before it. |
-| `booru-import-rules.js` | The booru import rules shared with the web app's import queue (it imports this file): post and merge bodies, display names, progress text, pacing and back-off; loads before `site-import-shared.js`. Both sides run `booru-import-rules.fixture.json`. |
-| `html-entities.js` | The one HTML-entity decoder for Gelbooru-family text; loads before `booru-tags.js` and the site-import scripts. |
-| `danbooru-categories.js` | Danbooru tag-category lookup for Safebooru imports (loaded by `site-import.html`). |
-| `saucenao-links.js` | SauceNAO content script: rewrites dead old-format Sankaku links (`/post/show/<id>`) to `/posts/similar?id=<id>`. |
+| `background/background.js` | Registers the context menus and opens the popups; the service worker entry. |
+| `capture/x-media-cache.js` / `site-import/worker.js` / `reverse-search/worker.js` | The worker's X media cache, booru tag lookups and site-import windows, and reverse image search (pulled in by `background.js` via `importScripts`). |
+| `upload/upload.html` / `upload.js` / `upload.css` | The upload popup UI + logic (CSS shared with the picker). `upload.js` is the entry and loads last. |
+| `upload/upload-ai-models.js` | Upload popup AI model lists: profile defaults, model-key array, id→flag map, runtime requirements. |
+| `upload/upload-ai-controls.js` / `upload-ai-preview.js` | Upload popup AI tagging: model picker, profiles, loads, and the suggestion preview. |
+| `upload/upload-preview.js` / `upload-tags.js` / `upload-media-fetch.js` | Upload popup media preview, tag box, and getting media (cookies, X capture, content token) to the server. |
+| `picker/picker.html` / `picker.js` | The "insert from NekoBooru" browse/search popup. |
+| `options/options.html` / `options.js` | Settings page (instance URL). |
+| `capture/track-cursor.js` | Content script on every page: right-click cursor/media tracking and frame capture; `track-cursor-paste.js` (pasting media into the page) and `track-cursor-x.js` (X capture bridge and post buttons) load before it. |
+| `reverse-search/trace-moe-buttons.js` | trace.moe content script: the result player's NekoBooru button. |
+| `reverse-search/trace-moe-core.js` | trace.moe helpers: filename parsing, scene description, Danbooru series lookup. |
+| `site-import/site-import-core.js` | One-click site-import jobs (Pixiv, Danbooru, Gelbooru, Safebooru); assembles `globalThis.NekoBooruSiteImport` from `site-import-shared.js` (host/tag helpers), `site-import-sankaku.js` (Sankaku jobs) and `site-import-controls.js` (button placement, progress text), which load before it. |
+| `shared/booru-import-rules.js` | The booru import rules shared with the web app's import queue (it imports this file): post and merge bodies, display names, progress text, pacing and back-off; loads before `site-import-shared.js`. Both sides run `booru-import-rules.fixture.json`. |
+| `shared/html-entities.js` | The one HTML-entity decoder for Gelbooru-family text; loads before `booru-tags.js` and the site-import scripts. |
+| `shared/danbooru-categories.js` | Danbooru tag-category lookup for Safebooru imports (loaded by `site-import.html`). |
+| `site-import/saucenao-links.js` | SauceNAO content script: rewrites dead old-format Sankaku links (`/post/show/<id>`) to `/posts/similar?id=<id>`. |
 | `native-host/` | Optional native messaging helper for starting the local app. |
 | `icons/` | Toolbar / store icons. |

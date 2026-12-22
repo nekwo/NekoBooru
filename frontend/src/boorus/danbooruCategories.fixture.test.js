@@ -10,7 +10,7 @@ import {
 // The shared cases in browser-extension/danbooru-categories.fixture.json. The
 // extension's copy of this lookup (browser-extension/danbooru-categories.js)
 // runs the same file, so the two cannot drift apart silently.
-const fixture = JSON.parse(readFileSync(new URL('../../../browser-extension/danbooru-categories.fixture.json', import.meta.url), 'utf8'))
+const fixture = JSON.parse(readFileSync(new URL('../../../browser-extension/shared/danbooru-categories.fixture.json', import.meta.url), 'utf8'))
 
 const BASE_CLOCK = 1_000_000
 

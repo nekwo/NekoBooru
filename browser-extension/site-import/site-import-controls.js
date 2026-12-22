@@ -4,7 +4,7 @@
   // media selection. Part of globalThis.NekoBooruSiteImport (see
   // site-import-core.js). The post body and progress text come from
   // booru-import-rules.js, which loads first.
-  const rules = root.NekoBooruImportRules || require('./booru-import-rules.js')
+  const rules = root.NekoBooruImportRules || require('../shared/booru-import-rules.js')
 
   // "Posts | Artist" over a Danbooru search: the import goes right of the last
   // of those links (Artist, or a wiki link, else Posts) in the same item.

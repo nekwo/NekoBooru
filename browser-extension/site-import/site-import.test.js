@@ -2,9 +2,9 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const fixture = require('./booru-import-rules.fixture.json')
+const fixture = require('../shared/booru-import-rules.fixture.json')
 
-// Run with: node browser-extension/site-import.test.js
+// Run with: node browser-extension/site-import/site-import.test.js
 // Drives the import page (site-import.html and its scripts, loaded in the
 // order the page loads them) against a fake NekoBooru, for the shared cases
 // in booru-import-rules.fixture.json. The web app's import queue runs the
@@ -14,7 +14,7 @@ const INSTANCE = 'http://neko.test'
 const PAGE_SCRIPTS = [...fs.readFileSync(path.join(__dirname, 'site-import.html'), 'utf8')
   .matchAll(/<script src="([^"]+)"><\/script>/g)]
   .map((match) => match[1])
-  .filter((file) => file !== 'neko-auth.js')
+  .filter((file) => !file.endsWith('neko-auth.js'))
 
 class FakeElement {
   constructor(tagName, onFinal = null) {
@@ -174,7 +174,7 @@ const tests = []
 const test = (name, run) => tests.push({ name, run })
 
 test('Retry-After hints', () => {
-  const rules = require('./booru-import-rules.js')
+  const rules = require('../shared/booru-import-rules.js')
   // The extension's errors carry the status in their text only; the hints
   // reach the web app, and the rule is the same one.
   for (const entry of fixture.throttleHints) {
@@ -183,19 +183,20 @@ test('Retry-After hints', () => {
 })
 
 test('every script list loads the rules before site-import-shared.js', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'))
-  const background = fs.readFileSync(path.join(__dirname, 'background.js'), 'utf8')
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8'))
+  const background = fs.readFileSync(path.join(__dirname, '../background/background.js'), 'utf8')
   const importScripts = background.match(/importScripts\(([^)]*site-import-shared\.js[^)]*)\)/)[1]
     .split(',').map((file) => file.trim().replace(/^'|'$/g, ''))
   const lists = [
     PAGE_SCRIPTS,
     importScripts,
-    ...manifest.content_scripts.map((entry) => entry.js).filter((files) => files.includes('site-import-shared.js')),
+    ...manifest.content_scripts.map((entry) => entry.js).filter((files) => files.includes('site-import/site-import-shared.js')),
   ]
   assert.equal(lists.length, 4)
   for (const files of lists) {
-    assert.ok(files.indexOf('booru-import-rules.js') >= 0, files.join(', '))
-    assert.ok(files.indexOf('booru-import-rules.js') < files.indexOf('site-import-shared.js'), files.join(', '))
+    const rules = files.findIndex((file) => file.endsWith('booru-import-rules.js'))
+    assert.ok(rules >= 0, files.join(', '))
+    assert.ok(rules < files.findIndex((file) => file.endsWith('site-import-shared.js')), files.join(', '))
   }
 })
 

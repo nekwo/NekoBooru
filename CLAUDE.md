@@ -137,11 +137,14 @@ cd tests && ../venv/bin/python -m unittest discover -s . -p "test_*.py"         
 # Frontend tests (vitest)
 cd frontend && npm run test
 
+# Browser extension tests (plain node, one file at a time; from the repo root, in bash)
+for t in browser-extension/*/*.test.js; do node "$t" || break; done
+
 # Frontend production build (REQUIRED after src changes — dist/ is committed)
 cd frontend && npm run build
 ```
 
-Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/*.test.js`. A red test is a real failure.
+Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/<folder>/<name>.test.js`. A red test is a real failure.
 
 Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN`.
 
@@ -186,7 +189,7 @@ Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/s
 
 Booru plumbing has single owners; change the rule there, not in a client:
 
-- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/booru-import-rules.js](browser-extension/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/boorus/importRules.js`. Both suites run `browser-extension/booru-import-rules.fixture.json`.
+- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/shared/booru-import-rules.js](browser-extension/shared/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/boorus/importRules.js`. Both suites run `browser-extension/shared/booru-import-rules.fixture.json`.
 - **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/boorus/e621Names.js`.
 
 ---
@@ -247,7 +250,7 @@ Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
 7. `loading.py`: `_new_load_job()` load-time estimate.
 
 The model registry (one owner, served at `GET /api/auto-tags/registry` by `model_registry_payload()`):
-8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/ai/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload-ai-models.js) fetches the registry.
+8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/ai/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload/upload-ai-models.js) fetches the registry.
 9. Regenerate the two copies the clients ship, which `test_model_registry_is_served_once_for_every_surface` compares with the server: [aiModelRegistry.fixture.json](frontend/src/ai/aiModelRegistry.fixture.json) (the web tests' mock) and the `/* registry:start */ ... /* registry:end */` fallback in `upload-ai-models.js` (used when the server is unreachable). Both are `json.dumps(model_registry_payload(), indent=2)`.
 10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/settings/useSettingsAiModels.js).
 11. Rebuild `frontend/dist`.

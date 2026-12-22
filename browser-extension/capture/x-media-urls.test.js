@@ -6,7 +6,7 @@
 //
 // The helpers exist once per entry point (service worker, content script,
 // upload popup) because none of them share a bundle, so each copy is pulled
-// straight out of its own source file (background-x-media.js, track-cursor-x.js,
+// straight out of its own source file (x-media-cache.js, track-cursor-x.js,
 // upload-media-fetch.js) and checked against the others.
 
 const assert = require('node:assert/strict')
@@ -44,7 +44,7 @@ const GIF = [
   'https://video.twimg.com/tweet_video/HRX3yt8aIAAcKgH.mp4',
 ]
 
-const background = loadHelpers('background-x-media.js', [
+const background = loadHelpers('x-media-cache.js', [
   'tweetIdFromUrl',
   'xMediaIndexFromUrl',
   'withXMediaIndexPath',
@@ -54,7 +54,7 @@ const background = loadHelpers('background-x-media.js', [
   'pbsMediaKey',
   'normalizeMediaList',
 ])
-const upload = loadHelpers('upload-media-fetch.js', [
+const upload = loadHelpers('../upload/upload-media-fetch.js', [
   'tweetIdFromUrl',
   'xMediaIndexFromUrl',
   'isTwitterMediaCdnUrl',
@@ -70,7 +70,7 @@ const cursor = loadHelpers(
 // capturedXAttachment reads the module-level cache, so give it one.
 const cache = new Map()
 const captured = loadHelpers(
-  'background-x-media.js',
+  'x-media-cache.js',
   ['tweetIdFromUrl', 'xMediaIndexFromUrl', 'capturedXAttachment'],
   {
     xMediaCache: cache,

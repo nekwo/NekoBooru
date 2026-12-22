@@ -549,6 +549,6 @@ function setStatus(message, kind) {
 
 function notify(title, message) {
   try {
-    chrome.notifications.create({ type: 'basic', iconUrl: 'icons/icon48.png', title, message })
+    chrome.notifications.create({ type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon48.png'), title, message })
   } catch { /* progress window is still authoritative */ }
 }

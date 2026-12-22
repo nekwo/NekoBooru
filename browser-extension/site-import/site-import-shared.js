@@ -4,7 +4,7 @@
   // script. Part of globalThis.NekoBooruSiteImport (see site-import-core.js);
   // load after booru-import-rules.js and before site-import-sankaku.js and
   // site-import-core.js.
-  const rules = root.NekoBooruImportRules || require('./booru-import-rules.js')
+  const rules = root.NekoBooruImportRules || require('../shared/booru-import-rules.js')
 
   function normalizeTag(raw) {
     return String(raw || '')

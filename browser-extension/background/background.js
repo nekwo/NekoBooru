@@ -5,7 +5,7 @@
 // Shared with the popup: booru site detection, the injected DOM scraper, and
 // the JSON parsers. The fetching itself happens here so it runs with the
 // extension's host permissions rather than a page's origin.
-importScripts('neko-auth.js', 'html-entities.js', 'booru-tags.js', 'booru-import-rules.js', 'site-import-shared.js', 'site-import-sankaku.js', 'site-import-controls.js', 'site-import-core.js', 'trace-moe-core.js', 'instagram-user.js')
+importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js')
 
 const MENU_ID = 'nekobooru-upload'
 // Same title as MENU_ID so the two read as a single "Download to NekoBooru"
@@ -126,8 +126,8 @@ const xMediaCache = new Map()
 
 // The rest of the worker, split by functionality: plain scripts sharing this
 // global scope. Imported here, after the constants and state above, because
-// background-x-media.js reads them at load time (loadXMediaCache).
-importScripts('background-x-media.js', 'background-site-import.js', 'background-reverse-search.js')
+// capture/x-media-cache.js reads them at load time (loadXMediaCache).
+importScripts('/capture/x-media-cache.js', '/site-import/worker.js', '/reverse-search/worker.js')
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === 'nekobooru-cursor') {
@@ -170,7 +170,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         try {
           const key = SITE_IMPORT_JOB_PREFIX + crypto.randomUUID()
           await chrome.storage.local.set({ [key]: { ...job, createdAt: Date.now() } })
-          const win = await openPopup('site-import.html', new URLSearchParams({ job: key }), sender.tab)
+          const win = await openPopup('site-import/site-import.html', new URLSearchParams({ job: key }), sender.tab)
           await rememberSiteImportWindow(postKey, win?.id)
         } finally {
           openingSiteImports.delete(postKey)
@@ -347,7 +347,7 @@ function injectPasteContentScript(tabId, frameId) {
     chrome.scripting.executeScript(
       {
         target: { tabId, frameIds: [frameId] },
-        files: ['track-cursor-paste.js', 'track-cursor-x.js', 'track-cursor.js'],
+        files: ['capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
       },
       () => {
         const error = chrome.runtime.lastError
@@ -531,7 +531,7 @@ function notifyUploadOpenFailure(error) {
   try {
     chrome.notifications.create({
       type: 'basic',
-      iconUrl: 'icons/icon48.png',
+      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
       title: 'NekoBooru upload failed to open',
       message: String(error?.message || error).slice(0, 300),
     })
@@ -547,7 +547,7 @@ async function handleContextMenuClick(info, tab) {
     const params = new URLSearchParams()
     if (tab?.id != null) params.set('targetTabId', String(tab.id))
     if (info.frameId != null) params.set('targetFrameId', String(info.frameId))
-    openPopup('picker.html', params, tab)
+    openPopup('picker/picker.html', params, tab)
     return
   }
 
@@ -604,7 +604,7 @@ async function handleContextMenuClick(info, tab) {
     const xMediaIndex = xMediaIndexFromUrl(target)
     if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
     if (tab?.id != null) params.set('sourceTabId', String(tab.id))
-    openPopup('upload.html', params, tab)
+    openPopup('upload/upload.html', params, tab)
     return
   }
 
@@ -630,7 +630,7 @@ async function handleContextMenuClick(info, tab) {
   const xMediaIndex = xMediaIndexFromUrl(sourcePageUrl)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (tab?.id != null) params.set('sourceTabId', String(tab.id))
-  openPopup('upload.html', params, tab)
+  openPopup('upload/upload.html', params, tab)
 }
 
 async function openUploadFromMessage(msg, sender) {
@@ -655,7 +655,7 @@ async function openUploadFromMessage(msg, sender) {
     : xMediaIndexFromUrl(msg.page || target)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (msg.traceMoe && typeof msg.traceMoe === 'object') params.set('traceMoe', JSON.stringify(msg.traceMoe))
-  openPopup('upload.html', params, sender.tab)
+  openPopup('upload/upload.html', params, sender.tab)
 }
 
 async function openPopup(page, params, tab) {

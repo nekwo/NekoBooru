@@ -6,34 +6,34 @@
   "permissions": ["contextMenus", "storage", "notifications", "clipboardWrite", "downloads", "nativeMessaging", "cookies", "scripting"],
   "host_permissions": ["*://*/*"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background/background.js"
   },
   "content_scripts": [
     {
       "matches": ["*://twitter.com/*", "*://mobile.twitter.com/*", "*://x.com/*", "*://*.x.com/*"],
-      "js": ["x-media-capture.js"],
+      "js": ["capture/x-media-capture.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
       "matches": ["*://*/*"],
-      "js": ["instagram-user.js", "track-cursor-paste.js", "track-cursor-x.js", "track-cursor.js"],
+      "js": ["shared/instagram-user.js", "capture/track-cursor-paste.js", "capture/track-cursor-x.js", "capture/track-cursor.js"],
       "run_at": "document_start",
       "all_frames": true
     },
     {
       "matches": ["*://pixiv.net/*", "*://*.pixiv.net/*", "*://gelbooru.com/*", "*://*.gelbooru.com/*", "*://safebooru.org/*", "*://*.safebooru.org/*", "*://donmai.us/*", "*://*.donmai.us/*", "*://sankaku.app/*", "*://www.sankaku.app/*", "*://chan.sankakucomplex.com/*", "*://sankakucomplex.com/*", "*://www.sankakucomplex.com/*"],
-      "js": ["html-entities.js", "booru-tags.js", "booru-import-rules.js", "site-import-shared.js", "site-import-sankaku.js", "site-import-controls.js", "site-import-core.js", "site-import-buttons.js"],
+      "js": ["shared/html-entities.js", "shared/booru-tags.js", "shared/booru-import-rules.js", "site-import/site-import-shared.js", "site-import/site-import-sankaku.js", "site-import/site-import-controls.js", "site-import/site-import-core.js", "site-import/site-import-buttons.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["*://trace.moe/*"],
-      "js": ["trace-moe-core.js", "trace-moe-buttons.js"],
+      "js": ["reverse-search/trace-moe-core.js", "reverse-search/trace-moe-buttons.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["*://saucenao.com/*", "*://*.saucenao.com/*"],
-      "js": ["html-entities.js", "booru-import-rules.js", "site-import-shared.js", "site-import-sankaku.js", "site-import-controls.js", "site-import-core.js", "saucenao-links.js"],
+      "js": ["shared/html-entities.js", "shared/booru-import-rules.js", "site-import/site-import-shared.js", "site-import/site-import-sankaku.js", "site-import/site-import-controls.js", "site-import/site-import-core.js", "site-import/saucenao-links.js"],
       "run_at": "document_idle"
     }
   ],
@@ -41,7 +41,7 @@
     "default_title": "NekoBooru settings"
   },
   "options_ui": {
-    "page": "options.html",
+    "page": "options/options.html",
     "open_in_tab": true
   },
   "icons": {

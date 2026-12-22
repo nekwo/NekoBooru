@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const categories = require('./danbooru-categories.js')
 const fixture = require('./danbooru-categories.fixture.json')
 
-// Run with: node browser-extension/danbooru-categories.fixture.test.js
+// Run with: node browser-extension/shared/danbooru-categories.fixture.test.js
 // The shared cases in danbooru-categories.fixture.json; the web app's copy
 // (frontend/src/remote/danbooruCategories.js) runs the same file in
 // frontend/src/remote/danbooruCategories.fixture.test.js.

@@ -92,7 +92,7 @@ in the report verbatim as a queue row, naming its queue file.
   repo>` for the frontend, `node --check` for extension scripts). It never
   runs the full suites.
 - The landing runs every suite once: `npm run test`, the backend
-  `unittest discover`, and each `node browser-extension/*.test.js`.
+  `unittest discover`, and each `node browser-extension/<folder>/<name>.test.js`.
 - A browser check, when a lane does one, uses a throwaway backend on another
   port with every `NEKO_*` path in a temp dir, and stops every server it
   started before handing back. A dev server left running from a worktree

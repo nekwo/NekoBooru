@@ -133,8 +133,8 @@ async function openReverseUpload(service, tab, info, active = true) {
 }
 
 function reverseUploadPage(uploadType) {
-  if (uploadType === 'google') return 'google-lens-upload.html'
-  return 'reverse-form-upload.html'
+  if (uploadType === 'google') return 'reverse-search/google-lens-upload.html'
+  return 'reverse-search/reverse-form-upload.html'
 }
 
 async function openTraceMoeUpload(tab, info, active = true) {
@@ -445,7 +445,7 @@ async function saveReverseUpload(key, payload) {
 function notifyReverseSearch(message) {
   chrome.notifications.create({
     type: 'basic',
-    iconUrl: 'icons/icon48.png',
+    iconUrl: chrome.runtime.getURL('icons/icon48.png'),
     title: 'NekoBooru reverse image search',
     message,
   })

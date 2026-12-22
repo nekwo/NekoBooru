@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const categories = require('./danbooru-categories.js')
 
-// Run with: node browser-extension/danbooru-categories.test.js
+// Run with: node browser-extension/shared/danbooru-categories.test.js
 // Every Danbooru response here is a fake; nothing touches the network. Batches,
 // caching, throttling and the category map are the shared cases in
 // danbooru-categories.fixture.test.js.

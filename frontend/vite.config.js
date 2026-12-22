@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
       fs: {
         allow: [
           searchForWorkspaceRoot(process.cwd()),
-          fileURLToPath(new URL('../browser-extension/booru-import-rules.js', import.meta.url)),
+          fileURLToPath(new URL('../browser-extension/shared/booru-import-rules.js', import.meta.url)),
         ],
       },
       port: frontendPort,

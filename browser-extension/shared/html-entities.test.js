@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const { decodeHtmlEntities } = require('./html-entities.js')
 
-// Run with: node browser-extension/html-entities.test.js
+// Run with: node browser-extension/shared/html-entities.test.js
 // The Gelbooru engine's dapi JSON (Gelbooru, Safebooru, and its clones)
 // HTML-escapes tag text. html-entities.js is the extension's one decoder for it.
 

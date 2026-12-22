@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const ig = require('./instagram-user.js')
 
-// Run with: node browser-extension/instagram-user.test.js
+// Run with: node browser-extension/shared/instagram-user.test.js
 // Who an Instagram upload belongs to, for its instagram_user_<name> tag.
 
 assert.equal(ig.instagramUsernameFromUrl('https://www.instagram.com/rrruri.cos/'), 'rrruri.cos')

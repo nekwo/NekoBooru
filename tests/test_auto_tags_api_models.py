@@ -308,7 +308,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         root = Path(__file__).resolve().parents[1]
         fixture = root / "frontend" / "src" / "ai" / "aiModelRegistry.fixture.json"
         self.assertEqual(json.loads(fixture.read_text(encoding="utf-8")), registry)
-        extension = (root / "browser-extension" / "upload-ai-models.js").read_text(encoding="utf-8")
+        extension = (root / "browser-extension" / "upload" / "upload-ai-models.js").read_text(encoding="utf-8")
         start = extension.index("/* registry:start */") + len("/* registry:start */")
         end = extension.index("/* registry:end */")
         self.assertEqual(json.loads(extension[start:end]), registry)
