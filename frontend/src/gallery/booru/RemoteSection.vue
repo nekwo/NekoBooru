@@ -29,6 +29,7 @@
         :select-mode="selectMode"
         :selected="selectedKeys.has(post.key)"
         :in-library-post-id="inLibraryPostId(post)"
+        :shared-post-id="sharedPostId(post)"
         @toggle="$emit('toggle', $event)"
         @hold-select="$emit('hold-select', $event)"
         @hover-post="$emit('hover-post', $event)"
@@ -70,6 +71,8 @@ const props = defineProps({
   selectMode: { type: Boolean, default: false },
   selectedKeys: { type: Set, default: () => new Set() },
   inLibraryPostId: { type: Function, default: () => null },
+  // The same for a copy only somebody else has.
+  sharedPostId: { type: Function, default: () => null },
 })
 
 const emit = defineEmits(['go-to-page', 'retry', 'toggle', 'hold-select', 'hover-post', 'open'])

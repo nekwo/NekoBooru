@@ -204,6 +204,22 @@ describe('HomeView booru import', () => {
     expect(batchTitle(wrapper)).toBe('2 selected · 2 library · 0 remote')
   })
 
+  it('imports your own copy of a post that only somebody else has', async () => {
+    api.lookupInLibrary.mockImplementation(async () => ({ found: { 'danbooru:2': { postId: 77, shared: true } } }))
+    const wrapper = await mountHome()
+    await sleep(200)
+    await flushPromises()
+    expect(remoteCards(wrapper)[1].get('.library-badge').text()).toBe('shared')
+    await selectRemote(wrapper, [1])
+    await startButton(wrapper).trigger('click')
+    await drainQueue()
+
+    expect(api.updatePost).not.toHaveBeenCalled()
+    expect(api.createPost).toHaveBeenCalledTimes(1)
+    expect(remoteCards(wrapper)[1].get('.library-badge').attributes('href')).toBe('/post/42')
+    expect(remoteCards(wrapper)[1].get('.library-badge').text()).toBe('in library')
+  })
+
   it('keeps an imported post that is not on the page current across batch tag edits', async () => {
     // The library is unticked, so post #42 lives only in the imported-posts
     // map; the per-post fallback must build each edit on the previous one.

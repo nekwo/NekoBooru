@@ -64,7 +64,7 @@
 
   // The POST /api/posts body for an imported original. Each client decides
   // its own source fallback and whether AI tagging runs, under which profile.
-  function importPostBody({ contentToken, safety, tags, tagCategories, tagDisplayNames, source, autoTag, autoTagProfile }) {
+  function importPostBody({ contentToken, safety, tags, tagCategories, tagDisplayNames, source, autoTag, autoTagProfile, library }) {
     return {
       contentToken,
       safety: safety || 'safe',
@@ -74,8 +74,22 @@
       source,
       autoTag: autoTag === true,
       autoTagProfile,
+      // Where it goes (server-library.js); left out for a server too old to know.
+      ...(library ? { library } : {}),
     }
   }
+
+  // Whether a post that was found is in the library an import goes to: a copy
+  // somebody else shares does not keep you from importing your own.
+  function isInLibrary(post, library) {
+    return library === 'server' ? post?.inServerLibrary === true : !post?.sharedBy
+  }
+
+  // What another account added to the server library stays as it is.
+  function mayMerge(post) {
+    return post?.canEdit !== false
+  }
+
 
   function isDuplicatePost(status, detail) {
     return status === 409 && detail?.code === 'duplicate_post'
@@ -138,6 +152,8 @@
     isDuplicatePost,
     duplicateTarget,
     mergePostBody,
+    isInLibrary,
+    mayMerge,
     isThrottled,
     throttleDelayMs,
     slowDownText,

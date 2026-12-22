@@ -176,6 +176,15 @@ describe('BooruPostView', () => {
     expect(wrapper.get('.booru-library-link').attributes('href')).toBe('/post/7')
   })
 
+  it('links the copy somebody shares, and still imports your own', async () => {
+    const { api } = await import('../api')
+    api.lookupInLibrary.mockImplementationOnce(async () => ({ found: { 'danbooru:1': { postId: 7, shared: true } } }))
+    const { wrapper } = await mountPage('/booru/danbooru/1')
+    expect(wrapper.get('.booru-shared-link').attributes('href')).toBe('/post/7')
+    expect(wrapper.find('.booru-import').exists()).toBe(true)
+    expect(wrapper.find('.booru-library-link').exists()).toBe(false)
+  })
+
   it('steps through the section it was opened from, by arrow button and key', async () => {
     const { wrapper, router } = await mountPage('/booru/danbooru/2')
     expect(wrapper.find('.nav-prev').exists()).toBe(true)

@@ -1,6 +1,7 @@
 import { onUnmounted, watch } from 'vue'
 import { api as defaultApi } from '../../api'
 import { loadAdapters, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
+import { SERVER, useUploadLibraryStore } from '../../posts'
 import { isAutoJobRunning } from '../batch'
 
 // The home view's booru import (section 4.4 of docs/booru-search-plan.md):
@@ -19,12 +20,14 @@ import { isAutoJobRunning } from '../batch'
  */
 export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = loadAdapters }) {
   let disposed = false
+  const uploadLibrary = useUploadLibraryStore()
 
   const queue = useImportQueue({
     api,
     adapters,
     inLibrary: booru.results.lookup,
     onImported,
+    library: () => uploadLibrary.library,
   })
 
   trackInBatchStatus(queue, operations)
@@ -36,7 +39,7 @@ export function useHomeImport({ booru, selection, operations = null, api = defau
     const id = Number(postId)
     if (!id) return
     selection.replaceKey(key, libraryKey(id))
-    booru.markImported(key, id)
+    booru.markImported(key, id, Boolean(postDict?.sharedBy))
     if (postDict && Number(postDict.id) === id) {
       const item = queue.items.find((entry) => entry.key === key)
       booru.rememberLibraryPost(postDict, { prepend: item?.status === 'done' && !item.duplicate })
@@ -57,12 +60,13 @@ export function useHomeImport({ booru, selection, operations = null, api = defau
     }
   }
 
-  // The card's Start: posts already known to be in the library are swapped
-  // now (no download, no merge); the rest go into the queue.
+  // The card's Start: posts already known to be in your library are swapped
+  // now (no download, no merge); the rest go into the queue. What the server
+  // library has only the queue finds out.
   function enqueueSelected(posts) {
     const fresh = []
     for (const post of Array.isArray(posts) ? posts : [posts]) {
-      const existingId = booru.inLibraryPostId(post)
+      const existingId = uploadLibrary.library === SERVER ? null : booru.inLibraryPostId(post)
       if (existingId) onImported(post.key, existingId, null)
       else if (post) fresh.push(post)
     }

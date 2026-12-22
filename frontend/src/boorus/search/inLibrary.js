@@ -11,6 +11,9 @@ export const COALESCE_MS = 150
 export const CHUNK_SIZE = 200
 export const RETRY_DELAY_MS = 2000
 
+// `shared`: only a library somebody shares has it, not your own.
+const entry = (postId, shared) => (shared === true ? { postId, shared } : { postId })
+
 function chunked(list, size) {
   const chunks = []
   for (let i = 0; i < list.length; i += size) chunks.push(list.slice(i, i + size))
@@ -23,10 +26,10 @@ function sleep(ms) {
 
 /**
  * createInLibraryLookup(api)
- *   -> { found, lookup(keys, md5s?): Promise<void>, lookupNow(key, md5?): Promise<{postId}|null>, mark(key, postId), dispose() }
+ *   -> { found, lookup(keys, md5s?): Promise<void>, lookupNow(key, md5?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
  *
- * `found` is a reactive Map<key, { postId }> holding only keys that are in
- * the library. `lookup` skips keys already asked (or known), waits
+ * `found` is a reactive Map<key, { postId, shared? }> holding only keys that are in
+ * a library you may see. `lookup` skips keys already asked (or known), waits
  * COALESCE_MS for more, then posts chunks of CHUNK_SIZE; its promise settles
  * when that batch is done and never rejects. `lookupNow` is for the import
  * queue: one key, no coalescing, no cache of a negative answer, errors thrown.
@@ -45,7 +48,7 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
   function record(answer) {
     for (const [key, value] of Object.entries(answer || {})) {
       const postId = Number(value?.postId)
-      if (isRemoteKey(key) && Number.isSafeInteger(postId) && postId > 0) found.set(key, { postId })
+      if (isRemoteKey(key) && Number.isSafeInteger(postId) && postId > 0) found.set(key, entry(postId, value.shared))
     }
   }
 
@@ -109,11 +112,11 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
     return found.get(key) || null
   }
 
-  function mark(key, postId) {
+  function mark(key, postId, shared = false) {
     const id = Number(postId)
     if (!isRemoteKey(key) || !Number.isSafeInteger(id) || id <= 0) return
     asked.add(key)
-    found.set(key, { postId: id })
+    found.set(key, entry(id, shared))
   }
 
   function dispose() {

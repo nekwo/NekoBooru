@@ -12,6 +12,7 @@ vi.mock('../../api', () => {
 })
 
 import ImportCard from './ImportCard.vue'
+import { useAuthStore } from '../../account/auth.js'
 import { NEW_POOL, useImportQueue } from '../../boorus/importing/useImportQueue.js'
 
 const TagInputStub = {
@@ -274,6 +275,22 @@ describe('ImportCard', () => {
 
     await button(wrapper, 'pool').findAll('option')[0].setSelected()
     expect(queue.options.poolId).toBe(null)
+  })
+
+  it('offers the pools of the library the posts go to', async () => {
+    const theirs = { id: 9, name: 'Everyone\'s', sharedBy: 'everyone', canEdit: true }
+    mocks.getPools = vi.fn(async () => ({ results: [...POOLS, theirs] }))
+    const queue = fakeQueue()
+    queue.options.poolId = 3
+    const wrapper = await mountCard({ queue, selectedRemote: [] })
+    useAuthStore().user = { username: 'neko', serverLibrary: { name: 'everyone', mayAdd: true, mustAdd: false } }
+    await flushPromises()
+    const offered = () => button(wrapper, 'pool').findAll('option').map((option) => option.text())
+    expect(offered()).toEqual(['No pool', 'Favourites', 'Wallpapers', 'Create new pool…'])
+    await button(wrapper, 'upload-library').setValue('server')
+    expect(offered()).toEqual(['No pool', 'Everyone\'s'])
+    expect(queue.options.poolId).toBe(null)
+    await button(wrapper, 'upload-library').setValue('mine')
   })
 
   it('reports the pool result and selects a newly created pool for the next run', async () => {

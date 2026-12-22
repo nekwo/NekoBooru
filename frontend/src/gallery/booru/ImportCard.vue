@@ -6,6 +6,7 @@
     :open="open"
   >
     <fieldset class="import-options" :disabled="running">
+      <UploadLibraryChoice class="import-library" />
       <label v-if="mayDo('useAi')" class="batch-check">
         <input v-model="options.autoTag" type="checkbox" data-test="auto-tag" />
         <span>
@@ -23,12 +24,12 @@
             <option value="unsafe">Unsafe / NSFW</option>
           </select>
         </label>
-        <label>
+        <label v-if="poolChoices.length || newPoolOffered">
           Pool
           <select v-model="options.poolId" data-test="pool">
             <option :value="null">No pool</option>
-            <option v-for="pool in pools" :key="pool.id" :value="pool.id">{{ pool.name }}</option>
-            <option :value="NEW_POOL">Create new pool…</option>
+            <option v-for="pool in poolChoices" :key="pool.id" :value="pool.id">{{ pool.name }}</option>
+            <option v-if="newPoolOffered" :value="NEW_POOL">Create new pool…</option>
           </select>
         </label>
         <label v-if="options.poolId === NEW_POOL">
@@ -153,9 +154,10 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, unref, watch } from 'vue'
-import { mayDo } from '../../account'
+import { mayDo, useAuthStore } from '../../account'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
+import { SERVER, UploadLibraryChoice, useUploadLibraryStore } from '../../posts'
 import { BatchCard } from '../batch'
 import { TagInput } from '../../tags'
 import { NEW_POOL, RETRY_DELAYS_MS, LIBRARY_SOURCE, siteById } from '../../boorus'
@@ -205,6 +207,8 @@ const COUNTDOWN_TICK_MS = 1000
 
 const pools = reactive([])
 const poolsState = reactive({ error: '' })
+const auth = useAuthStore()
+const uploadLibrary = useUploadLibraryStore()
 const brokenThumbs = reactive(new Set())
 
 const options = computed(() => props.queue.options)
@@ -213,6 +217,15 @@ const running = computed(() => Boolean(unref(props.queue.running)))
 const progress = computed(() => unref(props.queue.progress) || {})
 const poolResult = computed(() => unref(props.queue.poolResult))
 const poolsError = computed(() => poolsState.error)
+
+// A pool holds only posts of its own library, and the server library's are the admin's to make.
+const intoServerLibrary = computed(() => uploadLibrary.library === SERVER)
+const poolChoices = computed(() => {
+  const owner = intoServerLibrary.value ? auth.user?.serverLibrary?.name : null
+  return pools.filter((pool) => (pool.sharedBy || null) === owner)
+})
+const newPoolOffered = computed(() => !intoServerLibrary.value)
+watch(intoServerLibrary, () => { options.value.poolId = null })
 
 const remotePosts = computed(() => props.selectedRemote.filter((post) => (
   post && typeof post.key === 'string' && post.site !== LIBRARY_SOURCE && siteById(post.site)
@@ -332,6 +345,10 @@ watch(poolResult, async (result) => {
 </script>
 
 <style scoped>
+.import-library {
+  margin-bottom: 0.75rem;
+}
+
 .import-options {
   min-width: 0;
   margin: 0;

@@ -111,6 +111,35 @@ describe('useImportQueue', () => {
     expect(queue.progress.value).toEqual({ done: 2, total: 2, failed: 0, skipped: 0 })
   })
 
+  it('looks for a copy in the library a post goes to, and leaves what others added there', async () => {
+    const theirs = { id: 50, tags: ['old'], inServerLibrary: true, sharedBy: 'everyone', canEdit: false }
+    const api = fakeApi({ getPost: vi.fn(async (id) => (id === 50 ? theirs : { id, tags: ['mine'], sharedBy: null, inServerLibrary: false })) })
+    const copies = { 'danbooru:1': { postId: 50, shared: true }, 'danbooru:2': { postId: 7 } }
+    const queue = useImportQueue({ api, inLibrary: { lookupNow: async (key) => copies[key] }, library: () => 'server' })
+    queue.options.poolId = 9
+    queue.enqueue([remotePost('danbooru', 1), remotePost('danbooru', 2)])
+    const run = queue.start()
+    await vi.runAllTimersAsync()
+    await run
+
+    expect(queue.items[0]).toMatchObject({ status: 'skipped', postId: 50, message: 'Already in the server library · left as it is · #50' })
+    expect(api.updatePost).not.toHaveBeenCalled()
+    // Having one yourself does not put it in the server library.
+    expect(api.createPost.mock.calls.map(([body]) => body.library)).toEqual(['server'])
+    expect(api.addPostsToPool).toHaveBeenCalledWith(9, [100])
+  })
+
+  it('sends nothing more once it is refused because sharing became a must', async () => {
+    const api = fakeApi({ createPost: vi.fn(async () => { throw httpError(403, 'Everyone shares here.', { code: 'must_share' }) }) })
+    const queue = useImportQueue({ api, inLibrary: notInLibrary(), library: () => 'mine' })
+    queue.enqueue([remotePost('danbooru', 1), remotePost('danbooru', 2)])
+    const run = queue.start()
+    await vi.runAllTimersAsync()
+    await run
+    expect(queue.items.map((item) => item.status)).toEqual(['failed', 'cancelled'])
+    expect(api.fetchFromUrl).toHaveBeenCalledTimes(1)
+  })
+
   it('merges into the library copy instead of downloading a post already imported', async () => {
     const api = fakeApi()
     const inLibrary = { lookupNow: vi.fn(async (key) => (key === 'danbooru:1' ? { postId: 42 } : null)) }

@@ -9,8 +9,11 @@ import {
   idTagFor,
   importPostBody as sharedImportPostBody,
   isDuplicatePost as sharedIsDuplicatePost,
+  isInLibrary,
+  mayMerge,
   mergePostBody as sharedMergePostBody,
   normalizeTagName,
+  rightsChanged,
   SAFETY_ORDER,
   slowDownText,
   throttleDelayMs,
@@ -149,12 +152,13 @@ function importedFields(prepared, post) {
 }
 
 // The shared post body, with autoTag driven by the Import card's switch.
-export function importPostBody(post, prepared, options, contentToken) {
+export function importPostBody(post, prepared, options, contentToken, library) {
   return sharedImportPostBody({
     ...importedFields(prepared, post),
     contentToken,
     autoTag: options?.autoTag === true,
     autoTagProfile: IMPORT_PROFILE,
+    library,
   })
 }
 
@@ -177,11 +181,14 @@ function newRun() {
 
 // `danbooruCategories(rawNames, { signal })` -> { raw: category } resolves
 // Safebooru's categories; injectable so tests never reach Danbooru.
+// `library()` tells which library new posts go to ('mine', 'server', or nothing for
+// a server too old to know); each post keeps what it said when it was queued.
 export function useImportQueue({
   api,
   adapters = {},
   inLibrary = null,
   onImported = null,
+  library = () => undefined,
   danbooruCategories = resolveDanbooruCategories,
 } = {}) {
   const items = reactive([])
@@ -243,6 +250,7 @@ export function useImportQueue({
       items.push({
         key: post.key,
         post,
+        library: library(),
         status: available ? 'queued' : 'failed',
         message: available ? 'Waiting' : unavailableMessage(post),
         postId: null,
@@ -326,14 +334,19 @@ export function useImportQueue({
     }
   }
 
-  async function lookupExisting(key) {
+  // The copy already in the library this item goes to. One that only somebody
+  // else shares is none for your own.
+  async function existingPost(item) {
+    let found
     try {
-      const found = await inLibrary?.lookupNow?.(key)
-      const postId = Number(found?.postId)
-      return postId > 0 ? postId : null
+      found = await inLibrary?.lookupNow?.(item.key)
     } catch {
       return null
     }
+    const postId = Number(found?.postId)
+    if (!(postId > 0) || (found.shared && item.library !== 'server')) return null
+    const post = await api.getPost(postId)
+    return isInLibrary(post, item.library) ? { ...post, id: postId } : null
   }
 
   async function adapterFor(site) {
@@ -439,6 +452,7 @@ export function useImportQueue({
   }
 
   async function mergeInto(existing, postId, prepared, post) {
+    if (!mayMerge(existing)) return existing
     const updated = await api.updatePost(postId, mergePostBody(existing, prepared, post))
     return updated || existing
   }
@@ -466,8 +480,8 @@ export function useImportQueue({
 
   async function finishItem(item, run, { status, message, postId, postDict, prepared }) {
     item.postId = postId
-    setStatus(item, status, message)
-    if (!run.importedIds.includes(postId)) run.importedIds.push(postId)
+    setStatus(item, status, mayMerge(postDict) ? message : `Already in the server library · left as it is · #${postId}`)
+    if (!run.importedIds.includes(postId) && mayMerge(postDict)) run.importedIds.push(postId)
     try {
       onImported?.(item.key, postId, postDict)
     } catch (error) {
@@ -488,11 +502,11 @@ export function useImportQueue({
     item.retryAt = null
     try {
       setStatus(item, 'checking', 'Checking the library…')
-      const existingId = await lookupExisting(item.key)
-      if (existingId) {
+      const existing = await existingPost(item)
+      if (existing) {
+        const existingId = existing.id
         setStatus(item, 'merging', 'Already in NekoBooru · merging tags…')
         const prepared = prepareImport(post, run, options)
-        const existing = await api.getPost(existingId)
         const updated = await mergeInto(existing, existingId, prepared, post)
         await finishItem(item, run, {
           status: 'skipped',
@@ -515,7 +529,7 @@ export function useImportQueue({
       setStatus(item, 'saving', 'Saving post…')
       let created
       try {
-        created = await api.createPost(importPostBody(fresh, prepared, options, upload?.token))
+        created = await api.createPost(importPostBody(fresh, prepared, options, upload?.token, item.library))
       } catch (error) {
         if (!isDuplicatePost(error)) throw error
         setStatus(item, 'merging', 'Already in NekoBooru · merging tags…')
@@ -543,6 +557,8 @@ export function useImportQueue({
     } catch (error) {
       if (error instanceof ImportCancelled) setStatus(item, 'cancelled', 'Cancelled')
       else setStatus(item, 'failed', errorMessage(error))
+      // Where posts may go has changed: no download for what will be refused, too.
+      if (rightsChanged(error?.detail)) cancel()
       return reachedSite
     }
   }

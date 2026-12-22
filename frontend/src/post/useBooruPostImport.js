@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { api as defaultApi } from '../api'
 import { loadAdapters, createInLibraryLookup, useImportQueue } from '../boorus'
+import { useUploadLibraryStore } from '../posts'
 
 // The booru post page's "Import to NekoBooru" (section 4.4 of
 // docs/booru-search-plan.md). Opened from home, it imports through the home
@@ -14,15 +15,18 @@ const FINISHED = new Set(['done', 'skipped', 'failed', 'cancelled'])
 /**
  * useBooruPostImport({ post, context })
  * `post` is a ref to the shown RemotePost, `context` the booruPostContext
- * store (optional). Returns { libraryPostId, importing, status, importPost }.
+ * store (optional). Returns { libraryPostId, sharedPostId, importing, status, importPost }.
  */
 export function useBooruPostImport({ post, context = null, api = defaultApi, adapters = loadAdapters }) {
   const lookup = createInLibraryLookup(api)
+  const uploadLibrary = useUploadLibraryStore()
   const libraryPostId = ref(null)
+  // Only somebody else has it: there to look at, and you can still import your own.
+  const sharedPostId = ref(null)
   const result = ref(null)
 
   const shared = context?.importer || null
-  const ownQueue = shared ? null : useImportQueue({ api, adapters, inLibrary: lookup })
+  const ownQueue = shared ? null : useImportQueue({ api, adapters, inLibrary: lookup, library: () => uploadLibrary.library })
   const queue = shared?.queue || ownQueue
   const enqueue = shared ? shared.enqueue : (posts) => ownQueue.enqueue(posts)
 
@@ -50,10 +54,11 @@ export function useBooruPostImport({ post, context = null, api = defaultApi, ada
     () => post.value?.key,
     async (key) => {
       libraryPostId.value = key ? context?.libraryIdFor(key) ?? null : null
+      sharedPostId.value = null
       if (!key) return
       try {
         const found = await lookup.lookupNow(key, post.value?.md5)
-        if (found?.postId && post.value?.key === key) libraryPostId.value = found.postId
+        if (found?.postId && post.value?.key === key) (found.shared ? sharedPostId : libraryPostId).value = found.postId
       } catch {
         // The badge is a courtesy; an import still checks the library first.
       }
@@ -82,5 +87,5 @@ export function useBooruPostImport({ post, context = null, api = defaultApi, ada
     lookup.dispose()
   })
 
-  return { libraryPostId, importing, status, importPost }
+  return { libraryPostId, sharedPostId, importing, status, importPost }
 }

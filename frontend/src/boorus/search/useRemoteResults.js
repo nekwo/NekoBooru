@@ -143,7 +143,7 @@ export function useRemoteResults(config = {}) {
     for (let index = 0; index < longest; index += 1) {
       for (const list of lists) {
         const post = list[index]
-        if (!post || (hide && (inLibrary.has(post.key) || hidden.has(post.key)))) continue
+        if (!post || (hide && ((inLibrary.has(post.key) && !inLibrary.get(post.key).shared) || hidden.has(post.key)))) continue
         merged.push(post)
       }
     }
@@ -549,8 +549,9 @@ export function useRemoteResults(config = {}) {
     return postIndex.get(key) || null
   }
 
-  function markImported(key, postId) {
-    lookup.mark(key, postId)
+  // As in the lookup: (key, postId, shared).
+  function markImported(...copy) {
+    lookup.mark(...copy)
   }
 
   function dispose() {

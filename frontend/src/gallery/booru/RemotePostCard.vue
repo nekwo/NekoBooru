@@ -41,6 +41,14 @@
         @click.stop
         @pointerdown.stop
       >in library</router-link>
+      <router-link
+        v-else-if="sharedPostId"
+        class="badge library-badge shared"
+        :to="`/post/${sharedPostId}`"
+        title="Somebody shares this with you - open their copy"
+        @click.stop
+        @pointerdown.stop
+      >shared</router-link>
       <div v-if="post.unavailable" class="unavailable-overlay">{{ unavailableText }}</div>
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
         <span v-if="selected">&#10003;</span>
@@ -78,6 +86,7 @@ const props = defineProps({
   selectMode: { type: Boolean, default: false },
   selected: { type: Boolean, default: false },
   inLibraryPostId: { type: Number, default: null },
+  sharedPostId: { type: Number, default: null },
 })
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'open'])
@@ -263,6 +272,10 @@ onBeforeUnmount(clearHoldTimer)
   color: white;
   text-decoration: none;
   text-transform: none;
+}
+
+.library-badge.shared {
+  background: rgba(0, 0, 0, 0.75);
 }
 
 .unavailable-overlay {

@@ -5,6 +5,7 @@
 // and read off globalThis. Vite serves it from outside src through
 // server.fs.allow in vite.config.js.
 import '../../../../browser-extension/shared/booru-import-rules.js'
+import '../../../../browser-extension/shared/server-library.js'
 
 const rules = globalThis.NekoBooruImportRules
 
@@ -20,6 +21,11 @@ export const {
   isDuplicatePost,
   duplicateTarget,
   mergePostBody,
+  isInLibrary,
+  mayMerge,
   throttleDelayMs,
   slowDownText,
 } = rules
+
+// Whether a refusal means that where posts may go has changed.
+export const { rightsChanged } = globalThis.NekoBooruServerLibrary

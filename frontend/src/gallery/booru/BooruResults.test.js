@@ -24,6 +24,7 @@ function setup({ libraryPage = 1, libraryPages = 1, danbooru = {}, e621 = {} } =
     },
     feed: [post('danbooru', 1), post('e621', 1)],
     inLibraryPostId: () => null,
+    sharedPostId: () => null,
     goToPage: vi.fn(() => true),
     retry: vi.fn(),
     openPost: vi.fn(),

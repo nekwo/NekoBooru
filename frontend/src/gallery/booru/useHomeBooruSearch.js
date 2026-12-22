@@ -12,7 +12,7 @@ import {
   libraryKey,
   makeKey,
 } from '../../boorus'
-import { MY_LIBRARY, usePostsStore } from '../../posts'
+import { MY_LIBRARY, libraryOf, usePostsStore } from '../../posts'
 
 // The home view's booru search wiring (sections 4.2 and 4.5 of
 // docs/booru-search-plan.md): which sources are ticked, the remote search
@@ -49,6 +49,7 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     const found = new Map()
     if (!remoteActive.value || !libraryShown.value) return found
     for (const post of browser.posts.value || []) {
+      if (post.sharedBy) continue // Not yours: the booru's post stays there to import.
       for (const tag of post.tags || []) {
         const name = String(tag ?? '').toLowerCase()
         if (ID_TAG.test(name) && !found.has(name)) found.set(name, post.id)
@@ -76,7 +77,13 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
 
   function inLibraryPostId(post) {
     if (!post) return null
-    return results.inLibrary.get(post.key)?.postId ?? libraryIdTags.value.get(idTagFor(post)) ?? null
+    const found = results.inLibrary.get(post.key)
+    return (found && !found.shared ? found.postId : null) ?? libraryIdTags.value.get(idTagFor(post)) ?? null
+  }
+
+  function sharedPostId(post) {
+    const found = results.inLibrary.get(post?.key)
+    return found?.shared ? found.postId : null
   }
 
   // Grid order for the selection: library page first, then each section (or
@@ -197,16 +204,16 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
   }
 
   // `prepend`: a newly created post, shown at the top of page 1 of a
-  // newest-first library listing so the user sees it arrive. It is the user's
-  // own, so not among the posts of somebody else's library.
+  // newest-first library listing so the user sees it arrive, if that shows the
+  // library it went to.
   function rememberLibraryPost(post, { prepend = false } = {}) {
     const id = Number(post?.id)
     if (!id) return
     importedPosts.set(id, post)
     const posts = browser.posts.value || []
     const newestFirst = browser.sortBy.value === 'date' && browser.sortOrder.value === 'desc' && browser.page.value === 1
-    const ownShown = ['', MY_LIBRARY].includes(postsStore.library)
-    if (prepend && libraryShown.value && ownShown && newestFirst && !posts.some((entry) => entry.id === id)) {
+    const itsShown = ['', post.sharedBy ? libraryOf(post.sharedBy) : MY_LIBRARY].includes(postsStore.library)
+    if (prepend && libraryShown.value && itsShown && newestFirst && !posts.some((entry) => entry.id === id)) {
       browser.posts.value = [post, ...posts]
     }
   }
@@ -234,10 +241,11 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     entries,
     resultCountLabel,
     inLibraryPostId,
+    sharedPostId,
     goToPage: (site, page) => results.goToPage(site, page),
     retry: (site) => results.retry(site),
     postByKey: (key) => results.postByKey(key),
-    markImported: (key, postId) => results.markImported(key, postId),
+    markImported: (key, postId, shared) => results.markImported(key, postId, shared),
     importedPosts,
     libraryPostById,
     rememberLibraryPost,

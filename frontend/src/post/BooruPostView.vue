@@ -26,14 +26,20 @@
           class="btn booru-library-link"
           :to="`/post/${libraryPostId}`"
         >View in library</router-link>
+        <UploadLibraryChoice v-if="!libraryPostId" :disabled="importing" />
         <button
-          v-else
+          v-if="!libraryPostId"
           type="button"
           class="btn booru-import"
           :disabled="!post.fileUrl || importing"
           :title="post.fileUrl ? 'Import this post into NekoBooru' : 'The booru does not offer the original file'"
           @click="importPost"
         >{{ importing ? 'Importing…' : 'Import to NekoBooru' }}</button>
+        <router-link
+          v-if="sharedPostId && !libraryPostId"
+          class="btn btn-secondary booru-shared-link"
+          :to="`/post/${sharedPostId}`"
+        >View the copy shared with you</router-link>
         <a
           class="btn btn-secondary booru-site-link"
           :href="post.postUrl"
@@ -72,6 +78,7 @@ import { usePostFrameLayout } from './usePostFrameLayout.js'
 import { booruSourceLinkFromPost, tweetIdFromPost } from './usePostPageFormat.js'
 import { imageReferrerPolicy, loadAdapter, siteById, useBooruPostContextStore } from '../boorus'
 import { useAuthStore } from '../account'
+import { UploadLibraryChoice } from '../posts'
 
 // One booru post on the post page (route /booru/:site/:id): the native
 // page's frame, info and tag sidebar with the booru's data, the library-only
@@ -100,7 +107,7 @@ const categoryColors = ref({})
 let loadAbort = null
 
 const { wideFrame, sidebarHidden, zoomAnimation, toggleWideFrame, toggleZoomAnimation, toggleSidebarHidden } = usePostFrameLayout()
-const { libraryPostId, importing, status, importPost } = useBooruPostImport({ post, context })
+const { libraryPostId, sharedPostId, importing, status, importPost } = useBooruPostImport({ post, context })
 
 const siteLabel = computed(() => siteById(post.value?.site || route.params.site)?.label || String(route.params.site || 'booru'))
 const noReferrer = computed(() => imageReferrerPolicy(post.value?.site) === 'no-referrer')
