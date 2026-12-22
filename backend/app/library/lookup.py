@@ -85,7 +85,34 @@ def among(ids: Iterable[int]):
 async def post_page_dicts(
     db: AsyncSession, posts: Sequence[Post], current_user_id: int | None, libraries: Libraries
 ) -> list[dict]:
-    """Post.to_dict() for a page of posts from these libraries, fetching tags and favorites as flat rows.
+    """Post.to_dict() for a page of posts from these libraries, fetching tags and favorites as flat rows."""
+    ids = [post.id for post in posts]
+    if not ids:
+        return []
+    details = await tag_details_of(db, ids)
+    own_favorites = select(Favorite.post_id).where(
+        Favorite.post_id.in_(among(ids)), Favorite.user_id == current_user_id
+    )
+    favorited = set((await db.execute(own_favorites)).scalars())
+
+    adders = await _adders(db, posts)
+    links = picture_links()
+    return [
+        {
+            **post.to_dict(
+                current_user_id,
+                tag_details=details[post.id],
+                is_favorited=post.id in favorited,
+                **_whose(post, libraries, adders),
+            ),
+            **links(post),
+        }
+        for post in posts
+    ]
+
+
+async def tag_details_of(db: AsyncSession, ids: Sequence[int]) -> dict[int, list[dict]]:
+    """The tagDetails of each of these posts.
 
     A page averages ~40 tags per post; selectinload() hydrated every one as a
     Tag (plus its category) ORM object, which cost more than the search itself.
@@ -93,9 +120,6 @@ async def post_page_dicts(
     its entry shared: do not change one in place. Ordered by tag_id per post,
     the same order the selectinload returned.
     """
-    ids = [post.id for post in posts]
-    if not ids:
-        return []
     rows = await db.execute(
         select(PostTag.c.post_id, PostTag.c.tag_id)
         .where(PostTag.c.post_id.in_(among(ids)))
@@ -111,26 +135,8 @@ async def post_page_dicts(
         .where(Tag.id.in_(among({tag_id for _, tag_id in links})))
     )
     entries = {tag_id: tag_detail_dict(*columns) for tag_id, *columns in tags.all()}
-    own_favorites = select(Favorite.post_id).where(
-        Favorite.post_id.in_(among(ids)), Favorite.user_id == current_user_id
-    )
-    favorited = set((await db.execute(own_favorites)).scalars())
-
-    adders = await _adders(db, posts)
     details: dict[int, list[dict]] = {post_id: [] for post_id in ids}
     for post_id, tag_id in links:
         if tag_id in entries:  # not deleted since the links were read
             details[post_id].append(entries[tag_id])
-    links = picture_links()
-    return [
-        {
-            **post.to_dict(
-                current_user_id,
-                tag_details=details[post.id],
-                is_favorited=post.id in favorited,
-                **_whose(post, libraries, adders),
-            ),
-            **links(post),
-        }
-        for post in posts
-    ]
+    return details
