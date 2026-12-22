@@ -1,5 +1,5 @@
 import { booruSearchTag } from '../sites'
-import { parseQuery } from './queryTranslation.js'
+import { parseQuery } from './queryTerms.js'
 
 // Library tag spelling -> another booru's, in the browser, for the
 // aggregated search. The same candidates and ranking as the backend's

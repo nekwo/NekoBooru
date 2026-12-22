@@ -1,4 +1,4 @@
-import { parseQuery } from './queryTranslation.js'
+import { parseQuery } from './queryTerms.js'
 
 // A name typed the way it is displayed, "thomas (aoakumasan)", is one tag: the
 // bracketed words belong to the name before them, not to a second search term.

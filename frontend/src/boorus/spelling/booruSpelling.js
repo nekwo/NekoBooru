@@ -1,5 +1,5 @@
 import { librarySpellingResolver } from './e621Names.js'
-import { parseQuery } from './queryTranslation.js'
+import { parseQuery } from './queryTerms.js'
 
 // The library stores tag names flattened (yui_(angel_beats!) as
 // yui_angel_beats); a booru only knows its own spelling, which survives in
