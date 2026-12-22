@@ -1,4 +1,4 @@
-// The booru import rules, owned by browser-extension/booru-import-rules.js
+// The booru import rules, owned by browser-extension/shared/booru-import-rules.js
 // for both the extension and this app (post body, duplicate merge, display
 // names, progress text, pacing and back-off). That file is a plain script
 // the extension loads with <script>, so it is imported for its side effect

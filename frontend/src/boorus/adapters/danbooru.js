@@ -16,7 +16,7 @@ export const DANBOORU_PAGE_CAP = 1000
 // counts/posts.json can be slow on broad queries; the page count is a courtesy.
 export const DANBOORU_COUNT_TIMEOUT_MS = 10000
 
-// Same order as danbooruImportJob in browser-extension/site-import-core.js,
+// Same order as danbooruImportJob in browser-extension/site-import/site-import-core.js,
 // so a search result and an extension import list the tags identically.
 const TAG_FIELDS = [
   ['tag_string_artist', 'artist'],

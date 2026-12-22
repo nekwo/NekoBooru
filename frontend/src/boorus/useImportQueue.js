@@ -14,11 +14,11 @@ import {
 import { CATEGORIES, SAFETY_ORDER, booruDisplayNames, idTagFor } from './types.js'
 
 // Imports selected remote posts into the library one at a time, the way the
-// browser extension's search-page import does (browser-extension/site-import.js
+// browser extension's search-page import does (browser-extension/site-import/site-import.js
 // importAll): a pause between downloads, a growing back-off when a site says
 // "slow down", and posts already in the library merged instead of downloaded.
 // The post body, merge, progress text, pacing and back-off are the
-// extension's own rules (browser-extension/booru-import-rules.js, through
+// extension's own rules (browser-extension/shared/booru-import-rules.js, through
 // importRules.js). `api` and `adapters` are injected so the queue can be
 // tested with fakes.
 
@@ -98,7 +98,7 @@ export function prepareImport(post, run, options) {
     }
   }
 
-  // Applied like useDanbooruNames in browser-extension/site-import.js:
+  // Applied like useDanbooruNames in browser-extension/site-import/site-import.js:
   // replace in tags, move the category, remember the alias for afterwards.
   if (RENAMED_SITES.has(post.site)) {
     for (const tag of tags) {

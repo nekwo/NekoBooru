@@ -18,7 +18,7 @@ export const HIDDEN_MESSAGE = 'Sankaku shows this original only to logged-in use
 export const ANONYMOUS_TAG_LIMIT = 4
 const TAG_LIMIT_CODE = 'snackbar__anonymous_tags-limit'
 
-// Same table as SANKAKU_TYPE_TO_CATEGORY in browser-extension/site-import-core.js:
+// Same table as SANKAKU_TYPE_TO_CATEGORY in browser-extension/site-import/site-import-core.js:
 // 0 general, 1 artist, 2 studio, 3 copyright, 4 character, 5 genre, 8 medium,
 // 9 meta. Studios read as the artist; anything else is general.
 export const TYPE_TO_CATEGORY = { 0: 'general', 1: 'artist', 2: 'artist', 3: 'copyright', 4: 'character', 5: 'general', 8: 'meta', 9: 'meta' }

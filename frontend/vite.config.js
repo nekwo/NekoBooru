@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
       assetsDir: 'assets',
     },
     server: {
-      // src/boorus/importRules.js imports browser-extension/booru-import-rules.js,
+      // src/boorus/importRules.js imports browser-extension/shared/booru-import-rules.js,
       // the one copy of the booru import rules both clients load.
       fs: {
         allow: [

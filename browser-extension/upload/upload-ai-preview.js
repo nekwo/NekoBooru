@@ -35,7 +35,7 @@ function renderAiPreview(suggestion) {
 }
 
 // Danbooru sidebar order and colours, kept in step with the tag_categories
-// defaults the backend seeds and with frontend/src/components/TagSidebar.vue.
+// defaults the backend seeds and with frontend/src/tags/TagSidebar.vue.
 const AI_TAG_CATEGORIES = [
   { category: 'artist', label: 'Artist', color: '#f8a100' },
   { category: 'character', label: 'Character', color: '#00c853' },

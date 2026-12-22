@@ -1,5 +1,5 @@
 // The one HTML-entity decoder, for the extension and the web app
-// (frontend/src/remote/htmlEntities.js). The Gelbooru engine's dapi JSON
+// (frontend/src/boorus/htmlEntities.js). The Gelbooru engine's dapi JSON
 // (Gelbooru, Safebooru and their clones) HTML-escapes tag text, e.g.
 // 'girls&#039;_frontline' and '&gt;_&lt;'; decode before a tag is normalized,
 // or it flattens to junk like girls_039_frontline.

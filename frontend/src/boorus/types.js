@@ -123,14 +123,14 @@ export function libraryIdFromKey(key) {
 export function idTagFor(post) { return normalizeTagName(`${post.site}_${post.id}`) }
 
 // The stricter of two ratings, unknown values counting as 'safe'
-// (browser-extension/booru-import-rules.js owns the rule).
+// (browser-extension/shared/booru-import-rules.js owns the rule).
 export function stricterSafety(a, b) {
   return sharedStricterSafety(a, b)
 }
 
 // Display names for booru tags whose spelling does not survive flattening
 // ('miyu_(blue_archive)' -> 'miyu (blue archive)'), by the rule in
-// browser-extension/booru-import-rules.js, keyed by the flattened name (the
+// browser-extension/shared/booru-import-rules.js, keyed by the flattened name (the
 // RemotePost shape), which is also what the backend turns the extension's
 // raw keys into.
 export function booruDisplayNames(rawTags) {

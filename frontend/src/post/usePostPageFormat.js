@@ -50,7 +50,7 @@ export function tweetIdFromUrl(raw) {
   }
 }
 
-// Mirrors BOORU_SITES in browser-extension/booru-tags.js - keep the host
+// Mirrors BOORU_SITES in browser-extension/shared/booru-tags.js - keep the host
 // lists in step. Only used to label a link back to post.source, so it needs
 // no post-id parsing of its own: several of these siteIds (gelbooru,
 // moebooru) cover multiple actual domains, so there is no way to rebuild a
