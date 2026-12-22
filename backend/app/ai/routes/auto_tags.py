@@ -8,12 +8,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
-from ...core import async_session, settings
+from ...core import settings
 from ...accounts import get_current_admin, get_current_user, hide_server_paths
-from ...models import AutoTagJob, AutoTagSuggestion, User
+from ...models import AutoTagJob, User
 from .. import jobs
 from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
 from ..auto_tagger import (
@@ -379,15 +378,7 @@ async def get_auto_tag_suggestions(
     job_id: int, page: int = 1, limit: int = 100, current_user: User = Depends(get_current_user)
 ):
     await _own_job(job_id, current_user)
-    async with async_session() as db:
-        result = await db.execute(
-            select(AutoTagSuggestion)
-            .where(AutoTagSuggestion.job_id == job_id)
-            .order_by(AutoTagSuggestion.id)
-            .offset((page - 1) * limit)
-            .limit(limit)
-        )
-        return [row.to_dict() for row in result.scalars().all()]
+    return await jobs.job_suggestions(job_id, page=page, limit=limit)
 
 
 @router.post("/jobs/{job_id}/cancel")

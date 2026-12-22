@@ -461,6 +461,18 @@ async def cancel_job(job_id: int) -> dict:
         return job.to_dict()
 
 
+async def job_suggestions(job_id: int, *, page: int, limit: int) -> list[dict]:
+    async with async_session() as db:
+        result = await db.execute(
+            select(AutoTagSuggestion)
+            .where(AutoTagSuggestion.job_id == job_id)
+            .order_by(AutoTagSuggestion.id)
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+        return [row.to_dict() for row in result.scalars().all()]
+
+
 async def apply_job_suggestions(job_id: int) -> dict:
     async with async_session() as db:
         job = await db.get(AutoTagJob, job_id)
