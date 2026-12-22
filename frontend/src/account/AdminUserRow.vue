@@ -25,17 +25,20 @@
         <button v-if="user.id !== authStore.user?.id" type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="toggleActive">
           {{ user.isActive ? 'Deactivate' : 'Reactivate' }}
         </button>
+        <button v-if="user.id !== authStore.user?.id" type="button" class="btn btn-danger btn-sm" @click="dialog = 'delete'">Delete account</button>
       </div>
       <p v-if="message" :class="failed ? 'problem' : 'done'" :role="failed ? 'alert' : 'status'">{{ message }}</p>
     </div>
 
     <AdminUserPassword v-if="dialog === 'password'" :user="user" :accounts="accounts" @saved="say('The new password is set.')" @close="dialog = ''" />
+    <AdminUserDelete v-if="dialog === 'delete'" :user="user" :accounts="accounts" @close="dialog = ''" />
   </li>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { formatBytes } from '../ui'
+import AdminUserDelete from './AdminUserDelete.vue'
 import AdminUserMay from './AdminUserMay.vue'
 import AdminUserPassword from './AdminUserPassword.vue'
 import AdminUserStorage from './AdminUserStorage.vue'

@@ -32,5 +32,10 @@ export function useAdminUsers() {
     await load()
   }
 
-  return { users, state, load, tryAgain, change, create }
+  async function remove(user) {
+    await api.deleteUser(user.id)
+    users.value = users.value.filter(({ id }) => id !== user.id)
+  }
+
+  return { users, state, load, tryAgain, change, create, remove }
 }
