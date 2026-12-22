@@ -257,6 +257,24 @@ class SignInTests(ServerTestCase):
             guesses = [change("wrong")[0] for _ in range(10)]
             self.assertEqual((guesses[0], guesses[-1]), (403, 429))
 
+    def test_the_cookie_only_travels_over_https_when_the_browser_came_that_way(self):
+        tina = self.account("tina")
+
+        def cookies_are_secure(address="192.0.2.31", scheme="http", **headers):
+            browser = self.visitor(address, **headers)
+            browser.base_url = f"{scheme}://testserver"
+            answers = [browser.post("/api/auth/login", json=tina), browser.post("/api/auth/logout")]
+            return ["; secure" in answer.headers["set-cookie"].lower() for answer in answers]
+
+        said = {"X-Forwarded-Proto": "https"}
+        self.assertEqual(cookies_are_secure(scheme="https"), [True, True])
+        self.assertEqual(cookies_are_secure(), [False, False])
+        self.assertEqual(cookies_are_secure(**said), [False, False])
+        with patch.object(self.settings, "trusted_proxies", "10.0.0.2"):
+            self.assertEqual(cookies_are_secure("10.0.0.2", **said), [True, True])
+        with patch.object(self.settings, "session_cookie_secure", True):
+            self.assertEqual(cookies_are_secure(), [True, True])
+
 
 if __name__ == "__main__":
     unittest.main()

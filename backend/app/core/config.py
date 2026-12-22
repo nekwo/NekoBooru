@@ -69,10 +69,9 @@ class Settings(BaseSettings):
     # tagger requirements.
     auto_tagger_enabled: bool = False
 
-    # Multi-user auth. Session cookies default to non-Secure because the app
-    # binds loopback/LAN plain HTTP by default; flip session_cookie_secure to
-    # true once you put NekoBooru behind HTTPS (a browser silently drops
-    # Secure cookies over plain HTTP, which would make login look broken).
+    # Multi-user auth. The session cookie is marked Secure by itself when the
+    # browser came over HTTPS (see trusted_proxies). true marks it always: over
+    # plain HTTP browsers then drop it, and nobody can sign in that way.
     session_ttl_days: int = 30
     session_cookie_secure: bool = False
 

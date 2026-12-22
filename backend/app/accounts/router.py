@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ..core import get_db, settings
+from ..core import came_over_https, get_db, settings
 from ..models import ApiToken, User
 from .auth import (
     create_session,
@@ -72,16 +72,14 @@ class CreateTokenRequest(BaseModel):
     label: str = "Extension"
 
 
-def _set_session_cookie(response: Response, session_id: str) -> None:
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=session_id,
-        max_age=_COOKIE_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        secure=settings.session_cookie_secure,
-        path="/",
-    )
+def _set_session_cookie(request: Request, response: Response, session_id: str) -> None:
+    response.set_cookie(SESSION_COOKIE_NAME, session_id, max_age=_COOKIE_MAX_AGE, **_cookie_rules(request))
+
+
+def _cookie_rules(request: Request) -> dict:
+    """The same for setting and clearing it: browsers keep a Secure cookie that a plain one would replace."""
+    secure = settings.session_cookie_secure or came_over_https(request)
+    return {"httponly": True, "samesite": "lax", "secure": secure, "path": "/"}
 
 
 @router.get("/status")
@@ -109,7 +107,7 @@ async def bootstrap_admin(
         admin = await add_first_admin(db, payload.username.strip(), payload.password)
         session_id = await create_session(db, admin.id)
         await db.commit()
-    _set_session_cookie(response, session_id)
+    _set_session_cookie(request, response, session_id)
     return admin.to_dict()
 
 
@@ -118,7 +116,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     user = await check_sign_in(request, payload.username, payload.password)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
-    _set_session_cookie(response, session_id)
+    _set_session_cookie(request, response, session_id)
     return user.to_dict()
 
 
@@ -147,7 +145,7 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
     if session_id:
         await revoke_session(db, session_id)
         await db.commit()
-    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(SESSION_COOKIE_NAME, **_cookie_rules(request))
     return {"ok": True}
 
 
