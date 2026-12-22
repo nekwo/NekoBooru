@@ -56,6 +56,7 @@ function fakeBackend(routes) {
     const { pathname, searchParams } = new URL(url)
     if (pathname === '/api/health') return ok({ status: 'ok' })
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
+    if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
     if (pathname === '/api/uploads/from-url') return routes.fromUrl(body)
     if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
@@ -69,7 +70,8 @@ function fakeBackend(routes) {
 
 // Runs one import job through the page. Resolves with every request the page
 // made, the waits it scheduled (download progress polls aside) and its rows.
-async function runImport(job, routes, { fetch, tabs, scripting } = {}) {
+// `stored` is the extension's local storage, to look at or to use again.
+async function runImport(job, routes, { fetch, tabs, scripting, stored = {} } = {}) {
   const requests = []
   const sleeps = []
   let finish
@@ -99,7 +101,11 @@ async function runImport(job, routes, { fetch, tabs, scripting } = {}) {
     chrome: {
       storage: {
         sync: { get: async () => ({ instanceUrl: INSTANCE }) },
-        local: { get: async (key) => ({ [key]: job }), remove: async () => {} },
+        local: {
+          get: async (key) => ({ [key]: key === 'job-1' ? job : stored[key] }),
+          set: async (values) => { Object.assign(stored, values) },
+          remove: async (key) => { delete stored[key] },
+        },
       },
       runtime: { sendMessage: async () => {}, openOptionsPage() {} },
       notifications: { create() {} },
@@ -128,7 +134,8 @@ async function runImport(job, routes, { fetch, tabs, scripting } = {}) {
     state: row.className,
     texts: row.querySelector('strong').texts,
   }))
-  return { requests, sleeps, rows, status: elements.status?.text }
+  const place = elements['library-place']?.children || []
+  return { requests, sleeps, rows, place, status: elements.status?.text }
 }
 
 function mediaFor(postId, extra = {}) {
@@ -319,6 +326,58 @@ test('what the server refuses is said in words', async () => {
     createPost: () => ({ status: 403, body: { detail: { code: 'file_blocked', message: 'blocked' } } }),
   })
   assert.equal(rows[0].texts.at(-1), 'An admin has blocked this file on this server.')
+})
+
+const member = (serverLibrary, may = {}) => ({ username: 'momo', serverLibrary, may })
+const creates = (requests) => requests.filter((request) => request.method === 'POST' && request.path === '/api/posts').map((request) => request.body)
+
+test('imports go to the library chosen before, asked of the server only once', async () => {
+  const stored = { uploadLibrary: 'server' }
+  const routes = {
+    me: member({ name: 'gallery', mayAdd: true, mustAdd: false }),
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ok({ id: 100 }),
+  }
+  const first = await runImport(singleJob('5', {}), routes, { stored })
+  const second = await runImport(singleJob('6', {}), routes, { stored })
+  assert.equal(creates(first.requests)[0].library, 'server')
+  assert.equal(first.place[0].children[1].value, 'server')
+  assert.match(first.rows[0].texts.at(-1), /^Imported to the server library/)
+  assert.equal(creates(second.requests)[0].library, 'server')
+  assert.equal(second.requests.filter((request) => request.path === '/api/auth/me').length, 0)
+})
+
+test('who has to share is told so instead of asked', async () => {
+  const { requests, place } = await runImport(singleJob('5', {}), {
+    me: member({ name: 'gallery', mayAdd: true, mustAdd: true }),
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ok({ id: 100 }),
+  })
+  assert.deepEqual(Array.from(place, (node) => node.textContent), ['Everyone on this server will see this.'])
+  assert.equal(creates(requests)[0].library, 'server')
+})
+
+test('nothing more is sent once the server says everyone has to share', async () => {
+  const stored = {}
+  const { requests, rows } = await runImport(searchJob([mediaFor('21'), mediaFor('22')]), {
+    me: member(null),
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ({ status: 409, body: { detail: { code: 'must_share', message: 'x' } } }),
+  }, { stored })
+  assert.equal(creates(requests).length, 1)
+  assert.equal(creates(requests)[0].library, 'mine')
+  assert.deepEqual(rows.map((row) => row.state), ['failed', 'failed'])
+})
+
+test("somebody else's post in the server library is left as it is", async () => {
+  const { requests, rows } = await runImport(singleJob('5', {}), {
+    me: member({ name: 'gallery', mayAdd: true, mustAdd: true }),
+    search: (q) => ok({ results: [{ id: 50, tags: [q], sharedBy: 'gallery', canEdit: false, inServerLibrary: true }] }),
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ({ status: 409, body: { detail: { code: 'duplicate_post', postId: 50, post: { id: 50, tags: [], canEdit: false } } } }),
+  })
+  assert.equal(requests.some((request) => request.method === 'PUT'), false)
+  assert.equal(rows[0].texts.at(-1), 'Already in the server library · left as it is · post #50')
 })
 
 ;(async () => {

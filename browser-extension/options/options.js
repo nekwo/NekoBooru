@@ -95,6 +95,7 @@ async function login() {
     }
     const data = await res.json()
     await chrome.storage.sync.set({ instanceUrl: url, apiToken: data.token, accountUsername: data.username })
+    await NekoBooruLibraryPicker.forget()
     apiTokenInput.value = data.token
     loginPasswordInput.value = ''
     refreshLoginView(data.token, data.username)
@@ -113,6 +114,7 @@ function tooManyAttempts(seconds) {
 
 async function logout() {
   await chrome.storage.sync.remove(['apiToken', 'accountUsername'])
+  await NekoBooruLibraryPicker.forget()
   apiTokenInput.value = ''
   refreshLoginView(null, null)
   setStatus('Logged out.', 'success')
@@ -199,6 +201,7 @@ async function save() {
     saveSourcePageUrl: saveSourcePageUrlInput.checked,
     saveMediaUrl: saveMediaUrlInput.checked,
   })
+  await NekoBooruLibraryPicker.forget()
   refreshLoginView(newToken, accountUsername)
   // The browser-side options are saved either way; only the instance one can
   // fail here, so it reports itself without taking the rest down with it.

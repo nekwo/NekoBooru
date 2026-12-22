@@ -201,6 +201,9 @@ the extension needs to be signed/packaged.
 - **Instance URL** — the base URL of your NekoBooru server (where you open the
   gallery). Saved with `chrome.storage.sync`.
 - The last rating you used is remembered for the next upload.
+- On an instance with a server library, the upload popup and the import page ask
+  where a post goes and remember it. If everyone has to share there, they say so
+  instead.
 
 ## Permissions
 

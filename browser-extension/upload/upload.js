@@ -30,6 +30,7 @@ const els = {
   tagPills: document.getElementById('tag-pills'),
   tags: document.getElementById('tags'),
   safety: document.getElementById('safety'),
+  libraryPlace: document.getElementById('library-place'),
   includeSource: document.getElementById('include-source'),
   includeTweetTag: document.getElementById('include-tweet-tag'),
   includeTweetUsername: document.getElementById('include-tweet-username'),
@@ -53,6 +54,8 @@ const els = {
 }
 
 let instanceUrl = ''
+// Where the post goes and what the account may do (library-picker.js), once the instance answered.
+let libraryPicker = null
 let contentToken = ''
 let createdPost = null
 let autoTagSettings = {}
@@ -138,6 +141,7 @@ async function init() {
   setupViewportTooltips()
   els.startLocalApp.addEventListener('click', startLocalApp)
   if (await checkBackendHealth()) {
+    await showLibraryPicker()
     await loadExtensionUploadDefaults(stored)
     loadAutoTagControls()
   }
@@ -147,6 +151,10 @@ async function init() {
   els.booruLookup.addEventListener('change', () => {
     setBooruLookup(els.booruLookup.checked, { fromUser: true })
   })
+}
+
+async function showLibraryPicker() {
+  libraryPicker ||= await NekoBooruLibraryPicker.mount(els.libraryPlace, instanceUrl)
 }
 
 // Pull the source booru's own tags into the form when the download came from
@@ -237,6 +245,7 @@ async function startLocalApp() {
   try {
     await bootLocalApp({ button: els.startLocalApp, label: 'Starting NekoBooru...' })
     setStatus('NekoBooru is running. You can continue.', 'success')
+    await showLibraryPicker()
     await loadExtensionUploadDefaults()
     loadAutoTagControls()
   } catch (e) {
@@ -370,7 +379,8 @@ function setDuplicateStatus(post, options = {}) {
 
     const overwrite = document.createElement('button')
     overwrite.type = 'button'
-    overwrite.className = 'btn btn-secondary status-action-btn'
+    // Somebody else's post in the server library is only to look at.
+    overwrite.className = `btn btn-secondary status-action-btn${post.canEdit === false ? ' hidden' : ''}`
     overwrite.textContent = isDeleted ? 'Restore & Overwrite Tags' : 'Overwrite Tags'
     overwrite.title = isDeleted
       ? 'Unhide this post and replace its tags, rating, and source URL with the current upload form values.'
@@ -425,6 +435,7 @@ async function doUpload() {
       button: els.submit,
       label: 'Booting NekoBooru...',
     })
+    await showLibraryPicker()
     setStatus('Fetching media...', 'working')
     const post = await createPostFromPopup({ profile: autoTagSuggestionProfile })
 
@@ -451,6 +462,7 @@ async function doUpload() {
       }
       return
     }
+    await libraryPicker?.refused(e.detail)
     const message = await friendlyBackendError(e)
     setStatus('Upload failed: ' + message, 'error')
     NekoBooruNotify.notify('NekoBooru upload failed', message)
@@ -477,6 +489,9 @@ async function createPostFromPopup(options = {}) {
   if (options.profile) body.autoTagProfile = options.profile
   const source = selectedSourceUrl()
   if (source) body.source = source
+  const library = libraryPicker?.library()
+  if (library) body.library = library
+  if (libraryPicker?.may('useAi') === false) body.autoTag = false
 
   const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts`, {
     method: 'POST',
@@ -491,7 +506,7 @@ async function createPostFromPopup(options = {}) {
     if (res.status === 409 && /content already exists/i.test(String(err.detail || ''))) {
       throw new DuplicatePostError({ message: 'Same post detected. Restart the backend to show a direct post link and overwrite option.' })
     }
-    throw new Error(formatBackendError(err.detail || `HTTP ${res.status}`))
+    throw Object.assign(new Error(formatBackendError(err.detail || `HTTP ${res.status}`)), { detail: err.detail })
   }
   createdPost = await res.json()
   await maybeSaveSemanticAnalysis(createdPost, { profile: options.profile || 'extension' })

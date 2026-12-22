@@ -9,8 +9,11 @@ const els = {
   openGroup: document.getElementById('open-group'),
   openOptions: document.getElementById('open-options'),
   startImport: document.getElementById('start-import'),
+  libraryPlace: document.getElementById('library-place'),
 }
 let instanceUrl = ''
+// Where the posts go and what the account may do (library-picker.js).
+let libraryPicker = null
 const siteImportCore = globalThis.NekoBooruSiteImport
 // The post body, duplicate merge, pacing and back-off (booru-import-rules.js),
 // shared with the web app's import queue.
@@ -44,6 +47,7 @@ async function init() {
     await chrome.storage.local.remove(jobKey)
     if (!job) throw new Error('This import job expired. Click the site button again.')
     await ensureBackend()
+    libraryPicker = await NekoBooruLibraryPicker.mount(els.libraryPlace, instanceUrl)
     const resolved = job.kind === 'gelbooru'
       ? await resolveGelbooru(job)
       : (job.kind === 'gelbooru_search' ? await resolveGelbooruSearch(job) : job)
@@ -173,10 +177,11 @@ async function importAll(job) {
   const batch = BATCH_KINDS.has(job.kind)
   const siteLabel = SITE_LABELS[job.kind] || 'Gelbooru'
   const unavailable = Array.isArray(job.unavailable) ? job.unavailable : []
+  const aiNote = libraryPicker.may('useAi') ? 'AI tagging enabled' : 'AI disabled'
   els.detail.textContent = job.kind === 'pixiv'
     ? (job.isUgoira
-      ? 'Original Pixiv animation · MP4 conversion · Pixiv tags included · AI tagging enabled'
-      : `${allMedia.length} original Pixiv page${allMedia.length === 1 ? '' : 's'} · Choose pages below · Pixiv tags included · AI tagging enabled`)
+      ? `Original Pixiv animation · MP4 conversion · Pixiv tags included · ${aiNote}`
+      : `${allMedia.length} original Pixiv page${allMedia.length === 1 ? '' : 's'} · Choose pages below · Pixiv tags included · ${aiNote}`)
     : batch
       ? `${allMedia.length} original ${siteLabel} file${allMedia.length === 1 ? '' : 's'} · one at a time · posts already in NekoBooru are not downloaded again · AI disabled`
         + (unavailable.length ? ` · ${unavailable.length} withheld by ${siteLabel}` : '')
@@ -201,7 +206,9 @@ async function importAll(job) {
         setItem(rowIndex, 'working', 'Already in NekoBooru · merging tags…')
         const merged = await mergeDuplicate(job, { postId: existing.id, post: existing }, item)
         results.push(merged)
-        setItem(rowIndex, 'done', `Already existed · not downloaded · tags merged · post #${merged.id}`)
+        setItem(rowIndex, 'done', merged.kept
+          ? `Already in the server library · left as it is · post #${merged.id}`
+          : `Already existed · not downloaded · tags merged · post #${merged.id}`)
         downloadedLast = false
       } else {
         if (batch && downloadedLast) await sleep(rules.DOWNLOAD_GAP_MS)
@@ -210,14 +217,24 @@ async function importAll(job) {
           : await importOne(job, item, (text) => setItem(rowIndex, 'working', text))
         downloadedLast = true
         results.push(result)
-        const savedTags = job.kind === 'pixiv' ? 'AI tags saved' : 'source tags saved'
-        setItem(rowIndex, 'done', result.duplicate
-          ? `Already existed · ${savedTags} · post #${result.id}`
-          : `Imported · ${savedTags} · post #${result.id}`)
+        const savedTags = job.kind === 'pixiv' && libraryPicker.may('useAi') ? 'AI tags saved' : 'source tags saved'
+        setItem(rowIndex, 'done', result.kept
+          ? `Already in the server library · left as it is · post #${result.id}`
+          : result.duplicate
+            ? `Already existed · ${savedTags} · post #${result.id}`
+            : `Imported${result.library === 'server' ? ' to the server library' : ''} · ${savedTags} · post #${result.id}`)
       }
     } catch (error) {
       failed += 1
       setItem(rowIndex, 'failed', error?.message || String(error))
+      // Where posts may go has changed: nothing more is sent before it was seen.
+      if (await libraryPicker.refused(error?.detail)) {
+        for (const rest of media.slice(index + 1)) {
+          failed += 1
+          setItem(Number.isInteger(rest.index) ? rest.index : allMedia.indexOf(rest), 'failed', 'Not imported')
+        }
+        break
+      }
     }
     els.progressBar.style.width = `${Math.round(((index + 1) / media.length) * 100)}%`
   }
@@ -247,7 +264,7 @@ async function existingImportedPost(item) {
   const idTag = item.idTag || `danbooru_${item.postId}`
   try {
     const data = await api(`${instanceUrl}/api/posts?${new URLSearchParams({ q: idTag, limit: '5' })}`)
-    return (data.results || []).find((post) => (post.tags || []).includes(idTag)) || null
+    return (data.results || []).find((post) => (post.tags || []).includes(idTag) && rules.isInLibrary(post, libraryPicker.library())) || null
   } catch {
     return null
   }
@@ -305,7 +322,10 @@ async function importOne(job, item, onProgress = () => {}) {
   const token = item.type === 'ugoira' ? '' : await downloadInExtension(item.url, onProgress)
   const upload = token ? { token } : await downloadOnBackend(job, item, onProgress)
   onProgress('Saving post…')
+  const library = libraryPicker.library()
   const body = siteImportCore.siteImportPostBody(job, item, upload.token)
+  if (library) body.library = library
+  if (!libraryPicker.may('useAi')) body.autoTag = false
 
   const response = await NekoAuth.authFetch(`${instanceUrl}/api/posts`, {
     method: 'POST',
@@ -313,9 +333,9 @@ async function importOne(job, item, onProgress = () => {}) {
     body: JSON.stringify(body),
   })
   const data = await response.json().catch(() => ({}))
-  if (response.ok) return { id: data.id, duplicate: false }
+  if (response.ok) return { id: data.id, duplicate: false, library }
   if (!rules.isDuplicatePost(response.status, data.detail)) {
-    throw new Error(formatError(data.detail || `Post creation failed (HTTP ${response.status}).`))
+    throw refusal(data.detail || `Post creation failed (HTTP ${response.status}).`)
   }
   return mergeDuplicate(job, data.detail, item)
 }
@@ -479,12 +499,13 @@ async function mergeDuplicate(job, detail, item) {
   const post = deleted
     ? await api(`${instanceUrl}/api/posts/${postId}/restore`, { method: 'POST' })
     : found
+  if (!rules.mayMerge(post)) return { id: postId, duplicate: true, kept: true }
   await api(`${instanceUrl}/api/posts/${postId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rules.mergePostBody(post, item)),
   })
-  if (job.kind === 'pixiv') {
+  if (job.kind === 'pixiv' && libraryPicker.may('useAi')) {
     setStatus(`Post #${postId} already exists; running and saving its AI tags…`, 'working')
     await api(`${instanceUrl}/api/posts/${postId}/auto-tags/apply`, {
       method: 'POST',
@@ -498,8 +519,12 @@ async function mergeDuplicate(job, detail, item) {
 async function api(url, options) {
   const response = await NekoAuth.authFetch(url, options)
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(formatError(data.detail || `HTTP ${response.status}`))
+  if (!response.ok) throw refusal(data.detail || `HTTP ${response.status}`)
   return data
+}
+
+function refusal(detail) {
+  return Object.assign(new Error(formatError(detail)), { detail })
 }
 
 function formatError(detail) {

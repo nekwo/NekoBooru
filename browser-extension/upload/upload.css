@@ -652,3 +652,31 @@
   padding: 0.45rem 0.7rem;
   font-size: 0.8rem;
 }
+
+/* Where the post goes, or that everyone sees it. */
+.library-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.library-choice select {
+  flex: 1 1 8rem;
+  margin-bottom: 0;
+}
+
+.library-choice small {
+  flex-basis: 100%;
+  color: var(--coral);
+}
+
+.library-notice {
+  margin-bottom: 1rem;
+  padding: 0.4rem 0.7rem;
+  border-left: 3px solid var(--coral);
+  background: var(--bg-secondary);
+  font-size: 0.9rem;
+}

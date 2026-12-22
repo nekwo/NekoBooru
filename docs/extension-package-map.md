@@ -61,6 +61,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 | `media-urls` | `NekoBooruMediaUrls`: what an X, trace.moe or video-platform URL says |
 | `media-files` | `NekoBooruMediaFiles`: naming a file, and sending one in a message |
 | `server-library` | `NekoBooruServerLibrary`: where a new post goes, and what the server's refusals mean in words |
+| `library-picker` | `NekoBooruLibraryPicker`: that choice on a page, and what the account may do, kept for ten minutes |
 | `tag-suggestions` | `NekoBooruTagSuggestions`: the list of tag names under a tag box |
 
 `shared/base.css` is the common look of the upload popup, the picker and the settings

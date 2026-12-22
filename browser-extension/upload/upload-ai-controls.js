@@ -104,8 +104,9 @@ async function friendlyBackendError(error) {
 // Show or hide every AI surface in one place. AI features are gated behind the
 // server's auto-tagging flag, so the popup only exposes them when the connected
 // instance has it enabled.
-function applyAiVisibility(enabled) {
-  els.aiTag.classList.toggle('hidden', !enabled)
+function applyAiVisibility(enabledHere) {
+  const enabled = enabledHere && libraryPicker?.may('useAi') !== false
+  els.aiProfileButtons.forEach((button) => button.classList.toggle('hidden', !enabled))
   els.aiModelPicker.classList.toggle('hidden', !enabled)
   if (els.booruLookupRow) els.booruLookupRow.classList.toggle('hidden', !enabled)
   if (!enabled) els.aiPreview.classList.add('hidden')
