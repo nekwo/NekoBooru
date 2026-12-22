@@ -40,15 +40,21 @@ def _popen_hidden(args: list[str], log_path: Path | None = None) -> subprocess.P
             output.close()
 
 
+def _logs_dir() -> Path:
+    logs_dir = os.environ.get("NEKO_LOGS_DIR")
+    return Path(logs_dir) if logs_dir else _backend_dir().parent / "logs"
+
+
 def _server_log_path() -> Path:
     # The same file the extension's launcher writes, so a restarted server keeps
     # logging where the first one did instead of into DEVNULL.
-    logs_dir = os.environ.get("NEKO_LOGS_DIR")
-    return (Path(logs_dir) if logs_dir else _backend_dir().parent / "logs") / "native-backend.log"
+    return _logs_dir() / "native-backend.log"
 
 
 def _ensure_standard_streams() -> None:
-    logs_dir = _backend_dir().parent / "logs"
+    if sys.stdout is not None and sys.stderr is not None:
+        return  # the program's own folder may be read-only, as in a container
+    logs_dir = _logs_dir()
     logs_dir.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:
         sys.stdout = open(logs_dir / "dev-backend.out.log", "a", encoding="utf-8", buffering=1)
