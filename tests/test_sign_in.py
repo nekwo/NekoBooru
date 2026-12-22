@@ -270,6 +270,23 @@ class SignInTests(ServerTestCase):
             guesses = [change("wrong")[0] for _ in range(10)]
             self.assertEqual((guesses[0], guesses[-1]), (403, 429))
 
+    def test_the_password_script_also_ends_what_the_old_password_opened(self):
+        import runpy
+
+        uma = self.account("uma")
+        browser = self.visitor("192.0.2.41")
+        self.assertEqual(browser.post("/api/auth/login", json=uma).status_code, 200)
+        token = self.sign_in("192.0.2.41", **uma, path="token-login").json()["token"]
+        phone = self.visitor("192.0.2.42", Authorization=f"Bearer {token}")
+        user_id = phone.get("/api/auth/me").json()["id"]
+
+        script = Path(__file__).resolve().parents[1] / "scripts" / "set-password.py"
+        with patch("builtins.input", return_value=str(user_id)), patch("builtins.print"), \
+                patch("getpass.getpass", return_value="the new password"):
+            runpy.run_path(str(script))
+        self.assertEqual([visitor.get("/api/auth/me").status_code for visitor in (browser, phone)], [401, 401])
+        self.assertEqual(self.sign_in("192.0.2.43", "uma", "the new password").status_code, 200)
+
     def test_the_cookie_only_travels_over_https_when_the_browser_came_that_way(self):
         tina = self.account("tina")
 
