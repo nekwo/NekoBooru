@@ -42,6 +42,8 @@ _ONNX_PRELOAD_HANDLES: list[Any] = []
 
 def clear_torch_cache() -> None:
     gc.collect()
+    if not is_imported("torch"):
+        return  # Nothing of it to clear, and importing it takes seconds.
     try:
         import torch  # type: ignore
         if torch.cuda.is_available():
