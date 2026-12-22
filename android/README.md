@@ -42,6 +42,7 @@ Or invoke Gradle directly (set `JAVA_HOME` to a JDK 17+ first):
 ```bash
 ./gradlew assembleDebug                 # builds app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug                  # install on a connected device/emulator
+./gradlew testDebugUnitTest             # unit tests, no device needed
 ```
 
 The debug APK lands at `app/build/outputs/apk/debug/app-debug.apk`.

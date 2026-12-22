@@ -99,4 +99,6 @@ dependencies {
 
     // User-selectable storage folder (Storage Access Framework)
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    testImplementation("junit:junit:4.13.2")
 }
