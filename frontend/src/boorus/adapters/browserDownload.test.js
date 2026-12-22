@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { danbooruAdapter } from './adapters/danbooru.js'
+import { danbooruAdapter } from './danbooru.js'
 import { browserDownload } from './browserDownload.js'
-import { useImportQueue } from './useImportQueue.js'
+import { useImportQueue } from '../importing/useImportQueue.js'
 
 function fileResponse(bytes, type = 'image/png', status = 200) {
   return new Response(status === 200 ? new Uint8Array(bytes) : null, {

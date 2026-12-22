@@ -11,7 +11,7 @@ vi.mock('../../api', () => {
 })
 
 import ImportCard from './ImportCard.vue'
-import { NEW_POOL, useImportQueue } from '../../boorus/useImportQueue.js'
+import { NEW_POOL, useImportQueue } from '../../boorus/importing/useImportQueue.js'
 
 const TagInputStub = {
   name: 'TagInput',

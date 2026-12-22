@@ -4,7 +4,7 @@
 // the extension loads with <script>, so it is imported for its side effect
 // and read off globalThis. Vite serves it from outside src through
 // server.fs.allow in vite.config.js.
-import '../../../browser-extension/shared/booru-import-rules.js'
+import '../../../../browser-extension/shared/booru-import-rules.js'
 
 const rules = globalThis.NekoBooruImportRules
 

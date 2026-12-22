@@ -65,10 +65,10 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api } from '../api'
-import { useAuthStore } from '../account'
+import { api } from '../../api'
+import { useAuthStore } from '../../account'
 import { useRemoteSourcesStore } from './remoteSources.js'
-import { LIBRARY_SOURCE, SAFETY_ORDER, SOURCE_IDS, siteById } from './types.js'
+import { LIBRARY_SOURCE, SAFETY_ORDER, siteById, SOURCE_IDS } from '../sites'
 
 // The search-source button next to the header search bar (section 4.1 of
 // docs/booru-search-plan.md): NekoBooru plus the boorus as checkboxes, and

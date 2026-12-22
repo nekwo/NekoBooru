@@ -1,17 +1,21 @@
 import { computed, reactive, ref } from 'vue'
-import { booruSearchTag, normalizeTagName } from './booruSearchTag.js'
-import { resolveDanbooruCategories } from './danbooruCategories.js'
 import {
+  booruDisplayNames,
+  booruSearchTag,
+  CATEGORIES,
   DOWNLOAD_GAP_MS,
   downloadProgressText,
   duplicateTarget,
+  idTagFor,
   importPostBody as sharedImportPostBody,
   isDuplicatePost as sharedIsDuplicatePost,
   mergePostBody as sharedMergePostBody,
+  normalizeTagName,
+  SAFETY_ORDER,
   slowDownText,
   throttleDelayMs,
-} from './importRules.js'
-import { CATEGORIES, SAFETY_ORDER, booruDisplayNames, idTagFor } from './types.js'
+} from '../sites'
+import { resolveDanbooruCategories } from './danbooruCategories.js'
 
 // Imports selected remote posts into the library one at a time, the way the
 // browser extension's search-page import does (browser-extension/site-import/site-import.js
@@ -22,7 +26,7 @@ import { CATEGORIES, SAFETY_ORDER, booruDisplayNames, idTagFor } from './types.j
 // importRules.js). `api` and `adapters` are injected so the queue can be
 // tested with fakes.
 
-export { DOWNLOAD_GAP_MS, RETRY_DELAYS_MS, downloadProgressText } from './importRules.js'
+export { DOWNLOAD_GAP_MS, RETRY_DELAYS_MS, downloadProgressText } from '../sites'
 export const NEW_POOL = '__new__'
 export const IMPORT_PROFILE = 'booru_search'
 export const BUSY_RETRY_MS = 5000

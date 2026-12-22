@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import fixture from '../fixtures/sankaku.json'
-import { RemoteSearchError } from '../types.js'
+import fixture from './fixtures/sankaku.json'
+import { RemoteSearchError } from '../sites/types.js'
 import { HIDDEN_MESSAGE, normalizeSankakuPost, sankakuAdapter, sankakuSafety } from './sankaku.js'
 
 const clone = (value) => JSON.parse(JSON.stringify(value))

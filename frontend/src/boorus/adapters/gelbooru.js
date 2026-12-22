@@ -1,14 +1,14 @@
-import { normalizeTagName } from '../booruSearchTag.js'
-import { decodeEntities } from '../htmlEntities.js'
-import { translateQuery } from '../queryTranslation.js'
 import {
   RemoteSearchError,
   booruDisplayNames,
   effectiveLimit,
   makeKey,
   mediaTypeFromExt,
+  normalizeTagName,
   siteById,
-} from '../types.js'
+} from '../sites'
+import { decodeEntities } from './htmlEntities.js'
+import { translateQuery } from '../spelling'
 
 // Gelbooru through NekoBooru's relay (GET /api/booru-search/gelbooru, section
 // 2.4 of docs/booru-search-plan.md): the browser cannot call Gelbooru itself
@@ -175,7 +175,7 @@ export const gelbooruAdapter = Object.freeze({
   },
 
   /**
-   * @param {{ query: string, options: import('../types.js').QueryOptions, cursor: { page: number }|null,
+   * @param {{ query: string, options: QueryOptions, cursor: { page: number }|null,
    *   signal?: AbortSignal, api: { searchGelbooru: Function }, limit?: number|string|null }} args
    *   `limit` is the home per-page choice; missing or 'default' means Gelbooru's own 42.
    */

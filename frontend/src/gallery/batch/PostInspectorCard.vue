@@ -96,7 +96,7 @@ import { formatFileSize } from '../../ui'
 import { imageReferrerPolicy, siteById } from '../../boorus'
 
 const props = defineProps({
-  // A library post, or a hovered booru card's RemotePost (boorus/types.js).
+  // A library post, or a hovered booru card's RemotePost (boorus/sites/types.js).
   post: {
     type: Object,
     default: null,

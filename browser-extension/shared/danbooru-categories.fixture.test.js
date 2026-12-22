@@ -4,8 +4,8 @@ const fixture = require('./danbooru-categories.fixture.json')
 
 // Run with: node browser-extension/shared/danbooru-categories.fixture.test.js
 // The shared cases in danbooru-categories.fixture.json; the web app's copy
-// (frontend/src/boorus/danbooruCategories.js) runs the same file in
-// frontend/src/boorus/danbooruCategories.fixture.test.js.
+// (frontend/src/boorus/importing/danbooruCategories.js) runs the same file in
+// frontend/src/boorus/importing/danbooruCategories.fixture.test.js.
 
 const BASE_CLOCK = 1_000_000
 

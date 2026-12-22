@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../api', () => ({ default: {} }))
+vi.mock('../../api', () => ({ default: {} }))
 
 import { e621FallbackUrl, e621SearchUrl, openE621Search } from './e621Search.js'
 

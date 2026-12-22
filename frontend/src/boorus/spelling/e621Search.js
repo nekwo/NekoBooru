@@ -1,5 +1,5 @@
-import api from '../api'
-import { booruSearchTag } from './booruSearchTag.js'
+import api from '../../api'
+import { booruSearchTag } from '../sites'
 import { openResolvedSearch } from './resolvedSearch.js'
 
 export const E621_ORIGIN = 'https://e621.net'

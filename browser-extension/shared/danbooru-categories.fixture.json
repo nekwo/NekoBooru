@@ -1,5 +1,5 @@
 {
-  "about": "Shared rules for the Danbooru tag-category lookup Safebooru imports use. Two copies implement it: browser-extension/shared/danbooru-categories.js and frontend/src/boorus/danbooruCategories.js. Both danbooru-categories.fixture.test.js files run these cases, so a change to batching, caching or category mapping in one copy fails the other's test until both agree.",
+  "about": "Shared rules for the Danbooru tag-category lookup Safebooru imports use. Two copies implement it: browser-extension/shared/danbooru-categories.js and frontend/src/boorus/importing/danbooruCategories.js. Both danbooru-categories.fixture.test.js files run these cases, so a change to batching, caching or category mapping in one copy fails the other's test until both agree.",
   "categoryNames": [
     [0, "general"],
     [1, "artist"],

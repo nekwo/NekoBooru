@@ -18,7 +18,7 @@ import {
 } from './types.js'
 
 const require = createRequire(import.meta.url)
-const extensionDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../browser-extension')
+const extensionDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../browser-extension')
 const core = require(path.join(extensionDir, 'site-import/site-import-core.js'))
 
 describe('site registry', () => {

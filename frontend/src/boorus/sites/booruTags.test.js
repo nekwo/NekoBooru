@@ -7,7 +7,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const extensionDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../browser-extension')
+const extensionDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../browser-extension')
 const booru = require(path.join(extensionDir, 'shared/booru-tags.js'))
 
 describe('detectBooruPost', () => {

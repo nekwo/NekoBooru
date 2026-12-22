@@ -1,16 +1,22 @@
-import { normalizeTagName } from '../booruSearchTag.js'
-import { retryAfterSeconds } from '../budget.js'
-import { joinNotes, librarySpellingResolver, mapPlainTerms, resolveE621Name } from '../e621Names.js'
-import { singlePlainTag, translateQuery } from '../queryTranslation.js'
-import { timeoutSignal } from '../timeoutSignal.js'
 import {
   RemoteSearchError,
   booruDisplayNames,
   effectiveLimit,
   makeKey,
   mediaTypeFromExt,
+  normalizeTagName,
   siteById,
-} from '../types.js'
+} from '../sites'
+import { retryAfterSeconds } from './budget.js'
+import {
+  joinNotes,
+  librarySpellingResolver,
+  mapPlainTerms,
+  resolveE621Name,
+  singlePlainTag,
+  translateQuery,
+} from '../spelling'
+import { timeoutSignal } from './timeoutSignal.js'
 
 // e621 / e926 search, straight from the browser (e621 answers with
 // `Access-Control-Allow-Origin: *`). Section 1.3 and 3.5 of

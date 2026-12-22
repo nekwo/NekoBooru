@@ -1,5 +1,5 @@
-import api from '../api'
-import { SANKAKU_CHAN, booruSearchTag, sankakuSearchUrl } from './booruSearchTag.js'
+import api from '../../api'
+import { booruSearchTag, SANKAKU_CHAN, sankakuSearchUrl } from '../sites'
 import { openResolvedSearch } from './resolvedSearch.js'
 
 // The Sankaku search a tag link points at before anything is looked up: the

@@ -1,8 +1,24 @@
-import { normalizeTagName } from '../booruSearchTag.js'
-import { retryAfterSeconds } from '../budget.js'
-import { cachedNameResolver, danbooruExpansions, joinNotes, librarySpellingResolver, mapPlainTerms, qualifierOf, qualifierVariants } from '../e621Names.js'
-import { singlePlainTag, translateQuery } from '../queryTranslation.js'
-import { RemoteSearchError, booruDisplayNames, effectiveLimit, makeKey, mediaTypeFromExt, siteById } from '../types.js'
+import {
+  RemoteSearchError,
+  booruDisplayNames,
+  effectiveLimit,
+  makeKey,
+  mediaTypeFromExt,
+  normalizeTagName,
+  siteById,
+} from '../sites'
+import { retryAfterSeconds } from './budget.js'
+import {
+  cachedNameResolver,
+  danbooruExpansions,
+  joinNotes,
+  librarySpellingResolver,
+  mapPlainTerms,
+  qualifierOf,
+  qualifierVariants,
+  singlePlainTag,
+  translateQuery,
+} from '../spelling'
 
 // Sankaku through sankakuapi.com, straight from the browser (the API echoes
 // the request origin in Access-Control-Allow-Origin). Section 1.4 and 3.5 of

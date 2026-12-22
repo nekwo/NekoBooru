@@ -7,10 +7,17 @@
 // Safebooru gives no tag categories (section 1.6): every tag is 'general'
 // here, and the import queue resolves them through Danbooru at import time
 // (P7, ../danbooruCategories.js).
-import { normalizeTagName } from '../booruSearchTag.js'
-import { decodeEntities } from '../htmlEntities.js'
-import { translateQuery } from '../queryTranslation.js'
-import { RemoteSearchError, booruDisplayNames, effectiveLimit, makeKey, mediaTypeFromExt, siteById } from '../types.js'
+import {
+  RemoteSearchError,
+  booruDisplayNames,
+  effectiveLimit,
+  makeKey,
+  mediaTypeFromExt,
+  normalizeTagName,
+  siteById,
+} from '../sites'
+import { decodeEntities } from './htmlEntities.js'
+import { translateQuery } from '../spelling'
 
 const SITE = 'safebooru'
 const ORIGIN = 'https://safebooru.org'

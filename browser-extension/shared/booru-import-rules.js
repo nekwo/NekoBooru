@@ -1,6 +1,6 @@
 // The booru import rules, owned here once for both clients: the extension's
 // import page (site-import.js) and the web app's import queue
-// (frontend/src/boorus/useImportQueue.js, through importRules.js). The post
+// (frontend/src/boorus/importing/useImportQueue.js, through importRules.js). The post
 // body, the duplicate merge, tag display names, download progress text, and
 // the pacing and back-off of a batch all come from this file.
 //

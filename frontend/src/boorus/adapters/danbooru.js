@@ -1,9 +1,16 @@
-import { normalizeTagName } from '../booruSearchTag.js'
-import { retryAfterSeconds } from '../budget.js'
-import { browserDownload } from '../browserDownload.js'
-import { translateQuery } from '../queryTranslation.js'
-import { RemoteSearchError, booruDisplayNames, effectiveLimit, makeKey, mediaTypeFromExt, siteById } from '../types.js'
-import { timeoutSignal } from '../timeoutSignal.js'
+import {
+  RemoteSearchError,
+  booruDisplayNames,
+  effectiveLimit,
+  makeKey,
+  mediaTypeFromExt,
+  normalizeTagName,
+  siteById,
+} from '../sites'
+import { retryAfterSeconds } from './budget.js'
+import { browserDownload } from './browserDownload.js'
+import { translateQuery } from '../spelling'
+import { timeoutSignal } from './timeoutSignal.js'
 
 // Danbooru search adapter (sections 1.2 and 3.5 of docs/booru-search-plan.md).
 // Browser-direct: posts.json sends `Access-Control-Allow-Origin: *`, so the

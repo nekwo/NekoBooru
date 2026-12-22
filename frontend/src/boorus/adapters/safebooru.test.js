@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import fixture from '../fixtures/safebooru.json'
+import fixture from './fixtures/safebooru.json'
 import { ApiError } from '../../api/request.js'
-import { RemoteSearchError } from '../types.js'
+import { RemoteSearchError } from '../sites/types.js'
 import {
   SAFEBOORU_MAX_PAGE,
   normalizeSafebooruPost,

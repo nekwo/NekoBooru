@@ -1,4 +1,4 @@
-import { SAFETY_ORDER } from './types.js'
+import { SAFETY_ORDER } from '../sites'
 
 // Turns the home view's library query into each booru's search string
 // (section 3.3 of docs/booru-search-plan.md). Plain tags go everywhere as

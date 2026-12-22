@@ -58,18 +58,18 @@ vi.mock('../api', () => {
   }
   return { api, default: api }
 })
-vi.mock('../boorus/adapters/index.js', () => ({
+vi.mock('../boorus/adapters/registry.js', () => ({
   ADAPTERS: hoisted.adapters,
   adapterFor: (site) => hoisted.adapters[site] || null,
 }))
 
-import { mirrorSourcesInto } from '../boorus/remoteSources.js'
+import { mirrorSourcesInto } from '../boorus/search/remoteSources.js'
 import HomeView from './HomeView.vue'
 import KeptRouterView from '../app/KeptRouterView.vue'
 import { api } from '../api'
 import { installHomeKeepAlive, keepHome } from '../app/homeKeepAlive.js'
 import { useAuthStore } from '../account/auth.js'
-import { useBooruPostContextStore } from '../boorus/booruPostContext.js'
+import { useBooruPostContextStore } from '../boorus/search/booruPostContext.js'
 
 const POSTS = [5, 6].map((id) => ({ id, extension: '.png', width: 100, height: 100, fileSize: 2048, safety: 'safe', tags: ['cat'], thumbUrl: `/thumb/${id}.webp` }))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

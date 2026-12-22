@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 const thumbHooks = vi.hoisted(() => ({ thumbExpired: vi.fn(() => false), refreshThumb: vi.fn(async () => null) }))
-vi.mock('../../boorus/adapters/index.js', () => ({
+vi.mock('../../boorus/adapters/registry.js', () => ({
   adapterFor: (site) => (site === 'sankaku' ? thumbHooks : { id: site }),
 }))
 

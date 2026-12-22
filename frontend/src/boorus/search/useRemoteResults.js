@@ -1,9 +1,15 @@
-import { createBooruSpeller } from './booruSpelling.js'
+import { createBooruSpeller } from '../spelling'
 import { computed, markRaw, reactive, ref, shallowRef } from 'vue'
-import { ADAPTERS } from './adapters/index.js'
-import { createBudget } from './budget.js'
+import { ADAPTERS, createBudget } from '../adapters'
 import { createInLibraryLookup } from './inLibrary.js'
-import { LIBRARY_SOURCE, RemoteSearchError, SAFETY_ORDER, SOURCE_IDS, effectiveLimit, siteById } from './types.js'
+import {
+  RemoteSearchError,
+  effectiveLimit,
+  LIBRARY_SOURCE,
+  SAFETY_ORDER,
+  siteById,
+  SOURCE_IDS,
+} from '../sites'
 
 // Remote search results for the home view (section 3.6 of
 // docs/booru-search-plan.md): one section per ticked booru, fanned out

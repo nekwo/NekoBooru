@@ -22,7 +22,7 @@ vi.mock('../api', () => {
 
 import BooruPostView from './BooruPostView.vue'
 import { useAuthStore } from '../account/auth.js'
-import { useBooruPostContextStore } from '../boorus/booruPostContext.js'
+import { useBooruPostContextStore } from '../boorus/search/booruPostContext.js'
 
 function remotePost(site, id, extra = {}) {
   return {

@@ -58,12 +58,12 @@ vi.mock('../api', () => {
   }
   return { api, default: api }
 })
-vi.mock('../boorus/adapters/index.js', () => ({
+vi.mock('../boorus/adapters/registry.js', () => ({
   ADAPTERS: hoisted.adapters,
   adapterFor: (site) => hoisted.adapters[site] || null,
 }))
 
-import { mirrorSourcesInto } from '../boorus/remoteSources.js'
+import { mirrorSourcesInto } from '../boorus/search/remoteSources.js'
 import HomeView from './HomeView.vue'
 import { api } from '../api'
 import { useAuthStore } from '../account/auth.js'

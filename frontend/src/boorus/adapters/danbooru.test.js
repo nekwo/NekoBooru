@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import fixture from '../fixtures/danbooru.json'
-import { RemoteSearchError } from '../types.js'
+import fixture from './fixtures/danbooru.json'
+import { RemoteSearchError } from '../sites/types.js'
 import { DANBOORU_PAGE_CAP, danbooruAdapter, normalizeDanbooruPost } from './danbooru.js'
 
 const [pngRow, mp4Row, ugoiraRow, bannedRow] = fixture.posts

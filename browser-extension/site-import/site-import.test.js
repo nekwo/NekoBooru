@@ -8,7 +8,7 @@ const fixture = require('../shared/booru-import-rules.fixture.json')
 // Drives the import page (site-import.html and its scripts, loaded in the
 // order the page loads them) against a fake NekoBooru, for the shared cases
 // in booru-import-rules.fixture.json. The web app's import queue runs the
-// same file in frontend/src/boorus/useImportQueue.fixture.test.js.
+// same file in frontend/src/boorus/importing/useImportQueue.fixture.test.js.
 
 const INSTANCE = 'http://neko.test'
 const PAGE_SCRIPTS = [...fs.readFileSync(path.join(__dirname, 'site-import.html'), 'utf8')

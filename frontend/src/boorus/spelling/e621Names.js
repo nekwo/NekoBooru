@@ -1,4 +1,4 @@
-import { booruSearchTag } from './booruSearchTag.js'
+import { booruSearchTag } from '../sites'
 import { parseQuery } from './queryTranslation.js'
 
 // Library tag spelling -> another booru's, in the browser, for the

@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '../api/request.js'
-import { normalizeTagName } from './booruSearchTag.js'
-import { booruDisplayNames } from './types.js'
+import { ApiError } from '../../api/request.js'
+import { normalizeTagName } from '../sites/booruSearchTag.js'
+import { booruDisplayNames } from '../sites/types.js'
 import { PROGRESS_POLL_MS, downloadProgressText, useImportQueue } from './useImportQueue.js'
 
 // The shared cases in browser-extension/booru-import-rules.fixture.json, run
 // through the whole import queue. The extension's import page runs the same
 // file in browser-extension/site-import.test.js, so the two cannot drift.
-const fixture = JSON.parse(readFileSync(new URL('../../../browser-extension/shared/booru-import-rules.fixture.json', import.meta.url), 'utf8'))
+const fixture = JSON.parse(readFileSync(new URL('../../../../browser-extension/shared/booru-import-rules.fixture.json', import.meta.url), 'utf8'))
 
 function remotePost(postId, imported = {}) {
   return {

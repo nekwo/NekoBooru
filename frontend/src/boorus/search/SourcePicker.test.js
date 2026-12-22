@@ -11,13 +11,13 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../api', () => {
+vi.mock('../../api', () => {
   const api = { getBooruSearchStatus: vi.fn(async () => mocks.status) }
   return { api, default: api }
 })
 import SourcePicker from './SourcePicker.vue'
-import { api } from '../api'
-import { useAuthStore } from '../account/auth.js'
+import { api } from '../../api'
+import { useAuthStore } from '../../account/auth.js'
 import { mirrorSourcesInto, useRemoteSourcesStore } from './remoteSources.js'
 
 async function mountPicker({ canBrowseBoorus = true } = {}) {

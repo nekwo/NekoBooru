@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { LIBRARY_SOURCE, SAFETY_ORDER, SITES, SOURCE_IDS } from './types.js'
+import { LIBRARY_SOURCE, SAFETY_ORDER, SITES, SOURCE_IDS } from '../sites'
 
 // Which sources the home search shows (the library and/or boorus), how
 // remote results are laid out (section 3.8 of docs/booru-search-plan.md),

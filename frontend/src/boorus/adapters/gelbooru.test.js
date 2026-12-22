@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import fixture from '../fixtures/gelbooru.json'
+import fixture from './fixtures/gelbooru.json'
 import { ApiError } from '../../api/request.js'
-import { RemoteSearchError } from '../types.js'
+import { RemoteSearchError } from '../sites/types.js'
 import { gelbooruAdapter, normalizeGelbooruPost } from './gelbooru.js'
 
 const ALL_RATINGS = { safety: { safe: true, sketchy: true, unsafe: true }, sort: 'date', order: 'desc' }

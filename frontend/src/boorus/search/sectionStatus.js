@@ -1,4 +1,4 @@
-import { siteById } from './types.js'
+import { siteById } from '../sites'
 
 // Header texts for a booru section of the home grid (section 3.10 of
 // docs/booru-search-plan.md), from one useRemoteResults section. Kept out of

@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { isRemoteKey } from './types.js'
+import { isRemoteKey } from '../sites'
 
 // "Already in NekoBooru" lookup for remote posts (section 3.6.1 of
 // docs/booru-search-plan.md). Keys from every page that arrives within a short

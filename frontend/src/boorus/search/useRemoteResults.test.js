@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
-import { ADAPTERS } from './adapters/index.js'
-import { createBudget } from './budget.js'
-import { RemoteSearchError } from './types.js'
+import { ADAPTERS } from '../adapters/registry.js'
+import { createBudget } from '../adapters/budget.js'
+import { RemoteSearchError } from '../sites/types.js'
 import { MAX_THROTTLE_RETRIES, SEARCH_DEBOUNCE_MS, useRemoteResults } from './useRemoteResults.js'
 
 const ALL = { safety: { safe: true, sketchy: true, unsafe: true }, sort: 'date', order: 'desc' }

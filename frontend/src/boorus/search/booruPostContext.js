@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
-import { makeKey } from './types.js'
+import { makeKey } from '../sites'
 
 // The booru results page a booru post was opened from (the home search's
 // section, or its interleaved feed): its posts in grid order, for the booru

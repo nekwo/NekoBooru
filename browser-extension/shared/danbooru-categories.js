@@ -2,7 +2,7 @@
   // Safebooru's API has no tag categories, but Safebooru mirrors Danbooru's
   // tag vocabulary, so a Safebooru import asks Danbooru for the tags the page
   // left general (P7 in docs/booru-search-plan.md; the web app's copy is
-  // frontend/src/boorus/danbooruCategories.js):
+  // frontend/src/boorus/importing/danbooruCategories.js):
   //   GET /tags.json?search[name_comma]=a,b,c&only=name,category&limit=N
   // 80 names per request, answers cached a day in chrome.storage.local.
   // Called straight from the import page with cookies, like the background's

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import fixture from '../fixtures/e621.json'
-import { RemoteSearchError } from '../types.js'
+import fixture from './fixtures/e621.json'
+import { RemoteSearchError } from '../sites/types.js'
 import { E621_PAGE_CAP, e621Adapter, normalizeE621Post } from './e621.js'
 
 // fixtures/e621.json is a trimmed real e926 response: a jpg, a webm and a

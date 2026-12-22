@@ -190,7 +190,7 @@ data/ config/ logs/ models/   gitignored runtime dirs
 
 Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Adding or moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
 
-The web app follows the same rule: every file under `frontend/src/` is in a package that only imports downwards through the other package's `index.js`, and no screen imports another. `post`, `gallery` and `settings` are split again into folders with doors of their own (order and doors: [docs/web-package-map.md](docs/web-package-map.md), enforced by [packageBoundaries.test.js](frontend/src/packageBoundaries.test.js)).
+The web app follows the same rule: every file under `frontend/src/` is in a package that only imports downwards through the other package's `index.js`, and no screen imports another. `boorus`, `post`, `gallery` and `settings` are split again into folders with doors of their own (order and doors: [docs/web-package-map.md](docs/web-package-map.md), enforced by [packageBoundaries.test.js](frontend/src/packageBoundaries.test.js)).
 
 The extension's folders follow it too, with global objects as doors: [docs/extension-package-map.md](docs/extension-package-map.md), enforced by [extensionBoundaries.test.js](frontend/src/extensionBoundaries.test.js) in the frontend suite.
 
@@ -198,8 +198,8 @@ Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/s
 
 Booru plumbing has single owners; change the rule there, not in a client:
 
-- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/shared/booru-import-rules.js](browser-extension/shared/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/boorus/importRules.js`. Both suites run `browser-extension/shared/booru-import-rules.fixture.json`.
-- **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/boorus/e621Names.js`.
+- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/shared/booru-import-rules.js](browser-extension/shared/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/boorus/sites/importRules.js`. Both suites run `browser-extension/shared/booru-import-rules.fixture.json`.
+- **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/boorus/spelling/e621Names.js`.
 
 ---
 

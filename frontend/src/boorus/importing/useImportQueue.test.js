@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '../api/request.js'
-import { RemoteSearchError } from './types.js'
+import { ApiError } from '../../api/request.js'
+import { RemoteSearchError } from '../sites/types.js'
 import { useImportQueue } from './useImportQueue.js'
 
 function remotePost(site, id, extra = {}) {

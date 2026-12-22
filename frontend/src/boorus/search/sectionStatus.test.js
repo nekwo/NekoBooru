@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RemoteSearchError } from './types.js'
+import { RemoteSearchError } from '../sites/types.js'
 import { errorLabel, filteredLabel, ignoredLabel, waitingLabel } from './sectionStatus.js'
 
 function section(overrides = {}) {
