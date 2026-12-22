@@ -98,12 +98,12 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
 | ai (done) | `auto_tagger/` (13 files), `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` | - |
-| library (done) | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `routes/` | - |
+| library (done) | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `backfill`, `stats`, `routes/` | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
 | sync | `S/sync` [219], `R/sync` [525] | - |
-| system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
+| system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | - |
 | web | the end of `main.py` | - |
-| top level | `main` [235], `startup` [31], `process_wait` [39], `ai_runtime_link` [80], `runtime_paths` [141] | `/api/stats` in `main` to library |
+| top level | `main` [235], `startup` [31], `process_wait` [39], `ai_runtime_link` [80], `runtime_paths` [141] | - |
 
 `process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.
 The launchers run them before config is loaded, and importing anything under
