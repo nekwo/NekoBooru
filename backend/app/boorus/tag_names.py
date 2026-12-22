@@ -6,7 +6,7 @@ import time
 
 import httpx
 
-from .outbound import DANBOORU
+from .outbound import DANBOORU, SANKAKU_API
 
 DEFAULT_TIMEOUT = 10.0
 
@@ -182,7 +182,6 @@ async def danbooru_names(
 # kantai_collection) can make Sankaku's name differ, so those expansions are
 # fetched first in batches, and Sankaku is asked only about the few tags
 # whose qualifier has one.
-SANKAKU_API = "https://sankakuapi.com"
 EXPANSION_BATCH = 50
 _qualifier_expansions: dict[str, list[str]] = {}
 

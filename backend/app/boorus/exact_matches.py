@@ -15,11 +15,10 @@ from pathlib import Path
 import httpx
 
 from ..core import calculate_md5
-from .outbound import DANBOORU, GELBOORU, gelbooru_credentials, get_json
+from .dapi import rows
+from .outbound import DANBOORU, GELBOORU, gelbooru_credentials, get_json, SANKAKU_API
 
 USER_AGENT = "NekoBooru/1.0 (per-post exact lookup)"
-# Classic Sankaku Channel and sankaku.app are front-ends over this one API.
-SANKAKU_API = "https://sankakuapi.com"
 SANKAKU = "https://sankaku.app"
 # Sankaku's "s" is safe, not Danbooru's "sensitive", so name the rating.
 SANKAKU_RATINGS = {"s": "safe", "q": "questionable", "e": "explicit"}
@@ -47,17 +46,6 @@ def _danbooru_match(row: dict) -> dict | None:
         "rating": row.get("rating") or None,
         "md5": row.get("md5") or None,
     }
-
-
-def _gelbooru_rows(payload) -> list[dict]:
-    if isinstance(payload, list):
-        return [row for row in payload if isinstance(row, dict)]
-    if not isinstance(payload, dict):
-        return []
-    rows = payload.get("post")
-    if isinstance(rows, dict):
-        return [rows]
-    return [row for row in (rows or []) if isinstance(row, dict)]
 
 
 def _gelbooru_match(row: dict) -> dict | None:
@@ -110,7 +98,7 @@ def parse_danbooru_matches(payload) -> list[dict]:
 
 
 def parse_gelbooru_matches(payload) -> list[dict]:
-    return [match for row in _gelbooru_rows(payload) if (match := _gelbooru_match(row))]
+    return [match for row in rows(payload, "post") if (match := _gelbooru_match(row))]
 
 
 def _gelbooru_post_query(md5: str, limit: int) -> dict[str, str | int]:

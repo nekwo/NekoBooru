@@ -9,10 +9,8 @@ and the Gelbooru tag categories used by the import queue live here too.
 from __future__ import annotations
 
 import asyncio
-import math
 import re
 import time
-from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -22,15 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Post, Tag, PostTag
 from ..core import normalize_tag
 from . import gelbooru
-from .outbound import gelbooru_credentials
+from .dapi import DEFAULT_TIMEOUT, GELBOORU_TIMEOUT, fetch_json, gelbooru_auth, request, rows, USER_AGENT
 
-DEFAULT_TIMEOUT = 10.0
-USER_AGENT = "NekoBooru/1.0 (booru search relay)"
 SOURCES = ("danbooru", "e621", "sankaku", "gelbooru", "safebooru")
-UPSTREAMS = {
-    "gelbooru": ("Gelbooru", "https://gelbooru.com/index.php"),
-    "safebooru": ("Safebooru", "https://safebooru.org/index.php"),
-}
 
 # Gelbooru's CDN redirects every referer but gelbooru.com to hotlink.php, and
 # a page cannot choose its own Referer, so the browser shows Gelbooru media
@@ -57,91 +49,9 @@ _MD5 = re.compile(r"[0-9a-f]{32}")
 LOOKUP_CHUNK = 200
 MAX_CATEGORY_TAGS = 500
 
-CREDENTIALS_MISSING = "Gelbooru needs an API user id and key saved in Settings → AI auto-tagging → Gelbooru"
-
 # Sankaku ids are alphanumeric; every other site numbers its posts.
 _NUMERIC_ID = re.compile(r"\d{1,20}")
 _SANKAKU_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-
-
-class UpstreamThrottled(RuntimeError):
-    def __init__(self, message: str, retry_after: float | None = None):
-        super().__init__(message)
-        self.retry_after = retry_after
-
-
-class UpstreamError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
-        super().__init__(message)
-        self.status = status
-
-
-def gelbooru_configured() -> bool:
-    return gelbooru_credentials() is not None
-
-
-def _auth_params() -> dict[str, str]:
-    credentials = gelbooru_credentials()
-    if not credentials:
-        raise PermissionError(CREDENTIALS_MISSING)
-    user_id, api_key = credentials
-    return {"user_id": user_id, "api_key": api_key}
-
-
-def _retry_after(value: str | None) -> float | None:
-    value = str(value or "").strip()
-    if not value:
-        return None
-    try:
-        seconds = float(value)
-    except ValueError:
-        try:
-            seconds = parsedate_to_datetime(value).timestamp() - time.time()
-        except (TypeError, ValueError, IndexError, OverflowError):
-            return None
-    if math.isnan(seconds) or math.isinf(seconds):
-        return None
-    return max(0.0, seconds)
-
-
-async def _request(params: dict[str, str | int], timeout: float | httpx.Timeout, site: str) -> httpx.Response:
-    # Credentials travel only inside httpx params - never formatted into a URL
-    # string by this service - and outbound's httpx log filter redacts
-    # api_key from the request line httpx logs.
-    label, url = UPSTREAMS[site]
-    try:
-        async with httpx.AsyncClient(
-            headers={"User-Agent": USER_AGENT},
-            timeout=timeout,
-            follow_redirects=True,
-        ) as client:
-            response = await client.get(url, params=params)
-    except httpx.ReadTimeout as exc:
-        raise UpstreamError(f"{label} is responding too slowly, try again later") from exc
-    except httpx.HTTPError as exc:
-        raise UpstreamError(f"{label} could not be reached") from exc
-    status = response.status_code
-    if site == "gelbooru" and status in {401, 403}:
-        raise PermissionError("Gelbooru rejected the saved API credentials")
-    if status in {429, 503}:
-        raise UpstreamThrottled(
-            f"{label} is rate limiting requests (HTTP {status})",
-            _retry_after(response.headers.get("retry-after")),
-        )
-    if status >= 400:
-        raise UpstreamError(f"{label} returned HTTP {status}", status)
-    return response
-
-
-async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout, *, site: str = "gelbooru"):
-    response = await _request(params, timeout, site)
-    if not response.content.strip():
-        return None
-    try:
-        return response.json()
-    except ValueError as exc:
-        status = response.status_code
-        raise UpstreamError(f"{UPSTREAMS[site][0]} returned an invalid response (HTTP {status})", status) from exc
 
 
 def _clean_query(tags: str) -> str:
@@ -186,16 +96,16 @@ async def gelbooru_search_page(
     page: int,
     limit: int,
     *,
-    timeout: float | httpx.Timeout = gelbooru.GELBOORU_TIMEOUT,
+    timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
 ) -> dict:
     params = _dapi_params(tags, page, limit)
-    payload = await _fetch_json({**params, **_auth_params()}, timeout, site="gelbooru")
+    payload = await fetch_json({**params, **gelbooru_auth()}, timeout, site="gelbooru")
     return {
         "site": "gelbooru",
         "page": int(page),
         "limit": int(limit),
         "total": _gelbooru_total(payload),
-        "posts": gelbooru._rows(payload, "post"),
+        "posts": rows(payload, "post"),
     }
 
 
@@ -214,7 +124,7 @@ async def _safebooru_total(query: str, timeout: float) -> int | None:
         return cached[1]
     params = {"page": "dapi", "s": "post", "q": "index", "tags": query, "limit": 0}
     try:
-        response = await _request(params, timeout, "safebooru")
+        response = await request(params, timeout, "safebooru")
     except RuntimeError:
         return None  # a missing count never fails the search
     match = _POSTS_COUNT.search(response.content or b"")
@@ -233,7 +143,7 @@ async def _safebooru_total(query: str, timeout: float) -> int | None:
 
 async def safebooru_search_page(tags: str, page: int, limit: int, *, timeout: float = DEFAULT_TIMEOUT) -> dict:
     params = _dapi_params(tags, page, limit)
-    payload = await _fetch_json(params, timeout, site="safebooru")
+    payload = await fetch_json(params, timeout, site="safebooru")
     posts = [row for row in payload if isinstance(row, dict)] if isinstance(payload, list) else []
     # Asked only after the page succeeded, so a throttled site gets no extra request.
     total = await _safebooru_total(str(params["tags"]), timeout)
@@ -319,7 +229,7 @@ async def in_library_lookup(
 async def gelbooru_categories(
     tags: list[str],
     *,
-    timeout: float | httpx.Timeout = gelbooru.GELBOORU_TIMEOUT,
+    timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
 ) -> dict:
     names = list(dict.fromkeys(str(tag or "").strip() for tag in tags or []))
     names = [name for name in names if name]
@@ -327,7 +237,7 @@ async def gelbooru_categories(
         raise ValueError("No tags to categorise")
     if len(names) > MAX_CATEGORY_TAGS:
         raise ValueError(f"At most {MAX_CATEGORY_TAGS} tags can be categorised at once")
-    categories = await gelbooru._tag_categories(names, _auth_params(), timeout)
+    categories = await gelbooru._tag_categories(names, gelbooru_auth(), timeout)
     return {"categories": categories}
 
 

@@ -28,11 +28,11 @@ from collections import Counter
 
 import httpx
 
+from .outbound import DANBOORU, SAFEBOORU
+
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "NekoBooru/1.0 (tag metadata lookup)"
-DANBOORU = "https://danbooru.donmai.us"
-SAFEBOORU = "https://safebooru.org"
 TAG_TYPE_COPYRIGHT = 3
 DEFAULT_TIMEOUT = 6.0
 # Share of a character's posts that must carry a copyright before it is trusted.

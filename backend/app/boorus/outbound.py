@@ -6,10 +6,12 @@ API key never reaches a log.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import time
 import urllib.parse
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -19,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 DANBOORU = "https://danbooru.donmai.us"
 GELBOORU = "https://gelbooru.com"
+SAFEBOORU = "https://safebooru.org"
+# Classic Sankaku Channel and sankaku.app are front-ends over this one API.
+SANKAKU_API = "https://sankakuapi.com"
 # Applied per board when it answers 429/503 without saying how long to wait.
 DEFAULT_COOLDOWN_SECONDS = 60.0
 MAX_COOLDOWN_SECONDS = 900.0
@@ -75,23 +80,27 @@ def _cooling_down(board: str) -> bool:
     return True
 
 
-def _cool_down(board: str, seconds: float) -> None:
+def _cool_down(board: str, seconds: float | None) -> None:
     seconds = max(1.0, min(float(seconds or DEFAULT_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS))
     _cooldowns[board] = max(_cooldowns.get(board, 0.0), time.monotonic() + seconds)
     logger.warning("%s is rate limiting tag suggestions; backing off for %.0fs", board, seconds)
 
 
-def _retry_after_seconds(response: httpx.Response) -> float:
-    """Seconds from a Retry-After header. Only the delta form is worth honouring.
-
-    The HTTP-date form exists but no booru sends it here, and guessing at clock
-    skew to parse one would be a worse answer than the default cooldown.
-    """
-    raw = (response.headers.get("Retry-After") or "").strip()
+def retry_after(value: str | None) -> float | None:
+    """Seconds from a Retry-After header, in either of its forms; None when unusable."""
+    value = str(value or "").strip()
+    if not value:
+        return None
     try:
-        return float(raw)
-    except (TypeError, ValueError):
-        return DEFAULT_COOLDOWN_SECONDS
+        seconds = float(value)
+    except ValueError:
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time.time()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            return None
+    if math.isnan(seconds) or math.isinf(seconds):
+        return None
+    return max(0.0, seconds)
 
 
 def clear_cooldowns() -> None:
@@ -109,7 +118,7 @@ async def get_json(client: httpx.AsyncClient, url: str, board: str):
     # 429 is the explicit answer and 503 the one an overloaded board gives
     # instead; both mean stop asking, not retry on the next keystroke.
     if response.status_code in (429, 503):
-        _cool_down(board, _retry_after_seconds(response))
+        _cool_down(board, retry_after(response.headers.get("retry-after")))
         return None
     if response.status_code >= 400:
         logger.debug(

@@ -18,7 +18,7 @@ class SiteImportTests(unittest.TestCase):
         gelbooru._tag_category_cache.clear()
 
     def test_gelbooru_search_replays_the_page_and_keeps_its_order(self):
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         def post(post_id, tags, file_url=True):
             return {
@@ -39,8 +39,8 @@ class SiteImportTests(unittest.TestCase):
                 {"name": "solo", "type": 0},
             ]},
         ])
-        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            gelbooru, "_fetch_json", fetch
+        with patch.object(dapi, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "fetch_json", fetch
         ):
             result = asyncio.run(gelbooru.gelbooru_search_for_import("templus  rating:general", 84, [1, 7, 3, 2, 1]))
 
@@ -59,15 +59,15 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual([item["postId"] for item in result["missing"]], [2])
 
     def test_gelbooru_tag_types_are_cached_between_pages(self):
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         fetch = AsyncMock(side_effect=[
             {"post": [{"id": 1, "file_url": "https://img.example/1.png", "tags": "templus"}]},
             {"tag": [{"name": "templus", "type": 1}]},
             {"post": [{"id": 2, "file_url": "https://img.example/2.png", "tags": "templus"}]},
         ])
-        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            gelbooru, "_fetch_json", fetch
+        with patch.object(dapi, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "fetch_json", fetch
         ):
             asyncio.run(gelbooru.gelbooru_search_for_import("templus", 0, [1]))
             second = asyncio.run(gelbooru.gelbooru_search_for_import("templus", 42, [2]))
@@ -76,19 +76,19 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual(second["posts"][0]["tagCategories"]["templus"], "artist")
 
     def test_gelbooru_search_needs_posts_and_credentials(self):
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         with self.assertRaises(ValueError):
             asyncio.run(gelbooru.gelbooru_search_for_import("x", 0, []))
-        with patch.object(gelbooru, "gelbooru_credentials", return_value=None):
+        with patch.object(dapi, "gelbooru_credentials", return_value=None):
             with self.assertRaises(PermissionError):
                 asyncio.run(gelbooru.gelbooru_search_for_import("x", 0, [1]))
-            with self.assertRaisesRegex(PermissionError, "not configured"):
+            with self.assertRaisesRegex(PermissionError, "needs an API user id and key"):
                 asyncio.run(gelbooru.gelbooru_post_for_import(123))
 
     def test_gelbooru_import_uses_original_file_and_categories(self):
         import httpx
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         real_client, seen = httpx.AsyncClient, []
 
@@ -114,7 +114,7 @@ class SiteImportTests(unittest.TestCase):
         def client(**kwargs):
             return real_client(transport=httpx.MockTransport(board), **kwargs)
 
-        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+        with patch.object(dapi, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
             gelbooru.httpx, "AsyncClient", client
         ):
             result = asyncio.run(gelbooru.gelbooru_post_for_import(123))
@@ -128,7 +128,7 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual((seen[0].params["user_id"], seen[0].params["api_key"]), ("10", "secret"))
 
     def test_gelbooru_import_decodes_html_escaped_tags_and_source(self):
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         fetch = AsyncMock(side_effect=[
             {"post": [{
@@ -144,8 +144,8 @@ class SiteImportTests(unittest.TestCase):
                 {"name": "tom_&amp;_jerry", "type": 3},
             ]},
         ])
-        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            gelbooru, "_fetch_json", fetch
+        with patch.object(dapi, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "fetch_json", fetch
         ):
             result = asyncio.run(gelbooru.gelbooru_post_for_import(5))
 
@@ -159,7 +159,7 @@ class SiteImportTests(unittest.TestCase):
 
     def test_a_slow_gelbooru_is_waited_for_and_told_apart_from_an_unreachable_one(self):
         import httpx
-        from app.boorus import gelbooru
+        from app.boorus import dapi, gelbooru
 
         real_client = httpx.AsyncClient
         for error, message in (
@@ -177,7 +177,7 @@ class SiteImportTests(unittest.TestCase):
                 return real_client(transport=httpx.MockTransport(fail), **kwargs)
 
             with self.subTest(error=error.__name__), patch.object(
-                gelbooru, "gelbooru_credentials", return_value=("10", "secret")
+                dapi, "gelbooru_credentials", return_value=("10", "secret")
             ), patch.object(gelbooru.httpx, "AsyncClient", client):
                 with self.assertRaisesRegex(RuntimeError, message):
                     asyncio.run(gelbooru.gelbooru_post_for_import(123))

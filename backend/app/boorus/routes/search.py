@@ -13,6 +13,7 @@ from ...core import get_db
 from ...accounts import booru_search_allowed, get_current_user, require_booru_search, visible_owner_ids
 from ...models import User
 from .. import search
+from ..dapi import gelbooru_configured, UpstreamThrottled
 
 router = APIRouter(prefix="/api/booru-search", tags=["booru-search"])
 
@@ -41,7 +42,7 @@ async def _upstream(call: Awaitable[dict]) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PermissionError as exc:
         raise _coded(400, "gelbooru_credentials_missing", str(exc)) from exc
-    except search.UpstreamThrottled as exc:
+    except UpstreamThrottled as exc:
         retry_after = DEFAULT_RETRY_AFTER if exc.retry_after is None else max(1, math.ceil(exc.retry_after))
         raise _coded(
             429,
@@ -59,7 +60,7 @@ async def get_status(current_user: User = Depends(get_current_user)):
     """What the home view may render; logged-in only, deliberately not gated."""
     return {
         "enabled": booru_search_allowed(current_user),
-        "gelbooruConfigured": search.gelbooru_configured(),
+        "gelbooruConfigured": gelbooru_configured(),
         "sources": list(search.SOURCES),
     }
 

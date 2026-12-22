@@ -8,13 +8,9 @@ import httpx
 
 from ..core import settings, SettingsManager
 from . import suggest
-from .outbound import GELBOORU, gelbooru_credentials
+from .dapi import GELBOORU_TIMEOUT, fetch_json, gelbooru_auth, rows
+from .outbound import GELBOORU
 
-USER_AGENT = "NekoBooru/1.0 (Gelbooru original importer)"
-DEFAULT_TIMEOUT = 10.0
-# Gelbooru can take 20 s and more to answer when it is busy; a host that does
-# not even accept the connection still fails fast. search uses it too.
-GELBOORU_TIMEOUT = httpx.Timeout(30.0, connect=DEFAULT_TIMEOUT)
 TAG_TYPE_TO_CATEGORY = {
     0: "general",
     1: "artist",
@@ -41,49 +37,11 @@ def delete_gelbooru_credentials() -> None:
     suggest.clear_cache()
 
 
-def _rows(payload, key: str) -> list[dict]:
-    if isinstance(payload, list):
-        return [row for row in payload if isinstance(row, dict)]
-    if not isinstance(payload, dict):
-        return []
-    rows = payload.get(key)
-    if isinstance(rows, dict):
-        return [rows]
-    return [row for row in (rows or []) if isinstance(row, dict)]
-
-
 async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout):
-    # outbound installs an httpx logging filter that redacts api_key. Use
-    # params separately as well, so credentials never become a string built or
-    # logged by this service. httpx's CA bundle is also more reliable than the
-    # host Python urllib trust chain on Windows.
-    try:
-        async with httpx.AsyncClient(
-            headers={"User-Agent": USER_AGENT},
-            timeout=timeout,
-            follow_redirects=True,
-        ) as client:
-            response = await client.get(f"{GELBOORU}/index.php", params=params)
-    except httpx.ReadTimeout as exc:
-        raise RuntimeError("Gelbooru is responding too slowly, try again later") from exc
-    except httpx.HTTPError as exc:
-        raise RuntimeError("Gelbooru could not be reached") from exc
-    if response.status_code in {401, 403}:
-        raise PermissionError("Gelbooru rejected the saved API credentials")
-    if response.status_code >= 400:
-        raise RuntimeError(f"Gelbooru returned HTTP {response.status_code}")
-    try:
-        return response.json()
-    except ValueError as exc:
-        raise RuntimeError("Gelbooru returned an invalid response") from exc
-
-
-def _auth_params() -> dict[str, str]:
-    credentials = gelbooru_credentials()
-    if not credentials:
-        raise PermissionError("Gelbooru API credentials are not configured in NekoBooru Settings")
-    user_id, api_key = credentials
-    return {"user_id": user_id, "api_key": api_key}
+    payload = await fetch_json(params, timeout)
+    if payload is None:
+        raise RuntimeError("Gelbooru returned an empty response")
+    return payload
 
 
 def _safety(rating: str) -> str:
@@ -99,7 +57,7 @@ async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeo
     """Return the exact file URL and source-provided tags for one Gelbooru post."""
     if post_id <= 0:
         raise ValueError("Invalid Gelbooru post ID")
-    auth = _auth_params()
+    auth = gelbooru_auth()
     payload = await _fetch_json(
         {
             "page": "dapi",
@@ -111,7 +69,7 @@ async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeo
         },
         timeout,
     )
-    posts = _rows(payload, "post")
+    posts = rows(payload, "post")
     if not posts:
         raise LookupError("Gelbooru post was not found")
     post = posts[0]
@@ -169,7 +127,7 @@ async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float 
             )
         except RuntimeError:
             continue
-        for row in _rows(tag_payload, "tag"):
+        for row in rows(tag_payload, "tag"):
             name = _decoded(row.get("name") or row.get("tag")).strip()
             category = TAG_TYPE_TO_CATEGORY.get(int(row.get("type") or 0))
             if name in categories and category:
@@ -224,7 +182,7 @@ async def gelbooru_search_for_import(
     wanted = [post_id for post_id in dict.fromkeys(ids) if post_id > 0][:GELBOORU_SEARCH_MAX_POSTS]
     if not wanted:
         raise ValueError("No Gelbooru posts to import")
-    auth = _auth_params()
+    auth = gelbooru_auth()
     query = " ".join(str(tags or "").split())[:500]
     payload = await _fetch_json(
         {
@@ -240,7 +198,7 @@ async def gelbooru_search_for_import(
         timeout,
     )
     by_id: dict[int, dict] = {}
-    for row in _rows(payload, "post"):
+    for row in rows(payload, "post"):
         try:
             by_id[int(row.get("id"))] = row
         except (TypeError, ValueError):
@@ -249,7 +207,7 @@ async def gelbooru_search_for_import(
         if post_id in by_id:
             continue
         try:
-            rows = _rows(
+            answer = rows(
                 await _fetch_json(
                     {"page": "dapi", "s": "post", "q": "index", "json": 1, "id": post_id, **auth},
                     timeout,
@@ -258,8 +216,8 @@ async def gelbooru_search_for_import(
             )
         except RuntimeError:
             continue
-        if rows:
-            by_id[post_id] = rows[0]
+        if answer:
+            by_id[post_id] = answer[0]
 
     found: list[tuple[int, dict, str]] = []
     missing: list[dict] = []
