@@ -22,7 +22,7 @@ ones below it.
 | 8 | `library` | posts, search, similarity, pools, notes, comments | core, models, accounts, media, boorus, tags, ai |
 | 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, boorus, ai, library |
 | 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
-| 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, media, ai |
+| 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library |
 | 12 | `web` | serving the built frontend, the headers of every answer | core, accounts |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
@@ -32,7 +32,7 @@ flowchart TD
   uploads --> library
   library --> ai
   sync --> library
-  system --> ai
+  system --> library
   ai --> tags & media
   tags --> boorus
   boorus --> accounts

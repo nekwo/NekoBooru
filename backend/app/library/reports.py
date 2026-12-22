@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -67,6 +67,10 @@ async def open_reports(db: AsyncSession) -> list[dict]:
         }
         for report, post, owner_name, reporter_name in rows
     ]
+
+
+async def count_open_reports(db: AsyncSession) -> int:
+    return await db.scalar(_open_reports(func.count()))
 
 
 async def reported_file(db: AsyncSession, report_id: int) -> Path | None:

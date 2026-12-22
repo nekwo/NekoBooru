@@ -36,6 +36,9 @@ class ModerationTests(ServerLibraryTestCase):
         self.assertEqual(self._report(self.ben, post).json()["detail"]["code"], "already_reported")
 
         (report,) = self._reports()
+        notices = self.client.get("/api/admin/notices").json()
+        self.assertEqual((notices["openReports"], notices["disk"]["warning"]), (1, None))
+        self.assertEqual(self.ben.get("/api/admin/notices").status_code, 403)
         self.assertEqual(
             (report["post"]["id"], report["owner"], report["reportedBy"], report["reason"]),
             (post["id"], "ann", "ben", "Not for here"),
