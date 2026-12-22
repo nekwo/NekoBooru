@@ -195,6 +195,44 @@ class UrlUploadTests(unittest.TestCase):
                         self.assertIn("not a public address", response.text)
         self.assertEqual(asked, [])
 
+    def test_a_file_over_the_limit_is_refused_and_not_kept(self):
+        import httpx
+        from app.core import settings
+
+        async def body():
+            for _ in range(5):
+                yield b"x" * 1000
+
+        def serve(request):
+            sized = {} if request.url.path == "/unsized.png" else {"content-length": "5000"}
+            return httpx.Response(200, content=body(), headers={"content-type": "image/png", **sized})
+
+        def chunked_upload():
+            yield b'--edge\r\nContent-Disposition: form-data; name="content"; filename="a.png"\r\n\r\n'
+            yield from (b"x" * 1000 for _ in range(5))
+            yield b"\r\n--edge--\r\n"
+
+        before = set(settings.uploads_dir.iterdir())
+        with mock.patch("app.core.settings.max_direct_upload_size", 3000), \
+                mock.patch("app.services.public_fetch._test_transport", httpx.MockTransport(serve)):
+            answers = {
+                "file": self.client.post("/api/uploads", files={"content": ("a.png", b"x" * 5000)}),
+                "file without a length": self.client.post(
+                    "/api/uploads", content=chunked_upload(), headers={"content-type": "multipart/form-data; boundary=edge"}
+                ),
+                **{
+                    f"{route} {name}": self.client.post(f"/api/uploads/{route}", json={"url": f"https://img.test/{name}"})
+                    for route in ("from-url", "from-ytdlp") for name in ("sized.png", "unsized.png")
+                },
+            }
+            small = self.client.post("/api/uploads", files={"content": ("a.png", b"x" * 1000)})
+        for name, answer in answers.items():
+            with self.subTest(name):
+                self.assertEqual(answer.status_code, 413, answer.text)
+        self.assertEqual(small.status_code, 200, small.text)
+        kept = {path.name.split(".")[0] for path in set(settings.uploads_dir.iterdir()) - before}
+        self.assertEqual(kept, {small.json()["token"]})
+
     def test_the_same_file_cannot_download_twice_at_once(self):
         slow_url = self.image_url.replace("/picture.png", "/slow.png")
         first = {}

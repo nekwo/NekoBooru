@@ -176,6 +176,7 @@ Full API documentation is available at `/docs` when the server is running.
 NEKO_PORT=8772      # Backend port
 NEKO_HOST=0.0.0.0   # Backend host
 NEKO_DEBUG=True     # Debug mode
+NEKO_MAX_DIRECT_UPLOAD_SIZE=4294967296  # Largest file one upload or link may bring, in bytes
 ```
 
 ### Settings

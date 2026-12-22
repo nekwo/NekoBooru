@@ -42,7 +42,11 @@ class Settings(BaseSettings):
     thumb_quality: int = 85
 
     # Upload settings
-    max_upload_size: int = 100 * 1024 * 1024  # 100MB
+    max_upload_size: int = 100 * 1024 * 1024  # 100MB, for upload jobs
+    # One file sent to POST /api/uploads or fetched by /from-url. These never
+    # had a limit, so this only keeps a single request from filling the disk;
+    # NEKO_MAX_DIRECT_UPLOAD_SIZE changes it (bytes).
+    max_direct_upload_size: int = 4 * 1024 * 1024 * 1024
     # Links users paste are fetched from public hosts only. Set
     # NEKO_ALLOW_PRIVATE_FETCH=true to import from this machine or your network.
     allow_private_fetch: bool = False

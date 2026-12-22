@@ -170,13 +170,21 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
                 # Save to temporary location
                 temp_path = settings.uploads_dir / f"{token}{extension}"
                 total = int(response.headers.get("content-length") or 0) or None
+                limit = settings.max_direct_upload_size
+                too_large = HTTPException(
+                    status_code=413, detail=f"The file is larger than the limit of {limit // 1024**2} MB"
+                )
+                if (total or 0) > limit:
+                    raise too_large
                 progress = _start_fetch_progress(request.progressId, total)
                 size = 0
                 try:
                     async with aiofiles.open(temp_path, "wb") as f:
                         async for chunk in response.aiter_bytes(256 * 1024):
-                            await f.write(chunk)
                             size += len(chunk)
+                            if size > limit:
+                                raise too_large
+                            await f.write(chunk)
                             if progress is not None:
                                 progress["received"] = size
                 except BaseException:
@@ -345,8 +353,10 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
             ct = head_resp.headers.get('content-type', '').split(';')[0].strip()
             if ct in MIME_TO_EXT:
                 return await upload_from_url(UrlFetchRequest(url=url), current_user)
-    except Exception:
-        pass  # HEAD check failed — fall through to yt-dlp
+    except Exception as exc:
+        if isinstance(exc, HTTPException) and exc.status_code == 413:
+            raise  # yt-dlp would download the same file, without the limit
+        # HEAD check failed — fall through to yt-dlp
 
     # Generate unique token
     token = str(uuid.uuid4())

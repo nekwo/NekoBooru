@@ -6,9 +6,12 @@ import zipfile
 import aiofiles
 import httpx
 from pathlib import Path
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.datastructures import UploadFile as StarletteUploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ..core import settings
 from ..accounts import get_current_user
@@ -41,12 +44,63 @@ class UploadAutoTagPreviewRequest(BaseModel):
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
 
-@router.post("")
-async def upload_file(content: UploadFile = File(...), current_user: User = Depends(get_current_user)):
+async def _read_upload(request: Request) -> UploadFile:
+    """The form's ``content`` file, refused as soon as the request grows past the limit.
+
+    Declared as a parameter, FastAPI would first save the whole request to a
+    temporary file, before it even looks at who is asking.
+    """
+    limit = settings.max_direct_upload_size
+    too_large = HTTPException(status_code=413, detail=f"The file is larger than the limit of {limit // 1024**2} MB")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise too_large
+    received = 0
+
+    async def body():
+        nonlocal received
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > limit:
+                raise MultiPartException("too large")  # the one error the parser removes its temporary file for
+            yield chunk
+
+    form = {}
+    if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        try:
+            form = await MultiPartParser(request.headers, body()).parse()
+        except MultiPartException as exc:
+            raise too_large if received > limit else HTTPException(status_code=400, detail=exc.message) from exc
+    content = form.get("content")
+    if not isinstance(content, StarletteUploadFile):
+        raise RequestValidationError([{"type": "missing", "loc": ("body", "content"), "msg": "Field required", "input": None}])
+    return content
+
+
+_UPLOAD_FORM = {
+    "requestBody": {
+        "required": True,
+        "content": {"multipart/form-data": {"schema": {
+            "type": "object", "required": ["content"], "properties": {"content": {"type": "string", "format": "binary"}},
+        }}},
+    }
+}
+
+
+@router.post("", openapi_extra=_UPLOAD_FORM)
+async def upload_file(request: Request, current_user: User = Depends(get_current_user)):
     """
     Upload a file and get a token for creating a post.
     Compatible with szurubooru API.
     """
+    content = await _read_upload(request)
+    try:
+        return await _save_upload(content, current_user.id)
+    finally:
+        await content.close()
+
+
+async def _save_upload(content: UploadFile, owner_id: int) -> dict:
     # Validate file extension
     filename = content.filename or "unknown"
     extension = normalize_upload_extension(Path(filename).suffix.lower())
@@ -67,11 +121,13 @@ async def upload_file(content: UploadFile = File(...), current_user: User = Depe
         async with aiofiles.open(temp_path, "wb") as f:
             while chunk := await content.read(1024 * 1024):  # 1MB chunks
                 await f.write(chunk)
-    except Exception as e:
+        # Store token mapping
+        register_upload(token, temp_path, owner_id)
+    except BaseException as e:
+        temp_path.unlink(missing_ok=True)
+        if not isinstance(e, Exception):
+            raise
         raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
-
-    # Store token mapping
-    register_upload(token, temp_path, current_user.id)
 
     return {"token": token}
 
