@@ -7,16 +7,26 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ..core import async_session, settings
+from ..core import async_session
+from ..media import original
 from ..models import Post, Tag
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
-from .auto_tagger import AutoTagOptions, merge_with_existing, options_for_request, promote_safety, tag_media
+from .auto_tagger import AutoTagOptions, AutoTagResult, merge_with_existing, options_for_request, promote_safety, tag_media
 from .similar_tags import merge_similar_post_tags
 
 
 async def tag_media_async(path: Path, opts: AutoTagOptions):
     return await asyncio.to_thread(tag_media, path, opts)
+
+
+async def tag_post(post: Post, opts: AutoTagOptions) -> AutoTagResult:
+    """What the models find in a post's stored file."""
+    try:
+        async with original(post.sha256, post.extension).local_async() as path:
+            return await tag_media_async(path, opts)
+    except FileNotFoundError:
+        return AutoTagResult(error="The post's file is missing.")
 
 
 async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
@@ -29,7 +39,7 @@ async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
         ).scalars().first()
         if not post:
             raise ValueError("post not found")
-        result = await tag_media_async(settings.posts_dir / post.content_path, opts)
+        result = await tag_post(post, opts)
 
         await merge_similar_post_tags(
             db, result, post.phash, post.id, opts, owner_id=post.owner_id, size=(post.width, post.height)

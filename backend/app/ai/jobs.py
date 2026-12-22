@@ -11,7 +11,7 @@ from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
 from ..accounts import USE_AI, may_still, rights_of
-from ..core import async_session, create_backup, settings
+from ..core import async_session, create_backup
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag, User
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
@@ -30,7 +30,7 @@ from .auto_tagger import (
     semantic_model_id,
     validate_options,
 )
-from .post_tagging import tag_media_async
+from .post_tagging import tag_post
 from .similar_tags import merge_similar_post_tags
 
 logger = logging.getLogger(__name__)
@@ -412,7 +412,7 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
 
 
 async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: AutoTagJob | None = None, dry_run: bool = True) -> bool:
-    result = await tag_media_async(settings.posts_dir / post.content_path, opts)
+    result = await tag_post(post, opts)
     existing_tags = [tag.name for tag in (post.tags or [])]
 
     if _no_model_output(result):
