@@ -43,7 +43,7 @@ async def list_notes(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """List all notes on a post."""
-    await require_visible_post(db, current_user, post_id, include_deleted=True)
+    await require_visible_post(db, current_user, post_id)
 
     result = await db.execute(select(Note).where(Note.post_id == post_id))
     notes = list(result.scalars().all())
@@ -60,7 +60,7 @@ async def create_note(
     """Create a note on a post."""
     # Annotating requires owning the post - a shared-library viewer can read
     # but not annotate (sharing is read-only).
-    await require_own_post(db, current_user, post_id, include_deleted=True)
+    await require_own_post(db, current_user, post_id)
 
     # Validate bounds
     if not (0 <= request.x <= 100 and 0 <= request.y <= 100):

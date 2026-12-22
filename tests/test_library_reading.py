@@ -121,6 +121,19 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         listed = self.client.get("/api/pools", params={"q": "comic 2"}).json()
         self.assertEqual((listed["total"], [pool["postCount"] for pool in listed["results"]]), (1, [1]))
 
+    def test_a_deleted_post_is_not_found(self):
+        post = self._upload_image_post()
+        self.client.delete(f"/api/posts/{post['id']}")
+        for method, path, body in (
+            ("GET", "notes", None),
+            ("POST", "notes", {"x": 1, "y": 1, "width": 5, "height": 5, "text": "t"}),
+            ("GET", "comments", None),
+            ("POST", "comments", {"text": "t"}),
+            ("POST", "favorite", None),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(self._status(method, f"/api/posts/{post['id']}/{path}", body), 404)
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)

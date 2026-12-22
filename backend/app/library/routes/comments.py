@@ -35,7 +35,7 @@ async def list_comments(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """List all comments on a post."""
-    await require_visible_post(db, current_user, post_id, include_deleted=True)
+    await require_visible_post(db, current_user, post_id)
 
     result = await db.execute(
         select(Comment).where(Comment.post_id == post_id).order_by(Comment.created_at.asc())
@@ -54,7 +54,7 @@ async def create_comment(
     """Create a comment on a post."""
     # Commenting requires owning the post - a shared-library viewer can read
     # but not annotate (sharing is read-only).
-    await require_own_post(db, current_user, post_id, include_deleted=True)
+    await require_own_post(db, current_user, post_id)
 
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="Comment text cannot be empty")

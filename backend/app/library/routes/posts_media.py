@@ -48,7 +48,7 @@ async def toggle_favorite(
     of the post's owner - so this looks up *this user's* favorite row, not
     just whether the post has one at all.
     """
-    await require_visible_post(db, current_user, post_id, include_deleted=True)
+    await require_visible_post(db, current_user, post_id)
     result = await db.execute(
         select(Favorite).where(Favorite.post_id == post_id, Favorite.user_id == current_user.id)
     )
