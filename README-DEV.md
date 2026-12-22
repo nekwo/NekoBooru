@@ -120,7 +120,10 @@ The frontend uses Vite for fast development:
 Backend configuration can be set via environment variables with the `NEKO_` prefix:
 
 - `NEKO_PORT` - Backend port (default: 8772)
-- `NEKO_HOST` - Backend host (default: `127.0.0.1`, loopback-only — reachable only from this machine). Set to `0.0.0.0` to expose it on your LAN. Every library needs an account to open, but traffic is plain HTTP and until the first admin account exists anyone who can reach the server can create it, so do that first.
+- `NEKO_HOST` - Backend host (default: `127.0.0.1`, loopback-only — reachable only from this machine). Set to `0.0.0.0` to expose it on your LAN. Every library needs an account to open, but traffic is plain HTTP. Creating the first account then asks for a setup code, which the server writes to its log.
+- `NEKO_SETUP_CODE` - The setup code for the first account, instead of a random one from the log.
+- `NEKO_TRUSTED_PROXIES` - Comma-separated addresses or ranges of the reverse proxies or CDN in front of the server, e.g. `127.0.0.1,172.16.0.0/12` (default: none). Only these are believed about who the visitor is (`X-Forwarded-For`, to which the proxy must add the address it heard from) and that they came over HTTPS (`X-Forwarded-Proto`). Without it everyone behind a proxy shares one limit on wrong passwords.
+- `NEKO_SESSION_COOKIE_SECURE` - Set to `true` to send the sign-in cookie over HTTPS only, always (default: only for browsers that came over HTTPS).
 - `NEKO_CORS_ORIGINS` - Comma-separated browser origins allowed to call the API (default: `http://localhost:8772,http://127.0.0.1:8772,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000`). Widen only if you serve the web UI to another device's browser.
 - `NEKO_ALLOW_PRIVATE_FETCH` - Set to `true` to let pasted links point at this machine or your own network (default: off, because any account could then read your router or other devices through the server).
 - `NEKO_MANAGED` - Set to `true` when something outside runs the server, such as a container (default: off): NekoBooru then refuses to update itself or yt-dlp, restart, install the AI packages or move its data folder.

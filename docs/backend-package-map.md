@@ -12,7 +12,7 @@ ones below it.
 
 | # | Package | Owns | Imports |
 |---|---|---|---|
-| 1 | `core` | config, paths, database engine, settings store, hashing, tag-name spelling, backup | nothing |
+| 1 | `core` | config, paths, database engine, settings store, hashing, tag-name spelling, backup, the visitor's address, limits on guessing | nothing |
 | 2 | `models` | tables, schema creation, migrations, default categories | core |
 | 3 | `accounts` | users, sessions, tokens, shares, who may see or do what | core, models |
 | 4 | `media` | ffmpeg, thumbnails, encoding, files waiting to become posts | core |
@@ -65,9 +65,9 @@ stop reaching the sync log.
 
 | Package | Modules |
 |---|---|
-| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `hashing`, `tag_names` |
+| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing), `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
-| accounts | `auth` (passwords, sessions, tokens), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `router` |
+| accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `setup_code`, `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `router` |
 | media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
 | boorus | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |

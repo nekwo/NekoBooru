@@ -182,6 +182,8 @@ With `NEKO_API_DOCS=true` the server shows the full API documentation at `/docs`
 NEKO_PORT=8772      # Backend port
 NEKO_HOST=0.0.0.0   # Backend host
 NEKO_DEBUG=True     # Debug mode
+NEKO_SETUP_CODE=...  # Asked for when creating the first account on a server others can reach (default: see the log)
+NEKO_TRUSTED_PROXIES=127.0.0.1  # Reverse proxies or CDN in front, believed about the visitor's address and HTTPS
 NEKO_MAX_DIRECT_UPLOAD_SIZE=4294967296  # Largest file one upload or link may bring, in bytes
 ```
 
