@@ -56,6 +56,14 @@ def proxy_for(scheme: str, host: str) -> str | None:
     return proxy if proxy and not proxy_bypass(host) else None
 
 
+def _proxy_hosts() -> set[str | None]:
+    """The proxies this machine is set to use, which are often on it."""
+    return {
+        urlsplit(address if "://" in address else f"//{address}").hostname
+        for name, address in getproxies().items() if name != "no"
+    }
+
+
 def check_public_url(url: str) -> None:
     """Raise PrivateAddressError when the URL's host is on this machine or its network."""
     parts = urlsplit(url)
@@ -133,7 +141,7 @@ def _ytdlp_class():
     def create_connection(address, *args, **kwargs):
         sock = connect(address, *args, **kwargs)
         try:
-            if not getproxies():  # else this is the connection to the proxy
+            if address[0] not in _proxy_hosts():
                 refuse_private(address[0], [sock.getpeername()[0]])
         except PrivateAddressError:
             sock.close()
