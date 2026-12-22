@@ -5,6 +5,14 @@ import { computed, ref } from 'vue'
 import api from '../api/client'
 import { loadAiModelRegistry } from './useAiModelRegistry'
 
+// A worker that answers but does not do the job needs something else from the
+// person than one that does not answer at all.
+const WORKER_PROBLEMS = {
+  worker_error_401: 'The other computer answered but refused the worker token. Enter the same token here and there.',
+  worker_error_403: 'The other computer answered but has no worker token yet. Save the same token here and there.',
+  worker_error_404: 'The other computer answered but its NekoBooru is too old. Update NekoBooru there, or check the address.',
+}
+
 export function useSettingsAutoTag() {
   const autoTagSettings = ref({})
   const autoTagStatus = ref({})
@@ -57,7 +65,8 @@ export function useSettingsAutoTag() {
         : (torch.available ? 'worker on CPU' : 'worker has no torch')
       return `Connected (${where})`
     }
-    return remote.error ? `Unreachable (${remote.error})` : 'Not tested yet'
+    if (!remote.error) return 'Not tested yet'
+    return WORKER_PROBLEMS[remote.error] || `Unreachable (${remote.error})`
   })
 
   const effectiveTorch = computed(() => {

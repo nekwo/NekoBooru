@@ -199,8 +199,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual((refused["reachable"], refused["error"]), (False, "worker_error_401"))
         # A worker from before this route existed answers 404.
         older = remote(httpx.Response(404, json={"detail": "Not found"}))
-        self.assertEqual((older["reachable"], older["worker"]), (False, None))
-        self.assertIn("older NekoBooru", older["error"])
+        self.assertEqual((older["reachable"], older["worker"], older["error"]), (False, None, "worker_error_404"))
 
     def test_worker_inference_refuses_a_file_over_the_upload_limit(self):
         from app.ai.routes import auto_tags

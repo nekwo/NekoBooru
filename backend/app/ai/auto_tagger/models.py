@@ -126,8 +126,6 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
                 "models": worker.get("models"),
                 "ffmpeg": worker.get("ffmpeg"),
             }
-        elif response.status_code == 404:
-            info["error"] = "it runs an older NekoBooru that cannot report its status; update it"
         else:
             info["error"] = f"worker_error_{response.status_code}"
     except Exception as exc:  # noqa: BLE001
