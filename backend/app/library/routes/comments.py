@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from ...core import get_db
-from ...accounts import for_signed_in_user, get_current_user
+from ...accounts import for_signed_in_user, get_current_user, rights_of
 from ...models import Comment, Post, User
-from .access import check_visible_post, require_own_post
+from .access import check_visible_post, require_changeable_post
 
 router = APIRouter(prefix="/api", tags=["comments"])
 
@@ -21,9 +21,10 @@ class UpdateCommentRequest(BaseModel):
     text: Optional[str] = None
 
 
-async def _own_comment(db: AsyncSession, user: User, comment_id: int) -> Comment:
+async def _changeable_comment(db: AsyncSession, user: User, comment_id: int) -> Comment:
+    may_change = (await rights_of(db, user)).posts
     result = await db.execute(
-        select(Comment).join(Post, Post.id == Comment.post_id).where(Comment.id == comment_id, Post.owner_id == user.id)
+        select(Comment).join(Post, Post.id == Comment.post_id).where(Comment.id == comment_id, may_change)
     )
     comment = result.scalars().first()
     if not comment:
@@ -51,9 +52,8 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a comment on a post."""
-    # Commenting requires owning the post - a shared-library viewer can read
-    # but not annotate (sharing is read-only).
-    await require_own_post(db, current_user, post_id)
+    # A shared-library viewer can read but not annotate (sharing is read-only).
+    await require_changeable_post(db, current_user, post_id)
 
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="Comment text cannot be empty")
@@ -73,7 +73,7 @@ async def update_comment(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a comment."""
-    comment = await _own_comment(db, current_user, comment_id)
+    comment = await _changeable_comment(db, current_user, comment_id)
 
     if request.text is not None:
         if not request.text.strip():
@@ -90,7 +90,7 @@ async def delete_comment(
     comment_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a comment."""
-    comment = await _own_comment(db, current_user, comment_id)
+    comment = await _changeable_comment(db, current_user, comment_id)
 
     await db.delete(comment)
     await db.commit()

@@ -61,14 +61,10 @@ async def apply_post(
     suggestion: dict | None = None,
     save_analysis: bool = False,
     profile: str | None = None,
-) -> dict:
+) -> None:
     opts = options_for_request(overrides)
     async with async_session() as db:
-        post = (
-            await db.execute(
-                select(Post).options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites)).where(Post.id == post_id, Post.deleted_at.is_(None))
-            )
-        ).scalars().first()
+        post = await db.scalar(select(Post).where(Post.id == post_id, Post.deleted_at.is_(None)))
         if not post:
             raise ValueError("post not found")
         generated_preview = None
@@ -89,5 +85,3 @@ async def apply_post(
             elif generated_preview:
                 await save_analysis_from_result(db, post.id, generated_preview, opts=opts, profile=profile or "post")
         await db.commit()
-        await db.refresh(post, ["tags", "favorites"])
-        return post.to_dict()

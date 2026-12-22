@@ -1,21 +1,79 @@
-"""Whose libraries a user may see."""
+"""Whose libraries a user may see, and what in them they may change."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, or_, select, union_all
+from sqlalchemy import ColumnElement, and_, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ..models import LibraryShare, ServerLibraryChoice, User
-from .server_library import read_server_library
+from ..models import LibraryShare, Post, ServerLibraryChoice, User
+from .server_library import ServerLibrary, read_server_library
 
 
 # What a list's ``library`` parameter may be: "mine", "server", "user:<name>", or nothing for all.
 LIBRARY_PATTERN = "^(mine|server|user:.+)?$"
 
-# Whose posts a user is shown: each owner's id, with their name when it is somebody else.
-Libraries = Mapping[int, str | None]
+
+@dataclass(frozen=True)
+class Rights:
+    """What a user may change: everything in some libraries, and in the server library what they added.
+
+    Every write asks this, and nothing else decides it. Tags and pools have no one
+    who added them: they are changed by whoever may change the whole library.
+    """
+
+    user_id: int
+    libraries: frozenset[int]
+    additions_in: int | None = None
+
+    def may_change(self, post: Post) -> bool:
+        return post.owner_id in self.libraries or (
+            self.additions_in is not None
+            and (post.owner_id, post.added_by_id) == (self.additions_in, self.user_id)
+        )
+
+    @property
+    def posts(self) -> ColumnElement[bool]:
+        """may_change() as a condition, for a query on posts."""
+        whole = Post.owner_id.in_(self.libraries)
+        if self.additions_in is None:
+            return whole
+        return or_(whole, and_(Post.owner_id == self.additions_in, Post.added_by_id == self.user_id))
+
+
+async def rights_of(db: AsyncSession, user: User) -> Rights:
+    return _rights(user, await db.run_sync(read_server_library))
+
+
+def _rights(user: User, server: ServerLibrary | None) -> Rights:
+    if server is None or not server.may_add(user):
+        return Rights(user.id, frozenset({user.id}))
+    if user.is_admin:
+        return Rights(user.id, frozenset({user.id, server.owner_id}))
+    return Rights(user.id, frozenset({user.id}), additions_in=server.owner_id)
+
+
+@dataclass(frozen=True)
+class Libraries(Mapping[int, str | None]):
+    """Whose posts a user is shown: each owner's id, with their name when it is somebody else."""
+
+    names: dict[int, str | None]
+    rights: Rights
+    server: ServerLibrary | None
+
+    def __getitem__(self, owner_id: int) -> str | None:
+        return self.names[owner_id]
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(self.names)
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    def is_server_library(self, owner_id: int) -> bool:
+        return self.server is not None and self.server.owner_id == owner_id
 
 
 async def visible_libraries(db: AsyncSession, user: User, library: str | None = None) -> Libraries:
@@ -29,11 +87,17 @@ async def visible_libraries(db: AsyncSession, user: User, library: str | None = 
 
 def read_visible_libraries(db: DbSession, user: User, library: str | None = None) -> Libraries:
     """visible_libraries() for work inside for_signed_in_user()."""
+    server = read_server_library(db)
+    return Libraries(_visible_names(db, user, server, library), _rights(user, server), server)
+
+
+def _visible_names(
+    db: DbSession, user: User, server: ServerLibrary | None, library: str | None
+) -> dict[int, str | None]:
+    if library == "server":
+        library = f"user:{server.name}" if server else "user:"
     if library == "mine" or library == f"user:{user.username}":
         return {user.id: None}
-    if library == "server":
-        server = read_server_library(db)
-        return {server.owner_id: None if server.owner_id == user.id else server.name} if server else {}
     shared = _sharing_with(user, User.id, User.username)
     if library:
         return dict(db.execute(shared.where(User.username == library.removeprefix("user:"))).tuples().all())

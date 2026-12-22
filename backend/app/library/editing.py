@@ -1,4 +1,4 @@
-"""Editing or deleting several of a user's posts at once."""
+"""Editing or deleting several posts at once, as far as the user may change them."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..accounts import rights_of
 from ..core import normalize_tag
-from ..models import Post
+from ..models import Post, User
 from ..tags import replace_tags_for_post
 
 TAG_MODES = {
@@ -19,13 +20,13 @@ TAG_MODES = {
 }
 
 
-async def delete_posts(db: AsyncSession, owner_id: int, post_ids: list[int]) -> int:
-    """Soft-delete the owner's posts among these; returns how many were still there.
+async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int:
+    """Soft-delete the posts among these the user may change; returns how many were still there.
 
     The rows and their files are kept, marked with ``deleted_at``, so the
     deletion can propagate as a tombstone through the sync change log.
     """
-    posts = await _live_posts(db, owner_id, post_ids)
+    posts = await _live_posts(db, user, post_ids)
     now = datetime.utcnow()
     for post in posts:
         post.deleted_at = now
@@ -34,10 +35,10 @@ async def delete_posts(db: AsyncSession, owner_id: int, post_ids: list[int]) -> 
 
 
 async def edit_posts(
-    db: AsyncSession, owner_id: int, post_ids: list[int], *, tag_mode: str, tags: list[str], safety: str | None
+    db: AsyncSession, user: User, post_ids: list[int], *, tag_mode: str, tags: list[str], safety: str | None
 ) -> int:
     """Change the tags, as ``tag_mode`` says ("": not at all), and the rating; returns how many posts it reached."""
-    posts = await _live_posts(db, owner_id, post_ids, selectinload(Post.tags))
+    posts = await _live_posts(db, user, post_ids, selectinload(Post.tags))
     given = list(dict.fromkeys(tag for tag in map(normalize_tag, tags) if tag))
     now = datetime.utcnow()
     for post in posts:
@@ -50,10 +51,10 @@ async def edit_posts(
     return len(posts)
 
 
-async def _live_posts(db: AsyncSession, owner_id: int, post_ids: list[int], *options) -> list[Post]:
+async def _live_posts(db: AsyncSession, user: User, post_ids: list[int], *options) -> list[Post]:
     result = await db.execute(
         select(Post)
         .options(*options)
-        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), Post.owner_id == owner_id)
+        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_of(db, user)).posts)
     )
     return list(result.scalars().all())

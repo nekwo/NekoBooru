@@ -67,6 +67,9 @@ class Post(Base):
     # Nullable only for rows created before the multi-user migration ran;
     # the bootstrap-admin flow backfills every such row to the first admin.
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    # Whose storage it counts for, and who may change it in the server library. Null, for posts
+    # from before this and once that account is deleted, is the owner.
+    added_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     sha256 = Column(String(64), nullable=False)
     filename = Column(String(255), nullable=False)
     extension = Column(String(10), nullable=False)
@@ -124,8 +127,12 @@ class Post(Base):
         tag_details: list[dict] | None = None,
         is_favorited: bool | None = None,
         shared_by: str | None = None,
+        can_edit: bool = True,
+        in_server_library: bool = False,
+        added_by: str | None = None,
     ):
-        """``shared_by`` names the owner when the post is not the reader's own."""
+        """``shared_by`` names the owner when the post is not the reader's own, ``added_by`` whoever
+        added it to somebody else's library."""
         # Callers that already fetched tags/favorites as plain rows (the list
         # endpoint) pass them in, so self.tags / self.favorites are never
         # touched - they are not loaded there and would raise under async.
@@ -157,8 +164,9 @@ class Post(Base):
             "tagDetails": tag_details,
             "isFavorited": is_favorited,
             "sharedBy": shared_by,
-            # A library shared with you is there to look at.
-            "canEdit": shared_by is None,
+            "canEdit": can_edit,
+            "inServerLibrary": in_server_library,
+            "addedBy": added_by,
             "contentUrl": f"/api/media/posts/{self.content_path}",
             "thumbUrl": self.thumb_url,
         }

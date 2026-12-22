@@ -10,9 +10,9 @@ from datetime import datetime
 from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
-from ..accounts import USE_AI, may_still
+from ..accounts import USE_AI, may_still, rights_of
 from ..core import async_session, create_backup, settings
-from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
+from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag, User
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
 from .auto_tagger import (
@@ -275,12 +275,13 @@ async def _prepare_job(
 async def candidate_post_ids(
     db, *, mode: str, opts: AutoTagOptions, post_ids: list[int] | None = None, owner_id: int
 ) -> list[int]:
-    # Bulk jobs only ever touch the initiating user's own posts: accounts share
-    # the queue, not the content it processes.
-    stmt = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id == owner_id)
+    # Bulk jobs only ever touch what the initiating user may change: accounts
+    # share the queue, not the content it processes. Posts of the server library
+    # are among that only when they were picked by hand.
     if mode == "selected":
-        stmt = stmt.where(Post.id.in_(post_ids or []))
-    elif mode == "images":
+        return await _changeable_among(db, owner_id, post_ids or [])
+    stmt = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id == owner_id)
+    if mode == "images":
         stmt = stmt.where(Post.extension.in_(SUPPORTED_IMAGE_EXTS))
     elif mode == "videos":
         stmt = stmt.where(Post.extension.in_(SUPPORTED_VIDEO_EXTS))
@@ -294,6 +295,19 @@ async def candidate_post_ids(
         )
     rows = await db.execute(stmt.order_by(Post.id))
     return [int(row[0]) for row in rows.all()]
+
+
+async def _changeable_among(db, user_id: int, post_ids: list[int]) -> list[int]:
+    """Those of these posts the user may change now: a job may wait for long."""
+    user = await db.get(User, user_id)
+    if user is None:
+        return []
+    rows = await db.scalars(
+        select(Post.id)
+        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_of(db, user)).posts)
+        .order_by(Post.id)
+    )
+    return list(rows)
 
 
 async def estimate(mode: str, owner_id: int) -> dict:
@@ -354,7 +368,7 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
                     await db.execute(
                         select(Post)
                         .options(selectinload(Post.tags).selectinload(Tag.category))
-                        .where(Post.id == post_id, Post.deleted_at.is_(None))
+                        .where(Post.id.in_(await _changeable_among(db, job.owner_id, [post_id])))
                     )
                 ).scalars().first()
                 if not post:
@@ -513,13 +527,8 @@ async def apply_job_suggestions(job_id: int) -> dict:
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
         applied = 0
         for suggestion in suggestions:
-            post = (
-                await db.execute(
-                    select(Post)
-                    .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-                    .where(Post.id == suggestion.post_id, Post.deleted_at.is_(None))
-                )
-            ).scalars().first()
+            changeable = await _changeable_among(db, job.owner_id, [suggestion.post_id])
+            post = await db.get(Post, suggestion.post_id) if changeable else None
             if not post:
                 suggestion.status = "skipped"
                 continue

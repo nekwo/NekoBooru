@@ -47,7 +47,9 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
 
     def test_everybody_sees_the_chosen_library_and_no_other(self):
         shown, private = self._added(self.gallery, tags=["shown_word"]), self._added(self.ben, tags=["private_word"])
-        self.assertEqual(self.client.get("/api/admin/server-library/preview?name=ben").json(), {"posts": 1})
+        self.assertEqual(self.client.get("/api/admin/server-library/preview?name=ben").json(), {
+            "posts": self.ben.get("/api/posts?library=mine").json()["total"],
+        })
 
         me = self.ann.get("/api/auth/me").json()
         self.assertEqual((me["serverLibrary"]["name"], me["sharedWithMe"]), ("gallery", ["gallery"]))
@@ -73,6 +75,55 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
         self.assertTrue(self._sees(self.ann, shown))
         self._choose(None)
         self.assertFalse(self._sees(self.ann, shown))
+
+    def _writes(self, post):
+        """Every way to change a post that needs no AI: what was refused has to answer 404 or reach nothing."""
+        path, one = f"/api/posts/{post['id']}", {"postIds": [post["id"]]}
+        note = {"x": 1, "y": 1, "width": 5, "height": 5, "text": "here"}
+        return [
+            ("PUT", path, {"tags": ["changed_word"], "source": "https://example.com/changed"}, None),
+            ("POST", f"{path}/notes", note, None),
+            ("POST", f"{path}/comments", {"text": "said"}, None),
+            ("POST", f"{path}/ai-analysis/manual", {"description": "described"}, None),
+            ("POST", "/api/posts/bulk-update", {**one, "safety": "sketchy"}, {"updated": 0}),
+            ("POST", "/api/posts/bulk-optimize", {**one, "imageMaxDimension": 4}, 0),
+            ("POST", "/api/posts/bulk-delete", one, {"deleted": 0}),
+            ("POST", f"{path}/restore", None, None),
+            ("DELETE", path, None, None),
+            ("POST", f"{path}/restore", None, None),
+        ]
+
+    def _changed(self, person, post):
+        """Which of the writes reached the post."""
+        reached = []
+        for method, path, body, nothing in self._writes(post):
+            answer = person.request(method, path, json=body)
+            if nothing is None:
+                self.assertIn(answer.status_code, (200, 404), answer.text)
+                reached.append(answer.status_code == 200)
+            else:
+                self.assertEqual(answer.status_code, 200, answer.text)
+                reached.append((answer.json()["processed"] if nothing == 0 else answer.json()) != nothing)
+        return reached
+
+    def test_an_admin_changes_any_post_in_it_and_everybody_else_none(self):
+        post = self._added(self.gallery, tags=["first_word"])
+        everything = [True] * len(self._writes(post))
+        self.assertNotIn(True, self._changed(self.ann, post))
+        self.assertEqual(self._sees(self.ann, post), True)
+        for person, whose in (
+            (self.ann, ("gallery", False, True)), (self.client, ("gallery", True, True)), (self.gallery, (None, True, True))
+        ):
+            seen = [person.get(f"/api/posts/{post['id']}").json()]
+            seen += [found for found in person.get("/api/posts?library=server").json()["results"] if found["id"] == post["id"]]
+            self.assertEqual([(p["sharedBy"], p["canEdit"], p["inServerLibrary"]) for p in seen], [whose] * 2)
+        self.assertEqual(self._changed(self.client, post), everything)
+        self.assertEqual(self.gallery.get("/api/tags/changed_word").json()["usageCount"], 1)
+
+        private = self._added(self.ben)
+        self.assertNotIn(True, self._changed(self.client, private))
+        self._choose(None)
+        self.assertNotIn(True, self._changed(self.client, post))
 
     def test_only_an_admin_chooses_it_and_that_is_recorded(self):
         path = "/api/admin/server-library"

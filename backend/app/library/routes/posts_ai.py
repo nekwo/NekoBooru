@@ -22,7 +22,7 @@ from ...ai import (
     update_post_analysis_description,
 )
 from ...models import User
-from .access import require_own_post, require_visible_post
+from .access import require_changeable_post, require_visible_post, visible_post_dict
 
 router = APIRouter()
 
@@ -58,7 +58,7 @@ async def save_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Persist Qwen semantic evidence from an AI preview for later search."""
-    await require_own_post(db, current_user, post_id)
+    await require_changeable_post(db, current_user, post_id)
 
     opts = options_for_request(request.settings)
     saved = await save_analysis_from_result(
@@ -82,7 +82,7 @@ async def update_saved_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Edit the saved semantic description for a post analysis."""
-    await require_own_post(db, current_user, post_id)
+    await require_changeable_post(db, current_user, post_id)
 
     analysis = await update_post_analysis_description(db, post_id, analysis_id, request.description)
     if not analysis:
@@ -100,7 +100,7 @@ async def add_manual_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Write a semantic description by hand, for a post the AI never described."""
-    await require_own_post(db, current_user, post_id)
+    await require_changeable_post(db, current_user, post_id)
     analysis = await set_manual_description(db, post_id, request.description)
     if not analysis:
         raise HTTPException(status_code=422, detail="Enter a description.")
@@ -113,20 +113,20 @@ async def delete_saved_post_ai_analysis(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Remove saved semantic analysis for a post."""
-    await require_own_post(db, current_user, post_id)
+    await require_changeable_post(db, current_user, post_id)
     deleted = await delete_post_analysis(db, post_id)
     await db.commit()
     return {"postId": post_id, "deleted": deleted}
 
 
-async def _check_own_post(post_id: int, current_user: User) -> None:
+async def _check_changeable_post(post_id: int, current_user: User) -> None:
     # A short-lived session of its own, not the request's Depends(get_db)
     # session: preview_post/apply_post below open their own separate
     # connection to do their actual work, and holding this request's session
     # open with an uncommitted read transaction while that second connection
     # tries to write causes "database is locked" on SQLite.
     async with async_session() as session:
-        await require_own_post(session, current_user, post_id)
+        await require_changeable_post(session, current_user, post_id)
 
 
 @router.post("/posts/{post_id}/auto-tags/preview")
@@ -136,7 +136,7 @@ async def preview_auto_tags(
     current_user: User = Depends(require_ai),
 ):
     """Preview AI tag suggestions for a single post without applying."""
-    await _check_own_post(post_id, current_user)
+    await _check_changeable_post(post_id, current_user)
     body = body or {}
     try:
         return await preview_post(post_id, overrides=body.get("settings") or {})
@@ -151,12 +151,12 @@ async def apply_auto_tags(
     current_user: User = Depends(get_current_user),
 ):
     """Apply AI tag suggestions, or edited suggestions, to a single post."""
-    await _check_own_post(post_id, current_user)
+    await _check_changeable_post(post_id, current_user)
     body = body or {}
     if body.get("tags") is None:  # then the models are asked first
         check_may(current_user, USE_AI)
     try:
-        return await apply_post(
+        await apply_post(
             post_id,
             tags=body.get("tags"),
             safety=body.get("safety"),
@@ -169,3 +169,5 @@ async def apply_auto_tags(
         )
     except ValueError:
         raise HTTPException(status_code=404, detail="Post not found")
+    async with async_session() as session:
+        return await visible_post_dict(session, current_user, post_id)

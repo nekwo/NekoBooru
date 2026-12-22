@@ -12,7 +12,7 @@ from ...accounts import get_current_user
 from ...media import content_type
 from ...models import User
 from ..optimize import OptimizeRequest, get_job, optimize_posts, start_job
-from ..optimize_previews import owned_preview
+from ..optimize_previews import own_preview
 
 router = APIRouter()
 
@@ -23,12 +23,12 @@ async def bulk_optimize_posts(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await optimize_posts(request, db, owner_id=current_user.id)
+    return await optimize_posts(request, db, current_user)
 
 
 @router.post("/posts/optimize-jobs")
 async def start_optimize_job(request: OptimizeRequest, current_user: User = Depends(get_current_user)):
-    return start_job(request, current_user.id)
+    return start_job(request, current_user)
 
 
 @router.get("/posts/optimize-jobs/{job_id}")
@@ -43,10 +43,10 @@ async def get_optimize_job(job_id: str, current_user: User = Depends(get_current
 async def serve_optimize_preview(preview_id: str, current_user: User = Depends(get_current_user)):
     """Serve a short-lived optimized media preview without changing the post.
 
-    Only to the post's owner, the one user who can optimize it; 404 (not 403)
-    for anyone else, as the stored media does.
+    Only to the user who had it made; 404 (not 403) for anyone else, as the
+    stored media does.
     """
-    preview = owned_preview(preview_id, current_user.id)
+    preview = own_preview(preview_id, current_user.id)
     if preview is None:
         raise HTTPException(status_code=404, detail="Optimize preview not found or expired")
     file_path, extension = preview

@@ -78,6 +78,8 @@ def _migrate(conn) -> None:
     _assign_unowned_rows(conn)
     _make_favorites_per_user(conn)
 
+    _add_column(conn, "posts", "added_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
+
     # How Sankaku and e621 spell a tag they name differently. Added after
     # _make_tags_private(), which copies a fixed column list.
     _add_column(conn, "tags", "sankaku_name", "VARCHAR(255)")

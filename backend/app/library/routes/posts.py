@@ -8,14 +8,22 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db, settings
-from ...accounts import LIBRARY_PATTERN, Refusal, get_current_user, require_storage, visible_libraries, visible_owner_ids
+from ...accounts import (
+    LIBRARY_PATTERN,
+    Refusal,
+    get_current_user,
+    require_storage,
+    rights_of,
+    visible_libraries,
+    visible_owner_ids,
+)
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
 from ...media import MediaRefused, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..editing import TAG_MODES, delete_posts, edit_posts
-from ..lookup import post_by_id, post_page_dicts
+from ..lookup import post_by_id, post_dict, post_page_dicts
 from ..posts import DuplicatePost, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
@@ -253,8 +261,9 @@ async def update_post(
 ):
     """Update a post."""
     _require_safety(request.safety)
-    # Without its tags: once loaded here, the reload below would keep the old ones.
-    result = await db.execute(select(Post).where(Post.id == post_id, Post.owner_id == current_user.id))
+    # Without its tags: once loaded here, the answer would keep the old ones.
+    may_change = (await rights_of(db, current_user)).posts
+    result = await db.execute(select(Post).where(Post.id == post_id, may_change))
     post = result.scalars().first()
 
     if not post:
@@ -281,9 +290,7 @@ async def update_post(
 
     await db.commit()
 
-    # Reload for response
-    post = await post_by_id(db, post_id, [current_user.id])
-    return post.to_dict(current_user.id)
+    return await visible_post_dict(db, current_user, post_id)
 
 
 @router.post("/posts/{post_id}/restore")
@@ -291,7 +298,7 @@ async def restore_post(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Restore a soft-deleted post so duplicate uploads can recover it."""
-    post = await post_by_id(db, post_id, [current_user.id])
+    post = await post_by_id(db, post_id, (await rights_of(db, current_user)).posts)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
@@ -300,7 +307,7 @@ async def restore_post(
     await db.flush()
     await require_storage(db, current_user.id)
     await db.commit()
-    return post.to_dict(current_user.id)
+    return await post_dict(db, current_user, post)
 
 
 @router.delete("/posts/{post_id}")
@@ -308,7 +315,7 @@ async def delete_post(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Soft-delete a post: hidden everywhere, but it can be restored."""
-    if not await delete_posts(db, current_user.id, [post_id]):
+    if not await delete_posts(db, current_user, [post_id]):
         raise HTTPException(status_code=404, detail="Post not found")
     return {"success": True}
 
@@ -320,7 +327,7 @@ async def bulk_delete_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """Soft-delete many posts in one transaction (multi-select editing)."""
-    return {"deleted": await delete_posts(db, current_user.id, request.postIds)}
+    return {"deleted": await delete_posts(db, current_user, request.postIds)}
 
 
 @router.post("/posts/bulk-update")
@@ -346,7 +353,7 @@ async def bulk_update_posts(
     _require_safety(request.safety)
 
     updated = await edit_posts(
-        db, current_user.id, request.postIds, tag_mode=tag_mode, tags=request.tags, safety=request.safety
+        db, current_user, request.postIds, tag_mode=tag_mode, tags=request.tags, safety=request.safety
     )
     return {"updated": updated}
 

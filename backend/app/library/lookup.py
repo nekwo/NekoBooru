@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import Libraries
-from ..models import Favorite, Post, PostTag, Tag, TagCategory, tag_detail_dict
+from ..accounts import Libraries, visible_libraries
+from ..models import Favorite, Post, PostTag, Tag, TagCategory, User, tag_detail_dict
 
 
 def select_posts():
@@ -17,9 +17,33 @@ def select_posts():
     return select(Post).options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
 
 
-async def post_by_id(db: AsyncSession, post_id: int, owner_ids: list[int]) -> Post | None:
-    result = await db.execute(select_posts().where(Post.id == post_id, Post.owner_id.in_(owner_ids)))
+async def post_by_id(db: AsyncSession, post_id: int, allowed: ColumnElement[bool]) -> Post | None:
+    """The post, a deleted one too, if it is among the ``allowed`` ones."""
+    result = await db.execute(select_posts().where(Post.id == post_id, allowed))
     return result.scalars().first()
+
+
+async def post_dict(db: AsyncSession, user: User, post: Post) -> dict:
+    """A post from select_posts() as the API shows it to this user."""
+    libraries = await visible_libraries(db, user)
+    return post.to_dict(user.id, **_whose(post, libraries, await _adders(db, [post])))
+
+
+def _whose(post: Post, libraries: Libraries, adders: dict[int, str]) -> dict:
+    return {
+        "shared_by": libraries.get(post.owner_id),
+        "can_edit": libraries.rights.may_change(post),
+        "in_server_library": libraries.is_server_library(post.owner_id),
+        "added_by": None if post.added_by_id == post.owner_id else adders.get(post.added_by_id),
+    }
+
+
+async def _adders(db: AsyncSession, posts: Sequence[Post]) -> dict[int, str]:
+    """The names of those who added posts to somebody else's library."""
+    ids = {post.added_by_id for post in posts if post.added_by_id not in (None, post.owner_id)}
+    if not ids:
+        return {}
+    return dict((await db.execute(select(User.id, User.username).where(User.id.in_(ids)))).tuples().all())
 
 
 async def post_by_sha256(db: AsyncSession, sha256: str, owner_id: int) -> Post | None:
@@ -71,6 +95,7 @@ async def post_page_dicts(
     )
     favorited = set((await db.execute(own_favorites)).scalars())
 
+    adders = await _adders(db, posts)
     details: dict[int, list[dict]] = {post_id: [] for post_id in ids}
     for post_id, tag_id in links:
         if tag_id in entries:  # not deleted since the links were read
@@ -80,7 +105,7 @@ async def post_page_dicts(
             current_user_id,
             tag_details=details[post.id],
             is_favorited=post.id in favorited,
-            shared_by=libraries.get(post.owner_id),
+            **_whose(post, libraries, adders),
         )
         for post in posts
     ]

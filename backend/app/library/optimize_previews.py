@@ -1,4 +1,4 @@
-"""Optimized files waiting for their post's owner to review them."""
+"""Optimized files waiting for whoever had them made to review them."""
 from __future__ import annotations
 
 import shutil
@@ -39,7 +39,7 @@ def store_preview(
     source: Path,
     output_extension: str,
     *,
-    owner_id: int,
+    user_id: int,
     post_id: int,
     source_sha256: str,
     source_extension: str,
@@ -57,7 +57,7 @@ def store_preview(
             "path": preview_path,
             "extension": output_extension.lower(),
             "expiresAt": time.time() + _TTL_SECONDS,
-            "ownerId": owner_id,
+            "userId": user_id,
             "postId": post_id,
             "sourceSha256": source_sha256,
             "sourceExtension": source_extension.lower(),
@@ -94,11 +94,11 @@ def claim_preview(
     return {**preview, "path": preview_path}
 
 
-def owned_preview(preview_id: str, owner_id: int) -> tuple[Path, str] | None:
+def own_preview(preview_id: str, user_id: int) -> tuple[Path, str] | None:
     """The preview's file and extension, or None if it is gone or another user's."""
     _drop_stale_previews()
     with _previews_lock:
         preview = _previews.get(preview_id)
-        if not preview or preview["ownerId"] != owner_id:
+        if not preview or preview["userId"] != user_id:
             return None
         return preview["path"], preview["extension"]

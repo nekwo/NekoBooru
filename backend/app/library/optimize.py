@@ -12,9 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..accounts import rights_of
 from ..core import async_session, settings
 from ..media import VIDEO_EXTENSIONS, optimize_media_to_temp
-from ..models import Post
+from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
 from .stored_files import inspect_file
@@ -35,11 +36,11 @@ class OptimizeRequest(BaseModel):
     applyMode: Literal["replace", "create"] = "replace"
 
 
-def start_job(request: OptimizeRequest, owner_id: int) -> dict:
+def start_job(request: OptimizeRequest, user: User) -> dict:
     job_id = uuid.uuid4().hex
     job = {
         "id": job_id,
-        "ownerId": owner_id,
+        "ownerId": user.id,
         "status": "queued",
         "progress": 0,
         "message": "Queued media optimization",
@@ -52,7 +53,7 @@ def start_job(request: OptimizeRequest, owner_id: int) -> dict:
     }
     with _jobs_lock:
         _jobs[job_id] = job
-    thread = threading.Thread(target=_run_job_thread, args=(job_id, request, owner_id), daemon=True)
+    thread = threading.Thread(target=_run_job_thread, args=(job_id, request, user), daemon=True)
     thread.start()
     return job
 
@@ -71,7 +72,7 @@ def _set_job(job_id: str, **updates):
         job.update(updates)
 
 
-def _run_job_thread(job_id: str, request: OptimizeRequest, owner_id: int):
+def _run_job_thread(job_id: str, request: OptimizeRequest, user: User):
     async def runner():
         _set_job(job_id, status="running", progress=2, message="Starting media optimization")
 
@@ -80,7 +81,7 @@ def _run_job_thread(job_id: str, request: OptimizeRequest, owner_id: int):
 
         try:
             async with async_session() as session:
-                result = await optimize_posts(request, session, owner_id=owner_id, progress=progress)
+                result = await optimize_posts(request, session, user, progress=progress)
                 await session.commit()
             _set_job(
                 job_id,
@@ -105,14 +106,15 @@ def _run_job_thread(job_id: str, request: OptimizeRequest, owner_id: int):
 async def optimize_posts(
     request: OptimizeRequest,
     db: AsyncSession,
-    owner_id: int,
+    user: User,
     progress: Callable[[int, str], None] | None = None,
 ) -> dict:
-    """Resize or re-encode the media of the selected posts, one post at a time."""
+    """Resize or re-encode the media of the selected posts this user may change, one post at a time."""
+    may_change = (await rights_of(db, user)).posts
     post_ids = list((
         await db.execute(
             select(Post.id)
-            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), Post.owner_id == owner_id)
+            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), may_change)
             .order_by(Post.id)
         )
     ).scalars())
@@ -132,7 +134,7 @@ async def optimize_posts(
             post = (
                 await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id))
             ).scalars().first()
-            results.append(await _optimize_post(request, db, post, report))
+            results.append(await _optimize_post(request, db, user, post, report))
         except DuplicatePost as exc:
             results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
         except Exception as exc:
@@ -174,7 +176,7 @@ def _skipped(post: Post, message: str, **extra) -> dict:
 
 
 async def _optimize_post(
-    request: OptimizeRequest, db: AsyncSession, post: Post, report: Callable[[float, str], None]
+    request: OptimizeRequest, db: AsyncSession, user: User, post: Post, report: Callable[[float, str], None]
 ) -> dict:
     source = settings.posts_dir / post.content_path
     if not source.exists():
@@ -213,12 +215,12 @@ async def _optimize_post(
             post, output.get("reason") or "no media changes needed", compatibility="social" if social else None
         )
     try:
-        return await _use_output(request, db, post, output)
+        return await _use_output(request, db, user, post, output)
     finally:
         Path(output["path"]).unlink(missing_ok=True)
 
 
-async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, output: dict) -> dict:
+async def _use_output(request: OptimizeRequest, db: AsyncSession, user: User, post: Post, output: dict) -> dict:
     """Check the optimized file, then offer it as a preview, save it as a new post or replace the post's file."""
     path = Path(output["path"])
     compatibility = output.get("compatibility")
@@ -242,7 +244,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
         preview_id, preview_url = store_preview(
             path,
             facts.extension,
-            owner_id=post.owner_id,
+            user_id=user.id,
             post_id=post.id,
             source_sha256=post.sha256,
             source_extension=post.extension,

@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from ...core import get_db
-from ...accounts import for_signed_in_user, get_current_user
+from ...accounts import for_signed_in_user, get_current_user, rights_of
 from ...models import Note, Post, User
-from .access import check_visible_post, require_own_post
+from .access import check_visible_post, require_changeable_post
 
 router = APIRouter(prefix="/api", tags=["notes"])
 
@@ -29,10 +29,9 @@ class UpdateNoteRequest(BaseModel):
     text: Optional[str] = None
 
 
-async def _own_note(db: AsyncSession, user: User, note_id: int) -> Note:
-    result = await db.execute(
-        select(Note).join(Post, Post.id == Note.post_id).where(Note.id == note_id, Post.owner_id == user.id)
-    )
+async def _changeable_note(db: AsyncSession, user: User, note_id: int) -> Note:
+    may_change = (await rights_of(db, user)).posts
+    result = await db.execute(select(Note).join(Post, Post.id == Note.post_id).where(Note.id == note_id, may_change))
     note = result.scalars().first()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
@@ -58,9 +57,8 @@ async def create_note(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a note on a post."""
-    # Annotating requires owning the post - a shared-library viewer can read
-    # but not annotate (sharing is read-only).
-    await require_own_post(db, current_user, post_id)
+    # A shared-library viewer can read but not annotate (sharing is read-only).
+    await require_changeable_post(db, current_user, post_id)
 
     # Validate bounds
     if not (0 <= request.x <= 100 and 0 <= request.y <= 100):
@@ -90,7 +88,7 @@ async def update_note(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a note."""
-    note = await _own_note(db, current_user, note_id)
+    note = await _changeable_note(db, current_user, note_id)
 
     if request.x is not None:
         if not 0 <= request.x <= 100:
@@ -125,7 +123,7 @@ async def delete_note(
     note_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a note."""
-    note = await _own_note(db, current_user, note_id)
+    note = await _changeable_note(db, current_user, note_id)
 
     await db.delete(note)
     await db.commit()
