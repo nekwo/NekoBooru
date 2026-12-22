@@ -55,6 +55,13 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value
   }
 
+  // What this account may do has changed: ask what holds now. Without an answer
+  // the page keeps what it knows; the next refusal, or a reload, asks again.
+  async function askAgain() {
+    const me = await api.getMe().catch(() => null)
+    if (user.value && me) user.value = me
+  }
+
   // Who is signed in, asked once however many wait for it at start-up (main.js
   // and the router's first navigation). Only the sign-in page needs to know
   // whether any account exists, so a signed-in user does not wait for that.
@@ -125,6 +132,7 @@ export const useAuthStore = defineStore('auth', () => {
     managesServerLibrary,
     fetchStatus,
     fetchMe,
+    askAgain,
     init,
     login,
     bootstrapAdmin,

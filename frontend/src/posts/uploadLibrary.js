@@ -4,7 +4,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import '../../../browser-extension/shared/server-library.js'
-import { api } from '../api'
 import { useAuthStore } from '../account'
 
 const { EVERYONE_SEES, LABELS, MINE, SERVER, placeFor, refusalText, rightsChanged } = globalThis.NekoBooruServerLibrary
@@ -38,15 +37,7 @@ export const useUploadLibraryStore = defineStore('uploadLibrary', () => {
   const choices = [MINE, SERVER].map((value) => ({ value, label: LABELS[value] }))
 
   // The server refused something this page still offered: ask what holds now.
-  async function askAgain() {
-    try {
-      const me = await api.getMe()
-      if (auth.user && me) auth.user = me
-    } catch {
-      // The next refusal, or a reload, asks again.
-    }
-  }
-  window.addEventListener('neko:rights-changed', askAgain)
+  window.addEventListener('neko:rights-changed', () => auth.askAgain())
 
   return { offered, isPublic, library, choice, choices, canMoveThere }
 })

@@ -68,21 +68,11 @@ export function useSettingsServerLibrary() {
     try {
       adopt(await api.updateServerLibrary({ ...choice }))
       status.value = { show: true, success: true, message: choice.name ? `Saved. Everyone sees ${choice.name}'s library.` : 'Saved. There is no server library.' }
-      refreshOwnAccount()
+      auth.askAgain() // Where this admin's own uploads may go follows from it.
     } catch (error) {
       status.value = { show: true, success: false, message: `Could not save: ${error.message}` }
     } finally {
       saving.value = false
-    }
-  }
-
-  // Where this admin's own uploads may go follows from it.
-  async function refreshOwnAccount() {
-    try {
-      const me = await api.getMe()
-      if (auth.user && me) auth.user = me
-    } catch {
-      // The next page load asks again.
     }
   }
 
