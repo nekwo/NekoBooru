@@ -10,7 +10,7 @@ from ...accounts import get_current_admin, get_current_user
 from ...models import User
 from ..data_directory import migrate_data_directory
 from .. import ytdlp_updates
-from ...ai import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
+from ..shared_defaults import ai_model_defaults, extension_settings, save_ai_model_defaults, save_extension_settings
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -76,57 +76,6 @@ class MigrationResponse(BaseModel):
     directories_copied: Optional[int] = None
 
 
-def _ai_model_defaults_payload(raw: dict | None = None) -> dict:
-    if raw is None:
-        manager = SettingsManager(settings.config_file)
-        raw = manager.get_ai_model_defaults()
-        if not raw:
-            # Compatibility for settings saved before model defaults became shared.
-            extension = manager.get_extension_settings()
-            raw = extension.get("modelDefaults") if isinstance(extension.get("modelDefaults"), dict) else {}
-    model_defaults = raw.get("modelDefaults") if isinstance(raw.get("modelDefaults"), dict) else raw
-    model_defaults = model_defaults if isinstance(model_defaults, dict) else {}
-    normalized_model_defaults = _normalize_ai_model_default_stack(model_defaults)
-    profile_defaults_raw = raw.get("profileDefaults") if isinstance(raw.get("profileDefaults"), dict) else {}
-    profile_defaults = {}
-    for profile in ("custom", "anime", "realistic"):
-        raw_profile = profile_defaults_raw.get(profile) if isinstance(profile_defaults_raw, dict) else None
-        if isinstance(raw_profile, dict):
-            profile_defaults[profile] = _normalize_ai_model_default_stack(raw_profile)
-    if profile_defaults:
-        if "custom" not in profile_defaults:
-            profile_defaults["custom"] = normalized_model_defaults
-        return {
-            **normalized_model_defaults,
-            "profileDefaults": profile_defaults,
-        }
-    return normalized_model_defaults
-
-
-def _normalize_ai_model_default_stack(model_defaults: dict) -> dict:
-    model_defaults = model_defaults if isinstance(model_defaults, dict) else {}
-    normalized_model_defaults = {}
-    for key in MODEL_FLAG_KEYS:
-        if key in model_defaults:
-            normalized_model_defaults[key] = model_defaults.get(key) is True
-    for mirror, source in MIRRORED_MODEL_FLAGS.items():
-        if source in normalized_model_defaults and mirror not in normalized_model_defaults:
-            normalized_model_defaults[mirror] = normalized_model_defaults[source]
-    return normalized_model_defaults
-
-
-def _extension_settings_payload(raw: dict | None = None) -> dict:
-    raw = raw or SettingsManager(settings.config_file).get_extension_settings()
-    return {
-        "saveTweetTag": raw.get("saveTweetTag", True) is not False,
-        "saveTweetUsername": raw.get("saveTweetUsername") is True,
-        "saveSourcePageUrl": raw.get("saveSourcePageUrl", True) is not False,
-        "saveMediaUrl": raw.get("saveMediaUrl") is True,
-        "saveSemanticAnalysis": raw.get("saveSemanticAnalysis") is True,
-        "modelDefaults": _ai_model_defaults_payload(),
-    }
-
-
 @router.get("")
 async def get_settings(current_user: User = Depends(get_current_admin)):
     """The server's folders and network address."""
@@ -189,7 +138,7 @@ async def update_server_settings(request: ServerSettingsRequest, current_user: U
 @router.get("/extension")
 async def get_extension_settings(current_user: User = Depends(get_current_user)):
     """Get defaults used by the browser extension upload popup."""
-    return _extension_settings_payload()
+    return extension_settings()
 
 
 @router.put("/extension")
@@ -197,25 +146,13 @@ async def update_extension_settings(
     request: ExtensionSettingsRequest, current_user: User = Depends(get_current_admin)
 ):
     """Persist defaults used by the browser extension upload popup."""
-    request_payload = request.model_dump()
-    payload = _extension_settings_payload(request_payload)
-    if request.modelDefaults:
-        payload["modelDefaults"] = _ai_model_defaults_payload(request.modelDefaults)
-        SettingsManager(settings.config_file).set_ai_model_defaults(payload["modelDefaults"])
-    SettingsManager(settings.config_file).set_extension_settings({
-        "saveTweetTag": payload["saveTweetTag"],
-        "saveTweetUsername": payload["saveTweetUsername"],
-        "saveSourcePageUrl": payload["saveSourcePageUrl"],
-        "saveMediaUrl": payload["saveMediaUrl"],
-        "saveSemanticAnalysis": payload["saveSemanticAnalysis"],
-    })
-    return payload
+    return save_extension_settings(request.model_dump())
 
 
 @router.get("/ai-model-defaults")
 async def get_ai_model_defaults(current_user: User = Depends(get_current_user)):
     """Get shared model choices used by app post previews and the browser extension."""
-    return {"modelDefaults": _ai_model_defaults_payload()}
+    return {"modelDefaults": ai_model_defaults()}
 
 
 @router.put("/ai-model-defaults")
@@ -223,9 +160,7 @@ async def update_ai_model_defaults(
     request: AiModelDefaultsRequest, current_user: User = Depends(get_current_admin)
 ):
     """Persist shared model choices used by app post previews and the browser extension."""
-    model_defaults = _ai_model_defaults_payload(request.modelDefaults)
-    SettingsManager(settings.config_file).set_ai_model_defaults(model_defaults)
-    return {"modelDefaults": model_defaults}
+    return {"modelDefaults": save_ai_model_defaults(request.modelDefaults)}
 
 
 @router.get("/booru-search")

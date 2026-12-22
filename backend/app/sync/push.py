@@ -1,0 +1,277 @@
+"""Applying the changes a client made while offline to an account's own library."""
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..library import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, post_by_sha256
+from ..media import own_upload_path, remove_upload_token
+from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
+from ..tags import replace_tags_for_post
+
+
+class PushChange(BaseModel):
+    type: str                       # post | favorite | pool | note | comment
+    op: str = "upsert"              # upsert | delete
+    # post
+    clientId: Optional[str] = None  # client-local id, echoed back in the result
+    sha256: Optional[str] = None
+    contentToken: Optional[str] = None  # from a prior POST /api/uploads
+    tags: Optional[list[str]] = None
+    safety: Optional[str] = None
+    source: Optional[str] = None
+    # pool / note / comment stable id + linkage
+    uuid: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    postSha256: Optional[str] = None
+    postSha256s: Optional[list[str]] = None
+    text: Optional[str] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
+    # LWW
+    updatedAt: Optional[str] = None
+
+
+def _parse_dt(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+    except (ValueError, AttributeError):
+        return None
+
+
+async def _resolve_post_id(db: AsyncSession, sha256: Optional[str], owner_id: int) -> Optional[int]:
+    """Resolve a post id by sha256, scoped to this user's own library.
+
+    Sync never operates on someone else's (even shared-with-you) content.
+    """
+    if not sha256:
+        return None
+    return (
+        await db.execute(select(Post.id).where(Post.sha256 == sha256, Post.owner_id == owner_id))
+    ).scalar()
+
+
+async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
+    incoming_dt = _parse_dt(ch.updatedAt)
+
+    # Delete (soft) by sha.
+    if ch.op == "delete":
+        post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
+        if post and post.deleted_at is None:
+            post.deleted_at = datetime.utcnow()
+        return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
+                "serverId": post.id if post else None, "status": "deleted"}
+
+    # New content uploaded offline -> materialize from the upload token.
+    if ch.contentToken:
+        temp_path = own_upload_path(ch.contentToken, owner_id)
+        if not temp_path:
+            return {"clientId": ch.clientId, "type": "post", "status": "error",
+                    "message": "Invalid or expired content token"}
+        new = NewPost(
+            owner_id=owner_id,
+            source_file=temp_path,
+            safety=ch.safety or "safe",
+            source=ch.source,
+            tags=ch.tags or [],
+        )
+        try:
+            post = (await create_post(db, new, [owner_id])).post
+        except DuplicatePost as exc:
+            if exc.post is None:
+                raise
+            # Dedup: same content already present in *this user's* library.
+            # Merge metadata (LWW) and undelete.
+            if exc.post.deleted_at is not None:
+                exc.post.deleted_at = None
+            await _merge_post_metadata(db, exc.post, ch, incoming_dt)
+            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
+                    "serverId": exc.post.id, "status": "deduped"}
+        except FileInAnotherLibrary as exc:
+            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
+                    "status": "error",
+                    "message": "This exact file already exists in another user's library."}
+        finally:
+            remove_upload_token(ch.contentToken)
+        return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
+                "serverId": post.id, "status": "created"}
+
+    # Metadata-only edit of an existing post (by sha), scoped to this user.
+    post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
+    if post is None:
+        return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
+                "status": "error", "message": "Post not found and no content token"}
+    status = await _merge_post_metadata(db, post, ch, incoming_dt)
+    return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
+            "serverId": post.id, "status": status}
+
+
+async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
+                               incoming_dt: Optional[datetime]) -> str:
+    """Apply tags/safety/source with last-write-wins. Returns status string."""
+    if incoming_dt and post.updated_at and post.updated_at > incoming_dt:
+        return "conflict"  # server is newer; keep it
+    changed = False
+    if ch.safety is not None and ch.safety != post.safety:
+        post.safety = ch.safety
+        changed = True
+    if ch.source is not None and ch.source != post.source:
+        post.source = ch.source
+        changed = True
+    if ch.tags is not None:
+        await replace_tags_for_post(db, post, ch.tags)
+        changed = True
+    if changed:
+        post.updated_at = datetime.utcnow()
+    return "updated"
+
+
+async def _apply_favorite(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
+    post_id = await _resolve_post_id(db, ch.sha256, owner_id)
+    if post_id is None:
+        return {"type": "favorite", "sha256": ch.sha256, "status": "error",
+                "message": "Post not found"}
+    fav = (
+        await db.execute(select(Favorite).where(Favorite.post_id == post_id, Favorite.user_id == owner_id))
+    ).scalars().first()
+    if ch.op == "delete":
+        if fav:
+            await db.delete(fav)
+        return {"type": "favorite", "sha256": ch.sha256, "status": "unfavorited"}
+    if not fav:
+        db.add(Favorite(post_id=post_id, user_id=owner_id))
+    return {"type": "favorite", "sha256": ch.sha256, "status": "favorited"}
+
+
+async def _apply_pool(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
+    pool = (
+        await db.execute(select(Pool).where(Pool.uuid == ch.uuid, Pool.owner_id == owner_id))
+    ).scalars().first() if ch.uuid else None
+
+    if ch.op == "delete":
+        if pool:
+            await db.delete(pool)
+        return {"type": "pool", "uuid": ch.uuid, "status": "deleted"}
+
+    if pool is None:
+        pool = Pool(owner_id=owner_id, uuid=ch.uuid, name=ch.name or "Untitled", description=ch.description)
+        db.add(pool)
+        await db.flush()
+    else:
+        if ch.name is not None:
+            pool.name = ch.name
+        if ch.description is not None:
+            pool.description = ch.description
+
+    # Reconcile membership to the provided ordered sha list.
+    if ch.postSha256s is not None:
+        await db.execute(delete(PoolPost).where(PoolPost.pool_id == pool.id))
+        order = 0
+        for sha in ch.postSha256s:
+            pid = await _resolve_post_id(db, sha, owner_id)
+            if pid is not None:
+                db.add(PoolPost(pool_id=pool.id, post_id=pid, order=order))
+                order += 1
+    pool.updated_at = datetime.utcnow()
+    return {"type": "pool", "uuid": pool.uuid, "serverId": pool.id, "status": "upserted"}
+
+
+async def _apply_note(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
+    # Scoped through the owning post, same as notes.py: a note only exists on
+    # a post this user owns.
+    note = (
+        await db.execute(
+            select(Note).join(Post, Post.id == Note.post_id).where(Note.uuid == ch.uuid, Post.owner_id == owner_id)
+        )
+    ).scalars().first() if ch.uuid else None
+
+    if ch.op == "delete":
+        if note:
+            await db.delete(note)
+        return {"type": "note", "uuid": ch.uuid, "status": "deleted"}
+
+    post_id = await _resolve_post_id(db, ch.postSha256, owner_id)
+    if post_id is None and note is None:
+        return {"type": "note", "uuid": ch.uuid, "status": "error", "message": "Post not found"}
+
+    if note is None:
+        note = Note(
+            uuid=ch.uuid, post_id=post_id,
+            x=ch.x or 0, y=ch.y or 0, width=ch.width or 1, height=ch.height or 1,
+            text=ch.text or "",
+        )
+        db.add(note)
+    else:
+        if ch.x is not None: note.x = ch.x
+        if ch.y is not None: note.y = ch.y
+        if ch.width is not None: note.width = ch.width
+        if ch.height is not None: note.height = ch.height
+        if ch.text is not None: note.text = ch.text
+    return {"type": "note", "uuid": ch.uuid, "status": "upserted"}
+
+
+async def _apply_comment(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
+    comment = (
+        await db.execute(
+            select(Comment)
+            .join(Post, Post.id == Comment.post_id)
+            .where(Comment.uuid == ch.uuid, Post.owner_id == owner_id)
+        )
+    ).scalars().first() if ch.uuid else None
+
+    if ch.op == "delete":
+        if comment:
+            await db.delete(comment)
+        return {"type": "comment", "uuid": ch.uuid, "status": "deleted"}
+
+    post_id = await _resolve_post_id(db, ch.postSha256, owner_id)
+    if post_id is None and comment is None:
+        return {"type": "comment", "uuid": ch.uuid, "status": "error", "message": "Post not found"}
+
+    if comment is None:
+        comment = Comment(uuid=ch.uuid, post_id=post_id, text=ch.text or "")
+        db.add(comment)
+    else:
+        if ch.text is not None:
+            comment.text = ch.text
+    return {"type": "comment", "uuid": ch.uuid, "status": "upserted"}
+
+
+_DISPATCH = {
+    "post": _apply_post,
+    "favorite": _apply_favorite,
+    "pool": _apply_pool,
+    "note": _apply_note,
+    "comment": _apply_comment,
+}
+
+
+async def apply_changes(db: AsyncSession, changes: list[PushChange], owner_id: int) -> list[dict]:
+    """Apply each change on its own; the result of each, in order.
+
+    ``owner_id`` is a plain number on purpose: a rollback expires every ORM
+    object in the session, the signed-in user included.
+    """
+    results = []
+    for ch in changes:
+        handler = _DISPATCH.get(ch.type)
+        if handler is None:
+            results.append({"type": ch.type, "status": "error", "message": "Unknown type"})
+            continue
+        # Commit per item so one bad item doesn't roll back the whole batch.
+        try:
+            result = await handler(db, ch, owner_id)
+            await db.commit()
+            results.append(result)
+        except Exception as e:
+            await db.rollback()
+            results.append({"type": ch.type, "clientId": ch.clientId,
+                            "status": "error", "message": str(e)})
+    return results
