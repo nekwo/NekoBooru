@@ -15,8 +15,8 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..core import async_session, get_engine, settings
-from ..media import check_ffmpeg_available, create_thumbnail, get_media_info, photo_is_turned
+from ..core import async_session, get_engine
+from ..media import check_ffmpeg_available, create_thumbnail, get_media_info, original, photo_is_turned, thumbnail
 from ..models import SIZES_UPRIGHT, Post, data_repair_done, mark_data_repair_done
 from .similarity import phash_for_media
 from .stored_files import replace_thumbnail
@@ -91,13 +91,17 @@ def _corrections(posts: list[Post]) -> list[Correction]:
 
 
 def _photo_correction(post: Post) -> Correction | None:
-    source = settings.posts_dir / post.content_path
+    with original(post.sha256, post.extension).local() as source:
+        return _turned_photo(post, source)
+
+
+def _turned_photo(post: Post, source: Path) -> Correction | None:
     if not photo_is_turned(source):
         return None
     size = get_media_info(source, post.extension)
     # The same name each time, so what a stopped pass left behind is used up by the next.
     # One per post, for two of a batch may have the same file.
-    thumb = (settings.thumbs_dir / post.thumb_path).with_suffix(f".{post.id}.upright.jpg")
+    thumb = thumbnail(post.sha256).place_to_make(f"{post.sha256}.{post.id}.upright.jpg")
     if not size["width"] or not create_thumbnail(source, thumb, post.extension):
         thumb.unlink(missing_ok=True)
         return None
@@ -108,7 +112,8 @@ def _photo_correction(post: Post) -> Correction | None:
 def _video_correction(post: Post) -> Correction | None:
     if not post.width or not post.height or _thumbnail_agrees(post):
         return None
-    size = get_media_info(settings.posts_dir / post.content_path, post.extension)
+    with original(post.sha256, post.extension).local() as source:
+        size = get_media_info(source, post.extension)
     if (size["width"], size["height"]) != (post.height, post.width):
         return None
     return Correction(post.id, post.sha256, size["width"], size["height"])
@@ -121,7 +126,7 @@ def _thumbnail_agrees(post: Post) -> bool:
     or are missing, need the slow look at the video itself.
     """
     try:
-        with Image.open(settings.thumbs_dir / post.thumb_path) as thumb:
+        with thumbnail(post.sha256).local() as path, Image.open(path) as thumb:
             width, height = thumb.size
     except OSError:
         return False

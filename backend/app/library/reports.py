@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -10,8 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ..accounts import record_admin_action
-from ..core import settings
-from ..media import EXTENSIONS_BY_TYPE
+from ..media import EXTENSIONS_BY_TYPE, StoredFile, original
 from ..models import Post, PostReport, User
 
 
@@ -73,10 +71,10 @@ async def count_open_reports(db: AsyncSession) -> int:
     return await db.scalar(_open_reports(func.count()))
 
 
-async def reported_file(db: AsyncSession, report_id: int) -> Path | None:
+async def reported_file(db: AsyncSession, report_id: int) -> StoredFile | None:
     """The file of an open report's post."""
     post = await db.scalar(_open_reports(Post).where(PostReport.id == report_id))
-    return settings.posts_dir / post.content_path if post else None
+    return original(post.sha256, post.extension) if post else None
 
 
 async def report_reasons(db: AsyncSession, post_id: int) -> list[str]:

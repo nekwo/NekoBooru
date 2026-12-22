@@ -3,16 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import shutil
 import uuid
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, require_storage_for
 from ..core import settings
-from ..media import MediaRefused
+from ..media import MediaRefused, original
 from ..models import PoolPost, Post, PostTag, Tag, TagCategory, User
 from ..tags import replace_tags_for_post
 from .posts import Destination, DuplicatePost, destination_of, ready_for, record_file, store_file
@@ -65,7 +63,7 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
     # The library may keep the file differently, and another one may have it too: work on a copy.
     copy = settings.uploads_dir / f"{uuid.uuid4()}{old_extension}"
     try:
-        await asyncio.to_thread(_copy, settings.posts_dir / post.content_path, copy)
+        await asyncio.to_thread(original(old_sha256, old_extension).copy_to, copy)
         facts = await ready_for(db, to, copy, await asyncio.to_thread(inspect_file, copy))
 
         async def write_rows(phash: str | None) -> None:
@@ -94,11 +92,6 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
         copy.unlink(missing_ok=True)
     if (post.sha256, post.extension) != (old_sha256, old_extension):
         await remove_unused_file(db, old_sha256, old_extension)
-
-
-def _copy(source: Path, copy: Path) -> None:
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, copy)
 
 
 async def _tags_by_name(db: AsyncSession, post_id: int) -> dict[str, tuple[str | None, str | None]]:

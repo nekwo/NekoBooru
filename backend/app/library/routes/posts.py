@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core import get_db, settings
+from ...core import get_db
 from ...accounts import (
     LIBRARY_PATTERN,
     Refusal,
@@ -20,7 +20,7 @@ from ...accounts import (
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
-from ...media import MediaRefused, own_upload_path, remove_upload_token
+from ...media import MediaRefused, original, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts
@@ -250,11 +250,11 @@ async def get_post_online_matches(
 ):
     """Look for byte-exact copies without uploading the post anywhere."""
     post = await visible_post(db, current_user, post_id)
-    file_path = settings.posts_dir / post.content_path
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Post file not found")
-
-    return await find_exact_online_matches(file_path)
+    try:
+        async with original(post.sha256, post.extension).local_async() as file_path:
+            return await find_exact_online_matches(file_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Post file not found") from exc
 
 
 # Route order is part of matching; the parts' routes are included where they used to be.

@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 
-from ..core import calculate_md5, settings
+from ..core import calculate_md5
+from ..media import original
 from ..models import Post
 from .backfill import fill_missing
 
@@ -22,7 +23,8 @@ PAUSE_SECONDS = 0.01
 
 def _file_md5(post: Post) -> str | None:
     try:
-        return calculate_md5(settings.posts_dir / post.content_path)
+        with original(post.sha256, post.extension).local() as path:
+            return calculate_md5(path)
     except OSError:  # missing or unreadable
         return None
 

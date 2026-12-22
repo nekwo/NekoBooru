@@ -18,8 +18,8 @@ from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Libraries
-from ..core import async_session, settings
-from ..media import EXTENSIONS_BY_TYPE, get_image_dimensions, upright
+from ..core import async_session
+from ..media import EXTENSIONS_BY_TYPE, get_image_dimensions, original, thumbnail, upright
 from ..models import Post
 from .backfill import fill_missing
 from .lookup import post_page_dicts
@@ -59,12 +59,14 @@ def image_size(path: Path) -> tuple[int, int] | None:
 
 def phash_for_media(content_path: Path, thumb_path: Path | None, extension: str) -> str | None:
     """Hash the original for images/gifs; for videos hash the generated thumb."""
-    ext = (extension or "").lower()
-    readable = ext in (*EXTENSIONS_BY_TYPE["image"], *EXTENSIONS_BY_TYPE["gif"])
-    target = content_path if readable else thumb_path
+    target = content_path if _hashed_itself(extension) else thumb_path
     if target and Path(target).exists():
         return compute_dhash(Path(target))
     return None
+
+
+def _hashed_itself(extension: str) -> bool:
+    return (extension or "").lower() in (*EXTENSIONS_BY_TYPE["image"], *EXTENSIONS_BY_TYPE["gif"])
 
 
 def _distance_to(target: str):
@@ -188,7 +190,12 @@ def start_backfill(user_id: int, owner_ids: list[int]) -> dict:
 
 
 def _stored_phash(post: Post) -> str | None:
-    return phash_for_media(settings.posts_dir / post.content_path, settings.thumbs_dir / post.thumb_path, post.extension)
+    stored = original(post.sha256, post.extension) if _hashed_itself(post.extension) else thumbnail(post.sha256)
+    try:
+        with stored.local() as path:
+            return compute_dhash(path)
+    except FileNotFoundError:
+        return None
 
 
 async def _run_backfill(job: dict, owner_ids: list[int]) -> None:

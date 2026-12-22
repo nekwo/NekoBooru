@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from ...core import refuse_when_managed, settings, SettingsManager
 from ...accounts import get_current_admin, get_current_user
+from ...media import storage_folders
 from ...models import User
 from ..data_directory import change_data_directory
 from .. import ytdlp_updates
@@ -72,11 +73,12 @@ async def get_settings(current_user: User = Depends(get_current_admin)):
     cookies_file = settings.ytdlp_cookies_file
     cookies_configured = cookies_file.exists() and cookies_file.is_file()
 
+    folders = storage_folders()
     return SettingsResponse(
         data_dir=str(settings.data_dir),
         database_path=str(settings.database_path),
-        posts_dir=str(settings.posts_dir),
-        thumbs_dir=str(settings.thumbs_dir),
+        posts_dir=folders["posts"],
+        thumbs_dir=folders["thumbs"],
         uploads_dir=str(settings.uploads_dir),
         host=settings.host,
         port=settings.port,

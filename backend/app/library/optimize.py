@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Rights, rights_of
-from ..core import async_session, settings
-from ..media import VIDEO_EXTENSIONS, optimize_media_to_temp
+from ..core import async_session
+from ..media import VIDEO_EXTENSIONS, StoredFile, optimize_media_to_temp, original
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
@@ -178,8 +178,8 @@ def _skipped(post: Post, message: str, **extra) -> dict:
 async def _optimize_post(
     request: OptimizeRequest, db: AsyncSession, rights: Rights, post: Post, report: Callable[[float, str], None]
 ) -> dict:
-    source = settings.posts_dir / post.content_path
-    if not source.exists():
+    stored = original(post.sha256, post.extension)
+    if not await asyncio.to_thread(stored.exists):
         return _failed(post.id, "stored file is missing")
 
     social = request.socialCompatible and post.extension.lower() in VIDEO_EXTENSIONS
@@ -200,8 +200,8 @@ async def _optimize_post(
         report(50, "applying reviewed preview")
     else:
         output = await asyncio.to_thread(
-            optimize_media_to_temp,
-            source,
+            _smaller_copy,
+            stored,
             post.extension,
             image_max_dimension=request.imageMaxDimension,
             image_quality=max(1, min(100, int(request.imageQuality or 85))),
@@ -218,6 +218,11 @@ async def _optimize_post(
         return await _use_output(request, db, rights, post, output)
     finally:
         Path(output["path"]).unlink(missing_ok=True)
+
+
+def _smaller_copy(stored: StoredFile, extension: str, **options) -> dict:
+    with stored.local() as source:
+        return optimize_media_to_temp(source, extension, **options)
 
 
 async def _use_output(

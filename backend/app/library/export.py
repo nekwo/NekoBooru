@@ -18,7 +18,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..accounts import who_added
-from ..core import async_session, settings
+from ..core import async_session
+from ..media import StoredFile, original
 from ..models import Pool, Post, PoolPost, Tag
 from .lookup import among
 
@@ -42,7 +43,7 @@ async def export_library(user_id: int) -> AsyncIterator[bytes]:
     # Not a "with": when the download is broken off, the file being sent has to be let go of first.
     archive = ZipFile(sent, "w", ZIP_STORED)
     for post in posts:
-        stored = settings.posts_dir / post.sha256[:2] / f"{post.sha256}{post.extension}"
+        stored = original(post.sha256, post.extension)
         name = f"files/{post.id} {_safe_stem(post.filename)}{post.extension}"
         pieces = _add_file(archive, name, stored, post.created_at)
         try:
@@ -77,9 +78,9 @@ class _Pieces(io.RawIOBase):
         return b"".join(pieces)
 
 
-def _add_file(archive: ZipFile, name: str, path: Path, created_at: datetime | None) -> Iterator[bool]:
+def _add_file(archive: ZipFile, name: str, stored: StoredFile, created_at: datetime | None) -> Iterator[bool]:
     """Write the file into the archive, stopping after every chunk so that it can be sent."""
-    with path.open("rb") as source:
+    with stored.local() as path, path.open("rb") as source:
         # Room for sizes over 4 GB is only made when asked for beforehand.
         with archive.open(_entry(name, created_at), "w", force_zip64=path.stat().st_size >= 2**31) as target:
             while chunk := source.read(_CHUNK):
