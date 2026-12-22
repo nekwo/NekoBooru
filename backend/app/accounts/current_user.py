@@ -16,7 +16,7 @@ async def get_current_user(request: Request) -> User:
     would otherwise stay open (via FastAPI's per-request dependency caching)
     for the whole request - including while an endpoint that never even
     declares a ``db`` parameter itself calls into a service that opens its
-    *own* separate session (e.g. auto_tag_jobs.py's preview_post/apply_post),
+    *own* separate session (e.g. ai/jobs.py's preview_post/apply_post),
     which deadlocks SQLite with "database is locked". Closing this one before
     the endpoint body runs avoids ever holding two connections open at once.
     """

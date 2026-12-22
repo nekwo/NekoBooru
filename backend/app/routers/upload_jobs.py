@@ -18,7 +18,7 @@ from ..accounts import get_current_user
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
 from ..media import register_upload, remove_upload_token
-from . import posts
+from ..library import CreatePostRequest, create_post
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -219,8 +219,8 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             owner = await session.get(User, owner_id)
             if owner is None:
                 raise jobs.JobError("owner_not_found", "The user who started this job no longer exists.")
-            created = await posts.create_post(
-                posts.CreatePostRequest(
+            created = await create_post(
+                CreatePostRequest(
                     contentToken=token,
                     tags=request.tags,
                     safety=request.safety,

@@ -140,7 +140,7 @@ async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPrevi
         tag_media_async,
         validate_options,
     )
-    from ..services.similarity import compute_dhash, image_size
+    from ..library import compute_dhash, image_size
 
     opts = validate_options({**load_options().__dict__, **(request.settings or {})})
     result = await tag_media_async(temp_path, opts)

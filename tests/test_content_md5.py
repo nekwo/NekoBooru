@@ -42,7 +42,7 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
     def test_backfill_fills_posts_without_one_and_marks_missing_files(self):
         from app.core import settings
         from app.models import Post
-        from app.services.content_md5 import backfill_md5s
+        from app.library.content_md5 import backfill_md5s
 
         present = self._upload_image_post()
         gone = self._upload_image_post()

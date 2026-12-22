@@ -98,7 +98,7 @@ class AliasAwareSearchTests(unittest.TestCase):
         """Semantic search replaces the tag conditions outright, so it needs its
         own alias lookup and its own handling of the booru spelling."""
         from app.core import async_session
-        from app.services.search import search_posts
+        from app.library.search import search_posts
 
         async def _search(query, semantic):
             async with async_session() as session:
@@ -116,7 +116,7 @@ class AliasAwareSearchTests(unittest.TestCase):
         that used to swap the whole search for the alias's one character."""
         from app.core import async_session
         from app.models import Post, Tag
-        from app.services.search import search_posts
+        from app.library.search import search_posts
 
         async def _run():
             async with async_session() as session:
@@ -142,7 +142,7 @@ class AliasAwareSearchTests(unittest.TestCase):
         expansion used to drop them, so unticking "safe" filtered nothing once
         a tag was typed. The fixture post is safe."""
         from app.core import async_session
-        from app.services.search import search_posts
+        from app.library.search import search_posts
 
         async def _search(query):
             async with async_session() as session:
@@ -336,7 +336,7 @@ class HashSearchTests(unittest.TestCase):
 
         from app.core import Base
         from app.models import Post, Tag
-        from app.services.search import search_posts
+        from app.library.search import search_posts
 
         filename_md5 = "5b0a745707109a96fe76320c74aa04ab"
         source_md5 = "bf25b66d031d7658d9790cdf73a73e2e"

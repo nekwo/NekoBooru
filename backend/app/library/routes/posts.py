@@ -6,12 +6,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
-from ..accounts import get_current_user, visible_owner_ids
-from ..models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
-from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
-from ..services.search import search_posts
-from ..tags import process_tags_for_post, replace_tags_for_post
+from ...core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
+from ...accounts import get_current_user, visible_owner_ids
+from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
+from ...media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
+from ..lookup import post_by_sha256
+from ..search import search_posts
+from ...tags import process_tags_for_post, replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
 
 router = APIRouter(prefix="/api", tags=["posts"])
@@ -50,18 +51,6 @@ class BulkUpdateRequest(BaseModel):
     tagMode: Optional[str] = None
     tags: list[str] = []
     safety: Optional[str] = None
-
-
-async def _post_by_sha256(db: AsyncSession, sha256: str, owner_ids: list[int] | None = None) -> Post | None:
-    stmt = (
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.sha256 == sha256)
-    )
-    if owner_ids is not None:
-        stmt = stmt.where(Post.owner_id.in_(owner_ids))
-    result = await db.execute(stmt)
-    return result.scalars().first()
 
 
 def _duplicate_post_exception(
@@ -139,7 +128,7 @@ async def create_post(
         md5 = calculate_md5(temp_path)
 
         # Check for duplicate within what this user can see
-        existing_post = await _post_by_sha256(db, sha256, owner_ids=owner_ids)
+        existing_post = await post_by_sha256(db, sha256, owner_ids=owner_ids)
         if existing_post:
             # Clean up temp file
             temp_path.unlink(missing_ok=True)
@@ -166,7 +155,7 @@ async def create_post(
 
         # Perceptual hash for near-duplicate / "find similar" search. Best-effort:
         # hashes the original for images, the just-made thumbnail for videos.
-        from ..services.similarity import phash_for_media
+        from ..similarity import phash_for_media
         phash = phash_for_media(final_path, thumb_path, extension)
 
         # Optional auto-tagging runs after the file is in permanent storage so
@@ -174,11 +163,11 @@ async def create_post(
         final_tags = list(request.tags or [])
         final_safety = request.safety
         auto_warning = None
-        from ..ai import load_options
+        from ...ai import load_options
         opts = load_options()
         should_auto_tag = opts.tagNewUploads if request.autoTag is None else request.autoTag
         if should_auto_tag:
-            from ..ai import merge_with_existing, promote_safety, tag_media
+            from ...ai import merge_with_existing, promote_safety, tag_media
             auto_result = tag_media(final_path, opts)
             final_tags, auto_categories = merge_with_existing(final_tags, auto_result, opts)
             auto_display_names = dict(auto_result.display_names)
@@ -217,7 +206,7 @@ async def create_post(
             # sha256 is globally unique, so this collided with a post that
             # exists but wasn't in this user's visible set above - i.e. it
             # belongs to another user's library. Don't expose its details.
-            existing_post = await _post_by_sha256(db, sha256)
+            existing_post = await post_by_sha256(db, sha256)
             remove_upload_token(request.contentToken)
             raise _duplicate_post_exception(existing_post, sha256, current_user_id, visible=False)
 
@@ -233,7 +222,7 @@ async def create_post(
             display_names={**auto_display_names, **(request.tagDisplayNames or {})},
         )
         if should_auto_tag and getattr(opts, "saveSemanticAnalysis", False):
-            from ..ai import save_analysis_from_result
+            from ...ai import save_analysis_from_result
 
             await save_analysis_from_result(
                 db,
@@ -320,7 +309,7 @@ async def list_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """List posts with search and pagination."""
-    from ..ai import load_options
+    from ...ai import load_options
 
     owner_ids = await visible_owner_ids(db, current_user)
     posts, total = await search_posts(
@@ -343,7 +332,7 @@ async def list_posts(
 @router.get("/posts/similarity/backfill")
 async def get_similarity_backfill(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Status of the perceptual-hash backfill plus how many posts still need one."""
-    from ..services.similarity import backfill_status, count_missing
+    from ..similarity import backfill_status, count_missing
 
     return {"job": backfill_status(), "missing": await count_missing(db)}
 
@@ -351,7 +340,7 @@ async def get_similarity_backfill(current_user: User = Depends(get_current_user)
 @router.post("/posts/similarity/backfill")
 async def start_similarity_backfill(current_user: User = Depends(get_current_user)):
     """Compute perceptual hashes for any posts missing one (older uploads)."""
-    from ..services.similarity import start_backfill
+    from ..similarity import start_backfill
 
     return start_backfill()
 
@@ -403,7 +392,7 @@ async def similar_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """Posts visually similar to this one (perceptual-hash nearest neighbours)."""
-    from ..services.similarity import find_similar
+    from ..similarity import find_similar
 
     owner_ids = await visible_owner_ids(db, current_user)
     return {
@@ -428,9 +417,9 @@ async def post_neighbors(
     Powers arrow-key and on-screen navigation between posts that obeys the
     current search and sort. Returns ``{"prev": id|null, "next": id|null}``.
     """
-    from ..services.search import get_post_neighbors
+    from ..search import get_post_neighbors
 
-    from ..ai import load_options
+    from ...ai import load_options
 
     owner_ids = await visible_owner_ids(db, current_user)
     return await get_post_neighbors(
@@ -475,7 +464,7 @@ async def get_post_online_matches(
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Post file not found")
 
-    from ..boorus import find_exact_online_matches
+    from ...boorus import find_exact_online_matches
 
     return await find_exact_online_matches(file_path)
 

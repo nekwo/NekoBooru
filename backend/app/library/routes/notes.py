@@ -4,9 +4,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core import get_db
-from ..accounts import get_current_user, visible_owner_ids
-from ..models import Note, Post, User
+from ...core import get_db
+from ...accounts import get_current_user, visible_owner_ids
+from ...models import Note, Post, User
 
 router = APIRouter(prefix="/api", tags=["notes"])
 

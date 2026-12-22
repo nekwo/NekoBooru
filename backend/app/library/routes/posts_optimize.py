@@ -1,7 +1,6 @@
 """Bulk media optimisation for posts: the optimize job runner, preview store and endpoints.
 
-Included into routers.posts.router. Names it needs
-from routers.posts are looked up as ``posts_router.<name>`` at call time.
+Included into posts.router.
 """
 
 import asyncio
@@ -19,11 +18,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import async_session, calculate_md5, calculate_sha256, get_db, settings
-from ..accounts import get_current_user
-from ..models import Post, Tag, User
-from ..media import create_thumbnail, get_media_info, optimize_media_to_temp
-from ..tags import process_tags_for_post
+from ...core import async_session, calculate_md5, calculate_sha256, get_db, settings
+from ...accounts import get_current_user
+from ...models import Post, Tag, User
+from ...media import create_thumbnail, get_media_info, optimize_media_to_temp
+from ...tags import process_tags_for_post
+from ..lookup import post_by_sha256
 
 router = APIRouter()
 
@@ -221,7 +221,7 @@ async def _bulk_optimize_posts_impl(
     """
     from datetime import datetime
     import logging
-    from ..services.similarity import phash_for_media
+    from ..similarity import phash_for_media
 
     logger = logging.getLogger(__name__)
 
@@ -427,7 +427,7 @@ async def _bulk_optimize_posts_impl(
                 })
                 continue
 
-            existing = await posts_router._post_by_sha256(db, new_sha)
+            existing = await post_by_sha256(db, new_sha)
             if existing and existing.id != post.id:
                 optimized_path.unlink(missing_ok=True)
                 failed += 1
@@ -595,9 +595,3 @@ async def serve_optimize_preview(preview_id: str, current_user: User = Depends(g
         ".mp4": "video/mp4",
     }
     return FileResponse(file_path, media_type=media_types.get(extension, "application/octet-stream"))
-
-
-# Imported last, not first: routers.posts imports this module while it is itself
-# loading, and the names above are only read through it at call time. Either
-# module can then be imported first.
-from . import posts as posts_router  # noqa: E402

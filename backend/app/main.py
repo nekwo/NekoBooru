@@ -21,8 +21,9 @@ from .accounts import get_current_user
 from .accounts import router as auth_router
 from .ai.routes import auto_tags, runtime_install
 from .boorus.routes import search as booru_search, site_imports
+from .library.routes import comments, notes, pools, posts
 from .tags import router as tags_router
-from .routers import uploads, upload_jobs, posts, pools, notes, comments, sync, runtime, updates, settings as settings_router
+from .routers import uploads, upload_jobs, sync, runtime, updates, settings as settings_router
 from .startup import init_db
 
 # Configure logging
@@ -49,9 +50,9 @@ async def lifespan(app: FastAPI):
     await ytdlp_manager.maybe_update_on_startup()
     await upload_job_service.recover_and_cleanup()
     cleanup_task = asyncio.create_task(upload_job_service.cleanup_loop())
-    from .services import content_md5
+    from .library import run_backfill
 
-    md5_task = asyncio.create_task(content_md5.run_backfill())
+    md5_task = asyncio.create_task(run_backfill())
     try:
         yield
     finally:

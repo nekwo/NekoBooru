@@ -160,8 +160,9 @@ backend/app/
   boorus/            every call to an outside booru: search, suggestions, imports, tag names
   tags/              tags, aliases, categories, implications, putting tags on posts
   ai/                taggers, tagging jobs, saved analysis, AI package install
-  routers/           API endpoints not in a package yet (posts, uploads, settings, ...)
-  services/          logic not in a package yet (search, similarity, upload_jobs, sync, ...)
+  library/           posts, search, similar posts, pools, notes, comments
+  routers/           API endpoints not in a package yet (uploads, settings, ...)
+  services/          logic not in a package yet (upload_jobs, sync, update_service, ...)
 frontend/src/
   views/             HomeView, PostView, UploadView, SettingsView, ...
   components/        reusable components

@@ -78,12 +78,11 @@ sync listeners, seed the sync log, then seed categories. `map_sankaku_tags.py`
 calls `init_db()` too and needs the full sequence, or its alias changes silently
 stop reaching the sync log.
 
-Two import cycles end up inside one package. The door rule allows them, but they
-are worth removing:
+One import cycle ends up inside a package. The door rule allows it, but it is
+worth removing:
 
 | Cycle | Package | Fix |
 |---|---|---|
-| `posts` <-> `posts_optimize` | library | move `_post_by_sha256` into a library service |
 | `upload_jobs` <-> `upload_job_runners` | uploads | split out the job state both use |
 
 ## Module inventory
@@ -99,7 +98,7 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
 | ai (done) | `auto_tagger/` (13 files), `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` | - |
-| library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
+| library (moved; post creation still has three copies) | `lookup`, `search`, `similarity`, `content_md5`, `routes/` | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
 | sync | `S/sync` [219], `R/sync` [525] | its copy of post creation to library |
 | system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
@@ -124,7 +123,7 @@ light import does not load every route.
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `fetch_danbooru_aliases`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
-| ai | tagging: `tag_media`, `tag_media_async`, `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
+| ai | tagging: `tag_media`, `tag_media_async`, `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; vocabularies: `vocabulary_names` |
 | library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `phash_for_media`, `run_backfill` |
 | uploads | `recover_and_cleanup`, `cleanup_loop`, `stop_active_jobs` |
 | sync | `register_sync_listeners`, `backfill_sync_log_if_empty` |

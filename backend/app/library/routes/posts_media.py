@@ -1,6 +1,6 @@
 """Favorites and authenticated media/thumbnail serving for posts.
 
-Included into routers.posts.router.
+Included into posts.router.
 """
 
 from pathlib import Path
@@ -12,10 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import get_db, settings
-from ..accounts import get_current_user, visible_owner_ids
-from ..models import Favorite, Post, User
-from ..media import convert_video_to_gif
+from ...core import get_db, settings
+from ...accounts import get_current_user, visible_owner_ids
+from ...models import Favorite, Post, User
+from ...media import convert_video_to_gif
 
 router = APIRouter()
 

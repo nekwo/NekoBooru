@@ -21,10 +21,7 @@ PACKAGES = {
     "boorus": "boorus",
     "tags": "tags",
     "ai": "ai",
-    "library": (
-        "services.search services.similarity services.content_md5 routers.posts routers.posts_ai "
-        "routers.posts_media routers.posts_optimize routers.pools routers.notes routers.comments"
-    ),
+    "library": "library",
     "uploads": (
         "services.fediverse_import services.upload_jobs services.upload_job_runners routers.uploads "
         "routers.uploads_fetch routers.uploads_fediverse routers.upload_jobs"
@@ -39,7 +36,7 @@ PACKAGES = {
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai"}
+WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 
