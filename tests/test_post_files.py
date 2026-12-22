@@ -1,4 +1,5 @@
 """A post's stored file when something goes wrong, or two requests bring the same file."""
+import asyncio
 import io
 import shutil
 import subprocess
@@ -103,26 +104,29 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual(created.status_code, 200, created.text)
         self.assertFalse(created.json()["width"], created.json())
 
+    def _turned_video(self, seconds=1):
+        with tempfile.TemporaryDirectory() as raw:
+            for args in (
+                ["-f", "lavfi", "-i", f"testsrc=size=96x48:duration={seconds}", "-pix_fmt", "yuv420p", "stored.mp4"],
+                ["-display_rotation", "90", "-i", "stored.mp4", "-c", "copy", "phone.mp4"],
+            ):
+                subprocess.run(["ffmpeg", "-v", "error", *args], check=True, timeout=60, cwd=raw)
+            return (Path(raw) / "phone.mp4").read_bytes()
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_rotated_video_has_its_upright_size(self):
         from PIL import Image
 
-        with tempfile.TemporaryDirectory() as raw:
-            for args in (
-                ["-f", "lavfi", "-i", "testsrc=size=96x48:duration=1", "-pix_fmt", "yuv420p", "stored.mp4"],
-                ["-display_rotation", "90", "-i", "stored.mp4", "-c", "copy", "phone.mp4"],
-            ):
-                subprocess.run(["ffmpeg", "-v", "error", *args], check=True, timeout=60, cwd=raw)
-            post = self._create((Path(raw) / "phone.mp4").read_bytes(), "phone.mp4").json()
+        post = self._create(self._turned_video(), "phone.mp4").json()
         self.assertEqual((post["width"], post["height"]), (48, 96))
         with Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)) as thumb:
             self.assertLess(thumb.width, thumb.height)
 
-    def _turned_photo(self):
+    def _turned_photo(self, green=200):
         """A photo stored lying down, red on its left, which its EXIF note puts on top."""
         from PIL import Image
 
-        photo = Image.new("RGB", (400, 200), (0, 200, 0))
+        photo = Image.new("RGB", (400, 200), (0, green, 0))
         photo.paste((250, 0, 0), (0, 0, 200, 200))
         exif = Image.Exif()
         exif[0x0112] = 6
@@ -149,6 +153,45 @@ class PostFileTests(support.AutoTagApiTestCase):
         smaller = self.client.get(f"/api/posts/{post['id']}").json()
         self.assertEqual((smaller["width"], smaller["height"]), (50, 100))
         self._assert_shown_upright(smaller["contentUrl"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_turned_posts_of_an_older_version_are_corrected_once(self):
+        from PIL import Image
+        from sqlalchemy import text
+
+        from app.core import async_session, settings
+        from app.library import run_backfill
+
+        photo = self._create(self._turned_photo(green=150), "phone.jpg").json()
+        video = self._create(self._turned_video(seconds=2), "phone.mp4").json()
+        self.assertEqual([photo["width"], video["width"]], [200, 48])
+        thumb = settings.thumbs_dir / photo["thumbUrl"].removeprefix("/api/media/thumbs/")
+
+        async def as_an_older_version_left_them(repaired):
+            async with async_session() as session:
+                await session.execute(
+                    text("UPDATE posts SET width = height, height = width WHERE id IN (:a, :b)"),
+                    {"a": photo["id"], "b": video["id"]},
+                )
+                if not repaired:
+                    await session.execute(text("PRAGMA user_version = 1"))
+                await session.commit()
+
+        def now():
+            return [self.client.get(f"/api/posts/{post['id']}").json() for post in (photo, video)]
+
+        asyncio.run(as_an_older_version_left_them(repaired=False))
+        Image.new("RGB", (300, 150), (0, 200, 0)).save(thumb)
+        cursor = self.client.get("/api/sync/changes").json()["cursor"]
+        asyncio.run(run_backfill())
+        self.assertEqual(now(), [photo, video])  # their dates too
+        self._assert_shown_upright(photo["thumbUrl"])
+        changes = self.client.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
+        self.assertEqual({change["key"] for change in changes}, {photo["sha256"], video["sha256"]})
+
+        asyncio.run(as_an_older_version_left_them(repaired=True))
+        asyncio.run(run_backfill())
+        self.assertEqual([post["width"] for post in now()], [400, 96])
 
     def test_a_grey_picture_with_transparency_gets_a_thumbnail(self):
         from PIL import Image

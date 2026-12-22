@@ -1,5 +1,6 @@
 """Media files: probing, previews, smaller copies, storage, and uploads waiting to become posts."""
 from .optimize import optimize_media_to_temp
+from .orientation import photo_is_turned
 from .pending_uploads import (
     get_upload_path,
     MIME_TO_EXT,
@@ -36,6 +37,7 @@ __all__ = [
     "normalize_upload_extension",
     "optimize_media_to_temp",
     "own_upload_path",
+    "photo_is_turned",
     "prefer_unshimmed_media_tools",
     "preview_command",
     "preview_decodes",

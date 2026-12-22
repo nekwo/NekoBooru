@@ -10,6 +10,7 @@ from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis
 from .upload_job import UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, LibraryShare
+from .data_repairs import SIZES_UPRIGHT, data_repair_done, mark_data_repair_done
 from .default_categories import ensure_default_categories
 from .schema import create_schema
 
@@ -26,6 +27,7 @@ __all__ = [
     "Post",
     "PostAiAnalysis",
     "PostTag",
+    "SIZES_UPRIGHT",
     "Session",
     "SyncLog",
     "Tag",
@@ -36,6 +38,8 @@ __all__ = [
     "UploadJob",
     "User",
     "create_schema",
+    "data_repair_done",
     "ensure_default_categories",
+    "mark_data_repair_done",
     "tag_detail_dict",
 ]

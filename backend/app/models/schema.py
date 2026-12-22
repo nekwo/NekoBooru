@@ -4,10 +4,7 @@ from __future__ import annotations
 import uuid
 
 from ..core import Base, get_engine
-
-
-# Values of PRAGMA user_version: the one-off data repairs a database has had.
-USAGE_RECOUNTED = 1
+from .data_repairs import USAGE_RECOUNTED, data_repair_done, mark_data_repair_done
 
 # SQLite cannot alter a table's constraints, so these two are rebuilt from here.
 CREATE_POST_TAGS = """
@@ -367,11 +364,10 @@ def _recount_tag_usage(conn) -> None:
     """Once per database: set every tag's usage_count from post_tags.
 
     Tag edits that arrived through sync used to add to the count without taking
-    the old tags off it. ``PRAGMA user_version`` (0 until something sets it) is
-    stored in the database file and commits together with the counts, so an
-    interrupted run is repeated and a restored older copy is counted again.
+    the old tags off it. The mark commits together with the counts, so an
+    interrupted run is repeated.
     """
-    if conn.exec_driver_sql("PRAGMA user_version").scalar() >= USAGE_RECOUNTED:
+    if data_repair_done(conn, USAGE_RECOUNTED):
         return
     # Only rows that are wrong are written. Needs ix_post_tags_tag_id.
     conn.exec_driver_sql(
@@ -380,7 +376,7 @@ def _recount_tag_usage(conn) -> None:
         WHERE usage_count IS NOT (SELECT COUNT(*) FROM post_tags WHERE tag_id = tags.id)
         """
     )
-    conn.exec_driver_sql(f"PRAGMA user_version = {USAGE_RECOUNTED}")
+    mark_data_repair_done(conn, USAGE_RECOUNTED)
 
 
 def _index_ai_analysis(conn) -> None:
