@@ -19,7 +19,7 @@ from .core import (
     safety_from_rating,
     WD_MODEL_ID,
 )
-from .media_io import (
+from .onnx_inputs import (
     _cached_file,
     _cached_file_by_suffix,
     _cached_tag_metadata_file,

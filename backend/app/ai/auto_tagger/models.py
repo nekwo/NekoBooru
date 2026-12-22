@@ -27,7 +27,7 @@ from .core import (
     WD_MODEL_ID,
 )
 from .downloads import _DOWNLOAD_ACTIVE_STATUSES, _download_lock, current_download_job
-from .media_io import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
+from .onnx_inputs import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
 from .media_taggers import (
     _ocr_tagger,
     _qwen_gguf_q4_tagger,

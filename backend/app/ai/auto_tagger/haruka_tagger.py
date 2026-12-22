@@ -14,7 +14,7 @@ from .core import (
     HARUKA_METADATA_FILE,
     HARUKA_ONNX_FILE,
 )
-from .media_io import (
+from .onnx_inputs import (
     _cached_file,
     _flatten_onnx_scores,
     _letterbox,
