@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
 from ..core import get_db, normalize_tag, qualified_display_name
-from ..accounts import for_signed_in_user, get_current_user, visible_owner_ids
+from ..accounts import LIBRARY_PATTERN, for_signed_in_user, get_current_user, visible_owner_ids
 from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_name
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
@@ -117,6 +117,7 @@ async def autocomplete_tags(
     name_parts: bool = Query(False, alias="nameParts"),
     include_remote: bool = Query(False, alias="includeRemote"),
     force_remote: bool = Query(False, alias="forceRemote"),
+    library: str = Query("", pattern=LIBRARY_PATTERN, description="Whose tags: mine, user:<name>, or all you may see"),
 ):
     """Get tag suggestions for autocomplete.
 
@@ -130,7 +131,7 @@ async def autocomplete_tags(
 
     def suggest(db: Session, user: User) -> tuple[list[dict], dict[str, str]]:
         colors = category_colors(db, user) if include_remote else {}
-        return suggest_visible_tags(db, user, q, limit, name_parts=name_parts), colors
+        return suggest_visible_tags(db, user, q, limit, name_parts=name_parts, library=library), colors
 
     rows, colors = await for_signed_in_user(request, suggest)
     if include_remote:

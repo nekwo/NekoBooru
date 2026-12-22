@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db, settings
-from ...accounts import get_current_user, visible_owner_ids
+from ...accounts import LIBRARY_PATTERN, get_current_user, visible_libraries, visible_owner_ids
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
@@ -20,7 +20,7 @@ from ..posts import DuplicatePost, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from . import favorites, posts_ai, posts_media, posts_optimize
-from .access import visible_post
+from .access import visible_post, visible_post_dict
 
 router = APIRouter(prefix="/api", tags=["posts"])
 
@@ -132,20 +132,21 @@ async def list_posts(
     limit: int = Query(42, ge=1, le=500),
     sort: str = Query("date"),
     order: str = Query("desc"),
+    library: str = Query("", pattern=LIBRARY_PATTERN, description="Whose posts: mine, user:<name>, or all you may see"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """List posts with search and pagination."""
-    owner_ids = await visible_owner_ids(db, current_user)
+    libraries = await visible_libraries(db, current_user, library)
     posts, total = await search_posts(
         db, q, page, limit, sort, order,
         semantic_search=load_options().semanticSearchEnabled,
-        owner_ids=owner_ids,
+        owner_ids=list(libraries),
         current_user_id=current_user.id,
     )
 
     return JSONResponse({
-        "results": await post_page_dicts(db, posts, current_user.id),
+        "results": await post_page_dicts(db, posts, current_user.id, libraries),
         "total": total,
         "page": page,
         "limit": limit,
@@ -171,7 +172,7 @@ async def start_similarity_backfill(
 @router.get("/posts/duplicates")
 async def list_duplicate_groups(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Groups of posts that share an identical perceptual hash (likely dupes)."""
-    groups = await duplicate_groups(db, await visible_owner_ids(db, current_user), current_user.id)
+    groups = await duplicate_groups(db, await visible_libraries(db, current_user), current_user.id)
     return JSONResponse({"groups": groups})
 
 
@@ -184,10 +185,10 @@ async def similar_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """Posts visually similar to this one (perceptual-hash nearest neighbours)."""
-    owner_ids = await visible_owner_ids(db, current_user)
+    libraries = await visible_libraries(db, current_user)
     results = await find_similar(
         db, post_id, limit=limit, max_distance=max_distance,
-        owner_ids=owner_ids, current_user_id=current_user.id,
+        libraries=libraries, current_user_id=current_user.id,
     )
     return JSONResponse({"results": results})
 
@@ -198,19 +199,20 @@ async def post_neighbors(
     q: str = Query("", description="Search query (same syntax as the list)"),
     sort: str = Query("date"),
     order: str = Query("desc"),
+    library: str = Query("", pattern=LIBRARY_PATTERN, description="Whose posts: mine, user:<name>, or all you may see"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Prev/next post ids around this one within the given filtered/sorted view.
 
     Powers arrow-key and on-screen navigation between posts that obeys the
-    current search and sort. Returns ``{"prev": id|null, "next": id|null}``.
+    current search, sort and library. Returns ``{"prev": id|null, "next": id|null}``.
     """
-    owner_ids = await visible_owner_ids(db, current_user)
+    libraries = await visible_libraries(db, current_user, library)
     return await get_post_neighbors(
         db, post_id, q, sort, order,
         semantic_search=load_options().semanticSearchEnabled,
-        owner_ids=owner_ids,
+        owner_ids=list(libraries),
         current_user_id=current_user.id,
     )
 
@@ -218,8 +220,7 @@ async def post_neighbors(
 @router.get("/posts/{post_id}")
 async def get_post(post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Get a single post by ID."""
-    post = await visible_post(db, current_user, post_id)
-    return post.to_dict(current_user.id)
+    return await visible_post_dict(db, current_user, post_id)
 
 
 @router.get("/posts/{post_id}/online-matches")

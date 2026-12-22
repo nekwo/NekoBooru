@@ -7,7 +7,7 @@ from sqlalchemy import case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
-from ..accounts import read_visible_owner_ids
+from ..accounts import read_visible_libraries
 from ..boorus import booru_suggest_enabled, suggest_tags
 from ..core import normalize_tag
 from ..models import Tag, TagCategory, User
@@ -58,14 +58,19 @@ def _tags_by_id(db: Session, ids: Sequence[int]) -> list[Tag]:
     return [by_id[tag_id] for tag_id in ids if tag_id in by_id]
 
 
-def suggest_visible_tags(db: Session, user: User, q: str, limit: int, *, name_parts: bool = False) -> list[dict]:
-    """The tags this user can see that a half-typed name may mean. For work inside for_signed_in_user()."""
+def suggest_visible_tags(
+    db: Session, user: User, q: str, limit: int, *, name_parts: bool = False, library: str | None = None
+) -> list[dict]:
+    """The tags this user can see that a half-typed name may mean. For work inside for_signed_in_user().
+
+    ``library`` is as in visible_libraries().
+    """
     match_condition, rank = _autocomplete_match(q, name_parts)
     if match_condition is None:
         return []
     ids = db.scalars(
         select(Tag.id)
-        .where(match_condition, Tag.owner_id.in_(read_visible_owner_ids(db, user)))
+        .where(match_condition, Tag.owner_id.in_(read_visible_libraries(db, user, library)))
         .order_by(rank.asc(), Tag.usage_count.desc(), Tag.name.asc(), Tag.id.asc())
         .limit(limit)
     )

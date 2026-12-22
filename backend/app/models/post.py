@@ -123,7 +123,9 @@ class Post(Base):
         *,
         tag_details: list[dict] | None = None,
         is_favorited: bool | None = None,
+        shared_by: str | None = None,
     ):
+        """``shared_by`` names the owner when the post is not the reader's own."""
         # Callers that already fetched tags/favorites as plain rows (the list
         # endpoint) pass them in, so self.tags / self.favorites are never
         # touched - they are not loaded there and would raise under async.
@@ -154,6 +156,9 @@ class Post(Base):
             "tags": [detail["name"] for detail in tag_details],
             "tagDetails": tag_details,
             "isFavorited": is_favorited,
+            "sharedBy": shared_by,
+            # A library shared with you is there to look at.
+            "canEdit": shared_by is None,
             "contentUrl": f"/api/media/posts/{self.content_path}",
             "thumbUrl": self.thumb_url,
         }

@@ -4,17 +4,28 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from ...accounts import read_visible_owner_ids, visible_owner_ids
+from ...accounts import Libraries, read_visible_owner_ids, visible_libraries
 from ...models import Post, User
 from ..lookup import post_by_id
 
 
 async def visible_post(db: AsyncSession, user: User, post_id: int) -> Post:
     """The post, from this user's library or one shared with them; 404 otherwise, or once it is deleted."""
-    post = await post_by_id(db, post_id, await visible_owner_ids(db, user))
+    return (await _find_visible(db, user, post_id))[0]
+
+
+async def visible_post_dict(db: AsyncSession, user: User, post_id: int) -> dict:
+    """visible_post() as the API shows it, with its owner's name when that is not this user."""
+    post, libraries = await _find_visible(db, user, post_id)
+    return post.to_dict(user.id, shared_by=libraries.get(post.owner_id))
+
+
+async def _find_visible(db: AsyncSession, user: User, post_id: int) -> tuple[Post, Libraries]:
+    libraries = await visible_libraries(db, user)
+    post = await post_by_id(db, post_id, list(libraries))
     if not post or post.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Post not found")
-    return post
+    return post, libraries
 
 
 async def require_visible_post(db: AsyncSession, user: User, post_id: int) -> None:

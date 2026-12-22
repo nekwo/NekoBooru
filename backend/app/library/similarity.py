@@ -17,6 +17,7 @@ from PIL import Image
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..accounts import Libraries
 from ..core import async_session, settings
 from ..media import get_image_dimensions, upright
 from ..models import Post
@@ -83,8 +84,9 @@ async def find_similar(
     post_id: int,
     limit: int = 24,
     max_distance: int = 12,
-    owner_ids: list[int] | None = None,
-    current_user_id: int | None = None,
+    *,
+    libraries: Libraries,
+    current_user_id: int,
 ) -> list[dict]:
     """Posts most visually similar to ``post_id`` (excluding it), nearest first.
 
@@ -94,13 +96,11 @@ async def find_similar(
 
     The same file in another library is left out: it is this picture, not one like it.
 
-    ``owner_ids`` limits both the post itself and its matches to the libraries
-    the caller may see (None: no limit, for internal callers);
-    ``current_user_id`` fills in each result's per-user ``isFavorited``.
+    ``libraries`` are those the caller may see: both the post itself and its
+    matches are from them. ``current_user_id`` fills in each result's per-user
+    ``isFavorited``.
     """
-    target_stmt = select(Post.phash, Post.sha256).where(Post.id == post_id)
-    if owner_ids is not None:
-        target_stmt = target_stmt.where(Post.owner_id.in_(owner_ids))
+    target_stmt = select(Post.phash, Post.sha256).where(Post.id == post_id, Post.owner_id.in_(libraries))
     target, sha256 = (await session.execute(target_stmt)).first() or (None, None)
     if not target:
         return []
@@ -113,16 +113,15 @@ async def find_similar(
         Post.deleted_at.is_(None),
         Post.id != post_id,
         Post.sha256 != sha256,
+        Post.owner_id.in_(libraries),
         distance <= max_distance,
     )
-    if owner_ids is not None:
-        nearest = nearest.where(Post.owner_id.in_(owner_ids))
     scored = (await session.execute(nearest.order_by("distance", Post.id).limit(limit))).all()
     if not scored:
         return []
 
     posts = (await session.execute(select(Post).where(Post.id.in_([pid for pid, _ in scored])))).scalars().all()
-    by_id = {post["id"]: post for post in await post_page_dicts(session, posts, current_user_id)}
+    by_id = {post["id"]: post for post in await post_page_dicts(session, posts, current_user_id, libraries)}
     return [{"post": by_id[pid], "distance": dist} for pid, dist in scored if pid in by_id]
 
 
@@ -139,18 +138,20 @@ def shared_hashes(owner_ids: list[int]):
     )
 
 
-async def duplicate_groups(session: AsyncSession, owner_ids: list[int], current_user_id: int) -> list[dict]:
+async def duplicate_groups(session: AsyncSession, libraries: Libraries, current_user_id: int) -> list[dict]:
     """The posts of one library that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
     rows = (
         await session.execute(
             select(Post)
             .where(
-                tuple_(Post.owner_id, Post.phash).in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
+                tuple_(Post.owner_id, Post.phash).in_(shared_hashes(list(libraries))),
+                Post.deleted_at.is_(None),
+                Post.owner_id.in_(libraries),
             )
             .order_by(Post.phash, Post.owner_id, Post.id)
         )
     ).scalars().all()
-    dicts = await post_page_dicts(session, rows, current_user_id)
+    dicts = await post_page_dicts(session, rows, current_user_id, libraries)
     pairs = groupby(zip(rows, dicts), key=lambda pair: (pair[0].phash, pair[0].owner_id))
     return [{"phash": phash, "posts": [post for _, post in group]} for (phash, _), group in pairs]
 

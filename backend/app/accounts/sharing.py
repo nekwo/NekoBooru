@@ -1,11 +1,39 @@
 """Whose libraries a user may see."""
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ..models import LibraryShare, User
+
+
+# What a list's ``library`` parameter may be: "mine", "user:<name>", or nothing for all.
+LIBRARY_PATTERN = "^(mine|user:.+)?$"
+
+# Whose posts a user is shown: each owner's id, with their name when it is somebody else.
+Libraries = Mapping[int, str | None]
+
+
+async def visible_libraries(db: AsyncSession, user: User, library: str | None = None) -> Libraries:
+    """This user's own library, first, and every one shared with them.
+
+    ``library`` keeps to one of them (see LIBRARY_PATTERN). A name that shares
+    nothing with this user gives none, whether or not there is such an account.
+    """
+    return await db.run_sync(read_visible_libraries, user, library)
+
+
+def read_visible_libraries(db: DbSession, user: User, library: str | None = None) -> Libraries:
+    """visible_libraries() for work inside for_signed_in_user()."""
+    if library == "mine" or library == f"user:{user.username}":
+        return {user.id: None}
+    shared = _sharing_with(user, User.id, User.username)
+    if library:
+        return dict(db.execute(shared.where(User.username == library.removeprefix("user:"))).tuples().all())
+    return {user.id: None, **dict(db.execute(shared).tuples().all())}
 
 
 async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
@@ -15,18 +43,19 @@ async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
 
 def read_visible_owner_ids(db: DbSession, user: User) -> list[int]:
     """visible_owner_ids() for work inside for_signed_in_user()."""
-    return [user.id, *db.execute(_owners_sharing_with(user)).scalars()]
+    return list(read_visible_libraries(db, user))
 
 
 def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:
     """The rule of visible_owner_ids() as a condition, for a query that should not need two trips."""
-    return or_(owner_id == user.id, owner_id.in_(_owners_sharing_with(user)))
+    return or_(owner_id == user.id, owner_id.in_(_sharing_with(user, User.id)))
 
 
-def _owners_sharing_with(user: User):
+def _sharing_with(user: User, *columns):
+    """SELECT these columns of the accounts whose library this user may see besides their own."""
     return (
-        select(LibraryShare.owner_id)
-        .join(User, User.id == LibraryShare.owner_id)
+        select(*columns)
+        .join(LibraryShare, LibraryShare.owner_id == User.id)
         .where(LibraryShare.grantee_id == user.id, User.is_active.is_(True))
     )
 

@@ -120,6 +120,59 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/notes").json()[0]["text"], "here")
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/comments").json()[0]["text"], "nice")
 
+    def test_posts_say_whose_they_are_and_lists_keep_to_one_library(self):
+        theirs = self._upload_image_post(tags=["whose_admins"])
+        pool = self.client.post("/api/pools", json={"name": "whose"}).json()
+        self.client.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [theirs["id"]]})
+        self.assertEqual((theirs["sharedBy"], theirs["canEdit"]), (None, True))
+        self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]})
+        self._sign_in("guest")
+        own = self._upload_image_post(tags=["whose_guests"])
+        whose = {own["id"]: (None, True), theirs["id"]: ("test-admin", False)}
+
+        def get(path, **params):
+            answer = self.client.get(path, params=params)
+            self.assertEqual(answer.status_code, 200, answer.text)
+            return answer.json()
+
+        def listed(**params):
+            return {post["id"]: (post["sharedBy"], post["canEdit"]) for post in get("/api/posts", **params)["results"]}
+
+        self.assertEqual(listed(limit=2), whose)
+        for post_id, expected in whose.items():
+            post = get(f"/api/posts/{post_id}")
+            self.assertEqual((post["sharedBy"], post["canEdit"]), expected)
+        for post in (get(f"/api/pools/{pool['id']}")["posts"][0],
+                     get(f"/api/posts/{own['id']}/similar", limit=100, max_distance=64)["results"][0]["post"]):
+            self.assertEqual((post["sharedBy"], post["canEdit"]), ("test-admin", False))
+        synced = [change["data"] for change in get("/api/sync/changes")["changes"] if change["type"] == "post"]
+        self.assertEqual({(post["sharedBy"], post["canEdit"]) for post in synced}, {(None, True)})
+
+        def suggested(library):
+            return [tag["name"] for tag in get("/api/tags/autocomplete", q="whose_", library=library)]
+
+        for library, posts, tags in (
+            ("mine", {own["id"]}, ["whose_guests"]),
+            ("user:guest", {own["id"]}, ["whose_guests"]),
+            ("user:test-admin", {theirs["id"]}, ["whose_admins"]),
+            ("user:nobody", set(), []),
+        ):
+            with self.subTest(library=library):
+                found = listed(limit=500, library=library)
+                self.assertEqual(posts, found.keys() & whose.keys())
+                self.assertEqual({found[post_id] for post_id in found}, {whose[post_id] for post_id in posts})
+                self.assertEqual(suggested(library), tags)
+        around = get(f"/api/posts/{own['id']}/neighbors", library="mine")
+        self.assertEqual(around["next"], next(iter([i for i in listed(limit=500, library="mine") if i != own["id"]]), None))
+        self.assertEqual(self.client.get("/api/posts", params={"library": "theirs"}).status_code, 422)
+
+        # Once it is no longer shared, naming the library shows nothing of it.
+        self._sign_in("test-admin")
+        self.client.put("/api/auth/shares", json={"granteeUsernames": []})
+        self._sign_in("guest")
+        self.assertEqual(listed(library="user:test-admin"), {})
+        self.assertEqual(suggested("user:test-admin"), [])
+
     def test_a_tag_name_in_two_libraries_means_your_own(self):
         self.client.post("/api/tags", json={"name": "in_both", "category": "artist"})
         self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]})

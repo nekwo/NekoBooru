@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ...core import get_db
-from ...accounts import get_current_user, visible_owner_ids
+from ...accounts import get_current_user, visible_libraries, visible_owner_ids
 from ...models import Pool, PoolPost, Post, User
 from ..lookup import post_page_dicts
 
@@ -92,8 +92,8 @@ async def get_pool(
     pool_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Get a single pool with its posts."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(select(Pool).where(Pool.id == pool_id, Pool.owner_id.in_(owner_ids)))
+    libraries = await visible_libraries(db, current_user)
+    result = await db.execute(select(Pool).where(Pool.id == pool_id, Pool.owner_id.in_(libraries)))
     pool = result.scalars().first()
 
     if not pool:
@@ -105,7 +105,7 @@ async def get_pool(
         .where(PoolPost.pool_id == pool_id, Post.deleted_at.is_(None))
         .order_by(PoolPost.order, PoolPost.id)
     )
-    posts = await post_page_dicts(db, pooled.scalars().all(), current_user.id)
+    posts = await post_page_dicts(db, pooled.scalars().all(), current_user.id, libraries)
     return JSONResponse({**pool.to_dict(len(posts)), "posts": posts})
 
 

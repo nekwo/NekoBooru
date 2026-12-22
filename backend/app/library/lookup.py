@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..accounts import Libraries
 from ..models import Favorite, Post, PostTag, Tag, TagCategory, tag_detail_dict
 
 
@@ -36,8 +37,10 @@ def among(ids: Iterable[int]):
     return select(func.json_each(json.dumps(list(ids))).table_valued("value").c.value)
 
 
-async def post_page_dicts(db: AsyncSession, posts: Sequence[Post], current_user_id: int | None) -> list[dict]:
-    """Post.to_dict() for a page of posts, fetching tags and favorites as flat rows.
+async def post_page_dicts(
+    db: AsyncSession, posts: Sequence[Post], current_user_id: int | None, libraries: Libraries
+) -> list[dict]:
+    """Post.to_dict() for a page of posts from these libraries, fetching tags and favorites as flat rows.
 
     A page averages ~40 tags per post; selectinload() hydrated every one as a
     Tag (plus its category) ORM object, which cost more than the search itself.
@@ -73,6 +76,11 @@ async def post_page_dicts(db: AsyncSession, posts: Sequence[Post], current_user_
         if tag_id in entries:  # not deleted since the links were read
             details[post_id].append(entries[tag_id])
     return [
-        post.to_dict(current_user_id, tag_details=details[post.id], is_favorited=post.id in favorited)
+        post.to_dict(
+            current_user_id,
+            tag_details=details[post.id],
+            is_favorited=post.id in favorited,
+            shared_by=libraries.get(post.owner_id),
+        )
         for post in posts
     ]
