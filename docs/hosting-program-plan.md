@@ -27,6 +27,8 @@ means the code sits in the wrong package.
 
 ## Waves
 
+Wave 1 landed 2026-12-22 (`24ae18f`).
+
 | Wave | Lanes | Rows |
 |---|---|---|
 | 1 | accounts, serving, files, web | Password limit, setup code, secure cookie, password rules, visitor's address / cache rule, browser protections, closed API pages, origin secret, readiness, managed switch, backup before an upgrade, disk room / same picture in two libraries, checked uploads, fair turns, whose post it is (server) / comments, whose post it is and what may be changed (screens), screens for lane "accounts" |
@@ -103,6 +105,8 @@ Refusals keep the shape `detail: { code, message }`. Everything under `/api/admi
 - `GET /api/auth/me` has `serverLibrary: { name, mayAdd, mustAdd } | null`.
 - Every way to add a post takes `library: "mine" | "server"`. Missing means `mine`, or `server` for an account that must.
   403 `must_share` for `mine` when it must, 403 `server_library_closed` for `server` when it may not.
+- Pools have `sharedBy` and `canEdit` like posts. The booru "in library" answer is `{ postId, shared }`: `shared` when only a
+  library shared with you has it.
 - Posts also have `inServerLibrary` and `addedBy` (a name, `null` when the library's own account did).
 - `POST /api/posts/to-server-library` `{ postIds }` -> `{ moved, skipped: [{ postId, reason }] }`, for one's own posts.
 
