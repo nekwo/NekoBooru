@@ -214,7 +214,7 @@ Its `__init__` is its door: the names the rest of `ai` uses. Two folders inside 
 - `sensitivity` — the only place safe / sketchy / unsafe is decided: `safety_from_rating`, `normalize_safety_label`, combining models and video frames, `promote_safety`
 - `results` — what every result goes through: tag filters, merging models and frames, `merge_with_existing`
 - `options` — `load_options` / `validate_options`, tokens
-- `local_models/` — `runtime` (torch / ONNX / llama.cpp detection, `runtime_available`, `gpu_work_lock`, `create_onnx_session`), `cache` (`model_cache_status`, HF cache dirs, GGUF paths), `downloads` (`start_model_download`, `_download_lock`)
+- `local_models/` — `installed` (what the installed torch and onnxruntime can do, read without importing them; status answers use it), `runtime` (torch / ONNX / llama.cpp detection, `runtime_available`, `gpu_work_lock`, `create_onnx_session`), `cache` (`model_cache_status`, HF cache dirs, GGUF paths), `downloads` (`start_model_download`, `_download_lock`)
 - `taggers/` — `semantic` (Qwen's prompt and reading its answer, tags out of OCR and transcript text), `media_io` (video frames, audio, the pictures Qwen is shown), `onnx_inputs` (the ONNX taggers' files `_cached_file*`, vocabularies, image tensors), `media_taggers` (OCR, Whisper, Qwen, Qwen GGUF), `onnx_taggers` (the `OnnxTagger` base and WD, PixAI, Camie, CL), `haruka_tagger` (EVA02, 98k tags), `catalog` (`tagger_for_model`, `vocabulary_tags`)
 - `remote_worker` — the client side of a remote worker (its own endpoints are in [backend/app/ai/routes/worker.py](backend/app/ai/routes/worker.py))
 - `loading` — `status`, the load queue, `_new_load_job`, unload/delete

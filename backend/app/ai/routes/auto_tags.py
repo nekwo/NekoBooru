@@ -77,8 +77,7 @@ async def get_auto_tag_registry(current_user: User = Depends(get_current_user)):
 
 @router.get("/status")
 async def get_auto_tag_status(current_user: User = Depends(get_current_user)):
-    # The first call imports torch and probes CUDA (seconds); in a thread it
-    # no longer stalls every other request behind it.
+    # Looks through the model folders, and asks a remote worker if there is one.
     return _hide_worker_address(hide_server_paths(await asyncio.to_thread(tagger_status), current_user), current_user)
 
 

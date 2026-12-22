@@ -41,9 +41,9 @@ _load_queue: list[str] = []
 def worker_status() -> dict:
     """What a main server shows about this instance when it is that server's worker."""
     return {
-        "torch": torch_runtime_info(),
+        "torch": torch_runtime_info(import_torch=False),
         "onnx": {
-            **onnx_runtime_info(),
+            **onnx_runtime_info(import_onnx=False),
             **{f"{model_id}Providers": list(tagger_for_model(model_id).providers) for model_id in ONNX_TAGGER_MODEL_IDS},
         },
         "torchDevice": load_options().torchDevice,
@@ -68,9 +68,9 @@ def status() -> dict:
         "models": model_statuses(),
         "downloadJob": current_download_job(),
         "loadJob": current_model_load_job(),
-        "torch": torch_runtime_info(),
+        "torch": torch_runtime_info(import_torch=False),
         "onnx": {
-            **onnx_runtime_info(),
+            **onnx_runtime_info(import_onnx=False),
             **{f"{model_id}Providers": list(tagger_for_model(model_id).providers) for model_id in ONNX_TAGGER_MODEL_IDS},
         },
         "torchDevice": opts.torchDevice,
@@ -88,7 +88,7 @@ def status() -> dict:
             "transformers_pipeline": transformers_pipeline_available(),
             "torch": find_spec("torch") is not None,
             "qwen_vl_utils": find_spec("qwen_vl_utils") is not None,
-            "llama_cpp": llama_cpp_importable(),
+            "llama_cpp": llama_cpp_importable(try_import=False),
         },
         "ffmpeg": check_ffmpeg_available(),
         "supportedImages": sorted(SUPPORTED_IMAGE_EXTS),
@@ -307,7 +307,7 @@ def model_statuses() -> list[dict]:
             **meta,
             "downloaded": cache["downloaded"],
             "files": cache["files"],
-            "runtimeAvailable": runtime_available(model_id),
+            "runtimeAvailable": runtime_available(model_id, try_import=False),
             "loaded": loaded,
             "providers": _model_runtime_providers(model_id),
         })
@@ -317,6 +317,6 @@ def model_statuses() -> list[dict]:
 def _model_runtime_providers(model_id: str) -> list[str]:
     if model_id in ONNX_TAGGER_MODEL_IDS:
         return list(tagger_for_model(model_id).providers)
-    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and llama_cpp_importable():
+    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and llama_cpp_importable(try_import=False):
         return ["llama.cpp"]
     return []

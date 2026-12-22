@@ -14,6 +14,7 @@ from typing import Any
 
 from ..options import normalize_torch_device
 from ..registry import ONNX_TAGGER_MODEL_IDS, QWEN_MIN_FREE_VRAM_GB
+from .installed import installed_onnx_providers, installed_torch, is_imported
 
 
 # Serializes everything that touches the GPU: inference and model loads/unloads.
@@ -23,7 +24,9 @@ from ..registry import ONNX_TAGGER_MODEL_IDS, QWEN_MIN_FREE_VRAM_GB
 gpu_work_lock = threading.RLock()
 
 logger = logging.getLogger(__package__)
-_LLAMA_CPP_IMPORTABLE = False
+# Whether llama.cpp and onnxruntime imported, once something has tried.
+_LLAMA_CPP_IMPORTABLE: bool | None = None
+_ONNX_IMPORT_ERROR: str | None = None
 _LLAMA_CPP_PREPARED = False
 
 # Whether transformers' pipeline imported, once something has needed it.
@@ -48,7 +51,8 @@ def clear_torch_cache() -> None:
         pass
 
 
-def torch_runtime_info() -> dict:
+def torch_runtime_info(import_torch: bool = True) -> dict:
+    """What torch can use; without ``import_torch``, as far as can be told while nothing has loaded it."""
     info = {
         "available": find_spec("torch") is not None,
         "version": None,
@@ -59,6 +63,8 @@ def torch_runtime_info() -> dict:
     }
     if not info["available"]:
         return info
+    if not import_torch and not is_imported("torch") and (installed := installed_torch()):
+        return installed
     try:
         import torch  # type: ignore
 
@@ -167,7 +173,10 @@ def create_onnx_session(ort, model_path: str):
 
 
 def _onnx_providers(ort) -> list[str]:
-    available = set(ort.get_available_providers())
+    return _preferred_onnx_providers(ort.get_available_providers())
+
+
+def _preferred_onnx_providers(available: list[str]) -> list[str]:
     providers = []
     if "CUDAExecutionProvider" in available and not _ONNX_CUDA_DISABLED:
         providers.append("CUDAExecutionProvider")
@@ -347,23 +356,29 @@ def prepare_llama_cpp_runtime() -> None:
             logger.debug("Unable to preload llama.cpp DLL %s: %s", path, exc)
 
 
-def llama_cpp_importable() -> bool:
+def llama_cpp_importable(try_import: bool = True) -> bool:
+    """Whether llama.cpp works here; without ``try_import``, installed counts until something has tried."""
     global _LLAMA_CPP_IMPORTABLE
     if _LLAMA_CPP_IMPORTABLE:
         return True
     if find_spec("llama_cpp") is None:
         return False
+    if not try_import:
+        return _LLAMA_CPP_IMPORTABLE is None
     try:
         prepare_llama_cpp_runtime()
         importlib.import_module("llama_cpp")
         _LLAMA_CPP_IMPORTABLE = True
         return True
     except Exception as exc:  # noqa: BLE001
+        _LLAMA_CPP_IMPORTABLE = False
         logger.debug("llama_cpp is installed but not importable yet: %s", exc)
         return False
 
 
-def onnx_runtime_info() -> dict:
+def onnx_runtime_info(import_onnx: bool = True) -> dict:
+    """What onnxruntime can use; without ``import_onnx``, as far as can be told while nothing has loaded it."""
+    global _ONNX_IMPORT_ERROR
     info = {
         "available": find_spec("onnxruntime") is not None,
         "availableProviders": [],
@@ -371,20 +386,32 @@ def onnx_runtime_info() -> dict:
     }
     if not info["available"]:
         return info
+    if not import_onnx and not is_imported("onnxruntime"):
+        if _ONNX_IMPORT_ERROR:
+            return {**info, "available": False, "error": _ONNX_IMPORT_ERROR}
+        if providers := installed_onnx_providers():
+            return {
+                **info,
+                "availableProviders": providers,
+                "preferredProviders": _preferred_onnx_providers(providers),
+            }
     try:
         import onnxruntime as ort  # type: ignore
+
+        _ONNX_IMPORT_ERROR = None
 
         info["availableProviders"] = list(ort.get_available_providers())
         info["preferredProviders"] = _onnx_providers(ort)
     except Exception as exc:  # noqa: BLE001
         info["available"] = False
-        info["error"] = str(exc)
+        info["error"] = _ONNX_IMPORT_ERROR = str(exc)
     return info
 
 
-def runtime_available(model_id: str) -> bool:
+def runtime_available(model_id: str, try_import: bool = True) -> bool:
+    """Whether this machine can run a model; without ``try_import``, installed counts until something has tried."""
     if model_id in ONNX_TAGGER_MODEL_IDS:
-        return bool(onnx_runtime_info().get("available")) and find_spec("numpy") is not None
+        return bool(onnx_runtime_info(try_import).get("available")) and find_spec("numpy") is not None
     if model_id in {"ocr", "whisper"}:
         return find_spec("transformers") is not None and find_spec("torch") is not None
     if model_id == "qwen":
@@ -394,5 +421,5 @@ def runtime_available(model_id: str) -> bool:
             and find_spec("qwen_vl_utils") is not None
         )
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"}:
-        return llama_cpp_importable()
+        return llama_cpp_importable(try_import)
     return False

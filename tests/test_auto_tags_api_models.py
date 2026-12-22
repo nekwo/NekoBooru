@@ -229,6 +229,31 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         older = remote(httpx.Response(404, json={"detail": "Not found"}))
         self.assertEqual((older["reachable"], older["worker"], older["error"]), (False, None, "worker_error_404"))
 
+    def test_status_describes_torch_without_importing_it(self):
+        import sys
+
+        package = Path(self.tmp.name) / "installed" / "torch"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("raise RuntimeError('imported')", encoding="utf-8")
+        (package / "version.py").write_text(
+            "from typing import Optional\n__version__ = '2.11.0+cu128'\n"
+            "cuda: Optional[str] = '12.8'\nhip: Optional[str] = None\n",
+            encoding="utf-8",
+        )
+        card = {"index": 0, "name": "RTX", "totalMemoryGb": 23.99, "allocatedGb": 0.0, "reservedGb": 0.0}
+        without_torch = {name: module for name, module in sys.modules.items() if name.split(".")[0] != "torch"}
+        for driver, usable in ((13, True), (11, False)):
+            with patch.dict(sys.modules, without_torch, clear=True), \
+                 patch.object(sys, "path", [str(package.parent), *sys.path]), \
+                 patch.dict(os.environ), \
+                 patch("app.ai.auto_tagger.local_models.installed._ask_nvml", return_value=(driver, [card])), \
+                 patch("app.ai.auto_tagger.local_models.installed._gpus", None):
+                os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+                torch = self.client.get("/api/auto-tags/status").json()["torch"]
+            self.assertNotIn("error", torch)
+            self.assertEqual((torch["version"], torch["cudaVersion"]), ("2.11.0+cu128", "12.8"))
+            self.assertEqual((torch["cudaAvailable"], torch["devices"]), (usable, [card] if usable else []))
+
     def test_worker_inference_refuses_a_file_over_the_upload_limit(self):
         from app.ai.routes import worker as worker_routes
 
