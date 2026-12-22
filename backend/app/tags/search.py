@@ -1,6 +1,8 @@
 """Finding tags by a part of their name."""
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -30,20 +32,30 @@ async def search_tags(
         normalized = normalize_tag(q)
         # Nothing but punctuation names no tag, rather than every tag.
         conditions.append(
-            func.lower(Tag.name).like(f"%{_escape_like(normalized)}%", escape="\\") if normalized else false()
+            Tag.name.like(f"%{_escape_like(normalized)}%", escape="\\") if normalized else false()
         )
     total = (await db.execute(select(func.count(Tag.id)).where(*conditions))).scalar() or 0
 
     column = {"usage": Tag.usage_count, "name": Tag.name}.get(sort, Tag.created_at)
-    result = await db.execute(
-        select(Tag)
-        .options(selectinload(Tag.category))
+    ids = await db.execute(
+        select(Tag.id)
         .where(*conditions)
-        .order_by(column.asc() if order == "asc" else column.desc())
+        .order_by(column.asc() if order == "asc" else column.desc(), Tag.owner_id.asc(), Tag.id.asc())
         .offset((page - 1) * limit)
         .limit(limit)
     )
-    return list(result.scalars().all()), total
+    return await _tags_by_id(db, ids.scalars().all()), total
+
+
+async def _tags_by_id(db: AsyncSession, ids: Sequence[int]) -> list[Tag]:
+    """These tags in this order, ready for Tag.to_dict().
+
+    Picking the ids first lets SQLite search and sort inside an index
+    instead of reading the row of every tag in the library.
+    """
+    result = await db.execute(select(Tag).options(selectinload(Tag.category)).where(Tag.id.in_(ids)))
+    by_id = {tag.id: tag for tag in result.scalars()}
+    return [by_id[tag_id] for tag_id in ids if tag_id in by_id]
 
 
 async def autocomplete(
@@ -61,14 +73,13 @@ async def autocomplete(
     if match_condition is None:
         return []
 
-    result = await db.execute(
-        select(Tag)
-        .options(selectinload(Tag.category))
+    ids = await db.execute(
+        select(Tag.id)
         .where(match_condition, Tag.owner_id.in_(await visible_owner_ids(db, user)))
-        .order_by(rank.asc(), Tag.usage_count.desc(), Tag.name.asc())
+        .order_by(rank.asc(), Tag.usage_count.desc(), Tag.name.asc(), Tag.id.asc())
         .limit(limit)
     )
-    rows = [tag.to_dict() for tag in result.scalars().all()]
+    rows = [tag.to_dict() for tag in await _tags_by_id(db, ids.scalars().all())]
     if not include_remote or len(rows) >= limit:
         return rows
     if not force_remote and not booru_suggest_enabled():
@@ -106,15 +117,17 @@ def _autocomplete_match(q: str, name_parts: bool):
     else:
         # Prefix match, or the term as a whole "_"-separated segment
         # (equal / "_term" suffix / "_term_" infix) in one instr().
-        match_condition = Tag.name.like(f"{pattern}%", escape="\\") | (
-            func.instr("_" + name + "_", f"_{normalized}_") > 0
+        # The first LIKE is implied by either; it rules out most tags cheaply.
+        match_condition = Tag.name.like(f"%{pattern}%", escape="\\") & (
+            Tag.name.like(f"{pattern}%", escape="\\")
+            | (func.instr("_" + name + "_", f"_{normalized}_") > 0)
         )
     rank = case(
         (name == normalized, 0),
-        (name.like(f"{pattern}\\_%", escape="\\"), 1),
-        (name.like(f"%\\_{pattern}", escape="\\"), 2),
-        (name.like(f"%\\_{pattern}\\_%", escape="\\"), 3),
-        (name.like(f"{pattern}%", escape="\\"), 4),
+        (Tag.name.like(f"{pattern}\\_%", escape="\\"), 1),
+        (Tag.name.like(f"%\\_{pattern}", escape="\\"), 2),
+        (Tag.name.like(f"%\\_{pattern}\\_%", escape="\\"), 3),
+        (Tag.name.like(f"{pattern}%", escape="\\"), 4),
         else_=5,
     )
     return match_condition, rank

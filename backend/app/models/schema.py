@@ -91,6 +91,10 @@ def _migrate(conn) -> None:
         "CREATE INDEX IF NOT EXISTS ix_posts_listing ON posts("
         "owner_id, deleted_at, created_at, id, safety, width, height, file_size, extension, phash)"
     )
+    # The same for finding tags by a part of their name, most used first.
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"
+    )
     _recount_tag_usage(conn)
     _index_ai_analysis(conn)
 
