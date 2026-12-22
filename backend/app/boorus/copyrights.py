@@ -11,20 +11,21 @@ Auto-tagging calls :func:`copyrights_for_characters` live, which also covers
 characters no tag implication exists for.
 
 Everything here is best-effort and additive. A slow or unreachable booru must
-never fail or delay tagging, so failures are swallowed and results are cached
-for the life of the process.
+never fail or delay tagging, so failures are swallowed. Answers are cached for the
+life of the process; a site that failed is left alone for a while, then asked again.
 """
 from __future__ import annotations
 
 import logging
 import threading
+import time
 import urllib.parse
 from collections import Counter
 
 import httpx
 
-from .dapi import read_json, request_sync, rows, tag_types
-from .outbound import DANBOORU
+from .dapi import read_json, request_sync, rows, tag_types, UpstreamThrottled
+from .outbound import _cool_down, _cooling_down, DANBOORU, DEFAULT_COOLDOWN_SECONDS, retry_after
 
 logger = logging.getLogger(__name__)
 
@@ -40,18 +41,43 @@ MAX_LOOKUPS_PER_ITEM = 8
 
 _cache: dict[str, str | None] = {}
 _cache_lock = threading.Lock()
+# Board id -> monotonic deadline after it failed or timed out. Only lookups wait
+# for it; a board that says "slow down" goes into the cooldown everyone shares.
+_paused_until: dict[str, float] = {}
 
 
-def _get(url: str, timeout: float) -> httpx.Response | None:
+class LookupFailed(RuntimeError):
+    """The site gave no answer, which says nothing about the tag."""
+
+
+def _check_available(board: str) -> None:
+    if _cooling_down(board) or time.monotonic() < _paused_until.get(board, 0.0):
+        raise LookupFailed(f"{board} is not being asked right now")
+
+
+def _failed(board: str, reason: object) -> LookupFailed:
+    _paused_until[board] = time.monotonic() + DEFAULT_COOLDOWN_SECONDS
+    return LookupFailed(f"{board}: {reason}")
+
+
+def _throttled(board: str, seconds: float | None) -> LookupFailed:
+    _cool_down(board, seconds)
+    return LookupFailed(f"{board} is rate limiting requests")
+
+
+def _get_danbooru(url: str, timeout: float) -> httpx.Response | None:
+    """The answer, or None when Danbooru refuses this one name."""
+    _check_available("danbooru")
     try:
         response = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True)
     except httpx.HTTPError as exc:
-        logger.debug("booru lookup failed for %s: %s", url, exc)
-        return None
-    if response.status_code >= 400:
-        logger.debug("booru lookup returned HTTP %s for %s", response.status_code, url)
-        return None
-    return response
+        raise _failed("danbooru", exc) from exc
+    status = response.status_code
+    if status in (429, 503):
+        raise _throttled("danbooru", retry_after(response.headers.get("retry-after")))
+    if status >= 500 or status in (401, 403):
+        raise _failed("danbooru", f"HTTP {status}")
+    return response if status < 400 else None
 
 
 def apostrophe_variants(tag: str):
@@ -119,13 +145,13 @@ def _danbooru_related(tag: str, timeout: float) -> tuple[str, float, int] | None
     url = f"{DANBOORU}/related_tag.json?" + urllib.parse.urlencode(
         {"query": tag, "category": "copyright", "limit": 5}
     )
-    response = _get(url, timeout)
+    response = _get_danbooru(url, timeout)
     if response is None:
         return None
     try:
         data = response.json() or {}
-    except ValueError:
-        return None
+    except ValueError as exc:
+        raise _failed("danbooru", "invalid response") from exc
     post_count = int(data.get("post_count") or 0)
     best = None
     for entry in data.get("related_tags") or []:
@@ -139,6 +165,7 @@ def _danbooru_related(tag: str, timeout: float) -> tuple[str, float, int] | None
 
 
 def _safebooru_modal_copyright(tag: str, timeout: float) -> tuple[str, float] | None:
+    _check_available("safebooru")
     query = {"page": "dapi", "q": "index", "json": 1}
     try:
         answer = request_sync({**query, "s": "post", "limit": 20, "tags": tag}, timeout, "safebooru")
@@ -151,9 +178,10 @@ def _safebooru_modal_copyright(tag: str, timeout: float) -> tuple[str, float] | 
         types = tag_types(
             request_sync({**query, "s": "tag", "names": " ".join(candidates)}, timeout, "safebooru"), "safebooru"
         )
+    except UpstreamThrottled as exc:
+        raise _throttled("safebooru", exc.retry_after) from exc
     except RuntimeError as exc:
-        logger.debug("booru lookup failed for %s: %s", tag, exc)
-        return None
+        raise _failed("safebooru", exc) from exc
     # Most common first, so the first copyright is the one most posts carry.
     for name in candidates:
         if types.get(name) == TAG_TYPE_COPYRIGHT:
@@ -178,24 +206,31 @@ def copyright_for_character(
                 return _cache[tag]
 
     found: str | None = None
-    best_count = 0
-    for candidate in candidate_names(tag, display_name):
-        attempt = _danbooru_related(candidate, timeout)
-        if attempt and attempt[2] > 0 and attempt[2] > best_count:
-            if attempt[1] >= min_confidence:
-                found, best_count = attempt[0], attempt[2]
-            else:
-                # The name exists upstream but its series is ambiguous; stop
-                # rather than trying reconstructions that would match worse.
-                best_count = attempt[2]
-            break
+    answered = True
+    try:
+        for candidate in candidate_names(tag, display_name):
+            attempt = _danbooru_related(candidate, timeout)
+            if attempt and attempt[2] > 0:
+                # A name that exists upstream with an ambiguous series also ends
+                # the search: reconstructions would only match worse.
+                if attempt[1] >= min_confidence:
+                    found = attempt[0]
+                break
+    except LookupFailed as exc:
+        logger.debug("booru lookup failed for %s: %s", tag, exc)
+        answered = False
 
     if not found:
-        fallback = _safebooru_modal_copyright(tag, timeout)
-        if fallback and fallback[1] >= min_confidence:
-            found = fallback[0]
+        try:
+            fallback = _safebooru_modal_copyright(tag, timeout)
+            if fallback and fallback[1] >= min_confidence:
+                found = fallback[0]
+        except LookupFailed as exc:
+            logger.debug("booru lookup failed for %s: %s", tag, exc)
+            answered = False
 
-    if use_cache:
+    # "No series" is only known when every site answered.
+    if use_cache and (found or answered):
         with _cache_lock:
             _cache[tag] = found
     return found

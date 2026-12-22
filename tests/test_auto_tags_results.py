@@ -198,6 +198,47 @@ class AutoTagResultTests(unittest.TestCase):
         with patch("httpx.get", fake_get):
             self.assertEqual(copyrights_for_characters(["rare_heroine"]), {"rare_heroine": "small_series"})
 
+    def test_a_series_lookup_that_failed_is_asked_again_once_the_site_is_back(self):
+        import httpx
+
+        from app.boorus import copyrights, copyrights_for_characters
+        from app.boorus.outbound import clear_cooldowns
+
+        asked = []
+
+        def site(danbooru):
+            def fake_get(url, params=None, **_kwargs):
+                host = httpx.URL(url).host
+                asked.append(host)
+                if "danbooru" in host:
+                    return danbooru()
+                return httpx.Response(200, content=b"")
+            return fake_get
+
+        def down():
+            raise httpx.ConnectError("no route")
+
+        def series():
+            return httpx.Response(200, json={
+                "post_count": 50, "related_tags": [{"tag": {"name": "small_series"}, "frequency": 0.95}],
+            })
+
+        def reset():
+            clear_cooldowns()
+            copyrights._paused_until.clear()
+
+        self.addCleanup(reset)
+        for name, failure in (("a_hero_down", down), ("a_hero_busy", lambda: httpx.Response(429))):
+            with self.subTest(name):
+                asked.clear()
+                with patch("httpx.get", site(failure)):
+                    self.assertEqual(copyrights_for_characters([name, f"other_{name}"]), {})
+                # One refusal is enough: no other spelling, and no other character.
+                self.assertEqual(asked.count("danbooru.donmai.us"), 1)
+                reset()
+                with patch("httpx.get", site(series)):
+                    self.assertEqual(copyrights_for_characters([name]), {name: "small_series"})
+
     def test_a_remote_worker_keeps_the_readable_tag_names(self):
         import json
 
