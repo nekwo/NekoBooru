@@ -7,6 +7,36 @@ export const server = {
   managedHint: 'Terms, version, folders',
   sections: [
     {
+      id: 'server-library',
+      title: 'Server library',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      settings: [
+        {
+          id: 'server-library',
+          title: 'A library everyone sees',
+          description: 'One account’s library that every account here can look at, new ones included. On the Users page you choose who may add to it.',
+          more: 'Make an account just for this. Everything in the library becomes visible, also what was added before today.',
+          words: 'shared common public group family friends account choose everybody all users',
+        },
+        {
+          id: 'everyone-shares',
+          title: 'Everyone shares their uploads',
+          description: 'Everything a regular account adds goes into the server library, where every account sees it. This includes links, booru imports, the browser extension and the phone app.',
+          more: 'What people added before stays private. They read “Everyone on this server will see this” before they upload. Admins can still choose. If you turn this off, people can choose again, and what was shared stays in the server library.',
+          words: 'must force share all uploads everybody public private automatic mandatory',
+        },
+        {
+          id: 'remove-metadata',
+          title: 'Remove hidden details from files',
+          description: 'Takes out what a camera or program wrote into a file added to the server library.',
+          more: 'A phone photo often holds the place and time it was taken, which every account could read. The picture itself stays as it is, and files in private libraries are not changed.',
+          words: 'exif metadata gps location place privacy xmp iptc camera photo strip',
+        },
+      ],
+    },
+    {
       id: 'updates',
       title: 'Updates and restart',
       scope: 'server',

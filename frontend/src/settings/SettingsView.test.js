@@ -11,6 +11,8 @@ const MODELS = [
 
 vi.mock('../api', () => {
   const api = {
+    getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
+    getUsers: vi.fn(async () => [{ id: 1, username: 'neko' }, { id: 2, username: 'gallery' }, { id: 3, username: 'gone', isActive: false }]),
     getSettings: vi.fn(async () => ({ data_dir: '/srv/neko', host: '127.0.0.1', port: 8000, database_path: '/srv/neko/db.sqlite' })),
     getExtensionSettings: vi.fn(async () => ({ saveTweetTag: true })),
     updateExtensionSettings: vi.fn(async (value) => value),
@@ -77,6 +79,7 @@ describe('SettingsView', () => {
       'Descriptions and context (Qwen)',
       'Where AI runs',
       'Models for each tagging style',
+      'Server library',
       'Updates and restart',
       'Sign-up and terms',
       'Storage folder',
@@ -243,6 +246,33 @@ describe('SettingsView', () => {
       expect(shownSettings(wrapper), word).toEqual([])
       expect(wrapper.text()).toContain('No setting matches')
     }
+  })
+
+  it('says how many posts become visible before a server library is chosen', async () => {
+    let count
+    api.previewServerLibrary = vi.fn(() => new Promise((resolve) => { count = resolve }))
+    api.updateServerLibrary = vi.fn(async (choice) => choice)
+    const wrapper = await mountSettings()
+    api.getMe.mockImplementationOnce(async () => ({ id: 1, username: 'neko', isAdmin: true }))
+    const row = setting(wrapper, 'server-library')
+    const save = () => button(wrapper, 'Save server library')
+    expect(row.findAll('option').map((option) => option.text())).toEqual(['None', 'neko', 'gallery'])
+    expect(setting(wrapper, 'everyone-shares').get('input').attributes('disabled')).toBeDefined()
+
+    await row.get('select').setValue('gallery')
+    expect(save().attributes('disabled')).toBeDefined()
+    count({ posts: 42 })
+    await flushPromises()
+    expect(row.text()).toContain("42 posts in gallery's library will become visible to every account.")
+    await setting(wrapper, 'everyone-shares').get('input').setValue(true)
+    await save().trigger('click')
+    await flushPromises()
+    expect(api.updateServerLibrary).toHaveBeenCalledWith({ name: 'gallery', everyoneShares: true, removeMetadata: true })
+    expect(wrapper.text()).toContain("Saved. Everyone sees gallery's library.")
+
+    // Without a library there is nowhere to share to.
+    await row.get('select').setValue(null)
+    expect(setting(wrapper, 'everyone-shares').get('input').element.checked).toBe(false)
   })
 
   it('offers no bulk tagging to an account that may not use AI, and says why', async () => {

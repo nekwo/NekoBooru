@@ -50,6 +50,7 @@
           <SettingsAiProfiles :ai-models="aiModels" />
         </template>
         <template v-else-if="group.id === 'server'">
+          <SettingsServerLibrary v-if="authStore.isAdmin" />
           <SettingsUpdates :runtime="runtime" />
           <SettingsTerms v-if="authStore.isAdmin" />
           <SettingsServer :server="server" />
@@ -99,6 +100,7 @@ import {
 } from './parts'
 import SettingsServer from './SettingsServer.vue'
 import SettingsTerms from './SettingsTerms.vue'
+import SettingsServerLibrary from './SettingsServerLibrary.vue'
 import SettingsUpdates from './SettingsUpdates.vue'
 import SettingsVideoDownloads from './SettingsVideoDownloads.vue'
 import { useSettingsAccount } from './useSettingsAccount.js'
