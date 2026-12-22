@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs an image as docs/hosting.md says to, uses it, stops it, and starts it again on the same volume.
+# Runs an image as docs/hosting.md says to, uses it, stops it, starts it again on the same
+# volume, and at last restores a backup onto a new one.
 #
 #   packaging/container/try-image.sh <image>
 #
@@ -18,7 +19,7 @@ finish() {
         docker logs "$name" 2>&1 | tail -n 100 || true
     fi
     docker rm --force "$name" > /dev/null 2>&1 || true
-    docker volume rm "$name" > /dev/null 2>&1 || true
+    docker volume rm "$name" "$name-restored" > /dev/null 2>&1 || true
     rm -rf "$work"
     exit "$result"
 }
@@ -44,12 +45,15 @@ address() {
     echo "http://$(docker port "$name" 8772/tcp | head -n 1)"
 }
 
-docker volume create "$name" > /dev/null
-docker run --detach --name "$name" \
-    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-    --health-interval 2s \
-    --publish 127.0.0.1::8772 --volume "$name:/data" "$image" > /dev/null
-wait_until_healthy
+run_on_volume() {
+    docker run --detach --name "$name" \
+        --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+        --health-interval 2s \
+        --publish 127.0.0.1::8772 --volume "$1:/data" "$image" > /dev/null
+    wait_until_healthy
+}
+
+run_on_volume "$name"
 
 [ "$(docker exec "$name" id -u)" -ne 0 ] || fail "it runs as root"
 echo "ok: not root"
@@ -77,5 +81,14 @@ echo "ok: stopped cleanly within $took seconds"
 
 docker start "$name" > /dev/null
 wait_until_healthy
+python3 "$here/check.py" again "$(address)" "$code" "$work/video.mp4"
+
+copy="$(docker exec "$name" python /app/packaging/container/backup.py)"
+docker stop -t 30 "$name" > /dev/null
+docker rm "$name" > /dev/null
+docker run --rm --volume "$name:/old:ro" --volume "$name-restored:/data" --entrypoint sh "$image" -c \
+    "cp /old/${copy#/data/} /data/nekobooru.db && cp -r /old/posts /old/thumbs /old/config /data/"
+echo "ok: restored $copy"
+run_on_volume "$name-restored"
 python3 "$here/check.py" again "$(address)" "$code" "$work/video.mp4"
 echo "The image works."
