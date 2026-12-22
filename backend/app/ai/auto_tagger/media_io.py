@@ -16,7 +16,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from ...core import settings
-from ...media import check_ffmpeg_available, subprocess_options
+from ...media import check_ffmpeg_available, get_video_info, subprocess_options
 from .. import auto_tagger as _at
 from .core import (
     AutoTagOptions,
@@ -489,7 +489,7 @@ def _whisper_audio_seconds(opts: AutoTagOptions) -> int:
 def _sample_video_frames(path: Path, opts: AutoTagOptions, *, frame_count: int, prefix: str) -> list[tuple[float, Path]]:
     if not check_ffmpeg_available():
         return []
-    duration = _probe_duration(path)
+    duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
     sample_opts = replace(opts, videoMaxFrames=max(1, min(8, int(frame_count or 1))))
@@ -502,7 +502,7 @@ def _sample_qwen_video_frames(path: Path, opts: AutoTagOptions) -> tuple[list[tu
         return _sample_video_frames(path, opts, frame_count=1, prefix="qwen-video-single-"), "single"
     if not check_ffmpeg_available():
         return [], "contact_sheet_2fps"
-    duration = _probe_duration(path)
+    duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
     timestamps = _fps_timestamps(duration, fps=2.0, max_frames=opts.qwenVideoMaxFrames)
@@ -541,19 +541,6 @@ def _extract_video_frames_at_timestamps(path: Path, timestamps: list[float], *, 
         pass
     shutil.rmtree(tmpdir, ignore_errors=True)
     return []
-
-
-def _probe_duration(path: Path) -> float | None:
-    try:
-        proc = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", str(path)],
-            **subprocess_options(capture_output=True, text=True, timeout=15),
-        )
-        if proc.returncode == 0:
-            return float(proc.stdout.strip())
-    except Exception:
-        return None
-    return None
 
 
 def _timestamps(duration: float | None, opts: AutoTagOptions) -> list[float]:

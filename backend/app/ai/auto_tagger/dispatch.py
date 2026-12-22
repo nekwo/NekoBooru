@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ...boorus import copyrights_for_characters
 from ...core import settings
-from ...media import check_ffmpeg_available
+from ...media import check_ffmpeg_available, get_video_info
 from .. import auto_tagger as _at
 from .cache import model_cache_status
 from .core import (
@@ -30,7 +30,6 @@ from .media_io import (
     _analyze_qwen_video_frames,
     _extract_frame,
     _is_near_black,
-    _probe_duration,
     _sample_qwen_video_frames,
     _sample_video_frames,
     _timestamps,
@@ -444,7 +443,7 @@ def _tag_video(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     if not check_ffmpeg_available():
         return AutoTagResult(enabled=True, model=_wd_tagger.name, error="ffmpeg_missing")
 
-    duration = _probe_duration(path)
+    duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
     timestamps = _timestamps(duration, opts)
