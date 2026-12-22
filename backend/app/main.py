@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -50,6 +51,10 @@ async def lifespan(app: FastAPI):
     await recover_and_cleanup()
     cleanup_task = asyncio.create_task(cleanup_loop())
     md5_task = asyncio.create_task(run_backfill())
+    # What is loaded by now stays until the app ends. Leaving it out of later garbage
+    # collections saves each full one some 150 ms, during which no request is answered.
+    gc.collect()
+    gc.freeze()
     try:
         yield
     finally:
