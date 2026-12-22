@@ -222,7 +222,6 @@ class AuthApiTests(unittest.TestCase):
             ("POST", "/api/runtime/restart"),
             ("PUT", "/api/updates/settings"),
             ("PUT", "/api/auto-tags/settings"),
-            ("POST", "/api/auto-tags/model/download"),
             ("POST", "/api/auto-tags/models/wd/download"),
             ("POST", "/api/auto-tags/models/download-all"),
             ("POST", "/api/auto-tags/models/download-job/cancel"),

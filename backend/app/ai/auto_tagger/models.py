@@ -26,7 +26,7 @@ from .core import (
     SUPPORTED_VIDEO_EXTS,
     WD_MODEL_ID,
 )
-from .downloads import _download_lock, current_download_job, start_model_download
+from .downloads import _download_lock, current_download_job
 from .media_io import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
 from .media_taggers import (
     _ocr_tagger,
@@ -454,8 +454,3 @@ def runtime_available(model_id: str) -> bool:
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"}:
         return _llama_cpp_importable()
     return False
-
-
-def download_model() -> dict:
-    start_model_download(["wd"])
-    return status()

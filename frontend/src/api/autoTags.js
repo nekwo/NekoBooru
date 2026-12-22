@@ -22,10 +22,6 @@ export const autoTagsApi = {
     return request('/auto-tags/registry')
   },
 
-  async downloadAutoTagModel() {
-    return request('/auto-tags/model/download', { method: 'POST' })
-  },
-
   async getAutoTagModels() {
     return request('/auto-tags/models')
   },

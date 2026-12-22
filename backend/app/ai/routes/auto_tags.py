@@ -20,7 +20,6 @@ from ..auto_tagger import (
     delete_huggingface_token,
     delete_tagger_worker_token,
     download_all_model_ids,
-    download_model,
     infer_local,
     load_options,
     current_download_job,
@@ -114,16 +113,6 @@ async def get_auto_tag_status(current_user: User = Depends(get_current_user)):
     # The first call imports torch and probes CUDA (seconds); in a thread it
     # no longer stalls every other request behind it.
     return await asyncio.to_thread(tagger_status)
-
-
-@router.post("/model/download")
-async def download_auto_tag_model(current_user: User = Depends(get_current_admin)):
-    try:
-        return download_model()
-    except RuntimeError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Model download failed: {exc}")
 
 
 @router.get("/models")
