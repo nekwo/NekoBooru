@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 DANBOORU = "https://danbooru.donmai.us"
 GELBOORU = "https://gelbooru.com"
+E621 = "https://e621.net"
 SAFEBOORU = "https://safebooru.org"
 # Classic Sankaku Channel and sankaku.app are front-ends over this one API.
 SANKAKU_API = "https://sankakuapi.com"

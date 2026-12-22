@@ -12,6 +12,7 @@ from ..accounts import get_current_user, visible_owner_ids
 from ..boorus import (
     SourceThrottled,
     booru_suggest_enabled,
+    fetch_danbooru_aliases,
     lookup_e621_name,
     lookup_sankaku_name,
     suggest_tags,
@@ -547,7 +548,7 @@ async def preview_danbooru_alias_sync(
 ):
     """What Danbooru's current aliases would merge, rename or add here. Changes nothing."""
     try:
-        pairs = await danbooru_aliases.fetch_danbooru_aliases()
+        pairs = await fetch_danbooru_aliases()
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not read Danbooru's aliases: {exc}") from exc
     return await danbooru_aliases.preview_alias_sync(db, current_user.id, pairs)

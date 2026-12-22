@@ -3,7 +3,7 @@
 Danbooru renames tags by aliasing the old name to the new one
 (drunken_goddess_reflux -> pukey_goddess_shot_trick), and its search keeps
 answering the old name. A library that imported posts before and after the
-rename ends up with both names as separate tags. This module downloads
+rename ends up with both names as separate tags. This module takes
 Danbooru's active aliases, works out what each one would do to this library,
 and applies the pairs the user kept:
 
@@ -19,53 +19,12 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
-import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Tag, TagAlias
 from ..core import normalize_tag
-from ..boorus import DANBOORU, DANBOORU_USER_AGENT
 from .aliases import TagAliasConflict, alias_tag
-
-PAGE_SIZE = 1000
-# Danbooru holds about 42 pages of active aliases; this only stops a paging
-# bug from running forever.
-MAX_PAGES = 400
-
-
-async def fetch_danbooru_aliases(client: httpx.AsyncClient | None = None) -> list[tuple[str, str]]:
-    """Every active Danbooru alias as (old name, new name), Danbooru's spelling."""
-    if client is None:
-        async with httpx.AsyncClient(headers={"User-Agent": DANBOORU_USER_AGENT}, timeout=30.0) as own:
-            return await fetch_danbooru_aliases(own)
-
-    pairs: list[tuple[str, str]] = []
-    page: str | None = None
-    for _ in range(MAX_PAGES):
-        params: dict[str, str | int] = {
-            "search[status]": "active",
-            "limit": PAGE_SIZE,
-            "only": "id,antecedent_name,consequent_name",
-        }
-        if page:
-            params["page"] = page
-        response = await client.get(f"{DANBOORU}/tag_aliases.json", params=params)
-        response.raise_for_status()
-        rows = [row for row in response.json() if isinstance(row, dict)]
-        if not rows:
-            break
-        pairs.extend(
-            (str(row["antecedent_name"]), str(row["consequent_name"]))
-            for row in rows
-            if row.get("antecedent_name") and row.get("consequent_name")
-        )
-        ids = [int(row["id"]) for row in rows if isinstance(row.get("id"), int)]
-        if len(rows) < PAGE_SIZE or not ids:
-            break
-        # Keyset paging ("before id"): stable while Danbooru adds aliases.
-        page = f"b{min(ids)}"
-    return pairs
 
 
 def stored_name(raw: str) -> str:

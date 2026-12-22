@@ -6,7 +6,7 @@ import time
 
 import httpx
 
-from .outbound import DANBOORU, SANKAKU_API
+from .outbound import DANBOORU, E621, SANKAKU_API
 
 DEFAULT_TIMEOUT = 10.0
 
@@ -176,6 +176,46 @@ async def danbooru_names(
     return renames
 
 
+ALIAS_PAGE_SIZE = 1000
+# Danbooru holds about 42 pages of active aliases; this only stops a paging
+# bug from running forever.
+ALIAS_MAX_PAGES = 400
+
+
+async def fetch_danbooru_aliases(client: httpx.AsyncClient | None = None) -> list[tuple[str, str]]:
+    """Every active Danbooru alias as (old name, new name), Danbooru's spelling."""
+    if client is None:
+        async with httpx.AsyncClient(headers={"User-Agent": DANBOORU_USER_AGENT}, timeout=30.0) as own:
+            return await fetch_danbooru_aliases(own)
+
+    pairs: list[tuple[str, str]] = []
+    page: str | None = None
+    for _ in range(ALIAS_MAX_PAGES):
+        params: dict[str, str | int] = {
+            "search[status]": "active",
+            "limit": ALIAS_PAGE_SIZE,
+            "only": "id,antecedent_name,consequent_name",
+        }
+        if page:
+            params["page"] = page
+        response = await client.get(f"{DANBOORU}/tag_aliases.json", params=params)
+        response.raise_for_status()
+        rows = [row for row in response.json() if isinstance(row, dict)]
+        if not rows:
+            break
+        pairs.extend(
+            (str(row["antecedent_name"]), str(row["consequent_name"]))
+            for row in rows
+            if row.get("antecedent_name") and row.get("consequent_name")
+        )
+        ids = [int(row["id"]) for row in rows if isinstance(row.get("id"), int)]
+        if len(rows) < ALIAS_PAGE_SIZE or not ids:
+            break
+        # Keyset paging ("before id"): stable while Danbooru adds aliases.
+        page = f"b{min(ids)}"
+    return pairs
+
+
 # The reverse direction, for tags that came from Danbooru, Gelbooru, or an
 # older import: find the name Sankaku files honoka_(doa) under. Only a
 # qualifier Danbooru expands (doa -> dead_or_alive, kancolle ->
@@ -271,7 +311,6 @@ async def lookup_sankaku_name(spelling: str, *, timeout: float = DEFAULT_TIMEOUT
 
 # Danbooru writes family name first (hirasawa_yui), e621 given name first
 # (yui_hirasawa); either may carry a series qualifier (_(k-on!)).
-E621 = "https://e621.net"
 # e621 rejects requests without an identifying User-Agent and asks clients
 # not to pose as a browser.
 E621_USER_AGENT = "NekoBooru/1.0 (e621 tag names)"
