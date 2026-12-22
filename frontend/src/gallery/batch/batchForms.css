@@ -58,7 +58,9 @@
   margin-top: 0.85rem;
 }
 
-.batch-check span {
+.batch-check span,
+.batch-check strong,
+.batch-check small {
   display: block;
 }
 
