@@ -45,6 +45,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
                 ("POST", "/api/settings/ytdlp/update", {}),
                 ("POST", "/api/runtime/restart", None),
                 ("POST", "/api/runtime/ai/install", {}),
+                ("PUT", "/api/settings/server", {"host": "127.0.0.1", "port": 9999}),
                 ("PUT", "/api/settings/data-dir", {"data_dir": str(moved), "migrate": True}),
             ):
                 refused = self.client.request(method, path, json=body)

@@ -90,6 +90,7 @@ async def get_settings(current_user: User = Depends(get_current_admin)):
 @router.put("/server")
 async def update_server_settings(request: ServerSettingsRequest, current_user: User = Depends(get_current_admin)):
     """Persist host/port/CORS settings for the next backend start."""
+    refuse_when_managed("change its network address")
     host = str(request.host or "").strip() or "127.0.0.1"
     if host == "localhost":
         host = "127.0.0.1"
