@@ -220,13 +220,13 @@ async def put_huggingface_token(body: HuggingFaceTokenBody, current_user: User =
         save_huggingface_token(body.token)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.delete("/huggingface-token")
 async def delete_huggingface_token_endpoint(current_user: User = Depends(get_current_admin)):
     delete_huggingface_token()
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.put("/gelbooru-credentials")
@@ -235,13 +235,13 @@ async def put_gelbooru_credentials(body: GelbooruCredentialsBody, current_user: 
         save_gelbooru_credentials(body.userId, body.apiKey)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.delete("/gelbooru-credentials")
 async def delete_gelbooru_credentials_endpoint(current_user: User = Depends(get_current_admin)):
     delete_gelbooru_credentials()
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.put("/worker-token")
@@ -250,13 +250,13 @@ async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(g
         save_tagger_worker_token(body.token)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.delete("/worker-token")
 async def delete_worker_token_endpoint(current_user: User = Depends(get_current_admin)):
     delete_tagger_worker_token()
-    return tagger_status()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.get("/worker-status", dependencies=[Depends(_require_worker_token)])
