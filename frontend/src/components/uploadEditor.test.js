@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import RemoteClipEditor from './RemoteClipEditor.vue'
@@ -10,6 +11,8 @@ vi.mock('../api/client', () => ({
     getUploadJob: vi.fn(),
   },
 }))
+
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('RemoteClipEditor', () => {
   beforeEach(() => {
@@ -192,6 +195,46 @@ describe('RemoteClipEditor quality', () => {
     expect(wrapper.get('.post-fields').html()).toContain('youtube_user_thebluehorizon_ai')
     expect(wrapper.text()).toContain('Source streams, not re-encoded')
     wrapper.unmount()
+  })
+})
+
+describe('RemoteClipEditor publish', () => {
+  it('keeps the category and spelling of a tag picked from a booru suggestion', async () => {
+    const api = (await import('../api/client')).default
+    localStorage.setItem('nekobooru.remoteClipJob', 'job-5')
+    api.getUploadJob.mockResolvedValue({
+      id: 'job-5',
+      status: 'content_ready',
+      revision: 2,
+      sourceUrl: 'https://youtu.be/test',
+      selection: { startMs: 0, endMs: 10_000 },
+      source: { title: 'Clip', durationMs: 60_000 },
+      artifacts: [
+        { id: 'a1', role: 'sample', contentUrl: '/sample.mp4', metadata: { contextStartMs: 0, contextEndMs: 15_000 } },
+        { id: 'r1', role: 'render', contentUrl: '/final.mp4', metadata: {} },
+      ],
+    })
+    api.publishUploadJob = vi.fn().mockResolvedValue({ id: 'job-5', status: 'publishing' })
+    api.autocomplete = vi.fn().mockResolvedValue([
+      { name: 'miyu_blue_archive', displayName: 'miyu (blue archive)', category: 'character', remote: true },
+    ])
+    globalThis.EventSource = undefined
+    const wrapper = mount(RemoteClipEditor, { global: { stubs: { UploadJobProgress: true, RouterLink: true } } })
+    await flushPromises()
+
+    await wrapper.get('.post-fields .tag-input input').setValue('miyu')
+    await vi.waitFor(() => expect(wrapper.find('.post-fields .suggestions li').exists()).toBe(true))
+    await wrapper.get('.post-fields .suggestions li').trigger('mousedown')
+    await wrapper.get('.publish-btn').trigger('click')
+    await flushPromises()
+
+    expect(api.publishUploadJob.mock.calls[0][1]).toMatchObject({
+      tags: ['miyu_blue_archive'],
+      tagCategories: { miyu_blue_archive: 'character' },
+      tagDisplayNames: { miyu_blue_archive: 'miyu (blue archive)' },
+    })
+    wrapper.unmount()
+    localStorage.clear()
   })
 })
 

@@ -157,6 +157,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api/client'
 import TagInput from './TagInput.vue'
 import UploadJobProgress from './UploadJobProgress.vue'
+import { useTagsStore } from '../stores/tags'
 import { clampSelection, formatTimecode, parseTimecode } from '../utils/timecode'
 
 const STORAGE_KEY = 'nekobooru.remoteClipJob'
@@ -180,6 +181,7 @@ const currentSourceMs = ref(0)
 const loopSelection = ref(true)
 const selectionDirty = ref(false)
 const restoring = ref(true)
+const tagsStore = useTagsStore()
 const tags = ref([])
 const safety = ref('safe')
 const postSource = ref('')
@@ -293,11 +295,15 @@ async function renderClip() {
 }
 
 async function publishClip() {
+  // What a tag picked from a booru suggestion is, so it is not filed as general.
+  const tagMeta = tagsStore.tagMetadataFor(tags.value)
   try {
     job.value = await api.publishUploadJob(job.value.id, {
       artifactId: renderArtifact.value.id,
       revision: job.value.revision,
       tags: tags.value,
+      tagCategories: tagMeta.categories,
+      tagDisplayNames: tagMeta.displayNames,
       safety: safety.value,
       source: postSource.value || job.value.source?.canonicalUrl || sourceUrl.value,
       autoTag: autoTag.value,
