@@ -17,6 +17,7 @@ Parts, in import order (each imports only from the ones before it):
   runtime       Torch, onnxruntime and llama.cpp runtime discovery, CUDA preparation and GPU fallbacks.
   semantic      Semantic-prompt building, semantic output parsing, and tag merging/normalisation helpers.
   options       Loading, saving and validating AutoTagOptions, plus the stored HuggingFace and worker tokens.
+  remote_worker The client side of a remote worker: its status, tagging there, and a result as JSON.
   cache         HuggingFace cache lookup: where each model's files live and whether they are downloaded.
   downloads     The model download job: one job with a dynamic queue, driven by huggingface_hub.
   media_io      Image, video and audio preprocessing shared by the taggers (tensors, frames, vocabularies).
@@ -24,7 +25,7 @@ Parts, in import order (each imports only from the ones before it):
   onnx_taggers  The ONNX image taggers: WD, PixAI, Camie and CL, with their singletons.
   haruka_tagger The Haruka Tagger (EVA02, 98k-tag ONNX), with its singleton.
   models        Model status, the single-worker model load queue, unloading, and cache deletion.
-  dispatch      tag_media() and the per-model dispatch, remote-worker forwarding, and result merging.
+  dispatch      tag_media(), the per-model dispatch and result merging.
 """
 from __future__ import annotations
 
@@ -57,6 +58,7 @@ from . import (  # noqa: E402  (the parts read the state above at call time)
     runtime,
     semantic,
     options,
+    remote_worker,
     cache,
     downloads,
     media_io,
@@ -68,8 +70,8 @@ from . import (  # noqa: E402  (the parts read the state above at call time)
 )
 
 _PARTS = (
-    core, runtime, semantic, options, cache, downloads, media_io, media_taggers, onnx_taggers, haruka_tagger,
-    models, dispatch,
+    core, runtime, semantic, options, remote_worker, cache, downloads, media_io, media_taggers, onnx_taggers,
+    haruka_tagger, models, dispatch,
 )
 
 for _part in _PARTS:

@@ -215,7 +215,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
             with patch("httpx.get", fake_get), \
                  patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"), \
-                 patch("app.ai.auto_tagger.models.tagger_worker_token", return_value=sent_token), \
+                 patch("app.ai.auto_tagger.remote_worker.tagger_worker_token", return_value=sent_token), \
                  patch("app.ai.auto_tagger.models._torch_runtime_info", return_value=torch):
                 return self.client.get("/api/auto-tags/status").json()["remote"]
 

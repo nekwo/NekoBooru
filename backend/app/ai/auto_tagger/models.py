@@ -37,7 +37,8 @@ from .media_taggers import (
 )
 from .haruka_tagger import _haruka_tagger, _read_haruka_metadata
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
-from .options import huggingface_token, load_options, semantic_model_id, tagger_worker_token
+from .options import huggingface_token, load_options, semantic_model_id
+from .remote_worker import _remote_worker_status
 from .runtime import (
     _llama_cpp_importable,
     _onnx_providers,
@@ -90,47 +91,6 @@ def worker_status() -> dict:
         ],
         "ffmpeg": check_ffmpeg_available(),
     }
-
-
-def _remote_worker_status(opts: AutoTagOptions) -> dict:
-    """Report remote-worker config and live reachability (used by the UI)."""
-    info = {
-        "enabled": bool(opts.remoteEnabled),
-        "url": opts.remoteUrl,
-        "tokenConfigured": bool(tagger_worker_token()),
-        "reachable": False,
-        "worker": None,
-        "error": None,
-    }
-    if not (opts.remoteEnabled and opts.remoteUrl):
-        return info
-    import httpx  # base dependency
-
-    try:
-        headers = {}
-        token = tagger_worker_token()
-        if token:
-            headers["X-Tagger-Token"] = token
-        response = httpx.get(
-            f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/worker-status",
-            headers=headers,
-            timeout=min(60.0, max(5.0, float(opts.remoteTimeoutSeconds))),
-        )
-        if response.status_code == 200:
-            worker = response.json()
-            info["reachable"] = True
-            info["worker"] = {
-                "torch": worker.get("torch"),
-                "onnx": worker.get("onnx"),
-                "torchDevice": worker.get("torchDevice"),
-                "models": worker.get("models"),
-                "ffmpeg": worker.get("ffmpeg"),
-            }
-        else:
-            info["error"] = f"worker_error_{response.status_code}"
-    except Exception as exc:  # noqa: BLE001
-        info["error"] = f"worker_unreachable: {exc}"
-    return info
 
 
 def status() -> dict:

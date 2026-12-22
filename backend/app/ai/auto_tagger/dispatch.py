@@ -1,12 +1,10 @@
-"""tag_media() and the per-model dispatch, remote-worker forwarding, and result merging."""
+"""tag_media(), the per-model dispatch and result merging."""
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 import tempfile
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 from ...boorus import copyrights_for_characters
@@ -38,7 +36,8 @@ from .haruka_tagger import _haruka_tagger
 from .media_taggers import _ocr_tagger, _whisper_tagger
 from .models import _tagger_for_model, runtime_available
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
-from .options import load_options, semantic_model_id, tagger_worker_token
+from .options import load_options, semantic_model_id
+from .remote_worker import _tag_media_remote
 from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, ONNX_TAGGER_MODEL_IDS
 from .semantic import (
     _add_visual_tag_hints,
@@ -133,53 +132,6 @@ def _infer_local_locked(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     except Exception as exc:  # noqa: BLE001
         logger.warning("auto tagger failed for %s: %s", path, exc)
         return AutoTagResult(enabled=True, model=_wd_tagger.name, error=str(exc))
-
-
-def _tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
-    """Forward inference to a remote GPU worker. Never raises: an unreachable
-    worker returns a soft error so the caller (e.g. upload) still succeeds."""
-    import httpx  # base dependency
-
-    url = f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/infer"
-    # The worker must run models locally; never let it bounce the request onward.
-    payload = asdict(opts)
-    payload["remoteEnabled"] = False
-    payload["remoteUrl"] = ""
-    headers = {}
-    token = tagger_worker_token()
-    if token:
-        headers["X-Tagger-Token"] = token
-    try:
-        with open(path, "rb") as fh:
-            files = {"file": (path.name, fh)}
-            data = {"options": json.dumps(payload)}
-            response = httpx.post(
-                url,
-                files=files,
-                data=data,
-                headers=headers,
-                timeout=float(opts.remoteTimeoutSeconds),
-            )
-        if response.status_code != 200:
-            detail = response.text[:200]
-            return AutoTagResult(enabled=True, model="remote", error=f"worker_error_{response.status_code}: {detail}")
-        body = response.json()
-        return AutoTagResult(
-            tags=list(body.get("tags") or []),
-            character_tags=list(body.get("characterTags") or []),
-            copyright_tags=list(body.get("copyrightTags") or []),
-            rating=dict(body.get("rating") or {}),
-            safety=body.get("safety"),
-            categories=dict(body.get("categories") or {}),
-            display_names=dict(body.get("displayNames") or {}),
-            evidence=dict(body.get("evidence") or {}),
-            model=body.get("model") or "remote",
-            enabled=bool(body.get("enabled", True)),
-            error=body.get("error"),
-        )
-    except Exception as exc:  # noqa: BLE001 - connection/timeout/parse all degrade softly
-        logger.warning("remote tagger worker unreachable at %s: %s", url, exc)
-        return AutoTagResult(enabled=True, model="remote", error=f"worker_unreachable: {exc}")
 
 
 def _tag_image(path: Path, opts: AutoTagOptions) -> AutoTagResult:
@@ -504,20 +456,3 @@ def _merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts:
         model=_wd_tagger.name,
         enabled=True,
     )
-
-
-def result_to_json(result: AutoTagResult) -> str:
-    return json.dumps({
-        "tags": result.tags,
-        "characterTags": result.character_tags,
-        "copyrightTags": result.copyright_tags,
-        "rating": result.rating,
-        "safety": result.safety,
-        "categories": result.categories,
-        "displayNames": result.display_names,
-        "evidence": result.evidence,
-        "model": result.model,
-        "enabled": result.enabled,
-        "error": result.error,
-        "durationMs": result.duration_ms,
-    })

@@ -261,7 +261,7 @@ class AutoTagResultTests(unittest.TestCase):
         older = {key: value for key, value in answer.items() if key != "displayNames"}
         for body, expected in ((answer, names), (older, {})):
             with patch("httpx.post", return_value=httpx.Response(200, json=body)), \
-                 patch("app.ai.auto_tagger.dispatch.tagger_worker_token", return_value=None):
+                 patch("app.ai.auto_tagger.remote_worker.tagger_worker_token", return_value=None):
                 result = tag_media(Path(__file__), opts)
             self.assertEqual((result.character_tags, result.display_names), (list(names), expected))
 
