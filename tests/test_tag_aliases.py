@@ -146,6 +146,12 @@ class TagAliasMergeTests(unittest.TestCase):
         self.assertIn("honoka_doa", later["tags"])
         self.assertNotIn("honoka_dead_or_alive", later["tags"])
 
+    def test_typing_an_alias_does_not_rename_what_its_target_shows(self):
+        self._post(["typed_target"])
+        self.client.post("/api/tag-aliases", json={"alias": "typed_(old_name)", "target": "typed_target"})
+        self._post(["typed_(old_name)"])
+        self.assertEqual(self._tag("typed_target")["displayName"], "typed target")
+
     def test_aliasing_to_a_missing_tag_renames_it(self):
         self._post(["kasumi_(dead_or_alive)"], {"kasumi_(dead_or_alive)": "character"})
 

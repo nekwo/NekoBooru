@@ -77,7 +77,10 @@ async def process_tags_for_post(
         tag_result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id == owner_id))
         tag = tag_result.scalars().first()
 
-        display_name = display_names.get(tag_name) or qualified_display_name(raw_name)
+        display_name = display_names.get(tag_name)
+        # An alias's own spelling says nothing about the tag it stands for.
+        if not display_name and normalize_tag(raw_name) == tag_name:
+            display_name = qualified_display_name(raw_name)
         if not tag:
             tag = Tag(owner_id=owner_id, name=tag_name, category_id=category_id, display_name=display_name)
             db.add(tag)
