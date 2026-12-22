@@ -46,8 +46,6 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
         self.client.put("/api/settings/booru-search", json={"enabled": True})
         self.addCleanup(self.client.put, "/api/settings/booru-search", json={"enabled": False})
         self.assertEqual(theirs.get("/api/auth/me").json()["may"], {**everything, "addToServerLibrary": False})
-        # An admin may always add to it.
-        self.assertTrue(self.client.get("/api/auth/me").json()["may"]["addToServerLibrary"])
         self._allow(user_id, browseBoorus=False)
         me = theirs.get("/api/auth/me").json()
         self.assertEqual((me["may"]["browseBoorus"], me["canBrowseBoorus"], me["may"]["useAi"]), (False, False, True))

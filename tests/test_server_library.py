@@ -23,6 +23,9 @@ class ServerLibraryTests(ServerLibraryTestCase):
 
         me = self.ann.get("/api/auth/me").json()
         self.assertEqual((me["serverLibrary"]["name"], me["sharedWithMe"]), ("gallery", ["gallery"]))
+        for person, may_add in ((self.ann, False), (self.client, True), (self.gallery, True)):
+            me = person.get("/api/auth/me").json()
+            self.assertEqual((me["serverLibrary"]["mayAdd"], me["may"]["addToServerLibrary"]), (may_add, may_add))
         for library in ("", "server", "user:gallery"):
             listed = self.ann.get("/api/posts", params={"library": library, "limit": 500}).json()["results"]
             ids = [post["id"] for post in listed]

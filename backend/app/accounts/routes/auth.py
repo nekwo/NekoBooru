@@ -169,8 +169,8 @@ async def list_directory(current_user: User = Depends(get_current_user), db: Asy
 @router.get("/me")
 async def me(request: Request):
     def describe(db: DbSession, user: User) -> dict:
-        may = what_it_may(user)
         server = read_server_library(db)
+        may = what_it_may(user, server)
         return {
             **user.to_dict(),
             "sharedWithMe": shared_with_me(db, user),

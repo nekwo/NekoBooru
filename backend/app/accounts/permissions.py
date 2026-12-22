@@ -9,6 +9,7 @@ from .booru_access import booru_search_allowed, refuse_boorus
 from .current_user import get_current_user
 from .lookup_db import in_lookup_session
 from .refusals import NotAllowed
+from .server_library import ServerLibrary
 
 BROWSE_BOORUS, DOWNLOAD_LINKS, USE_AI = "browseBoorus", "downloadLinks", "useAi"
 ADD_TO_SERVER_LIBRARY = "addToServerLibrary"
@@ -22,7 +23,6 @@ _COLUMNS = {
 _REFUSALS = {
     DOWNLOAD_LINKS: "An admin has not allowed this account to have the server download links.",
     USE_AI: "An admin has not allowed this account to use the AI.",
-    ADD_TO_SERVER_LIBRARY: "An admin has not allowed this account to add to the server library.",
 }
 
 
@@ -31,13 +31,12 @@ def ticks(user: User) -> dict[str, bool]:
     return {tick: bool(getattr(user, column.key)) for tick, column in _COLUMNS.items()}
 
 
-def what_it_may(user: User) -> dict[str, bool]:
+def what_it_may(user: User, server: ServerLibrary | None) -> dict[str, bool]:
     """The ticks as they work out for this account, the server's own switches included."""
-    set_ones = ticks(user)
     return {
-        **set_ones,
+        **ticks(user),
         BROWSE_BOORUS: booru_search_allowed(user),
-        ADD_TO_SERVER_LIBRARY: user.is_admin or set_ones[ADD_TO_SERVER_LIBRARY],
+        ADD_TO_SERVER_LIBRARY: server is not None and server.may_add(user),
     }
 
 
