@@ -1,3 +1,4 @@
+import operator
 import re
 from dataclasses import dataclass
 from enum import Enum
@@ -47,6 +48,8 @@ FILTER_KEYS = {
 _BARE_HASH_RE = re.compile(r"^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$")
 _HASH_PREFIX_RE = re.compile(r"^[0-9a-fA-F]{8,64}$")
 
+_COMPARISONS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "=": operator.eq}
+
 
 def _is_filter_key(key: str) -> bool:
     return key.lower() in FILTER_KEYS
@@ -57,20 +60,8 @@ def _parse_filter(part: str, token_type: TokenType) -> Token | None:
     if not key or not _is_filter_key(key):
         return None
 
-    op = "="
-    if value.startswith(">="):
-        op = ">="
-        value = value[2:]
-    elif value.startswith("<="):
-        op = "<="
-        value = value[2:]
-    elif value.startswith(">"):
-        op = ">"
-        value = value[1:]
-    elif value.startswith("<"):
-        op = "<"
-        value = value[1:]
-    return Token(token_type, value, filter_key=key.lower(), filter_op=op)
+    op = next((op for op in (">=", "<=", ">", "<") if value.startswith(op)), None)
+    return Token(token_type, value[len(op or ""):], filter_key=key.lower(), filter_op=op or "=")
 
 
 def tokenize(query: str) -> list[Token]:
@@ -78,21 +69,14 @@ def tokenize(query: str) -> list[Token]:
     tokens = []
     parts = query.split()
 
-    i = 0
-    while i < len(parts):
-        part = parts[i]
-
+    for i, part in enumerate(parts):
         # Check for OR operator
         if part.upper() == "OR" and i > 0 and i < len(parts) - 1:
             tokens.append(Token(TokenType.OR, "OR"))
         # Check for negated filter (e.g., -safety:unsafe)
         elif part.startswith("-") and ":" in part[1:]:
-            negated_part = part[1:]
-            token = _parse_filter(negated_part, TokenType.NEGATED_FILTER)
-            if token:
-                tokens.append(token)
-            else:
-                tokens.append(Token(TokenType.NEGATED_TAG, part[1:]))
+            token = _parse_filter(part[1:], TokenType.NEGATED_FILTER)
+            tokens.append(token or Token(TokenType.NEGATED_TAG, part[1:]))
         # Check for negated tag
         elif part.startswith("-"):
             tokens.append(Token(TokenType.NEGATED_TAG, part[1:]))
@@ -109,8 +93,6 @@ def tokenize(query: str) -> list[Token]:
         # Regular tag
         else:
             tokens.append(Token(TokenType.TAG, part))
-
-        i += 1
 
     return tokens
 
@@ -133,9 +115,6 @@ def build_conditions(
 ) -> list:
     """Translate a search query into a list of SQLAlchemy WHERE conditions.
 
-    Shared by :func:`search_posts` and :func:`get_post_neighbors` so the gallery
-    list and the prev/next navigation always agree on which posts match.
-
     ``alias_map`` maps a normalized tag alias (e.g. "sango_pokemon") to its
     canonical target tag name (e.g. "coral_pokemon"), from :func:`_alias_target_map`.
     Without it, searching an alias someone typed instead of the tag it merges
@@ -144,7 +123,7 @@ def build_conditions(
     ``current_user_id`` scopes the ``fav:`` filter to that user's own
     favorites (each user favorites independently now), not the whole table.
     """
-    tokens = tokenize(query) if query else []
+    tokens = tokenize(query)
 
     # Track conditions. Always exclude soft-deleted posts.
     and_conditions = [Post.deleted_at.is_(None)]
@@ -192,7 +171,7 @@ def build_conditions(
 
 
 def _semantic_search_tokens(query: str) -> list[str]:
-    tokens = tokenize(query) if query else []
+    tokens = tokenize(query)
     words = []
     for token in tokens:
         if token.type == TokenType.TAG:
@@ -206,28 +185,6 @@ def _semantic_search_tokens(query: str) -> list[str]:
     if not words:
         return []
     return [word for word in words if len(word) >= 2]
-
-
-def _escape_like(value: str) -> str:
-    return (
-        str(value or "")
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-
-
-def _normalize_tag_query(value: str) -> str:
-    """Normalize a searched tag exactly the way a written tag is normalized.
-
-    Tags are stored through normalize_tag(), which flattens the booru
-    qualifier syntax: both the model's ``miyu (blue archive)`` and Danbooru's
-    ``miyu_(blue_archive)`` become ``miyu_blue_archive``. Searching used to only
-    collapse whitespace, so a name pasted from a booru — or copied out of the
-    model's own output — found nothing. Delegating keeps query and storage from
-    drifting apart again.
-    """
-    return normalize_tag(value)
 
 
 def _qualifier_fuzzy_condition(column, normalized: str):
@@ -245,17 +202,6 @@ def _qualifier_fuzzy_condition(column, normalized: str):
     return func.instr("_" + func.lower(column) + "_", f"_{normalized}_") > 0
 
 
-def _semantic_tag_name_condition(normalized: str):
-    return _qualifier_fuzzy_condition(Tag.name, normalized)
-
-
-def _tag_name_condition(value: str, alias_map: dict[str, str] | None = None):
-    normalized = _normalize_tag_query(value)
-    if not normalized:
-        return None
-    return _searched_tag_condition(normalized, alias_map)
-
-
 def _searched_tag_condition(normalized: str, alias_map: dict[str, str] | None):
     """Tags matching the searched name, plus the target of an alias it matches.
 
@@ -263,27 +209,27 @@ def _searched_tag_condition(normalized: str, alias_map: dict[str, str] | None):
     fuzzily, so the series "tensei_goblin" also finds the alias
     "eirene_tensei_goblin" of one character, which must not hide the series.
     """
-    condition = _semantic_tag_name_condition(normalized)
+    condition = _qualifier_fuzzy_condition(Tag.name, normalized)
     target = (alias_map or {}).get(normalized)
     if target and target != normalized:
-        return or_(condition, _semantic_tag_name_condition(target))
+        return or_(condition, _qualifier_fuzzy_condition(Tag.name, target))
     return condition
 
 
 def _post_has_tag_name_like(value: str, alias_map: dict[str, str] | None = None):
-    condition = _tag_name_condition(value, alias_map)
-    if condition is None:
+    normalized = normalize_tag(value)
+    if not normalized:
         return None
     # Resolve the matching tag ids first, then their posts through
     # ix_post_tags_tag_id. Written as a join, SQLite may instead walk every
     # post_tags row and test the tag condition once per row (~1 s per term).
-    tag_ids = select(Tag.id).where(condition)
+    tag_ids = select(Tag.id).where(_searched_tag_condition(normalized, alias_map))
     return Post.id.in_(select(PostTag.c.post_id).where(PostTag.c.tag_id.in_(tag_ids)))
 
 
 def _tag_token_names(tokens: list[Token]) -> set[str]:
     return {
-        _normalize_tag_query(token.value)
+        normalize_tag(token.value)
         for token in tokens
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG)
     }
@@ -391,6 +337,29 @@ async def _semantic_expansion_conditions(
     return groups
 
 
+async def _matching_conditions(
+    session: AsyncSession,
+    query: str,
+    semantic_search: bool,
+    owner_ids: list[int] | None,
+    current_user_id: int | None,
+) -> list:
+    """The WHERE conditions of a search.
+
+    Shared by :func:`search_posts` and :func:`get_post_neighbors` so the gallery
+    list and the prev/next navigation always agree on which posts match.
+    """
+    semantic = await _semantic_expansion_conditions(session, query, owner_ids) if semantic_search else []
+    if semantic:
+        conditions = [*build_conditions(_safety_filter_query(query), None, current_user_id), *semantic]
+    else:
+        alias_map = await _alias_target_map(session, _tag_token_names(tokenize(query)), owner_ids)
+        conditions = build_conditions(query, alias_map, current_user_id)
+    if owner_ids is not None:
+        conditions.append(Post.owner_id.in_(owner_ids))
+    return conditions
+
+
 async def get_post_neighbors(
     session: AsyncSession,
     post_id: int,
@@ -422,20 +391,7 @@ async def get_post_neighbors(
         return {"prev": None, "next": None}
 
     cur_id, cur_val = current[0], current[1]
-    alias_map = await _alias_target_map(
-        session, _tag_token_names(tokenize(query) if query else []), owner_ids
-    )
-    conditions = build_conditions(query, alias_map, current_user_id)
-    if semantic_search:
-        semantic_conditions = await _semantic_expansion_conditions(session, query, owner_ids)
-        if semantic_conditions:
-            conditions = [
-                Post.deleted_at.is_(None),
-                *build_conditions(_safety_filter_query(query), None, current_user_id),
-                *semantic_conditions,
-            ]
-    if owner_ids is not None:
-        conditions.append(Post.owner_id.in_(owner_ids))
+    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
     descending = sort_order != "asc"
 
     # Strictly-before / strictly-after in value, breaking ties by id.
@@ -478,36 +434,15 @@ async def search_posts(
     tags and favorites itself with two flat queries instead of hydrating
     thousands of ORM objects per page.
     """
-    stmt = select(Post)
+    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
+    total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
+
+    stmt = select(Post).where(*conditions)
     if eager_load:
         stmt = stmt.options(
             selectinload(Post.tags).selectinload(Tag.category),
             selectinload(Post.favorites),
         )
-
-    alias_map = await _alias_target_map(
-        session, _tag_token_names(tokenize(query) if query else []), owner_ids
-    )
-    all_conditions = build_conditions(query, alias_map, current_user_id)
-    if semantic_search:
-        semantic_conditions = await _semantic_expansion_conditions(session, query, owner_ids)
-        if semantic_conditions:
-            all_conditions = [
-                Post.deleted_at.is_(None),
-                *build_conditions(_safety_filter_query(query), None, current_user_id),
-                *semantic_conditions,
-            ]
-    if owner_ids is not None:
-        all_conditions.append(Post.owner_id.in_(owner_ids))
-    if all_conditions:
-        stmt = stmt.where(and_(*all_conditions))
-
-    # Get total count
-    count_stmt = select(func.count(Post.id))
-    if all_conditions:
-        count_stmt = count_stmt.where(and_(*all_conditions))
-    total_result = await session.execute(count_stmt)
-    total = total_result.scalar() or 0
 
     # Apply sorting. Break ties by id (same direction) so the order is stable and
     # matches get_post_neighbors() exactly.
@@ -529,41 +464,14 @@ async def search_posts(
 def apply_filter(token: Token, current_user_id: int | None = None):
     """Apply a filter token to the query."""
     key = token.filter_key
-    value = token.filter_value if hasattr(token, "filter_value") else token.value
-    op = token.filter_op
+    value = token.value
 
     if key == "rating" or key == "safety":
         return Post.safety == value
 
-    elif key == "width":
+    elif key in ("width", "height"):
         try:
-            val = int(value)
-            if op == ">=":
-                return Post.width >= val
-            elif op == "<=":
-                return Post.width <= val
-            elif op == ">":
-                return Post.width > val
-            elif op == "<":
-                return Post.width < val
-            else:
-                return Post.width == val
-        except ValueError:
-            return None
-
-    elif key == "height":
-        try:
-            val = int(value)
-            if op == ">=":
-                return Post.height >= val
-            elif op == "<=":
-                return Post.height <= val
-            elif op == ">":
-                return Post.height > val
-            elif op == "<":
-                return Post.height < val
-            else:
-                return Post.height == val
+            return _COMPARISONS[token.filter_op](getattr(Post, key), int(value))
         except ValueError:
             return None
 
@@ -593,29 +501,24 @@ def apply_filter(token: Token, current_user_id: int | None = None):
 
     elif key in ("hash", "md5", "sha256"):
         normalized = str(value or "").strip().lower()
-        valid = _HASH_PREFIX_RE.fullmatch(normalized)
-        if not valid:
+        if not _HASH_PREFIX_RE.fullmatch(normalized):
             # Invalid explicit filters must return no posts rather than being
             # silently ignored and exposing the entire library.
             return false()
         if key == "md5" and len(normalized) != 32:
             return false()
 
-        escaped = _escape_like(normalized)
         external_hash = or_(
-            func.lower(Post.filename).like(f"%{escaped}%", escape="\\"),
-            func.lower(func.coalesce(Post.source, "")).like(f"%{escaped}%", escape="\\"),
+            func.lower(Post.filename).like(f"%{normalized}%"),
+            func.lower(func.coalesce(Post.source, "")).like(f"%{normalized}%"),
         )
         if key == "md5":
             # NekoBooru stores content SHA-256, but booru downloads commonly
             # preserve the remote MD5 in sample_<md5>.jpg or the source URL.
             return external_hash
 
-        content_hash = func.lower(Post.sha256).like(f"{escaped}%", escape="\\")
+        content_hash = func.lower(Post.sha256).like(f"{normalized}%")
         return or_(content_hash, external_hash)
 
-    elif key == "sort":
-        # Sorting is handled separately
-        return None
-
+    # sort: is a request parameter; typed into the search it filters nothing.
     return None
