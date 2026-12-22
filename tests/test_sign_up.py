@@ -83,6 +83,20 @@ class SignUpTests(ServerTestCase):
             self.assertEqual(answers, [409] * 5 + [200] * 5 + [429] * 2)
             self.assertEqual(self.sign_up("someone-else", "198.51.100.71")[1], 200)
 
+    def test_everyone_can_read_the_terms_once_they_are_shown(self):
+        text = "Be kind.\n<b>No bold.</b>"
+        reader = self.visitor()
+
+        def shown():
+            return reader.get("/api/auth/status").json()["hasTerms"], reader.get("/api/auth/terms").json()["text"]
+
+        self.assertEqual(shown(), (False, None))
+        for enabled, seen in ((False, (False, None)), (True, (True, text))):
+            saved = self.server.put("/api/admin/terms", json={"enabled": enabled, "text": text})
+            self.assertEqual(saved.json(), {"enabled": enabled, "text": text})
+            self.assertEqual(shown(), seen)
+        self.assertEqual(reader.get("/api/admin/terms").status_code, 401)
+
     def test_only_an_admin_decides_about_it(self):
         self.let_people_sign_up("open")
         browser, *_ = self.sign_up("curious", "192.0.2.55")
@@ -90,6 +104,7 @@ class SignUpTests(ServerTestCase):
             ("GET", "/api/admin/sign-up"), ("PUT", "/api/admin/sign-up"),
             ("GET", "/api/admin/sign-up-codes"), ("POST", "/api/admin/sign-up-codes"),
             ("DELETE", "/api/admin/sign-up-codes/1"),
+            ("GET", "/api/admin/terms"), ("PUT", "/api/admin/terms"),
         ):
             self.assertEqual(browser.request(method, path, json={"mode": "open"}).status_code, 403, path)
 

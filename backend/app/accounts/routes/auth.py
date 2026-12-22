@@ -25,6 +25,7 @@ from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_wit
 from ..sign_in import check_own_password, check_sign_in
 from ..sign_up import sign_up_mode
 from ..storage import storage_used, storage_used_by_all
+from ..terms import terms
 from ..users import add_first_admin, has_any_user, new_user, save_new_user, set_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -93,6 +94,7 @@ async def auth_status(request: Request, db: AsyncSession = Depends(get_db)):
         "setupCodeNeeded": not has_users and setup_code_needed(request),
         "minPasswordLength": MIN_PASSWORD_LENGTH,
         "signUp": await sign_up_mode(db),
+        "hasTerms": terms() is not None,
     }
 
 

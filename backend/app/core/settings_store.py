@@ -144,6 +144,14 @@ class SettingsManager:
         """Persist how people make accounts."""
         self._store(signUp=values)
 
+    def get_terms(self) -> dict:
+        """Get the server's terms ({"enabled": bool, "text": str}; empty when unset)."""
+        return self._section("terms")
+
+    def set_terms(self, values: dict) -> None:
+        """Persist the server's terms."""
+        self._store(terms=values)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")
