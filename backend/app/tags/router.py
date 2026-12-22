@@ -3,7 +3,7 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,17 +11,15 @@ from ..core import get_db, normalize_tag, qualified_display_name
 from ..accounts import get_current_user, visible_owner_ids
 from ..boorus import (
     SourceThrottled,
-    booru_suggest_enabled,
     fetch_danbooru_aliases,
     lookup_e621_name,
     lookup_sankaku_name,
-    suggest_tags,
 )
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
 from .lookup import alias_named, category_named, tag_named
-from .search import autocomplete_match, name_contains
+from .search import autocomplete, search_tags
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -91,45 +89,7 @@ async def list_tags(
     """List tags with search and pagination, scoped to what this user can see
     (their own library plus anything shared with them)."""
     owner_ids = await visible_owner_ids(db, current_user)
-    stmt = select(Tag).options(selectinload(Tag.category)).where(Tag.owner_id.in_(owner_ids))
-
-    # Apply search filter
-    if q:
-        condition = name_contains(q)
-        if condition is not None:
-            stmt = stmt.where(condition)
-        else:
-            stmt = stmt.where(False)
-
-    # Get total count
-    count_stmt = select(func.count(Tag.id)).where(Tag.owner_id.in_(owner_ids))
-    if q:
-        condition = name_contains(q)
-        if condition is not None:
-            count_stmt = count_stmt.where(condition)
-        else:
-            count_stmt = count_stmt.where(False)
-    total_result = await db.execute(count_stmt)
-    total = total_result.scalar() or 0
-
-    # Apply sorting
-    if sort == "usage":
-        order_col = Tag.usage_count
-    elif sort == "name":
-        order_col = Tag.name
-    else:
-        order_col = Tag.created_at
-
-    if order == "asc":
-        stmt = stmt.order_by(order_col.asc())
-    else:
-        stmt = stmt.order_by(order_col.desc())
-
-    # Apply pagination
-    stmt = stmt.offset((page - 1) * limit).limit(limit)
-
-    result = await db.execute(stmt)
-    tags = list(result.scalars().all())
+    tags, total = await search_tags(db, owner_ids, q, page, limit, sort, order)
 
     return {
         "results": [t.to_dict() for t in tags],
@@ -158,45 +118,9 @@ async def autocomplete_tags(
     or with ``forceRemote``, for a field whose whole purpose is finding the
     booru's name for a tag (the Tags page's "Alias of...").
     """
-    match_condition, rank = autocomplete_match(q, name_parts=name_parts)
-    if match_condition is None:
-        return []
-
-    owner_ids = await visible_owner_ids(db, current_user)
-    stmt = (
-        select(Tag)
-        .options(selectinload(Tag.category))
-        .where(match_condition, Tag.owner_id.in_(owner_ids))
-        .order_by(rank.asc(), Tag.usage_count.desc(), Tag.name.asc())
-        .limit(limit)
+    return await autocomplete(
+        db, current_user, q, limit, name_parts=name_parts, include_remote=include_remote, force_remote=force_remote
     )
-
-    result = await db.execute(stmt)
-    tags = list(result.scalars().all())
-    rows = [t.to_dict() for t in tags]
-    if not include_remote or len(rows) >= limit:
-        return rows
-
-    if not force_remote and not booru_suggest_enabled():
-        return rows
-
-    known = {row["name"] for row in rows}
-    remote = [row for row in await suggest_tags(q, limit=limit) if row["name"] not in known]
-    if remote:
-        # Colour them from this library's own palette so a character reads as a
-        # character whether the row came from here or from Danbooru.
-        colors = {
-            category.name: category.color
-            for category in (
-                await db.execute(select(TagCategory).where(TagCategory.owner_id == current_user.id))
-            ).scalars().all()
-        }
-        for row in remote:
-            row["categoryColor"] = colors.get(row["category"], "#808080")
-    # Your own tags always rank above a remote guess, and a remote row for a tag
-    # you already have would just be a duplicate with a stranger's usage count.
-    rows.extend(remote)
-    return rows[:limit]
 
 
 @router.get("/tags/{tag_name}")

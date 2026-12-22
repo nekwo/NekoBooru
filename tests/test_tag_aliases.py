@@ -299,8 +299,8 @@ class TagAliasMergeTests(unittest.TestCase):
             "remoteCount": 12,
             "usageCount": 0,
         }
-        with patch("app.tags.router.booru_suggest_enabled", return_value=False), patch(
-            "app.tags.router.suggest_tags", AsyncMock(return_value=[remote_row])
+        with patch("app.tags.search.booru_suggest_enabled", return_value=False), patch(
+            "app.tags.search.suggest_tags", AsyncMock(return_value=[remote_row])
         ):
             gated = self.client.get("/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true"}).json()
             forced = self.client.get(
