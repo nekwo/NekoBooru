@@ -34,7 +34,7 @@
 
     <SettingItem id="shared-with-me" kind="group">
       <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
-      <p v-else class="account-line">{{ sharedWithMe.join(', ') || 'Nobody shares a library with you yet.' }}</p>
+      <p v-else class="account-line">{{ sharedNames.join(', ') || 'Nobody shares a library with you yet.' }}</p>
     </SettingItem>
   </SettingsSection>
 
@@ -110,6 +110,9 @@ const {
   formatDate,
 } = props.account
 
+const sharedNames = computed(() => sharedWithMe.value.map((name) => (
+  name === authStore.user?.serverLibrary?.name ? `${name} (server library)` : name
+)))
 const notLoaded = computed(() => (accountState.value === 'failed' ? 'Could not load this. Reload the page to try again.' : 'Loading...'))
 </script>
 
