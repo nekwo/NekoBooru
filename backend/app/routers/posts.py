@@ -11,8 +11,7 @@ from ..accounts import get_current_user, visible_owner_ids
 from ..models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
 from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
 from ..services.search import search_posts
-from ..services.tagging import process_tags_for_post as apply_tags_for_post
-from ..services.tagging import replace_tags_for_post
+from ..services.tagging import process_tags_for_post, replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
 
 router = APIRouter(prefix="/api", tags=["posts"])
@@ -225,7 +224,7 @@ async def create_post(
         # Process tags using direct inserts (avoids lazy loading issues).
         # A category the client supplied comes from the source site's own
         # taxonomy, so it outranks what the local models inferred.
-        await apply_tags_for_post(
+        await process_tags_for_post(
             db,
             post.id,
             final_tags,
@@ -269,11 +268,6 @@ async def create_post(
             temp_path.unlink(missing_ok=True)
         remove_upload_token(request.contentToken)
         raise HTTPException(status_code=500, detail=str(e))
-
-
-async def process_tags_for_post(db: AsyncSession, post_id: int, tag_names: list[str], *, owner_id: int):
-    """Process tags for a post using direct SQL inserts to avoid async issues."""
-    await apply_tags_for_post(db, post_id, tag_names, owner_id=owner_id)
 
 
 async def _serialize_post_page(db: AsyncSession, posts: list[Post], current_user_id: int) -> list[dict]:

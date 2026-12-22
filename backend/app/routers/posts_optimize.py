@@ -23,7 +23,7 @@ from ..core import async_session, calculate_md5, calculate_sha256, get_db, setti
 from ..accounts import get_current_user
 from ..models import Post, Tag, User
 from ..media import create_thumbnail, get_media_info, optimize_media_to_temp
-from ..services.tagging import process_tags_for_post as apply_tags_for_post
+from ..services.tagging import process_tags_for_post
 
 router = APIRouter()
 
@@ -504,7 +504,7 @@ async def _bulk_optimize_posts_impl(
                 )
                 db.add(new_post)
                 await db.flush()
-                await apply_tags_for_post(
+                await process_tags_for_post(
                     db, new_post.id, [tag.name for tag in (post.tags or [])], owner_id=post.owner_id
                 )
                 optimized += 1
