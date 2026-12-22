@@ -1,3 +1,4 @@
+"""What models, sources and people say about a post in words: saved, edited and searched."""
 from __future__ import annotations
 
 import hashlib
@@ -135,23 +136,6 @@ def _analysis_payloads(preview_or_result: Any, *, opts: Any | None = None, profi
         if not any([semantic_tags, summary, rationale, raw_output]):
             continue
 
-        search_text = _clean_text(
-            " ".join(
-                part
-                for part in [
-                    model_name,
-                    model_id,
-                    profile or "default",
-                    safety or "",
-                    " ".join(semantic_tags),
-                    summary,
-                    rationale,
-                    raw_output,
-                ]
-                if part
-            ),
-            limit=20000,
-        )
         payloads.append(
             {
                 "model_id": model_id or "qwen",
@@ -165,7 +149,6 @@ def _analysis_payloads(preview_or_result: Any, *, opts: Any | None = None, profi
                 "safety": safety,
                 "raw_output": raw_output,
                 "evidence": evidence,
-                "search_text": search_text,
                 "duration_ms": int(item.get("durationMs") or evidence.get("durationMs") or 0),
             }
         )
@@ -193,6 +176,22 @@ async def _sync_fts_row(db: AsyncSession, analysis: PostAiAnalysis) -> None:
         pass
 
 
+async def _analysis_row(db: AsyncSession, post_id: int, model_id: str, profile: str) -> PostAiAnalysis:
+    """The post's saved row for this model and profile, or a new one."""
+    result = await db.execute(
+        select(PostAiAnalysis).where(
+            PostAiAnalysis.post_id == post_id,
+            PostAiAnalysis.model_id == model_id,
+            PostAiAnalysis.profile == profile,
+        )
+    )
+    analysis = result.scalars().first()
+    if not analysis:
+        analysis = PostAiAnalysis(post_id=post_id, model_id=model_id, profile=profile)
+        db.add(analysis)
+    return analysis
+
+
 async def save_analysis_from_result(
     db: AsyncSession,
     post_id: int,
@@ -203,21 +202,7 @@ async def save_analysis_from_result(
 ) -> list[PostAiAnalysis]:
     saved = []
     for payload in _analysis_payloads(preview_or_result, opts=opts, profile=profile):
-        result = await db.execute(
-            select(PostAiAnalysis).where(
-                PostAiAnalysis.post_id == post_id,
-                PostAiAnalysis.model_id == payload["model_id"],
-                PostAiAnalysis.profile == payload["profile"],
-            )
-        )
-        analysis = result.scalars().first()
-        if not analysis:
-            analysis = PostAiAnalysis(
-                post_id=post_id,
-                model_id=payload["model_id"],
-                profile=payload["profile"],
-            )
-            db.add(analysis)
+        analysis = await _analysis_row(db, post_id, payload["model_id"], payload["profile"])
         analysis.model_name = payload["model_name"]
         analysis.prompt_hash = payload["prompt_hash"]
         analysis.prompt = payload["prompt"]
@@ -227,7 +212,7 @@ async def save_analysis_from_result(
         analysis.safety = payload["safety"]
         analysis.raw_output = payload["raw_output"]
         analysis.evidence_json = json.dumps(payload["evidence"], ensure_ascii=False)
-        analysis.search_text = payload["search_text"]
+        analysis.search_text = _analysis_search_text(analysis)
         analysis.duration_ms = payload["duration_ms"]
         analysis.updated_at = datetime.utcnow()
         await db.flush()
@@ -303,17 +288,7 @@ async def set_manual_description(
     cleaned = _clean_text(description, limit=4000)
     if not cleaned:
         return None
-    result = await db.execute(
-        select(PostAiAnalysis).where(
-            PostAiAnalysis.post_id == post_id,
-            PostAiAnalysis.model_id == MANUAL_MODEL_ID,
-            PostAiAnalysis.profile == profile,
-        )
-    )
-    analysis = result.scalars().first()
-    if not analysis:
-        analysis = PostAiAnalysis(post_id=post_id, model_id=MANUAL_MODEL_ID, profile=profile)
-        db.add(analysis)
+    analysis = await _analysis_row(db, post_id, MANUAL_MODEL_ID, profile)
     analysis.model_name = model_name
     analysis.summary = cleaned
     analysis.rationale = cleaned
