@@ -12,7 +12,7 @@ from .options import tagger_worker_token
 logger = logging.getLogger(__package__)
 
 
-def _remote_worker_status(opts: AutoTagOptions) -> dict:
+def remote_worker_status(opts: AutoTagOptions) -> dict:
     """Report remote-worker config and live reachability (used by the UI)."""
     info = {
         "enabled": bool(opts.remoteEnabled),
@@ -53,7 +53,7 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
     return info
 
 
-def _tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
+def tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     """Forward inference to a remote GPU worker. Never raises: an unreachable
     worker returns a soft error so the caller (e.g. upload) still succeeds."""
     import httpx  # base dependency

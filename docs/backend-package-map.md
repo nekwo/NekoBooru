@@ -89,8 +89,11 @@ A package's `__all__` is the list of what others may use. Routers are not on it:
 `main.py` imports them, directly from their module, so that a light import does not
 load every route.
 
-`auto_tagger` keeps its own `__init__`, which holds state its parts and the tests
-rely on. The `ai` door is a separate, explicit list.
+`ai` is the one package with sub-modules that have doors of their own, because one
+job there has many moving parts: `auto_tagger` (a file in, its tags and rating out),
+and inside it `local_models` (what this machine can run and download) and `taggers`
+(one class per model). `auto_tagger/sensitivity.py` is the only place a safety rating
+is decided. The order of the parts is in `auto_tagger/__init__.py`.
 
 Every file enters a library through `library/posts.py`: `create_post` for a new post,
 `replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its

@@ -194,7 +194,7 @@ def preflight_error(opts: AutoTagOptions) -> str | None:
 
 
 def _no_model_output(result) -> bool:
-    # _combine_results only sets error when no model produced a tag, so an
+    # combine_results only sets error when no model produced a tag, so an
     # error with no rating or safety verdict means nothing actually ran.
     return bool(result.error) and result.error not in _SKIP_ERRORS and not result.rating and not result.safety
 

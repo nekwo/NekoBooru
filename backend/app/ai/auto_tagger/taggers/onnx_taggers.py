@@ -2,25 +2,25 @@
 from __future__ import annotations
 
 import csv
+import gc
 import json
 import threading
-import gc
 from pathlib import Path
 
 from PIL import Image
 
-from .cache import _hf_cache_dir, model_cache_status
-from .core import (
-    AutoTagOptions,
-    AutoTagResult,
+from ..core import AutoTagOptions, AutoTagResult
+from ..local_models import create_onnx_session, hf_cache_dir, model_cache_status
+from ..options import huggingface_token
+from ..registry import (
     CAMIE_METADATA_FILE,
     CL_IMAGE_SIZE,
     CL_MIN_THRESHOLD,
     CL_MODEL_VERSION,
     MODEL_REGISTRY,
-    safety_from_rating,
     WD_MODEL_ID,
 )
+from ..sensitivity import safety_from_rating
 from .onnx_inputs import (
     _cached_file,
     _cached_file_by_suffix,
@@ -36,8 +36,6 @@ from .onnx_inputs import (
     _source_rgb,
     _TagVocabulary,
 )
-from .options import huggingface_token
-from .runtime import _create_onnx_session
 
 
 class OnnxTagger:
@@ -95,7 +93,7 @@ class OnnxTagger:
             return True
 
     def _open_session(self, ort, model_path: str) -> None:
-        self._session = _create_onnx_session(ort, model_path)
+        self._session = create_onnx_session(ort, model_path)
         self.providers = list(self._session.get_providers())
 
     def _vocabulary(self) -> _TagVocabulary:
@@ -183,16 +181,16 @@ class WdTagger(OnnxTagger):
         # The network is only used when a file is genuinely missing.
         try:
             model_path = hf_hub_download(
-                WD_MODEL_ID, "model.onnx", token=token, cache_dir=_hf_cache_dir(), local_files_only=True
+                WD_MODEL_ID, "model.onnx", token=token, cache_dir=hf_cache_dir(), local_files_only=True
             )
             tags_path = hf_hub_download(
-                WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=_hf_cache_dir(), local_files_only=True
+                WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=hf_cache_dir(), local_files_only=True
             )
         except Exception:  # noqa: BLE001 - not cached yet: download as before
-            model_path = hf_hub_download(WD_MODEL_ID, "model.onnx", token=token, cache_dir=_hf_cache_dir())
+            model_path = hf_hub_download(WD_MODEL_ID, "model.onnx", token=token, cache_dir=hf_cache_dir())
             if progress:
                 progress("resolve_tags", 22, "Resolving tag metadata")
-            tags_path = hf_hub_download(WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=_hf_cache_dir())
+            tags_path = hf_hub_download(WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=hf_cache_dir())
         if progress:
             progress("load_weights", 35, "Loading ONNX weights into memory")
         self._open_session(ort, model_path)
@@ -404,7 +402,7 @@ class ClTagger(OnnxTagger):
         return result
 
 
-_wd_tagger = WdTagger()
+wd_tagger = WdTagger()
 _pixai_tagger = PixAiTagger()
 _camie_tagger = CamieTagger()
 _cl_tagger = ClTagger()

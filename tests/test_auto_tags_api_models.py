@@ -93,6 +93,8 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         tagging_done, done_first = threading.Event(), []
 
         class FakeTagger:
+            providers = ()
+
             def is_loaded(self):
                 return False
 
@@ -100,11 +102,11 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 done_first.append(tagging_done.is_set())
                 return True
 
-        fake, real = FakeTagger(), auto_tagger.models._tagger_for_model
-        with patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
+        fake, real = FakeTagger(), auto_tagger.loading.tagger_for_model
+        with patch.object(auto_tagger.loading, "tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
             for method, path in (("POST", "models/camie/unload"), ("DELETE", "models/camie")):
                 tagging_done.clear()
-                auto_tagger._gpu_work_lock.acquire()
+                auto_tagger.local_models.runtime.gpu_work_lock.acquire()
                 with ThreadPoolExecutor(2) as pool:
                     asked = pool.submit(self.client.request, method, f"/api/auto-tags/{path}")
                     try:
@@ -113,7 +115,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                         self.assertEqual(other.result(timeout=3).status_code, 200)
                     finally:
                         tagging_done.set()
-                        auto_tagger._gpu_work_lock.release()
+                        auto_tagger.local_models.runtime.gpu_work_lock.release()
                     self.assertEqual(asked.result(timeout=10).status_code, 200)
         self.assertEqual(done_first, [True, True])
 
@@ -216,7 +218,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             with patch("httpx.get", fake_get), \
                  patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"), \
                  patch("app.ai.auto_tagger.remote_worker.tagger_worker_token", return_value=sent_token), \
-                 patch("app.ai.auto_tagger.models._torch_runtime_info", return_value=torch):
+                 patch("app.ai.auto_tagger.loading.torch_runtime_info", return_value=torch):
                 return self.client.get("/api/auto-tags/status").json()["remote"]
 
         with patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"):
@@ -281,7 +283,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(by_id["qwen_gguf_q8"]["quantization"], "Q8_0")
 
     def test_model_registry_is_served_once_for_every_surface(self):
-        from app.ai.auto_tagger import MODEL_REGISTRY, AutoTagOptions
+        from app.ai.auto_tagger import AutoTagOptions, MODEL_REGISTRY
 
         response = self.client.get("/api/auto-tags/registry")
         self.assertEqual(response.status_code, 200, response.text)
@@ -340,9 +342,9 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         from app.ai import auto_tagger
 
         now = time.time()
-        with auto_tagger._download_lock:
-            previous_job = auto_tagger._download_job
-            auto_tagger._download_job = {
+        with auto_tagger.local_models.downloads._download_lock:
+            previous_job = auto_tagger.local_models.downloads._download_job
+            auto_tagger.local_models.downloads._download_job = {
                 "id": "job-cancel",
                 "status": "running",
                 "cancelRequested": False,
@@ -380,20 +382,22 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(cancelled["models"]["whisper"]["status"], "cancelled")
             self.assertEqual(self.client.get("/api/auto-tags/models/download-job").json()["status"], "cancelled")
         finally:
-            with auto_tagger._download_lock:
-                auto_tagger._download_job = previous_job
+            with auto_tagger.local_models.downloads._download_lock:
+                auto_tagger.local_models.downloads._download_job = previous_job
 
     def test_model_files_are_not_deleted_until_a_cancelled_download_has_stopped(self):
         from app.ai import auto_tagger
 
         stopping = {"id": "job", "status": "cancelling", "cancelRequested": True, "models": {"ocr": {"status": "cancelling"}}}
-        with patch.object(auto_tagger, "_download_job", stopping):
+        with patch.object(auto_tagger.local_models.downloads, "_download_job", stopping):
             self.assertEqual(self.client.delete("/api/auto-tags/models/ocr").status_code, 409)
 
     def test_a_model_can_be_loaded_and_unloaded(self):
         from app.ai import auto_tagger
 
         class FakeTagger:
+            providers = ()
+
             loaded = False
 
             def is_loaded(self):
@@ -406,8 +410,8 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 self.loaded = False
                 return True
 
-        fake, real = FakeTagger(), auto_tagger.models._tagger_for_model
-        with patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
+        fake, real = FakeTagger(), auto_tagger.loading.tagger_for_model
+        with patch.object(auto_tagger.loading, "tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
             self.assertEqual(self.client.post("/api/auto-tags/models/camie/load").status_code, 200)
             for _ in range(100):
                 job = self.client.get("/api/auto-tags/models/load-job").json()

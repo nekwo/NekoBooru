@@ -8,24 +8,21 @@ import time
 import uuid
 from importlib.util import find_spec
 
-from .. import auto_tagger as _at, runtime_installer
+from ... import runtime_installer
+from ..options import huggingface_token, load_options, semantic_model_id
+from ..registry import MODEL_REGISTRY
 from .cache import (
     _expected_download_total,
-    _hf_cache_dir,
+    hf_cache_dir,
     _local_file_download_progress,
-    _qwen_gguf_dir,
     model_cache_status,
+    qwen_gguf_dir,
 )
-from .core import MODEL_REGISTRY
-from .options import huggingface_token, load_options, semantic_model_id
-from .runtime import _llama_cpp_importable
+from .runtime import llama_cpp_importable
 
 logger = logging.getLogger(__package__)
-
-
+_download_job: dict | None = None
 _download_lock = threading.Lock()
-
-
 _DOWNLOAD_ACTIVE_STATUSES = {"queued", "running", "cancelling"}
 _DOWNLOAD_TERMINAL_STATUSES = {"completed", "failed", "cancelled", "skipped"}
 
@@ -104,7 +101,7 @@ class _ProgressTqdm:
         if not self._job_id or not self._model_id:
             return
         with _download_lock:
-            job = _at._download_job
+            job = _download_job
             if not job or job.get("id") != self._job_id:
                 return
             if job.get("cancelRequested") or job.get("status") == "cancelling":
@@ -135,23 +132,28 @@ def _active_model_id() -> str | None:
     return _download_context.get("model_id")
 
 
+def is_downloading() -> bool:
+    with _download_lock:
+        return bool(_download_job) and _download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES
+
+
 def current_download_job() -> dict | None:
     with _download_lock:
         _reconcile_download_job_locked()
-        return json.loads(json.dumps(_at._download_job)) if _at._download_job else None
+        return json.loads(json.dumps(_download_job)) if _download_job else None
 
 
 def cancel_model_download() -> dict:
     with _download_lock:
-        if not _at._download_job or _at._download_job.get("status") not in _DOWNLOAD_ACTIVE_STATUSES:
+        if not _download_job or _download_job.get("status") not in _DOWNLOAD_ACTIVE_STATUSES:
             raise RuntimeError("No active model download is running")
         _refresh_download_row_progress_locked()
-        _at._download_job["status"] = "cancelling"
-        _at._download_job["cancelRequested"] = True
-        _at._download_job["cancelRequestedAt"] = time.time()
-        _at._download_job["updatedAt"] = time.time()
+        _download_job["status"] = "cancelling"
+        _download_job["cancelRequested"] = True
+        _download_job["cancelRequestedAt"] = time.time()
+        _download_job["updatedAt"] = time.time()
         has_active_download = False
-        for row in _at._download_job.get("models", {}).values():
+        for row in _download_job.get("models", {}).values():
             if row.get("status") == "running":
                 row["status"] = "cancelling"
                 row["current"] = "Cancelling download"
@@ -163,14 +165,14 @@ def cancel_model_download() -> dict:
                 row["updatedAt"] = time.time()
         if not has_active_download:
             _mark_download_job_cancelled_locked()
-        return json.loads(json.dumps(_at._download_job))
+        return json.loads(json.dumps(_download_job))
 
 
 def _refresh_download_row_progress_locked() -> None:
-    if not _at._download_job:
+    if not _download_job:
         return
-    for model_id in list(_at._download_job.get("modelIds") or []):
-        row = _at._download_job.get("models", {}).get(model_id)
+    for model_id in list(_download_job.get("modelIds") or []):
+        row = _download_job.get("models", {}).get(model_id)
         if not row or row.get("status") in _DOWNLOAD_TERMINAL_STATUSES:
             continue
         downloaded, total = _local_file_download_progress(model_id)
@@ -180,20 +182,20 @@ def _refresh_download_row_progress_locked() -> None:
             row["bytesDownloaded"] = max(previous, downloaded)
             if downloaded > previous:
                 row["updatedAt"] = time.time()
-                _at._download_job["updatedAt"] = time.time()
+                _download_job["updatedAt"] = time.time()
             if row.get("status") == "running":
                 row["current"] = "Downloading local model files"
 
 
 def _reconcile_download_job_locked() -> None:
-    if not _at._download_job or _at._download_job.get("status") not in _DOWNLOAD_ACTIVE_STATUSES:
+    if not _download_job or _download_job.get("status") not in _DOWNLOAD_ACTIVE_STATUSES:
         return
 
     _refresh_download_row_progress_locked()
 
-    if _at._download_job.get("cancelRequested"):
+    if _download_job.get("cancelRequested"):
         has_active_download = False
-        for row in _at._download_job.get("models", {}).values():
+        for row in _download_job.get("models", {}).values():
             status = row.get("status")
             if status == "queued":
                 row["status"] = "cancelled"
@@ -206,8 +208,8 @@ def _reconcile_download_job_locked() -> None:
         return
 
     changed = False
-    for model_id in list(_at._download_job.get("modelIds") or []):
-        row = _at._download_job["models"].get(model_id)
+    for model_id in list(_download_job.get("modelIds") or []):
+        row = _download_job["models"].get(model_id)
         if not row or row.get("status") in _DOWNLOAD_TERMINAL_STATUSES:
             continue
         try:
@@ -225,19 +227,20 @@ def _reconcile_download_job_locked() -> None:
 
     if changed:
         _count_finished_downloads_locked()
-        failed = _at._download_job["failed"]
-        if _at._download_job["completed"] + failed >= int(_at._download_job.get("total") or 0):
-            _at._download_job["status"] = "failed" if failed else "completed"
+        failed = _download_job["failed"]
+        if _download_job["completed"] + failed >= int(_download_job.get("total") or 0):
+            _download_job["status"] = "failed" if failed else "completed"
 
 
 def _count_finished_downloads_locked() -> None:
-    statuses = [row.get("status") for row in _at._download_job["models"].values()]
-    _at._download_job["completed"] = statuses.count("completed")
-    _at._download_job["failed"] = statuses.count("failed")
-    _at._download_job["updatedAt"] = time.time()
+    statuses = [row.get("status") for row in _download_job["models"].values()]
+    _download_job["completed"] = statuses.count("completed")
+    _download_job["failed"] = statuses.count("failed")
+    _download_job["updatedAt"] = time.time()
 
 
 def start_model_download(model_ids: list[str]) -> dict:
+    global _download_job
     if find_spec("huggingface_hub") is None:
         raise RuntimeError("huggingface_hub is not installed")
     if not model_ids:
@@ -249,19 +252,19 @@ def start_model_download(model_ids: list[str]) -> dict:
 
     with _download_lock:
         _reconcile_download_job_locked()
-        if _at._download_job and _at._download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES:
+        if _download_job and _download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES:
             # Queue onto the running job rather than rejecting: the user should
             # be able to line several models up and walk away.
-            if _at._download_job.get("cancelRequested"):
+            if _download_job.get("cancelRequested"):
                 raise RuntimeError("The current model download is being cancelled")
             added = _enqueue_download_models_locked(model_ids)
-            snapshot = json.loads(json.dumps(_at._download_job))
+            snapshot = json.loads(json.dumps(_download_job))
             if runtime_job:
                 snapshot["runtimeInstallJob"] = runtime_job
             snapshot["queued"] = added
             return snapshot
         job_id = str(uuid.uuid4())
-        _at._download_job = {
+        _download_job = {
             "id": job_id,
             "status": "queued",
             "cancelRequested": False,
@@ -274,7 +277,7 @@ def start_model_download(model_ids: list[str]) -> dict:
             "updatedAt": time.time(),
             "models": {model_id: _new_download_row(model_id) for model_id in model_ids},
         }
-        snapshot = json.loads(json.dumps(_at._download_job))
+        snapshot = json.loads(json.dumps(_download_job))
     if runtime_job:
         snapshot["runtimeInstallJob"] = runtime_job
 
@@ -299,21 +302,21 @@ def _new_download_row(model_id: str) -> dict:
 
 def _enqueue_download_models_locked(model_ids: list[str]) -> list[str]:
     """Add models to the running download job. Caller holds _download_lock."""
-    if not _at._download_job:
+    if not _download_job:
         return []
     added: list[str] = []
     for model_id in model_ids:
-        row = _at._download_job["models"].get(model_id)
+        row = _download_job["models"].get(model_id)
         # Re-queue anything that is not already done or in flight, so retrying a
         # failed model is just another download click.
         if row and row.get("status") in {"queued", "running", "completed"}:
             continue
-        _at._download_job["models"][model_id] = _new_download_row(model_id)
-        if model_id not in _at._download_job["modelIds"]:
-            _at._download_job["modelIds"].append(model_id)
+        _download_job["models"][model_id] = _new_download_row(model_id)
+        if model_id not in _download_job["modelIds"]:
+            _download_job["modelIds"].append(model_id)
         added.append(model_id)
     if added:
-        _at._download_job["total"] = len(_at._download_job["modelIds"])
+        _download_job["total"] = len(_download_job["modelIds"])
         _count_finished_downloads_locked()
     return added
 
@@ -321,7 +324,7 @@ def _enqueue_download_models_locked(model_ids: list[str]) -> list[str]:
 def _ensure_download_runtime(model_ids: list[str]) -> dict | None:
     if not any(model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} for model_id in model_ids):
         return None
-    if _llama_cpp_importable():
+    if llama_cpp_importable():
         return None
     try:
         return runtime_installer.start_llama_cpp_install()
@@ -348,24 +351,24 @@ def _run_model_download_job(job_id: str) -> None:
     from huggingface_hub import snapshot_download  # type: ignore
 
     with _download_lock:
-        if _at._download_job and _at._download_job.get("id") == job_id:
-            _at._download_job["status"] = "running"
-            _at._download_job["updatedAt"] = time.time()
+        if _download_job and _download_job.get("id") == job_id:
+            _download_job["status"] = "running"
+            _download_job["updatedAt"] = time.time()
 
     # Re-read the pending list every pass: start_model_download() can append
     # more models while this job is already running.
     while True:
         with _download_lock:
-            if not _at._download_job or _at._download_job.get("id") != job_id:
+            if not _download_job or _download_job.get("id") != job_id:
                 return
-            if _at._download_job.get("cancelRequested"):
+            if _download_job.get("cancelRequested"):
                 _mark_download_job_cancelled_locked()
                 return
             model_id = next(
                 (
                     candidate
-                    for candidate in _at._download_job["modelIds"]
-                    if _at._download_job["models"].get(candidate, {}).get("status") == "queued"
+                    for candidate in _download_job["modelIds"]
+                    if _download_job["models"].get(candidate, {}).get("status") == "queued"
                 ),
                 None,
             )
@@ -373,8 +376,8 @@ def _run_model_download_job(job_id: str) -> None:
                 # Finish under the same lock the enqueuer uses, so a model added
                 # right now either lands in this job (and is picked up above) or
                 # sees a finished job and starts a fresh one. Never both.
-                _at._download_job["status"] = "failed" if _at._download_job["failed"] else "completed"
-                _at._download_job["updatedAt"] = time.time()
+                _download_job["status"] = "failed" if _download_job["failed"] else "completed"
+                _download_job["updatedAt"] = time.time()
                 _download_context["job_id"] = None
                 _download_context["model_id"] = None
                 return
@@ -382,13 +385,13 @@ def _run_model_download_job(job_id: str) -> None:
         _download_context["job_id"] = job_id
         _download_context["model_id"] = model_id
         with _download_lock:
-            if not _at._download_job or _at._download_job.get("id") != job_id:
+            if not _download_job or _download_job.get("id") != job_id:
                 return
-            row = _at._download_job["models"][model_id]
+            row = _download_job["models"][model_id]
             row["status"] = "running"
             row["current"] = "Starting download"
             row["updatedAt"] = time.time()
-            _at._download_job["updatedAt"] = time.time()
+            _download_job["updatedAt"] = time.time()
         try:
             kwargs = {
                 "repo_id": str(meta["repoId"]),
@@ -397,15 +400,15 @@ def _run_model_download_job(job_id: str) -> None:
                 "tqdm_class": _ProgressTqdm,
             }
             if meta.get("storage") == "local_files":
-                local_dir = _qwen_gguf_dir(model_id)
+                local_dir = qwen_gguf_dir(model_id)
                 local_dir.mkdir(parents=True, exist_ok=True)
                 kwargs["local_dir"] = str(local_dir)
                 kwargs["max_workers"] = 1
             else:
-                kwargs["cache_dir"] = _hf_cache_dir()
+                kwargs["cache_dir"] = hf_cache_dir()
             with _download_lock:
-                if _at._download_job and _at._download_job.get("id") == job_id:
-                    row = _at._download_job["models"][model_id]
+                if _download_job and _download_job.get("id") == job_id:
+                    row = _download_job["models"][model_id]
                     downloaded, total = _local_file_download_progress(model_id)
                     row["bytesDownloaded"] = max(int(row.get("bytesDownloaded") or 0), downloaded)
                     row["bytesTotal"] = max(int(row.get("bytesTotal") or 0), total)
@@ -415,10 +418,10 @@ def _run_model_download_job(job_id: str) -> None:
             snapshot_download(**kwargs)
             cache = model_cache_status(model_id)
             with _download_lock:
-                if not _at._download_job or _at._download_job.get("id") != job_id:
+                if not _download_job or _download_job.get("id") != job_id:
                     return
-                row = _at._download_job["models"][model_id]
-                if _at._download_job.get("cancelRequested"):
+                row = _download_job["models"][model_id]
+                if _download_job.get("cancelRequested"):
                     row["status"] = "cancelled"
                     row["current"] = "Cancelled"
                     row["error"] = None
@@ -433,8 +436,8 @@ def _run_model_download_job(job_id: str) -> None:
                 _count_finished_downloads_locked()
         except DownloadCancelled as exc:
             with _download_lock:
-                if _at._download_job and _at._download_job.get("id") == job_id:
-                    row = _at._download_job["models"].get(model_id)
+                if _download_job and _download_job.get("id") == job_id:
+                    row = _download_job["models"].get(model_id)
                     if row:
                         row["status"] = "cancelled"
                         row["current"] = "Cancelled"
@@ -445,9 +448,9 @@ def _run_model_download_job(job_id: str) -> None:
         except Exception as exc:  # noqa: BLE001
             logger.warning("model download failed for %s: %s", model_id, exc)
             with _download_lock:
-                if not _at._download_job or _at._download_job.get("id") != job_id:
+                if not _download_job or _download_job.get("id") != job_id:
                     return
-                row = _at._download_job["models"][model_id]
+                row = _download_job["models"][model_id]
                 row["status"] = "failed"
                 row["error"] = str(exc)
                 row["updatedAt"] = time.time()
@@ -458,12 +461,12 @@ def _run_model_download_job(job_id: str) -> None:
 
 
 def _mark_download_job_cancelled_locked(message: str = "Model download cancelled") -> None:
-    if not _at._download_job:
+    if not _download_job:
         return
-    _at._download_job["status"] = "cancelled"
-    _at._download_job["error"] = message
-    _at._download_job["updatedAt"] = time.time()
-    for row in _at._download_job.get("models", {}).values():
+    _download_job["status"] = "cancelled"
+    _download_job["error"] = message
+    _download_job["updatedAt"] = time.time()
+    for row in _download_job.get("models", {}).values():
         if row.get("status") in {"queued", "running", "cancelling"}:
             row["status"] = "cancelled"
             row["current"] = "Cancelled"

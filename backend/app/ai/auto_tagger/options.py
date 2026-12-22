@@ -3,11 +3,33 @@ from __future__ import annotations
 
 import os
 from dataclasses import asdict
+from typing import Any
 
 from ...core import settings, SettingsManager
-from .core import AutoTagOptions, QWEN_SEMANTIC_MODEL_IDS
-from .runtime import _normalize_torch_device
-from .semantic import _clean_semantic_prompt
+from .core import AutoTagOptions, DEFAULT_SEMANTIC_PROMPT, LEGACY_SEMANTIC_PROMPTS
+from .registry import QWEN_SEMANTIC_MODEL_IDS
+
+
+def normalize_torch_device(value: str | None) -> str:
+    value = str(value or "auto").lower().strip()
+    if value not in {"auto", "gpu", "cpu"}:
+        return "auto"
+    return value
+
+
+MAX_SEMANTIC_PROMPT_CHARS = 8000
+
+# Saving used to cut the default at 4,000 characters; what that stored is the default, not an edit.
+_CUT_DEFAULT_PROMPT = DEFAULT_SEMANTIC_PROMPT[:4000].strip()
+
+
+def clean_semantic_prompt(value: Any) -> str:
+    prompt = str(value or "").strip()
+    if not prompt:
+        return DEFAULT_SEMANTIC_PROMPT
+    if prompt in LEGACY_SEMANTIC_PROMPTS or prompt == _CUT_DEFAULT_PROMPT:
+        return DEFAULT_SEMANTIC_PROMPT
+    return prompt[:MAX_SEMANTIC_PROMPT_CHARS]
 
 
 def default_options() -> AutoTagOptions:
@@ -93,11 +115,11 @@ def validate_options(raw: dict) -> AutoTagOptions:
         data["mergeMode"] = "append_new"
     if data["defaultBackfillMode"] not in {"untagged", "lightly_tagged", "all", "images", "videos", "selected"}:
         data["defaultBackfillMode"] = "lightly_tagged"
-    data["torchDevice"] = _normalize_torch_device(data.get("torchDevice"))
+    data["torchDevice"] = normalize_torch_device(data.get("torchDevice"))
     data["remoteEnabled"] = bool(data.get("remoteEnabled"))
     data["remoteUrl"] = str(data.get("remoteUrl") or "").strip().rstrip("/")
     data["remoteTimeoutSeconds"] = min(1800, max(5, int(data.get("remoteTimeoutSeconds") or 120)))
-    data["semanticPrompt"] = _clean_semantic_prompt(data.get("semanticPrompt"))
+    data["semanticPrompt"] = clean_semantic_prompt(data.get("semanticPrompt"))
     data["semanticModelId"] = str(data.get("semanticModelId") or "qwen").strip()
     if data["semanticModelId"] not in QWEN_SEMANTIC_MODEL_IDS:
         data["semanticModelId"] = "qwen"

@@ -13,7 +13,8 @@ class AutoTagResultTests(unittest.TestCase):
         support.add_backend_path()
 
     def test_video_frames_are_picked_across_the_clip_or_where_the_user_pinned_one(self):
-        from app.ai.auto_tagger import AutoTagOptions, _fps_timestamps, _timestamps
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.media_io import _fps_timestamps, frame_timestamps
 
         for duration, options, expected in (
             (6.0, {"videoMaxFrames": 1}, [3.0]),
@@ -23,7 +24,7 @@ class AutoTagResultTests(unittest.TestCase):
             # Past the end clamps to the last usable frame rather than failing.
             (10.0, {"videoFrameTime": 99.0}, [9.95]),
         ):
-            self.assertEqual(_timestamps(duration, AutoTagOptions(**options)), expected, options)
+            self.assertEqual(frame_timestamps(duration, AutoTagOptions(**options)), expected, options)
         self.assertEqual(_fps_timestamps(2.0, fps=2.0, max_frames=20), [0.25, 0.75, 1.25, 1.75])
         self.assertEqual(_fps_timestamps(10.0, fps=2.0, max_frames=3), [0.25, 0.75, 1.25])
 
@@ -45,8 +46,8 @@ class AutoTagResultTests(unittest.TestCase):
         )
         with patch("app.ai.auto_tagger.dispatch.runtime_available", return_value=True), \
              patch("app.ai.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
-             patch.object(auto_tagger._wd_tagger, "tag_image", return_value=wd), \
-             patch.object(auto_tagger._camie_tagger, "tag_image", return_value=camie), \
+             patch.object(auto_tagger.taggers.onnx_taggers.wd_tagger, "tag_image", return_value=wd), \
+             patch.object(auto_tagger.taggers.tagger_for_model("camie"), "tag_image", return_value=camie), \
              patch("app.ai.auto_tagger.dispatch.copyrights_for_characters", **lookup):
             return auto_tagger.tag_media(
                 Path(path), AutoTagOptions(enabled=True, characterModelEnabled=True, booruLookupEnabled=True)
@@ -55,7 +56,7 @@ class AutoTagResultTests(unittest.TestCase):
     def test_wd_failing_keeps_what_the_other_models_found(self):
         from app.ai import auto_tagger
 
-        with patch.object(auto_tagger.dispatch, "_wd_tagger", name="wd", tag_image=Mock(side_effect=OSError("broken weights"))):
+        with patch.object(auto_tagger.dispatch, "wd_tagger", name="wd", tag_image=Mock(side_effect=OSError("broken weights"))):
             result = self._tag_with_two_models("sample.jpg", {"return_value": {}})
         self.assertEqual(result.character_tags, ["miyu_blue_archive", "c.c."])
         self.assertIn("broken weights", [model["error"] for model in result.evidence["models"]])
@@ -82,7 +83,8 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(offline.copyright_tags, ["blue_archive"])
 
     def test_safety_rating_flags_nudity_and_sex_and_needs_confidence_for_safe(self):
-        from app.ai.auto_tagger import AutoTagOptions, safety_from_rating
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.sensitivity import safety_from_rating
 
         opts = AutoTagOptions(unsafeThreshold=0.70, sketchyThreshold=0.45)
 
@@ -122,7 +124,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(promote_safety("unsafe", "safe", AutoTagOptions(applySafety=False)), "unsafe")
 
     def test_meaningful_ocr_text_filters_blank_or_junk_text(self):
-        from app.ai.auto_tagger import _meaningful_ocr_text
+        from app.ai.auto_tagger.taggers.semantic import _meaningful_ocr_text
 
         self.assertFalse(_meaningful_ocr_text(""))
         self.assertFalse(_meaningful_ocr_text(" . "))
@@ -135,7 +137,7 @@ class AutoTagResultTests(unittest.TestCase):
 
     def test_qualified_display_name_keeps_only_the_parentheses(self):
         """Every tagger vocabulary is Danbooru-shaped, so one rule covers them all."""
-        from app.ai.auto_tagger import normalize_tag, qualified_display_name
+        from app.core import normalize_tag, qualified_display_name
 
         # WD/PixAI/Camie write underscores; CL writes spaces. Same spelling.
         self.assertEqual(qualified_display_name("nami_(one_piece)"), "nami (one piece)")
@@ -155,7 +157,7 @@ class AutoTagResultTests(unittest.TestCase):
         import tempfile
 
         from app.ai import vocabulary_names
-        from app.ai.auto_tagger import CL_VOCAB_FILE
+        from app.ai.auto_tagger.registry import CL_VOCAB_FILE
 
         contents = {
             "wd": ("selected_tags.csv", "name,category\nryuujou_(kancolle),4\n1girl,0\n"),

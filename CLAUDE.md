@@ -192,32 +192,27 @@ Booru plumbing has single owners; change the rule there, not in a client:
 
 Everything lives in the [backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/) package and is exposed by [backend/app/ai/routes/auto_tags.py](backend/app/ai/routes/auto_tags.py) under `/api/auto-tags`.
 
-The package's `__init__` re-exports every name, so `from app.ai.auto_tagger import X` keeps working. A part looks up what it imported in its own globals, so a test patches the part that makes the call (`mock.patch("app.ai.auto_tagger.dispatch.runtime_available")`); patching the package path only reaches callers outside the package. State that is rebound at runtime (`_download_job`, `_load_job`, CUDA flags) lives in `__init__` and the parts read it as `_at.<name>`. Parts, in import order (each imports only earlier ones):
+Its `__init__` is its door: the names the rest of `ai` uses. Two folders inside have a door of their own, `local_models/` and `taggers/`; `tests/test_package_boundaries.py` checks all three. A part looks up what it imported in its own globals, so a test patches the part that makes the call (`mock.patch("app.ai.auto_tagger.dispatch.runtime_available")`). State that is rebound at runtime (`_download_job`, `_load_job`, CUDA flags) lives in the part that owns it. Parts, lowest first (each imports only earlier ones):
 
-- `core` — constants, `MODEL_REGISTRY`, `AutoTagOptions` / `AutoTagResult`, `_gpu_work_lock`, `normalize_tag`, `safety_from_rating`, and the UI registry (`MODEL_FLAGS`, `PROFILE_MODEL_DEFAULTS`, `model_registry_payload`)
-- `runtime` — torch / ONNX / llama.cpp detection, `ONNX_TAGGER_MODEL_IDS`, `_prepare_onnx_cuda_runtime`, `_create_onnx_session`
-- `tag_rules` — what every result goes through: tag filters, `merge_with_existing`, `promote_safety`
-- `semantic` — Qwen's prompt and reading its answer, tags out of OCR and transcript text
+- `core` — `AutoTagOptions` / `AutoTagResult`, file types, Qwen's default prompt
+- `registry` — `MODEL_REGISTRY`, model file names and sizes, `ONNX_TAGGER_MODEL_IDS`, and the UI registry (`MODEL_FLAGS`, `PROFILE_MODEL_DEFAULTS`, `model_registry_payload`)
+- `sensitivity` — the only place safe / sketchy / unsafe is decided: `safety_from_rating`, `normalize_safety_label`, combining models and video frames, `promote_safety`
+- `results` — what every result goes through: tag filters, merging models and frames, `merge_with_existing`
 - `options` — `load_options` / `validate_options`, tokens
+- `local_models/` — `runtime` (torch / ONNX / llama.cpp detection, `runtime_available`, `gpu_work_lock`, `create_onnx_session`), `cache` (`model_cache_status`, HF cache dirs, GGUF paths), `downloads` (`start_model_download`, `_download_lock`)
+- `taggers/` — `semantic` (Qwen's prompt and reading its answer, tags out of OCR and transcript text), `media_io` (video frames, audio, the pictures Qwen is shown), `onnx_inputs` (the ONNX taggers' files `_cached_file*`, vocabularies, image tensors), `media_taggers` (OCR, Whisper, Qwen, Qwen GGUF), `onnx_taggers` (the `OnnxTagger` base and WD, PixAI, Camie, CL), `haruka_tagger` (EVA02, 98k tags), `catalog` (`tagger_for_model`, `vocabulary_tags`)
 - `remote_worker` — the client side of a remote worker (its own endpoints are in [backend/app/ai/routes/worker.py](backend/app/ai/routes/worker.py))
-- `cache` — `model_cache_status`, HF cache dirs, GGUF paths
-- `downloads` — `start_model_download`, `_run_model_download_job`, `_download_lock`
-- `media_io` — video frames, audio, the pictures Qwen is shown
-- `onnx_inputs` — the ONNX taggers' files (`_cached_file*`), tag vocabularies and image tensors
-- `media_taggers` — OCR, Whisper, Qwen, Qwen GGUF taggers and singletons
-- `onnx_taggers` — the `OnnxTagger` base and the WD, PixAI, Camie, CL taggers and singletons
-- `haruka_tagger` — Haruka Tagger (EVA02, 98k tags, ONNX) and its singleton
-- `models` — `_TAGGERS`, `status`, `runtime_available`, `_onnx_runtime_info`, the load queue, `_new_load_job`, `vocabulary_tags`, unload/delete
-- `dispatch` — `tag_media`, `_optional_image_results`, `_run_optional`, `_combine_results`, video
+- `loading` — `status`, the load queue, `_new_load_job`, unload/delete
+- `dispatch` — `tag_media`, `_optional_image_results`, `_run_optional`, video
 
 **Core pieces:**
 
 - `MODEL_REGISTRY` — dict of `model_id -> metadata` (repo id, display name, download size, VRAM, required files/patterns). Drives downloads, cache status, and the Settings UI.
 - Tagger classes — `WdTagger`, `PixAiTagger`, `CamieTagger`, `OcrTagger`, `WhisperTagger`, `QwenSemanticTagger`, `QwenGgufSemanticTagger`. Each is a lazily-loading singleton (`_wd_tagger`, `_camie_tagger`, ...) with `is_loaded()` / `ensure_loaded()` / `unload()` / `_load()` and a `tag_image()` (or `read_image()` / `analyze_*()`) that returns an `AutoTagResult`.
 - `AutoTagOptions` — dataclass of every user-facing setting; persisted through `SettingsManager` and normalized by `validate_options()`. One `<model>Enabled` boolean per model (note: Camie's flag is the historically-named `characterModelEnabled`).
-- `AutoTagResult` — tags / character_tags / copyright_tags / rating / safety / categories / evidence / model / error / duration_ms. Multiple models' results are merged by `_combine_results()`.
+- `AutoTagResult` — tags / character_tags / copyright_tags / rating / safety / categories / evidence / model / error / duration_ms. Multiple models' results are merged by `combine_results()`.
 - Dispatch — `tag_media()` → `_tag_image()` / `_tag_video_with_enrichers()` → `_optional_image_results()`, which checks each `opts.<model>Enabled` flag and calls `_unavailable_model_result(model_id) or _run_optional(model_id, ...)`.
-- `_tagger_for_model(model_id)` maps ids to singletons; `runtime_available(model_id)` declares which Python packages that model needs; `_model_runtime_providers(model_id)` reports the ONNX/llama.cpp providers in use.
+- `tagger_for_model(model_id)` maps ids to singletons; `runtime_available(model_id)` declares which Python packages that model needs; `_model_runtime_providers(model_id)` reports the ONNX/llama.cpp providers in use.
 - Downloads go through the HuggingFace hub with progress jobs (`start_model_download`, `_run_model_download_job`, `model_cache_status`, `delete_model_cache`).
 - **Remote worker**: when `opts.remoteEnabled`, `tag_media()` forwards the file to another instance's `/api/auto-tags/infer` instead of running locally.
 
@@ -227,29 +222,29 @@ The package's `__init__` re-exports every name, so `from app.ai.auto_tagger impo
 
 Three separate mechanisms, easy to conflate:
 
-- `_gpu_work_lock` serializes everything that touches the GPU — `tag_media()`'s local inference, model loads, and unloads. Held **per media item**, not per job, so a queued load still gets a turn between images. Remote-worker tagging deliberately skips it (that GPU is on another machine). Lock order is always `_gpu_work_lock` → the tagger's own `_lock`; do not invert it.
+- `gpu_work_lock` serializes everything that touches the GPU — `tag_media()`'s local inference, model loads, and unloads. Held **per media item**, not per job, so a queued load still gets a turn between images. Remote-worker tagging deliberately skips it (that GPU is on another machine). Lock order is always `gpu_work_lock` → the tagger's own `_lock`; do not invert it.
 - **Downloads** are one job with a dynamic queue. `start_model_download()` appends to the running job instead of failing, and the worker re-reads the pending list each pass. The job is finalized under `_download_lock` in the same critical section that finds the queue empty — otherwise a model enqueued at that instant would be stranded in a finished job.
 - **Model loads** are a `_load_queue` drained by a single worker thread. `start_model_load()` for a second model queues it; it must never return the in-flight job for a different model, which is what used to leave the UI polling a load that would never happen.
 
 Bulk auto-tag jobs (`create_job` in [backend/app/ai/jobs.py](backend/app/ai/jobs.py)) run one at a time from their own queue, one unfinished job per account (a second gets a 409). The queue lives in the process: a restart ends what was waiting.
 
-**ONNX helper toolkit** (reuse these rather than writing new preprocessing): `_create_onnx_session`, `_onnx_input_image_size`, `_generic_onnx_image_tensor`, `_imagenet_tensor`, `_flatten_onnx_scores`, `_cached_file`, `_cached_file_by_suffix`, `_cached_tag_metadata_file`, `_read_tag_rows_from_csv`, `_read_tag_rows_from_json`, `normalize_tag`, `safety_from_rating`.
+**ONNX helper toolkit** (reuse these rather than writing new preprocessing): `create_onnx_session`, `_onnx_input_image_size`, `_generic_onnx_image_tensor`, `_imagenet_tensor`, `_flatten_onnx_scores`, `_cached_file`, `_cached_file_by_suffix`, `_cached_tag_metadata_file`, `_read_tag_rows_from_csv`, `_read_tag_rows_from_json`, `normalize_tag`, `safety_from_rating`.
 
 ### Adding a new tagger model
 
 A model id touches more places than you'd expect. Use `cl` or `pixai` (the two most recently added ONNX taggers) as the reference implementation and grep for one of them — every hit is a place you likely need a matching entry.
 
 Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
-1. `core.py`: `MODEL_REGISTRY` entry (id, name, repoId, purpose, downloadSize, vramRequirement, `allowPatterns` / `requiredFiles` / `requiredFileKinds`, plus `expectedTotalBytes` and `downloadAll: False` for large or gated repos).
-2. A tagger class + module-level singleton: for ONNX a subclass of `OnnxTagger` (`_reset`, `_load`, `_vocabulary_rows`, `tag_image`) in `onnx_taggers.py`, otherwise one in `media_taggers.py`.
+1. `registry.py`: `MODEL_REGISTRY` entry (id, name, repoId, purpose, downloadSize, vramRequirement, `allowPatterns` / `requiredFiles` / `requiredFileKinds`, plus `expectedTotalBytes` and `downloadAll: False` for large or gated repos).
+2. A tagger class + module-level singleton: for ONNX a subclass of `OnnxTagger` (`_reset`, `_load`, `_vocabulary_rows`, `tag_image`) in `taggers/onnx_taggers.py`, otherwise one in `taggers/media_taggers.py`.
 3. `core.py`: `AutoTagOptions.<model>Enabled` field (defaults to `False`).
-4. `models.py`: a `_TAGGERS` row.
-5. An ONNX model: its id in `ONNX_TAGGER_MODEL_IDS` (`runtime.py`), which covers its runtime check, providers and dispatch, and a case in `vocabulary_tags()` (`models.py`) if its vocabulary has a format of its own.
-6. Any other model: a `runtime_available()` branch, and running it in `dispatch.py`'s `_optional_image_results()` when its flag is set; add it to the `visual_enrichers` condition in `_tag_video_with_enrichers()` if it should also see sampled video frames.
-7. `models.py`: `_new_load_job()` load-time estimate.
+4. `taggers/catalog.py`: a `_TAGGERS` row.
+5. An ONNX model: its id in `ONNX_TAGGER_MODEL_IDS` (`registry.py`), which covers its runtime check, providers and dispatch, and a case in `vocabulary_tags()` (`taggers/catalog.py`) if its vocabulary has a format of its own.
+6. Any other model: a `runtime_available()` branch (`local_models/runtime.py`), and running it in `dispatch.py`'s `_optional_image_results()` when its flag is set; add it to the `visual_enrichers` condition in `_tag_video_with_enrichers()` if it should also see sampled video frames.
+7. `loading.py`: `_new_load_job()` load-time estimate.
 
 The model registry (one owner, served at `GET /api/auto-tags/registry` by `model_registry_payload()`):
-8. `core.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/composables/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload-ai-models.js) fetches the registry.
+8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/composables/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload-ai-models.js) fetches the registry.
 9. Regenerate the two copies the clients ship, which `test_model_registry_is_served_once_for_every_surface` compares with the server: [aiModelRegistry.fixture.json](frontend/src/composables/aiModelRegistry.fixture.json) (the web tests' mock) and the `/* registry:start */ ... /* registry:end */` fallback in `upload-ai-models.js` (used when the server is unreachable). Both are `json.dumps(model_registry_payload(), indent=2)`.
 10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/composables/useSettingsAiModels.js).
 11. Rebuild `frontend/dist`.

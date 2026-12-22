@@ -23,8 +23,8 @@ class AutoTagSemanticTests(unittest.TestCase):
             Image.new("RGB", (1621, 2432), (120, 60, 30)).save(large)
             Image.new("RGB", (600, 900), (120, 60, 30)).save(small)
 
-            self.assertEqual(auto_tagger._qwen_analysis_image(small, max_side=900), small)
-            analysis = auto_tagger._qwen_analysis_image(large, max_side=900)
+            self.assertEqual(auto_tagger.taggers.media_io._qwen_analysis_image(small, max_side=900), small)
+            analysis = auto_tagger.taggers.media_io._qwen_analysis_image(large, max_side=900)
             self.addCleanup(shutil.rmtree, analysis.parent, ignore_errors=True)
             self.assertNotEqual(analysis, large)
             with Image.open(analysis) as img:
@@ -32,7 +32,8 @@ class AutoTagSemanticTests(unittest.TestCase):
 
     def test_gguf_model_gets_tag_hints_without_identities_and_its_answer_is_cleaned(self):
         from PIL import Image
-        from app.ai.auto_tagger import AutoTagOptions, QwenGgufSemanticTagger
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.media_taggers import QwenGgufSemanticTagger
 
         # A model stuck in a loop: a truncated, repeating tag list.
         looping = '{"tags": [' + ", ".join(['"cow_horn"', '"cow_tail"', '"animal_ears"', '"white_horn"'] * 16)
@@ -68,7 +69,7 @@ class AutoTagSemanticTests(unittest.TestCase):
         self.assertEqual(raw["tags"], result.tags)
 
     def test_semantic_answers_are_parsed_into_tags_and_safety(self):
-        from app.ai.auto_tagger import _parse_semantic_json
+        from app.ai.auto_tagger.taggers.semantic import _parse_semantic_json
 
         for name, raw, safety, present, absent in (
             (
@@ -126,7 +127,7 @@ class AutoTagSemanticTests(unittest.TestCase):
                 self.assertFalse(absent & set(parsed["tags"]))
 
     def test_semantic_answers_lose_identity_guesses_and_frame_layout_talk(self):
-        from app.ai.auto_tagger import _sanitize_qwen_semantic_payload
+        from app.ai.auto_tagger.taggers.semantic import _sanitize_qwen_semantic_payload
 
         identities = {"visualTagHints": {"characterTags": ["tifa_lockhart"], "copyrightTags": ["final_fantasy_vii"]}}
         for name, context, tags, rationale, clean_tags, present, absent in (

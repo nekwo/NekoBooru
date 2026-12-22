@@ -1,19 +1,19 @@
 """HuggingFace cache lookup: where each model's files live and whether they are downloaded."""
 from __future__ import annotations
 
-import os
 import logging
+import os
 from importlib.util import find_spec
 from pathlib import Path
 
-from ...core import settings
-from .core import MODEL_REGISTRY, QWEN_GGUF_MMPROJ_FILE
-from .options import huggingface_token
+from ....core import settings
+from ..options import huggingface_token
+from ..registry import MODEL_REGISTRY, QWEN_GGUF_MMPROJ_FILE
 
 logger = logging.getLogger(__package__)
 
 
-def _qwen_gguf_dir(model_id: str) -> Path:
+def qwen_gguf_dir(model_id: str) -> Path:
     return settings.models_dir / "gguf" / model_id
 
 
@@ -39,7 +39,7 @@ def _local_file_download_progress(model_id: str) -> tuple[int, int]:
     if meta.get("storage") != "local_files":
         return 0, 0
 
-    root = _qwen_gguf_dir(model_id)
+    root = qwen_gguf_dir(model_id)
     required = [str(name) for name in meta.get("requiredFiles") or []]
     file_sizes = meta.get("fileSizes") or {}
     total = _expected_download_total(model_id)
@@ -68,9 +68,9 @@ def _local_file_download_progress(model_id: str) -> tuple[int, int]:
     return downloaded, total
 
 
-def _qwen_gguf_paths(model_id: str) -> tuple[Path, Path]:
+def qwen_gguf_paths(model_id: str) -> tuple[Path, Path]:
     meta = MODEL_REGISTRY[model_id]
-    root = _qwen_gguf_dir(model_id)
+    root = qwen_gguf_dir(model_id)
     files = [str(name) for name in meta.get("requiredFiles") or []]
     model_file = next((name for name in files if not name.startswith("mmproj-")), "")
     if not model_file:
@@ -83,8 +83,8 @@ def _qwen_gguf_paths(model_id: str) -> tuple[Path, Path]:
     return model_path, mmproj_path
 
 
-def _repo_cache_path(repo_id: str) -> Path:
-    return _hf_cache_dir() / f"models--{repo_id.replace('/', '--')}"
+def repo_cache_path(repo_id: str) -> Path:
+    return hf_cache_dir() / f"models--{repo_id.replace('/', '--')}"
 
 
 def _has_neko_models(hub_dir: Path) -> bool:
@@ -101,7 +101,7 @@ def _has_neko_models(hub_dir: Path) -> bool:
     return False
 
 
-def _hf_cache_dir() -> Path:
+def hf_cache_dir() -> Path:
     """Hugging Face hub cache NekoBooru reads, writes, and detects models in.
 
     Defaults to the app's models dir. Older NekoBooru versions downloaded to
@@ -123,9 +123,9 @@ def _hf_cache_dir() -> Path:
     return primary
 
 
-def _model_cache_paths(repo_id: str) -> list[Path]:
-    hub_root = _hf_cache_dir().resolve()
-    repo_cache = _repo_cache_path(repo_id).resolve()
+def model_cache_paths(repo_id: str) -> list[Path]:
+    hub_root = hf_cache_dir().resolve()
+    repo_cache = repo_cache_path(repo_id).resolve()
     paths = [repo_cache]
 
     # File-level downloads can leave repo-specific blobs or incomplete files next
@@ -158,7 +158,7 @@ def model_cache_status(model_id: str = "wd") -> dict:
         raise ValueError(f"Unknown model: {model_id}")
 
     if meta.get("storage") == "local_files":
-        root = _qwen_gguf_dir(model_id)
+        root = qwen_gguf_dir(model_id)
         files = {}
         for filename in [str(name) for name in meta.get("requiredFiles") or []]:
             path = root / filename
@@ -199,7 +199,7 @@ def model_cache_status(model_id: str = "wd") -> dict:
                     filename,
                     token=huggingface_token(),
                     local_files_only=True,
-                    cache_dir=_hf_cache_dir(),
+                    cache_dir=hf_cache_dir(),
                 )
             else:
                 if not snapshot_root:
@@ -255,7 +255,7 @@ def _snapshot_file_names(snapshot_root: Path) -> list[str]:
 
 
 def _latest_snapshot_dir(repo_id: str) -> Path | None:
-    repo_cache = _repo_cache_path(repo_id)
+    repo_cache = repo_cache_path(repo_id)
     snapshots = repo_cache / "snapshots"
     if not snapshots.exists():
         return None

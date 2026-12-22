@@ -54,10 +54,10 @@ class AutoTagRuntimeTests(unittest.TestCase):
             release.wait(timeout=10)
             return "/fake"
 
-        auto_tagger._download_job = None
+        auto_tagger.local_models.downloads._download_job = None
         try:
             # downloaded=False keeps the reconciler from completing rows early.
-            with patch("huggingface_hub.snapshot_download", fake_snapshot_download),                  patch.object(auto_tagger.downloads, "model_cache_status", return_value={"downloaded": False, "files": {}}):
+            with patch("huggingface_hub.snapshot_download", fake_snapshot_download),                  patch.object(auto_tagger.local_models.downloads, "model_cache_status", return_value={"downloaded": False, "files": {}}):
                 first = auto_tagger.start_model_download(["wd"])
                 for _ in range(100):
                     if repos:
@@ -85,7 +85,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             self.assertEqual(len(repos), 3)
         finally:
             release.set()
-            auto_tagger._download_job = None
+            auto_tagger.local_models.downloads._download_job = None
 
     def test_second_model_load_queues_instead_of_returning_the_running_job(self):
         import threading
@@ -109,11 +109,11 @@ class AutoTagRuntimeTests(unittest.TestCase):
                 return True
 
         fakes = {"wd": FakeTagger("wd"), "camie": FakeTagger("camie")}
-        auto_tagger._load_job = None
-        auto_tagger._load_queue.clear()
-        auto_tagger._load_worker = None
+        auto_tagger.loading._load_job = None
+        auto_tagger.loading._load_queue.clear()
+        auto_tagger.loading._load_worker = None
         try:
-            with patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: fakes[mid]),                  patch.object(auto_tagger.models, "_wd_tagger", fakes["wd"]):
+            with patch.object(auto_tagger.loading, "tagger_for_model", lambda mid: fakes[mid]),                  patch.object(auto_tagger.loading, "wd_tagger", fakes["wd"]):
                 auto_tagger.start_model_load("wd")
                 for _ in range(100):
                     if auto_tagger.current_model_load_job().get("modelId") == "wd":
@@ -136,8 +136,8 @@ class AutoTagRuntimeTests(unittest.TestCase):
             self.assertEqual(order, ["wd", "camie"])
         finally:
             gate.set()
-            auto_tagger._load_job = None
-            auto_tagger._load_queue.clear()
+            auto_tagger.loading._load_job = None
+            auto_tagger.loading._load_queue.clear()
 
     def test_model_load_waits_for_in_flight_inference(self):
         import threading
@@ -165,13 +165,13 @@ class AutoTagRuntimeTests(unittest.TestCase):
                 self._loaded = True
                 return True
 
-        auto_tagger._load_job = None
-        auto_tagger._load_queue.clear()
-        auto_tagger._load_worker = None
+        auto_tagger.loading._load_job = None
+        auto_tagger.loading._load_queue.clear()
+        auto_tagger.loading._load_worker = None
         try:
             # Patch the inner function: infer_local itself now takes the GPU lock.
             with patch.object(auto_tagger.dispatch, "_infer_local_locked", slow_infer), \
-                 patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: FakeTagger()):
+                 patch.object(auto_tagger.loading, "tagger_for_model", lambda mid: FakeTagger()):
                 tag_thread = threading.Thread(
                     target=auto_tagger.tag_media,
                     args=(Path("sample.png"), auto_tagger.AutoTagOptions(enabled=True)),
@@ -195,14 +195,15 @@ class AutoTagRuntimeTests(unittest.TestCase):
             self.assertEqual(events, ["infer:start", "infer:end", "load:start"])
         finally:
             finish_inference.set()
-            auto_tagger._load_job = None
-            auto_tagger._load_queue.clear()
+            auto_tagger.loading._load_job = None
+            auto_tagger.loading._load_queue.clear()
 
     def test_cl_tagger_splits_categories_and_enforces_threshold_floor(self):
         import tempfile
         from PIL import Image
         import numpy as np
-        from app.ai.auto_tagger import AutoTagOptions, ClTagger
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.onnx_taggers import ClTagger
 
         class FakeInput:
             name = "pixel_values"
@@ -255,7 +256,9 @@ class AutoTagRuntimeTests(unittest.TestCase):
         import tempfile
         from PIL import Image
         import numpy as np
-        from app.ai.auto_tagger import AutoTagOptions, HarukaTagger, _read_haruka_metadata, _TagVocabulary
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.haruka_tagger import HarukaTagger, _read_haruka_metadata
+        from app.ai.auto_tagger.taggers.onnx_inputs import _TagVocabulary
 
         class FakeSession:
             def run(self, _outputs, feed):
@@ -324,7 +327,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
     def test_cl_vocabulary_reader_handles_version_prefixed_keys(self):
         import tempfile
-        from app.ai.auto_tagger import _read_cl_vocabulary
+        from app.ai.auto_tagger.taggers.onnx_inputs import _read_cl_vocabulary
 
         payload = {
             "v2_01a/idx_to_tag": {"0": "blue_eyes", "1": "explicit", "2": "worst quality"},
@@ -349,7 +352,8 @@ class AutoTagRuntimeTests(unittest.TestCase):
         import tempfile
         from PIL import Image
         import numpy as np
-        from app.ai.auto_tagger import AutoTagOptions, PixAiTagger
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.onnx_taggers import PixAiTagger
 
         class FakeInput:
             name = "input"
@@ -391,15 +395,15 @@ class AutoTagRuntimeTests(unittest.TestCase):
             (snapshot / "config.json").write_text("{}", encoding="utf-8")
 
             with patch.dict(os.environ, {"NEKO_MODELS_DIR": str(root)}), \
-                 patch("app.ai.auto_tagger.cache.find_spec", return_value=True), \
-                 patch("app.ai.auto_tagger.cache.huggingface_token", return_value=None), \
+                 patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True), \
+                 patch("app.ai.auto_tagger.local_models.cache.huggingface_token", return_value=None), \
                  patch("huggingface_hub.hf_hub_download"):
                 status = auto_tagger.model_cache_status("whisper")
 
         self.assertTrue(status["downloaded"])
 
     def test_qwen_only_goes_on_a_gpu_with_room_for_it(self):
-        from app.ai.auto_tagger import _qwen_device_map
+        from app.ai.auto_tagger.local_models.runtime import qwen_device_map
 
         for preference, cuda, free_gb, expected in (
             ("cpu", True, 24.0, "cpu"),
@@ -409,16 +413,16 @@ class AutoTagRuntimeTests(unittest.TestCase):
             ("auto", True, 2.0, "free VRAM"),
         ):
             with self.subTest(preference=preference, cuda=cuda, free_gb=free_gb), \
-                 patch("app.ai.auto_tagger.runtime._torch_runtime_info", return_value={"cudaAvailable": cuda}), \
-                 patch("app.ai.auto_tagger.runtime._qwen_gpu_memory_info", return_value={"freeGb": free_gb}):
+                 patch("app.ai.auto_tagger.local_models.runtime.torch_runtime_info", return_value={"cudaAvailable": cuda}), \
+                 patch("app.ai.auto_tagger.local_models.runtime._qwen_gpu_memory_info", return_value={"freeGb": free_gb}):
                 if expected in ("CPU-only torch", "free VRAM"):
                     with self.assertRaisesRegex(RuntimeError, expected):
-                        _qwen_device_map(preference)
+                        qwen_device_map(preference)
                 else:
-                    self.assertEqual(_qwen_device_map(preference), expected)
+                    self.assertEqual(qwen_device_map(preference), expected)
 
     def test_onnx_session_retries_cpu_when_gpu_provider_fails(self):
-        from app.ai.auto_tagger import _create_onnx_session
+        from app.ai.auto_tagger.local_models.runtime import create_onnx_session
 
         class Session:
             def __init__(self, providers):
@@ -438,35 +442,36 @@ class AutoTagRuntimeTests(unittest.TestCase):
                     raise RuntimeError("DLL initialization routine failed")
                 return Session(providers)
 
-        session = _create_onnx_session(Ort, "model.onnx")
+        session = create_onnx_session(Ort, "model.onnx")
 
         self.assertEqual(session.providers, ["CPUExecutionProvider"])
         self.assertEqual(Ort.calls, [["CUDAExecutionProvider", "CPUExecutionProvider"], ["CPUExecutionProvider"]])
 
     def test_onnx_runtime_info_marks_import_failure_unavailable(self):
-        from app.ai.auto_tagger import _onnx_runtime_info
+        from app.ai.auto_tagger.local_models.runtime import onnx_runtime_info
 
-        with patch("app.ai.auto_tagger.models.find_spec", return_value=True), \
+        with patch("app.ai.auto_tagger.local_models.runtime.find_spec", return_value=True), \
              patch.dict("sys.modules", {"onnxruntime": None}):
-            info = _onnx_runtime_info()
+            info = onnx_runtime_info()
 
         self.assertFalse(info["available"])
         self.assertIn("error", info)
 
     def test_whisper_transcribe_uses_short_audio_window(self):
-        from app.ai.auto_tagger import AutoTagOptions, _whisper_tagger
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers.media_taggers import whisper_tagger
 
-        old_pipeline = _whisper_tagger._pipeline
-        old_loaded = _whisper_tagger._loaded
+        old_pipeline = whisper_tagger._pipeline
+        old_loaded = whisper_tagger._loaded
         pipeline = Mock(return_value={"text": "[Music] singing about a vote campaign"})
-        _whisper_tagger._pipeline = pipeline
-        _whisper_tagger._loaded = True
+        whisper_tagger._pipeline = pipeline
+        whisper_tagger._loaded = True
         try:
-            with patch("app.ai.auto_tagger.media_taggers._extract_audio", return_value=True) as extract_audio:
-                result = _whisper_tagger.transcribe_video(Path("sample.mp4"), AutoTagOptions(videoMaxDurationSeconds=900))
+            with patch("app.ai.auto_tagger.taggers.media_taggers._extract_audio", return_value=True) as extract_audio:
+                result = whisper_tagger.transcribe_video(Path("sample.mp4"), AutoTagOptions(videoMaxDurationSeconds=900))
         finally:
-            _whisper_tagger._pipeline = old_pipeline
-            _whisper_tagger._loaded = old_loaded
+            whisper_tagger._pipeline = old_pipeline
+            whisper_tagger._loaded = old_loaded
 
         extract_audio.assert_called_once()
         self.assertEqual(extract_audio.call_args.args[2], 30)
@@ -474,7 +479,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(set(result.tags), {"has_speech", "political_audio", "music", "edit"})
 
     def test_whisper_loads_from_the_downloaded_folder(self):
-        from app.ai.auto_tagger.media_taggers import WhisperTagger
+        from app.ai.auto_tagger.taggers.media_taggers import WhisperTagger
 
         hub = Mock(snapshot_download=Mock(return_value="downloaded-folder"))
 
@@ -485,7 +490,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
         tagger = WhisperTagger()
         with patch.dict("sys.modules", {"huggingface_hub": hub}), \
-             patch("app.ai.auto_tagger.media_taggers._transformers_pipeline", return_value=pipeline):
+             patch("app.ai.auto_tagger.taggers.media_taggers.transformers_pipeline", return_value=pipeline):
             tagger.ensure_loaded()
         self.assertTrue(hub.snapshot_download.call_args.kwargs["local_files_only"])
 
@@ -502,12 +507,12 @@ class AutoTagRuntimeTests(unittest.TestCase):
             ("CL Tagger model files are not downloaded", False),
         ):
             with self.subTest(message=message), \
-                 patch.object(auto_tagger, "_ONNX_CUDA_DISABLED", False), \
-                 patch.object(auto_tagger, "_ONNX_CPU_REBUILT", set()), \
-                 patch.object(auto_tagger._cl_tagger, "unload", Mock(return_value=False)):
+                 patch.object(auto_tagger.local_models.runtime, "_ONNX_CUDA_DISABLED", False), \
+                 patch.object(auto_tagger.dispatch, "_ONNX_CPU_REBUILT", set()), \
+                 patch.object(auto_tagger.taggers.tagger_for_model("cl"), "unload", Mock(return_value=False)):
                 run = Mock(side_effect=[RuntimeError(message), AutoTagResult(enabled=True, tags=["1girl"])])
-                result = auto_tagger._run_optional("cl", run)
-                self.assertEqual(auto_tagger._ONNX_CUDA_DISABLED, recovers)
+                result = auto_tagger.dispatch._run_optional("cl", run)
+                self.assertEqual(auto_tagger.local_models.runtime._ONNX_CUDA_DISABLED, recovers)
                 self.assertEqual(result.tags, ["1girl"] if recovers else [])
                 self.assertEqual(result.error, None if recovers else message)
 
@@ -520,9 +525,9 @@ class AutoTagRuntimeTests(unittest.TestCase):
             calls.append(1)
             raise RuntimeError("CUBLAS failure 1: the library was not initialized")
 
-        with patch.object(auto_tagger, "_ONNX_CUDA_DISABLED", False),                 patch.object(auto_tagger, "_ONNX_CPU_REBUILT", set()),                 patch.object(auto_tagger._cl_tagger, "unload", Mock(return_value=False)):
+        with patch.object(auto_tagger.local_models.runtime, "_ONNX_CUDA_DISABLED", False),                 patch.object(auto_tagger.dispatch, "_ONNX_CPU_REBUILT", set()),                 patch.object(auto_tagger.taggers.tagger_for_model("cl"), "unload", Mock(return_value=False)):
             for _ in range(3):
-                result = auto_tagger._run_optional("cl", always_fatal)
+                result = auto_tagger.dispatch._run_optional("cl", always_fatal)
 
         # Three images plus exactly one CPU rebuild, not one retry per image,
         # and a model that stays broken still reports the error.

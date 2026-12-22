@@ -7,17 +7,21 @@ from pathlib import Path
 
 from PIL import Image
 
-from ...media import upright
-from ...core import settings
-from .cache import _hf_cache_dir, _qwen_gguf_paths
-from .core import (
-    AutoTagOptions,
-    AutoTagResult,
-    MODEL_REGISTRY,
-    QWEN_GGUF_MAX_TOKENS,
-    QWEN_MAX_NEW_TOKENS,
-    QWEN_VIDEO_FPS,
+from ....core import settings
+from ....media import upright
+from ..core import AutoTagOptions, AutoTagResult
+from ..local_models import (
+    clear_torch_cache,
+    hf_cache_dir,
+    prepare_llama_cpp_runtime,
+    qwen_device_map,
+    qwen_gguf_paths,
+    qwen_gguf_use_gpu,
+    transformers_pipeline,
 )
+from ..options import huggingface_token, load_options, normalize_torch_device
+from ..registry import MODEL_REGISTRY, QWEN_GGUF_MAX_TOKENS, QWEN_MAX_NEW_TOKENS, QWEN_VIDEO_FPS
+from ..sensitivity import normalize_safety_label
 from .media_io import (
     _analysis_image_evidence,
     _chat_completion_text,
@@ -25,15 +29,6 @@ from .media_io import (
     _image_data_url,
     _video_input_frame_count,
     _whisper_audio_seconds,
-)
-from .options import huggingface_token, load_options
-from .runtime import (
-    _clear_torch_cache,
-    _normalize_torch_device,
-    _prepare_llama_cpp_runtime,
-    _qwen_device_map,
-    _qwen_gguf_use_gpu,
-    _transformers_pipeline,
 )
 from .semantic import (
     _compact_semantic_raw_output,
@@ -45,7 +40,6 @@ from .semantic import (
     _semantic_tag_limit,
     _whisper_tags_from_text,
 )
-from .tag_rules import normalize_safety_label
 
 
 class OcrTagger:
@@ -66,7 +60,7 @@ class OcrTagger:
             self._processor = None
             self._model = None
             self._loaded = False
-            _clear_torch_cache()
+            clear_torch_cache()
             return was_loaded
 
     def ensure_loaded(self) -> bool:
@@ -80,13 +74,13 @@ class OcrTagger:
                 repo_id,
                 token=huggingface_token(),
                 local_files_only=True,
-                cache_dir=_hf_cache_dir(),
+                cache_dir=hf_cache_dir(),
             )
             self._model = VisionEncoderDecoderModel.from_pretrained(
                 repo_id,
                 token=huggingface_token(),
                 local_files_only=True,
-                cache_dir=_hf_cache_dir(),
+                cache_dir=hf_cache_dir(),
             )
             self._loaded = True
             return True
@@ -128,7 +122,7 @@ class WhisperTagger:
             was_loaded = self._loaded
             self._pipeline = None
             self._loaded = False
-            _clear_torch_cache()
+            clear_torch_cache()
             return was_loaded
 
     def ensure_loaded(self) -> bool:
@@ -137,13 +131,13 @@ class WhisperTagger:
                 return True
             from huggingface_hub import snapshot_download
 
-            pipeline = _transformers_pipeline()
+            pipeline = transformers_pipeline()
             # A folder, not the repo id: pipeline() has no cache options of its
             # own and hands unknown ones to the model, which then refuses to run.
             folder = snapshot_download(
                 MODEL_REGISTRY["whisper"]["repoId"],
                 local_files_only=True,
-                cache_dir=_hf_cache_dir(),
+                cache_dir=hf_cache_dir(),
             )
             self._pipeline = pipeline("automatic-speech-recognition", model=folder)
             self._loaded = True
@@ -206,12 +200,12 @@ class QwenSemanticTagger:
             self._model = None
             self._loaded = False
             self._device_preference = None
-            _clear_torch_cache()
+            clear_torch_cache()
             return was_loaded
 
     def ensure_loaded(self, device_preference: str = "auto") -> bool:
         with self._lock:
-            device_preference = _normalize_torch_device(device_preference)
+            device_preference = normalize_torch_device(device_preference)
             if self._loaded and self._device_preference == device_preference:
                 return True
             if self._loaded:
@@ -219,24 +213,24 @@ class QwenSemanticTagger:
                 self._model = None
                 self._loaded = False
                 self._device_preference = None
-                _clear_torch_cache()
+                clear_torch_cache()
             import torch  # type: ignore
             from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration  # type: ignore
 
             repo_id = MODEL_REGISTRY["qwen"]["repoId"]
-            device_map = _qwen_device_map(device_preference)
+            device_map = qwen_device_map(device_preference)
             torch_dtype = torch.float16 if device_map != "cpu" and torch.cuda.is_available() else "auto"
             self._processor = AutoProcessor.from_pretrained(
                 repo_id,
                 token=huggingface_token(),
                 local_files_only=True,
-                cache_dir=_hf_cache_dir(),
+                cache_dir=hf_cache_dir(),
             )
             self._model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
                 repo_id,
                 token=huggingface_token(),
                 local_files_only=True,
-                cache_dir=_hf_cache_dir(),
+                cache_dir=hf_cache_dir(),
                 device_map=device_map,
                 torch_dtype=torch_dtype,
                 low_cpu_mem_usage=True,
@@ -350,25 +344,25 @@ class QwenGgufSemanticTagger:
             self._llm = None
             self._loaded = False
             self._device_preference = None
-            _clear_torch_cache()
+            clear_torch_cache()
             return was_loaded
 
     def ensure_loaded(self, device_preference: str = "auto") -> bool:
         with self._lock:
-            device_preference = _normalize_torch_device(device_preference)
+            device_preference = normalize_torch_device(device_preference)
             if self._loaded and self._device_preference == device_preference:
                 return True
             if self._loaded:
                 self._llm = None
                 self._loaded = False
                 self._device_preference = None
-                _clear_torch_cache()
+                clear_torch_cache()
 
-            _prepare_llama_cpp_runtime()
+            prepare_llama_cpp_runtime()
             from llama_cpp import Llama  # type: ignore
 
-            model_path, mmproj_path = _qwen_gguf_paths(self.model_id)
-            n_gpu_layers = -1 if _qwen_gguf_use_gpu(device_preference) else 0
+            model_path, mmproj_path = qwen_gguf_paths(self.model_id)
+            n_gpu_layers = -1 if qwen_gguf_use_gpu(device_preference) else 0
             kwargs = {
                 "model_path": str(model_path),
                 "n_ctx": 4096,
@@ -440,8 +434,8 @@ class QwenGgufSemanticTagger:
         }
 
 
-_ocr_tagger = OcrTagger()
-_whisper_tagger = WhisperTagger()
+ocr_tagger = OcrTagger()
+whisper_tagger = WhisperTagger()
 _qwen_tagger = QwenSemanticTagger()
 _qwen_gguf_q4_tagger = QwenGgufSemanticTagger("qwen_gguf_q4")
 _qwen_gguf_q8_tagger = QwenGgufSemanticTagger("qwen_gguf_q8")

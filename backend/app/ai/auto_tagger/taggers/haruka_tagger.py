@@ -4,14 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .cache import model_cache_status
-from .core import (
-    AutoTagOptions,
-    AutoTagResult,
-    HARUKA_IMAGE_SIZE,
-    HARUKA_METADATA_FILE,
-    HARUKA_ONNX_FILE,
-)
+from ..core import AutoTagOptions, AutoTagResult
+from ..local_models import model_cache_status
+from ..registry import HARUKA_IMAGE_SIZE, HARUKA_METADATA_FILE, HARUKA_ONNX_FILE
 from .onnx_inputs import (
     _cached_file,
     _flatten_onnx_scores,
@@ -22,8 +17,10 @@ from .onnx_inputs import (
 )
 from .onnx_taggers import OnnxTagger
 
+
 # rating_g / rating_s / rating_q / rating_e in Haruka's vocabulary.
 HARUKA_RATING_NAMES = {"g": "general", "s": "sensitive", "q": "questionable", "e": "explicit"}
+
 # The model card recommends 0.25 for artists; they score lower than other
 # categories, so the character threshold alone would hide almost all of them.
 HARUKA_ARTIST_THRESHOLD = 0.25

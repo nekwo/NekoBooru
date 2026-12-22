@@ -28,6 +28,8 @@ PACKAGES = {
     "main": "main startup",
 }
 ORDER = list(PACKAGES)
+# Folders inside a package that have a door of their own.
+INNER_DOORS = ("app.ai.auto_tagger", "app.ai.auto_tagger.local_models", "app.ai.auto_tagger.taggers")
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 
 
@@ -94,6 +96,8 @@ class PackageBoundaryTests(unittest.TestCase):
         for name, path in modules.items():
             source = path.read_text(encoding="utf-8-sig")
             for target in imported_modules(name, source, path.name == "__init__.py", modules):
+                if any(target.startswith(f"{door}.") and not f"{name}.".startswith(f"{door}.") for door in INNER_DOORS):
+                    past_the_door.add((name, target))
                 _, package, *inside = target.split(".") if target.count(".") else (target, "")
                 if package not in PACKAGES or not inside or package_of(name) == package:
                     continue

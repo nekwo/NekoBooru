@@ -2,28 +2,42 @@
 from __future__ import annotations
 
 import ctypes
-import importlib
-import os
-import logging
-import sys
 import gc
+import importlib
+import logging
+import os
+import sys
+import threading
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from .. import auto_tagger as _at
-from .core import QWEN_MIN_FREE_VRAM_GB
+from ..options import normalize_torch_device
+from ..registry import ONNX_TAGGER_MODEL_IDS, QWEN_MIN_FREE_VRAM_GB
+
+
+# Serializes everything that touches the GPU: inference and model loads/unloads.
+# Without it a bulk tag run and a "Load model" click allocate VRAM at the same
+# time and the process dies on an out-of-memory error mid-job. Held per media
+# item rather than per job so a queued load still gets a turn promptly.
+gpu_work_lock = threading.RLock()
 
 logger = logging.getLogger(__package__)
+_LLAMA_CPP_IMPORTABLE = False
+_LLAMA_CPP_PREPARED = False
 
+# Whether transformers' pipeline imported, once something has needed it.
+_TRANSFORMERS_PIPELINE_OK: bool | None = None
 
+_ONNX_CUDA_DISABLED = False
+_ONNX_CUDA_PREPARED = False
 _LLAMA_DLL_DIRECTORY_HANDLES: list[Any] = []
 _LLAMA_PRELOAD_HANDLES: list[Any] = []
 _ONNX_DLL_DIRECTORY_HANDLES: list[Any] = []
 _ONNX_PRELOAD_HANDLES: list[Any] = []
 
 
-def _clear_torch_cache() -> None:
+def clear_torch_cache() -> None:
     gc.collect()
     try:
         import torch  # type: ignore
@@ -34,14 +48,7 @@ def _clear_torch_cache() -> None:
         pass
 
 
-def _normalize_torch_device(value: str | None) -> str:
-    value = str(value or "auto").lower().strip()
-    if value not in {"auto", "gpu", "cpu"}:
-        return "auto"
-    return value
-
-
-def _torch_runtime_info() -> dict:
+def torch_runtime_info() -> dict:
     info = {
         "available": find_spec("torch") is not None,
         "version": None,
@@ -109,9 +116,10 @@ def _prepare_onnx_cuda_runtime() -> None:
     directory on the search path is not enough — the libraries have to be
     resident — so preload them here and keep the handles alive for the process.
     """
-    if _at._ONNX_CUDA_PREPARED or os.name != "nt":
+    global _ONNX_CUDA_PREPARED
+    if _ONNX_CUDA_PREPARED or os.name != "nt":
         return
-    _at._ONNX_CUDA_PREPARED = True
+    _ONNX_CUDA_PREPARED = True
 
     candidates: list[Path] = []
     torch_spec = find_spec("torch")
@@ -146,7 +154,7 @@ def _prepare_onnx_cuda_runtime() -> None:
         logger.info("Preloaded %d CUDA/cuDNN libraries for the onnxruntime CUDA provider", loaded)
 
 
-def _create_onnx_session(ort, model_path: str):
+def create_onnx_session(ort, model_path: str):
     _prepare_onnx_cuda_runtime()
     providers = _onnx_providers(ort)
     try:
@@ -161,15 +169,10 @@ def _create_onnx_session(ort, model_path: str):
 def _onnx_providers(ort) -> list[str]:
     available = set(ort.get_available_providers())
     providers = []
-    if "CUDAExecutionProvider" in available and not _at._ONNX_CUDA_DISABLED:
+    if "CUDAExecutionProvider" in available and not _ONNX_CUDA_DISABLED:
         providers.append("CUDAExecutionProvider")
     providers.append("CPUExecutionProvider")
     return providers
-
-
-# The taggers that build an onnxruntime session (see _create_onnx_session), and
-# so the ones a faulted CUDA context can be recovered for by rebuilding on CPU.
-ONNX_TAGGER_MODEL_IDS = ("wd", "pixai", "camie", "cl", "haruka")
 
 
 # A CUDA context that has faulted - a driver reset, an Xid, or Windows TDR
@@ -188,15 +191,16 @@ _CUDA_CONTEXT_FATAL_MARKERS = (
 )
 
 
-def _is_cuda_context_fatal(exc: Exception) -> bool:
+def is_cuda_context_fatal(exc: Exception) -> bool:
     message = str(exc).lower()
     return any(marker in message for marker in _CUDA_CONTEXT_FATAL_MARKERS)
 
 
-def _disable_onnx_cuda(reason: str) -> None:
-    if _at._ONNX_CUDA_DISABLED:
+def disable_onnx_cuda(reason: str) -> None:
+    global _ONNX_CUDA_DISABLED
+    if _ONNX_CUDA_DISABLED:
         return
-    _at._ONNX_CUDA_DISABLED = True
+    _ONNX_CUDA_DISABLED = True
     logger.error(
         "CUDA context is unusable (%s). Falling back to CPU for ONNX taggers for the rest of "
         "this process; restart the backend to use the GPU again.",
@@ -204,9 +208,9 @@ def _disable_onnx_cuda(reason: str) -> None:
     )
 
 
-def _qwen_device_map(device_preference: str):
-    device_preference = _normalize_torch_device(device_preference)
-    torch_info = _torch_runtime_info()
+def qwen_device_map(device_preference: str):
+    device_preference = normalize_torch_device(device_preference)
+    torch_info = torch_runtime_info()
     if device_preference == "gpu":
         if not torch_info.get("cudaAvailable"):
             raise RuntimeError("GPU was selected, but this Python environment has CPU-only torch or CUDA is unavailable.")
@@ -246,8 +250,8 @@ def _qwen_gpu_memory_info() -> dict:
         return {"available": False, "freeGb": 0.0, "totalGb": 0.0, "error": str(exc)}
 
 
-def _qwen_gguf_use_gpu(device_preference: str) -> bool:
-    device_preference = _normalize_torch_device(device_preference)
+def qwen_gguf_use_gpu(device_preference: str) -> bool:
+    device_preference = normalize_torch_device(device_preference)
     if device_preference == "cpu":
         return False
     if device_preference == "gpu":
@@ -256,27 +260,28 @@ def _qwen_gguf_use_gpu(device_preference: str) -> bool:
     return bool(_qwen_gpu_memory_info().get("available"))
 
 
-def _transformers_pipeline():
+def transformers_pipeline():
+    global _TRANSFORMERS_PIPELINE_OK
     try:
         from transformers.pipelines import pipeline as hf_pipeline  # type: ignore
 
-        _at._TRANSFORMERS_PIPELINE_OK = True
+        _TRANSFORMERS_PIPELINE_OK = True
         return hf_pipeline
     except Exception as direct_exc:  # noqa: BLE001
         try:
             from transformers import pipeline as hf_pipeline  # type: ignore
 
-            _at._TRANSFORMERS_PIPELINE_OK = True
+            _TRANSFORMERS_PIPELINE_OK = True
             return hf_pipeline
         except Exception as lazy_exc:  # noqa: BLE001
-            _at._TRANSFORMERS_PIPELINE_OK = False
+            _TRANSFORMERS_PIPELINE_OK = False
             raise ImportError(
                 "transformers pipeline is unavailable. Reinstall the AI runtime so transformers, torch, "
                 f"torchvision, and torchaudio are compatible. direct import: {direct_exc}; lazy import: {lazy_exc}"
             ) from lazy_exc
 
 
-def _transformers_pipeline_available() -> bool:
+def transformers_pipeline_available() -> bool:
     """Whether Whisper's transformers pipeline should work.
 
     Importing transformers.pipelines takes ~3 s and drags torch in, which made
@@ -284,19 +289,20 @@ def _transformers_pipeline_available() -> bool:
     once a Whisper load imports it; until then, the packages being installed
     is the answer, and a broken install still surfaces as that load's error.
     """
-    if _at._TRANSFORMERS_PIPELINE_OK is not None:
-        return _at._TRANSFORMERS_PIPELINE_OK
+    if _TRANSFORMERS_PIPELINE_OK is not None:
+        return _TRANSFORMERS_PIPELINE_OK
     if "transformers.pipelines" in sys.modules:
         return True
     return find_spec("transformers") is not None and find_spec("torch") is not None
 
 
-def _prepare_llama_cpp_runtime() -> None:
+def prepare_llama_cpp_runtime() -> None:
     # Once per process: this walks site-packages/nvidia and registers DLL
     # directories, and status polls used to repeat it (and leak the handles).
-    if _at._LLAMA_CPP_PREPARED:
+    global _LLAMA_CPP_PREPARED
+    if _LLAMA_CPP_PREPARED:
         return
-    _at._LLAMA_CPP_PREPARED = True
+    _LLAMA_CPP_PREPARED = True
     if os.name != "nt":
         return
     candidates: list[Path] = []
@@ -341,16 +347,52 @@ def _prepare_llama_cpp_runtime() -> None:
             logger.debug("Unable to preload llama.cpp DLL %s: %s", path, exc)
 
 
-def _llama_cpp_importable() -> bool:
-    if _at._LLAMA_CPP_IMPORTABLE:
+def llama_cpp_importable() -> bool:
+    global _LLAMA_CPP_IMPORTABLE
+    if _LLAMA_CPP_IMPORTABLE:
         return True
     if find_spec("llama_cpp") is None:
         return False
     try:
-        _prepare_llama_cpp_runtime()
+        prepare_llama_cpp_runtime()
         importlib.import_module("llama_cpp")
-        _at._LLAMA_CPP_IMPORTABLE = True
+        _LLAMA_CPP_IMPORTABLE = True
         return True
     except Exception as exc:  # noqa: BLE001
         logger.debug("llama_cpp is installed but not importable yet: %s", exc)
         return False
+
+
+def onnx_runtime_info() -> dict:
+    info = {
+        "available": find_spec("onnxruntime") is not None,
+        "availableProviders": [],
+        "preferredProviders": [],
+    }
+    if not info["available"]:
+        return info
+    try:
+        import onnxruntime as ort  # type: ignore
+
+        info["availableProviders"] = list(ort.get_available_providers())
+        info["preferredProviders"] = _onnx_providers(ort)
+    except Exception as exc:  # noqa: BLE001
+        info["available"] = False
+        info["error"] = str(exc)
+    return info
+
+
+def runtime_available(model_id: str) -> bool:
+    if model_id in ONNX_TAGGER_MODEL_IDS:
+        return bool(onnx_runtime_info().get("available")) and find_spec("numpy") is not None
+    if model_id in {"ocr", "whisper"}:
+        return find_spec("transformers") is not None and find_spec("torch") is not None
+    if model_id == "qwen":
+        return (
+            find_spec("transformers") is not None
+            and find_spec("torch") is not None
+            and find_spec("qwen_vl_utils") is not None
+        )
+    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"}:
+        return llama_cpp_importable()
+    return False

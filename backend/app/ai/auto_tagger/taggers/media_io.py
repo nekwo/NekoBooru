@@ -12,14 +12,17 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from ...core import settings
-from ...media import check_ffmpeg_available, get_video_info, media_input, photo_is_turned, subprocess_options, upright
-from .core import (
-    AutoTagOptions,
-    AutoTagResult,
-    QWEN_ANALYSIS_MAX_SIDE,
-    WHISPER_MAX_AUDIO_SECONDS,
+from ....core import settings
+from ....media import (
+    check_ffmpeg_available,
+    get_video_info,
+    media_input,
+    photo_is_turned,
+    subprocess_options,
+    upright,
 )
+from ..core import AutoTagOptions, AutoTagResult
+from ..registry import QWEN_ANALYSIS_MAX_SIDE, WHISPER_MAX_AUDIO_SECONDS
 
 
 def _image_data_url(path: Path) -> str:
@@ -35,7 +38,7 @@ def _image_data_url(path: Path) -> str:
     return f"data:{mime};base64,{encoded}"
 
 
-def _analyze_qwen_image(tagger, path: Path, context: dict | None = None, opts: AutoTagOptions | None = None) -> AutoTagResult:
+def analyze_qwen_image(tagger, path: Path, context: dict | None = None, opts: AutoTagOptions | None = None) -> AutoTagResult:
     analysis_path = _qwen_analysis_image(path)
     try:
         result = tagger.analyze_image(analysis_path, context=context, opts=opts)
@@ -47,7 +50,7 @@ def _analyze_qwen_image(tagger, path: Path, context: dict | None = None, opts: A
             shutil.rmtree(analysis_path.parent, ignore_errors=True)
 
 
-def _analyze_qwen_video_frames(
+def analyze_qwen_video_frames(
     tagger,
     frames: list[tuple[float, Path]],
     context: dict | None = None,
@@ -57,7 +60,7 @@ def _analyze_qwen_video_frames(
     if not frames:
         return AutoTagResult(enabled=True, model=getattr(tagger, "name", "qwen"), error="no_video_frames")
     if len(frames) == 1:
-        result = _analyze_qwen_image(tagger, frames[0][1], context=context, opts=opts)
+        result = analyze_qwen_image(tagger, frames[0][1], context=context, opts=opts)
         if isinstance(result.evidence, dict):
             result.evidence["videoFrames"] = {
                 "mode": "single",
@@ -69,7 +72,7 @@ def _analyze_qwen_video_frames(
     qwen_context = dict(context or {})
     qwen_context["qwenInputMode"] = "contact_sheet"
     try:
-        result = _analyze_qwen_image(tagger, sheet, context=qwen_context, opts=opts)
+        result = analyze_qwen_image(tagger, sheet, context=qwen_context, opts=opts)
         if isinstance(result.evidence, dict):
             result.evidence["videoFrames"] = {
                 "mode": mode,
@@ -190,27 +193,27 @@ def _whisper_audio_seconds(opts: AutoTagOptions) -> int:
     return max(1, min(WHISPER_MAX_AUDIO_SECONDS, int(opts.videoMaxDurationSeconds or WHISPER_MAX_AUDIO_SECONDS)))
 
 
-def _sample_video_frames(path: Path, opts: AutoTagOptions, *, frame_count: int, prefix: str) -> list[tuple[float, Path]]:
+def sample_video_frames(path: Path, opts: AutoTagOptions, *, frame_count: int, prefix: str) -> list[tuple[float, Path]]:
     if not check_ffmpeg_available():
         return []
     duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
     sample_opts = replace(opts, videoMaxFrames=max(1, min(8, int(frame_count or 1))))
-    timestamps = _timestamps(duration, sample_opts)
-    return _extract_video_frames_at_timestamps(path, timestamps, prefix=prefix)
+    timestamps = frame_timestamps(duration, sample_opts)
+    return extract_video_frames_at_timestamps(path, timestamps, prefix=prefix)
 
 
-def _sample_qwen_video_frames(path: Path, opts: AutoTagOptions) -> tuple[list[tuple[float, Path]], str]:
+def sample_qwen_video_frames(path: Path, opts: AutoTagOptions) -> tuple[list[tuple[float, Path]], str]:
     if not opts.qwenVideoUseFps:
-        return _sample_video_frames(path, opts, frame_count=1, prefix="qwen-video-single-"), "single"
+        return sample_video_frames(path, opts, frame_count=1, prefix="qwen-video-single-"), "single"
     if not check_ffmpeg_available():
         return [], "contact_sheet_2fps"
     duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
     timestamps = _fps_timestamps(duration, fps=2.0, max_frames=opts.qwenVideoMaxFrames)
-    return _extract_video_frames_at_timestamps(path, timestamps, prefix="qwen-video-2fps-"), "contact_sheet_2fps"
+    return extract_video_frames_at_timestamps(path, timestamps, prefix="qwen-video-2fps-"), "contact_sheet_2fps"
 
 
 def _fps_timestamps(duration: float | None, *, fps: float, max_frames: int) -> list[float]:
@@ -227,7 +230,7 @@ def _fps_timestamps(duration: float | None, *, fps: float, max_frames: int) -> l
     return sorted({round(ts, 3) for ts in timestamps})
 
 
-def _extract_video_frames_at_timestamps(path: Path, timestamps: list[float], *, prefix: str) -> list[tuple[float, Path]]:
+def extract_video_frames_at_timestamps(path: Path, timestamps: list[float], *, prefix: str) -> list[tuple[float, Path]]:
     if not timestamps:
         return []
     cache_root = settings.cache_dir / "auto-tags"
@@ -247,7 +250,7 @@ def _extract_video_frames_at_timestamps(path: Path, timestamps: list[float], *, 
     return []
 
 
-def _timestamps(duration: float | None, opts: AutoTagOptions) -> list[float]:
+def frame_timestamps(duration: float | None, opts: AutoTagOptions) -> list[float]:
     if not duration or duration <= 0:
         return []
     # A frame the user picked replaces the sampling entirely - they looked at

@@ -1,86 +1,105 @@
-"""Optional local image/video auto-tagging for NekoBooru.
+"""Optional local image/video auto-tagging: one file in, its tags and rating out.
 
-This package was one module; it is split by functionality but still behaves as
-one namespace. Every name the old module had is re-exported here, and:
+Parts, lowest first; each imports only from the ones above it, and the two
+folders are entered through their own door:
+  core          The settings a run takes and the result it gives.
+  registry      Which models exist, and what the Settings page and extension show about them.
+  sensitivity   Safe, sketchy or unsafe: how a model's scores or words become a rating.
+  results       Merging models and video frames, excluded tags, merging into a post.
+  options       Loading, saving and checking the settings, plus the stored tokens.
+  local_models/ What this machine can run, which model files are here, downloading them.
+  taggers/      The taggers themselves, one class per model.
+  remote_worker Tagging on another NekoBooru instead of here.
+  loading       Status, the load queue, unloading, deleting a model.
+  dispatch      tag_media(): which models see a file, and running each one.
 
-- Process-wide state that gets rebound (job slots, CUDA/llama.cpp flags, the
-  source-image cache) lives in this module, and the parts read and write it as
-  ``_at.<name>``. Callers and tests that read or assign
-  ``auto_tagger._download_job`` and friends therefore see the live value.
-- Every other name is a plain re-export. A part looks up the names it imported
-  in its own globals, so to redirect a caller inside a part, patch the name on
-  the part that calls it (``app.ai.auto_tagger.dispatch.runtime_available``),
-  not on the package.
-
-Parts, in import order (each imports only from the ones before it):
-  core          Model ids, the model registry, and the option/result dataclasses every auto-tagger part shares.
-  runtime       Torch, onnxruntime and llama.cpp runtime discovery, CUDA preparation and GPU fallbacks.
-  tag_rules     What every result goes through: duplicates, excluded tags, safety, merging into a post.
-  semantic      What Qwen is asked and how its answer is read, plus tags read out of OCR and transcript text.
-  options       Loading, saving and validating AutoTagOptions, plus the stored HuggingFace and worker tokens.
-  remote_worker The client side of a remote worker: its status, tagging there, and a result as JSON.
-  cache         HuggingFace cache lookup: where each model's files live and whether they are downloaded.
-  downloads     The model download job: one job with a dynamic queue, driven by huggingface_hub.
-  media_io      Video frames, audio, and the pictures Qwen is shown.
-  onnx_inputs   The ONNX taggers' files, the tag vocabularies in them, and image tensors.
-  media_taggers The OCR, Whisper and Qwen (transformers and GGUF) taggers, with their singletons.
-  onnx_taggers  The ONNX image taggers: WD, PixAI, Camie and CL, with their singletons.
-  haruka_tagger The Haruka Tagger (EVA02, 98k-tag ONNX), with its singleton.
-  models        Model status, the single-worker model load queue, unloading, and cache deletion.
-  dispatch      tag_media(), the per-model dispatch and result merging.
+A part looks up what it imported in its own globals, so a test that redirects
+a call patches the part that makes it (``auto_tagger.dispatch.runtime_available``).
 """
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, Any
-
-
-if TYPE_CHECKING:
-    import threading
-
-    from PIL import Image
-
-
-# Rebound process-wide state. The parts access these as ``_at.<name>``.
-_ONNX_CUDA_PREPARED = False
-_ONNX_CUDA_DISABLED = False
-_download_job: dict[str, Any] | None = None
-_load_job: dict[str, Any] | None = None
-_load_worker: threading.Thread | None = None
-# Models already rebuilt on CPU after a CUDA fault, so a tagger that is broken
-# for some other reason costs one retry per process rather than one per image.
-_ONNX_CPU_REBUILT: set[str] = set()
-# Whether transformers' pipeline imported, once something has needed it.
-_TRANSFORMERS_PIPELINE_OK: bool | None = None
-_LLAMA_CPP_PREPARED = False
-_LLAMA_CPP_IMPORTABLE = False
-_source_image_cache: tuple[tuple, "Image.Image"] | None = None
-
-from . import (  # noqa: E402  (the parts read the state above at call time)
-    core,
-    runtime,
-    tag_rules,
-    semantic,
-    options,
-    remote_worker,
-    cache,
-    downloads,
-    media_io,
-    onnx_inputs,
-    media_taggers,
-    onnx_taggers,
-    haruka_tagger,
-    models,
-    dispatch,
+from .core import AutoTagOptions, AutoTagResult, DEFAULT_SEMANTIC_PROMPT, SUPPORTED_IMAGE_EXTS, SUPPORTED_VIDEO_EXTS
+from .registry import (
+    MIRRORED_MODEL_FLAGS,
+    MODEL_FLAG_KEYS,
+    MODEL_REGISTRY,
+    ONNX_TAGGER_MODEL_IDS,
+    QWEN_SEMANTIC_MODEL_IDS,
+    model_registry_payload,
 )
-
-_PARTS = (
-    core, runtime, tag_rules, semantic, options, remote_worker, cache, downloads, media_io, onnx_inputs,
-    media_taggers, onnx_taggers, haruka_tagger, models, dispatch,
+from .sensitivity import normalize_safety_label, promote_safety
+from .results import merge_with_existing
+from .options import (
+    delete_huggingface_token,
+    delete_tagger_worker_token,
+    load_options,
+    options_for_request,
+    save_huggingface_token,
+    save_options,
+    save_tagger_worker_token,
+    semantic_model_id,
+    tagger_worker_token,
+    validate_options,
 )
+from .local_models import (
+    cancel_model_download,
+    current_download_job,
+    download_all_model_ids,
+    model_cache_status,
+    runtime_available,
+    start_model_download,
+)
+from .taggers import vocabulary_tags
+from .remote_worker import result_to_json
+from .loading import (
+    current_model_load_job,
+    delete_model_cache,
+    model_statuses,
+    start_model_load,
+    status,
+    unload_model,
+    worker_status,
+)
+from .dispatch import infer_local, tag_media
 
-for _part in _PARTS:
-    for _name, _value in vars(_part).items():
-        if _name.startswith("__") or _name == "_at":
-            continue
-        globals().setdefault(_name, _value)
-del _part, _name, _value
+__all__ = [
+    "AutoTagOptions",
+    "AutoTagResult",
+    "DEFAULT_SEMANTIC_PROMPT",
+    "MIRRORED_MODEL_FLAGS",
+    "MODEL_FLAG_KEYS",
+    "MODEL_REGISTRY",
+    "ONNX_TAGGER_MODEL_IDS",
+    "QWEN_SEMANTIC_MODEL_IDS",
+    "SUPPORTED_IMAGE_EXTS",
+    "SUPPORTED_VIDEO_EXTS",
+    "cancel_model_download",
+    "current_download_job",
+    "current_model_load_job",
+    "delete_huggingface_token",
+    "delete_model_cache",
+    "delete_tagger_worker_token",
+    "download_all_model_ids",
+    "infer_local",
+    "load_options",
+    "merge_with_existing",
+    "model_cache_status",
+    "model_registry_payload",
+    "model_statuses",
+    "normalize_safety_label",
+    "options_for_request",
+    "promote_safety",
+    "result_to_json",
+    "runtime_available",
+    "save_huggingface_token",
+    "save_options",
+    "save_tagger_worker_token",
+    "semantic_model_id",
+    "start_model_download",
+    "start_model_load",
+    "status",
+    "tag_media",
+    "tagger_worker_token",
+    "unload_model",
+    "validate_options",
+    "vocabulary_tags",
+    "worker_status",
+]

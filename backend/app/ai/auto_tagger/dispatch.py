@@ -1,4 +1,4 @@
-"""tag_media(), the per-model dispatch and result merging."""
+"""tag_media(): which models see a picture or video, and running each one."""
 from __future__ import annotations
 
 import logging
@@ -7,44 +7,39 @@ import time
 from pathlib import Path
 
 from ...boorus import copyrights_for_characters
+from ...core import normalize_tag, qualified_display_name
 from ...media import check_ffmpeg_available, get_video_info
-from .. import auto_tagger as _at
-from .cache import model_cache_status
-from .core import (
-    _gpu_work_lock,
-    AutoTagOptions,
-    AutoTagResult,
-    MODEL_REGISTRY,
-    normalize_tag,
-    qualified_display_name,
-    safety_from_rating,
-    SUPPORTED_IMAGE_EXTS,
-    SUPPORTED_VIDEO_EXTS,
+from .core import AutoTagOptions, AutoTagResult, SUPPORTED_IMAGE_EXTS, SUPPORTED_VIDEO_EXTS
+from .local_models import (
+    disable_onnx_cuda,
+    gpu_work_lock,
+    is_cuda_context_fatal,
+    model_cache_status,
+    runtime_available,
 )
-from .media_io import (
-    _analyze_qwen_image,
-    _analyze_qwen_video_frames,
-    _extract_video_frames_at_timestamps,
-    _sample_qwen_video_frames,
-    _sample_video_frames,
-    _timestamps,
-)
-from .media_taggers import _ocr_tagger, _whisper_tagger
-from .models import _tagger_for_model, runtime_available
-from .onnx_taggers import _wd_tagger
 from .options import load_options, semantic_model_id
-from .remote_worker import _tag_media_remote
-from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, ONNX_TAGGER_MODEL_IDS
-from .semantic import _add_visual_tag_hints
-from .tag_rules import (
-    _append_media_type_tag,
-    _apply_tag_filters,
-    _dedupe_plain_strings,
-    _dedupe_tags,
-    _higher_safety,
+from .registry import MODEL_REGISTRY, ONNX_TAGGER_MODEL_IDS
+from .remote_worker import tag_media_remote
+from .results import combine_results, dedupe_plain_strings, merge_frame_results, post_process
+from .taggers import (
+    add_visual_tag_hints,
+    analyze_qwen_image,
+    analyze_qwen_video_frames,
+    extract_video_frames_at_timestamps,
+    frame_timestamps,
+    ocr_tagger,
+    sample_qwen_video_frames,
+    sample_video_frames,
+    tagger_for_model,
+    wd_tagger,
+    whisper_tagger,
 )
 
 logger = logging.getLogger(__package__)
+
+# Models already rebuilt on CPU after a CUDA fault, so a tagger that is broken
+# for some other reason costs one retry per process rather than one per image.
+_ONNX_CPU_REBUILT: set[str] = set()
 
 
 def tag_media(path: Path, opts: AutoTagOptions | None = None) -> AutoTagResult:
@@ -55,7 +50,7 @@ def tag_media(path: Path, opts: AutoTagOptions | None = None) -> AutoTagResult:
     if opts.remoteEnabled and opts.remoteUrl:
         # Remote work happens on the worker's GPU, so it must not queue behind
         # the local lock.
-        return _tag_media_remote(path, opts)
+        return tag_media_remote(path, opts)
     return infer_local(path, opts)
 
 
@@ -67,7 +62,7 @@ def infer_local(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     otherwise run concurrent inference and exhaust VRAM.
     """
     path = Path(path)
-    with _gpu_work_lock:
+    with gpu_work_lock:
         result = _infer_local_locked(path, opts)
     # Outside the lock on purpose: this is network I/O, and holding the GPU
     # while waiting on a booru would stall every other tagging request.
@@ -116,31 +111,31 @@ def _infer_local_locked(path: Path, opts: AutoTagOptions) -> AutoTagResult:
         if path.suffix.lower() in SUPPORTED_IMAGE_EXTS:
             if not opts.tagImages:
                 return AutoTagResult(enabled=True, error="images_disabled")
-            return _post_process(_tag_image(path, opts), path, opts)
+            return post_process(_tag_image(path, opts), path, opts)
         if path.suffix.lower() in SUPPORTED_VIDEO_EXTS:
             if not opts.tagVideos:
                 return AutoTagResult(enabled=True, error="videos_disabled")
-            return _post_process(_tag_video_with_enrichers(path, opts), path, opts)
+            return post_process(_tag_video_with_enrichers(path, opts), path, opts)
         return AutoTagResult(enabled=True, error="unsupported_media_type")
     except ImportError as exc:
         logger.warning("auto tagger dependencies are missing: %s", exc)
-        return AutoTagResult(enabled=True, model=_wd_tagger.name, error="missing_dependencies")
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error="missing_dependencies")
     except Exception as exc:  # noqa: BLE001
         logger.warning("auto tagger failed for %s: %s", path, exc)
-        return AutoTagResult(enabled=True, model=_wd_tagger.name, error=str(exc))
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error=str(exc))
 
 
 def _tag_image(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     results: list[AutoTagResult] = []
     context: dict = {}
     if opts.wdEnabled:
-        wd = _unavailable_model_result("wd") or _run_optional("wd", lambda: _wd_tagger.tag_image(path, opts))
+        wd = _unavailable_model_result("wd") or _run_optional("wd", lambda: wd_tagger.tag_image(path, opts))
         results.append(wd)
-        _add_visual_tag_hints(context, [wd])
+        add_visual_tag_hints(context, [wd])
     results.extend(_optional_image_results(path, opts, context=context))
     if not results:
         return AutoTagResult(enabled=True, error="no_models_enabled")
-    return _combine_results(results)
+    return combine_results(results)
 
 
 def _enabled_image_enrichers(opts: AutoTagOptions) -> list[str]:
@@ -161,21 +156,21 @@ def _optional_image_results(
 ) -> list[AutoTagResult]:
     results: list[AutoTagResult] = []
     for model_id in _enabled_image_enrichers(opts):
-        tagger = _tagger_for_model(model_id)
+        tagger = tagger_for_model(model_id)
         tagged = _unavailable_model_result(model_id) or _run_optional(model_id, lambda: tagger.tag_image(path, opts))
         results.append(tagged)
-        _add_visual_tag_hints(context, [tagged])
+        add_visual_tag_hints(context, [tagged])
     if opts.ocrEnabled:
-        ocr = _unavailable_model_result("ocr") or _run_optional("ocr", lambda: _ocr_tagger.read_image(path))
+        ocr = _unavailable_model_result("ocr") or _run_optional("ocr", lambda: ocr_tagger.read_image(path))
         results.append(ocr)
         if context is not None and ocr.evidence.get("text"):
             context["ocrText"] = ocr.evidence.get("text")
     if include_qwen and (opts.qwenEnabled or opts.semanticPoliticalEnabled):
         model_id = semantic_model_id(opts)
-        tagger = _tagger_for_model(model_id)
+        tagger = tagger_for_model(model_id)
         results.append(
             _unavailable_model_result(model_id)
-            or _run_optional(model_id, lambda: _analyze_qwen_image(tagger, path, context=context, opts=opts))
+            or _run_optional(model_id, lambda: analyze_qwen_image(tagger, path, context=context, opts=opts))
         )
     return results
 
@@ -184,41 +179,41 @@ def _tag_video_with_enrichers(path: Path, opts: AutoTagOptions) -> AutoTagResult
     base = _run_optional("wd", lambda: _tag_video(path, opts)) if opts.wdEnabled else _tag_video(path, opts)
     results = [base]
     context: dict = {"mediaType": "video"}
-    _add_visual_tag_hints(context, [base])
+    add_visual_tag_hints(context, [base])
     if opts.whisperEnabled:
-        whisper = _unavailable_model_result("whisper") or _run_optional("whisper", lambda: _whisper_tagger.transcribe_video(path, opts))
+        whisper = _unavailable_model_result("whisper") or _run_optional("whisper", lambda: whisper_tagger.transcribe_video(path, opts))
         results.append(whisper)
         if whisper.evidence.get("transcript"):
             context["transcript"] = whisper.evidence.get("transcript")
     visual_enrichers = bool(_enabled_image_enrichers(opts)) or opts.ocrEnabled
     qwen_enricher = opts.qwenEnabled or opts.semanticPoliticalEnabled
     if visual_enrichers:
-        frames = _sample_video_frames(path, opts, frame_count=opts.videoMaxFrames, prefix="visual-frames-")
+        frames = sample_video_frames(path, opts, frame_count=opts.videoMaxFrames, prefix="visual-frames-")
         if frames:
             try:
                 visual_result = _tag_video_frames_with_image_enrichers(frames, opts, context=context)
                 results.append(visual_result)
-                _add_visual_tag_hints(context, [visual_result])
+                add_visual_tag_hints(context, [visual_result])
             finally:
                 shutil.rmtree(frames[0][1].parent, ignore_errors=True)
     if qwen_enricher:
         model_id = semantic_model_id(opts)
-        tagger = _tagger_for_model(model_id)
+        tagger = tagger_for_model(model_id)
         unavailable = _unavailable_model_result(model_id)
         if unavailable:
             results.append(unavailable)
         elif opts.qwenVideoUseFps and hasattr(tagger, "analyze_video"):
             results.append(_run_optional(model_id, lambda: tagger.analyze_video(path, context=context, opts=opts)))
         else:
-            frames, qwen_mode = _sample_qwen_video_frames(path, opts)
+            frames, qwen_mode = sample_qwen_video_frames(path, opts)
             if frames:
                 try:
-                    results.append(_run_optional(model_id, lambda: _analyze_qwen_video_frames(tagger, frames, context=context, opts=opts, mode=qwen_mode)))
+                    results.append(_run_optional(model_id, lambda: analyze_qwen_video_frames(tagger, frames, context=context, opts=opts, mode=qwen_mode)))
                 finally:
                     shutil.rmtree(frames[0][1].parent, ignore_errors=True)
             else:
                 results.append(AutoTagResult(enabled=True, model=str(MODEL_REGISTRY[model_id]["name"]), error="no_video_frames"))
-    return _combine_results(results)
+    return combine_results(results)
 
 
 def _run_optional(model_id: str, fn) -> AutoTagResult:
@@ -234,8 +229,8 @@ def _run_optional(model_id: str, fn) -> AutoTagResult:
             duration_ms=_elapsed_ms(started),
         )
     except Exception as exc:  # noqa: BLE001
-        if _is_cuda_context_fatal(exc):
-            _disable_onnx_cuda(f"{model_id}: {exc}")
+        if is_cuda_context_fatal(exc):
+            disable_onnx_cuda(f"{model_id}: {exc}")
             recovered = _retry_optional_on_cpu(model_id, fn, started)
             if recovered is not None:
                 return recovered
@@ -251,11 +246,11 @@ def _run_optional(model_id: str, fn) -> AutoTagResult:
 
 def _retry_optional_on_cpu(model_id: str, fn, started: float) -> AutoTagResult | None:
     """Rebuild an ONNX tagger on CPU after a fatal CUDA fault and run it once more."""
-    if model_id not in ONNX_TAGGER_MODEL_IDS or model_id in _at._ONNX_CPU_REBUILT:
+    if model_id not in ONNX_TAGGER_MODEL_IDS or model_id in _ONNX_CPU_REBUILT:
         return None
-    _at._ONNX_CPU_REBUILT.add(model_id)
+    _ONNX_CPU_REBUILT.add(model_id)
     try:
-        _tagger_for_model(model_id).unload()
+        tagger_for_model(model_id).unload()
     except Exception as exc:  # noqa: BLE001
         logger.debug("Could not unload %s before the CPU retry: %s", model_id, exc)
         return None
@@ -301,38 +296,6 @@ def _unavailable_model_result(model_id: str) -> AutoTagResult | None:
     )
 
 
-def _combine_results(results: list[AutoTagResult]) -> AutoTagResult:
-    combined = AutoTagResult(enabled=True)
-    evidence_models = []
-    errors = []
-    for result in results:
-        if not result:
-            continue
-        combined.tags.extend(result.tags)
-        combined.character_tags.extend(result.character_tags)
-        combined.copyright_tags.extend(result.copyright_tags)
-        combined.categories.update(result.categories)
-        combined.display_names.update(result.display_names)
-        combined.rating.update(result.rating)
-        combined.safety = _higher_safety(combined.safety, result.safety)
-        evidence_models.append({
-            "model": result.model,
-            "error": result.error,
-            "durationMs": result.duration_ms,
-            "evidence": result.evidence,
-        })
-        if result.error:
-            errors.append(f"{result.model}: {result.error}")
-    combined.tags = _dedupe_tags(combined.tags)
-    combined.character_tags = _dedupe_tags(combined.character_tags)
-    combined.copyright_tags = _dedupe_tags(combined.copyright_tags)
-    combined.model = "+".join([result.model for result in results if result and result.model])
-    combined.duration_ms = sum(int(result.duration_ms or 0) for result in results if result)
-    combined.evidence = {"models": evidence_models, "durationMs": combined.duration_ms}
-    combined.error = "; ".join(errors) if errors and not combined.all_tags else None
-    return combined
-
-
 def _tag_video_frames_with_image_enrichers(
     frames: list[tuple[float, Path]],
     opts: AutoTagOptions,
@@ -340,100 +303,40 @@ def _tag_video_frames_with_image_enrichers(
 ) -> AutoTagResult:
     frame_results: list[tuple[float, AutoTagResult]] = []
     for ts, frame in frames:
-        result = _combine_results(_optional_image_results(frame, opts, context=context, include_qwen=False))
+        result = combine_results(_optional_image_results(frame, opts, context=context, include_qwen=False))
         if result.all_tags or result.rating or result.error:
             frame_results.append((ts, result))
     if not frame_results:
         return AutoTagResult(enabled=True, model="frame-enrichers", error="no_video_frames")
-    merged = _merge_frame_results(frame_results, opts)
-    merged.model = "+".join(_dedupe_plain_strings([result.model for _, result in frame_results if result.model])) or "frame-enrichers"
+    merged = merge_frame_results(frame_results, opts)
+    merged.model = "+".join(dedupe_plain_strings([result.model for _, result in frame_results if result.model])) or "frame-enrichers"
     if isinstance(merged.evidence, dict):
         merged.evidence["kind"] = "video_frame_enrichers"
     return merged
 
 
-def _post_process(result: AutoTagResult, path: Path, opts: AutoTagOptions) -> AutoTagResult:
-    _append_media_type_tag(result, path)
-    for rule in opts.keywordRules:
-        try:
-            needle = normalize_tag(rule.get("contains", ""))
-            tag = normalize_tag(rule.get("tag", ""))
-            scope = str(rule.get("scope", "path"))
-            haystack = normalize_tag(str(path if scope == "path" else path.name))
-            if needle and tag and needle in haystack:
-                result.tags.append(tag)
-                result.categories[tag] = "general"
-        except Exception:
-            continue
-    return _apply_tag_filters(result, opts)
-
-
 def _tag_video(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     if not opts.wdEnabled:
-        return AutoTagResult(enabled=True, model=_wd_tagger.name)
+        return AutoTagResult(enabled=True, model=wd_tagger.name)
     unavailable = _unavailable_model_result("wd")
     if unavailable:
         return unavailable
     if not check_ffmpeg_available():
-        return AutoTagResult(enabled=True, model=_wd_tagger.name, error="ffmpeg_missing")
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error="ffmpeg_missing")
 
     duration = get_video_info(path)["duration"]
     if duration and duration > opts.videoMaxDurationSeconds:
         duration = float(opts.videoMaxDurationSeconds)
-    timestamps = _timestamps(duration, opts)
+    timestamps = frame_timestamps(duration, opts)
     if not timestamps:
-        return AutoTagResult(enabled=True, model=_wd_tagger.name, error="video_duration_unknown")
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error="video_duration_unknown")
 
-    frames = _extract_video_frames_at_timestamps(path, timestamps, prefix="frames-")
+    frames = extract_video_frames_at_timestamps(path, timestamps, prefix="frames-")
     if not frames:
-        return AutoTagResult(enabled=True, model=_wd_tagger.name, error="no_video_frames")
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error="no_video_frames")
     try:
-        return _merge_frame_results([(ts, _wd_tagger.tag_image(frame, opts)) for ts, frame in frames], opts)
+        merged = merge_frame_results([(ts, wd_tagger.tag_image(frame, opts)) for ts, frame in frames], opts)
+        merged.model = wd_tagger.name
+        return merged
     finally:
         shutil.rmtree(frames[0][1].parent, ignore_errors=True)
-
-
-def _merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: AutoTagOptions) -> AutoTagResult:
-    tag_counts: dict[str, int] = {}
-    char_counts: dict[str, int] = {}
-    rating_max: dict[str, float] = {}
-    evidence_frames = []
-
-    for ts, result in frame_results:
-        for tag in result.tags:
-            tag_counts[tag] = tag_counts.get(tag, 0) + 1
-        for tag in result.character_tags:
-            char_counts[tag] = char_counts.get(tag, 0) + 1
-        for key, value in result.rating.items():
-            rating_max[key] = max(rating_max.get(key, 0.0), float(value))
-        evidence_frames.append({
-            "timestamp": ts,
-            "tags": result.tags[:10],
-            "characters": result.character_tags[:10],
-            "safety": result.safety,
-        })
-
-    frame_count = len(frame_results)
-    tags = [
-        tag for tag, count in sorted(tag_counts.items(), key=lambda item: (-item[1], item[0]))
-        if count >= 2 or frame_count == 1
-    ][: opts.maxTags]
-    chars = [
-        tag for tag, count in sorted(char_counts.items(), key=lambda item: (-item[1], item[0]))
-        if count >= 2 or frame_count == 1
-    ][: opts.maxTags]
-    if "video" not in tags:
-        tags.insert(0, "video")
-    safety = safety_from_rating(rating_max, opts)
-    categories = {tag: "general" for tag in tags}
-    categories.update({tag: "character" for tag in chars})
-    return AutoTagResult(
-        tags=tags,
-        character_tags=chars,
-        rating=rating_max,
-        safety=safety,
-        categories=categories,
-        evidence={"kind": "video", "frames": evidence_frames, "rating": rating_max},
-        model=_wd_tagger.name,
-        enabled=True,
-    )

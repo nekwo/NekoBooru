@@ -17,7 +17,7 @@ class PerformancePathTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def test_vocabulary_handles_more_scores_than_tags(self):
-        from app.ai.auto_tagger import _TagVocabulary
+        from app.ai.auto_tagger.taggers.onnx_inputs import _TagVocabulary
 
         vocab = _TagVocabulary(["a", "b"], ["general", "general"])
         self.assertEqual(vocab.passing([0.9, 0.9, 0.9, 0.9], lambda _category: 0.5), [0, 1])
@@ -29,22 +29,22 @@ class PerformancePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             panorama = Path(tmp) / "panorama.png"
             Image.new("RGB", (9000, 2400), (10, 120, 200)).save(panorama)
-            first = auto_tagger._source_rgb(panorama)
-            second = auto_tagger._source_rgb(panorama)
+            first = auto_tagger.taggers.onnx_inputs._source_rgb(panorama)
+            second = auto_tagger.taggers.onnx_inputs._source_rgb(panorama)
 
             self.assertIs(first, second)
             # Shrunk, but the short side stays above what a squashing model needs.
             self.assertLessEqual(max(first.size), 9000)
-            self.assertGreaterEqual(min(first.size), auto_tagger.TAGGER_SOURCE_MIN_SIDE)
+            self.assertGreaterEqual(min(first.size), auto_tagger.taggers.onnx_inputs.TAGGER_SOURCE_MIN_SIDE)
             self.assertEqual(first.mode, "RGB")
 
             small = Path(tmp) / "small.png"
             Image.new("RGBA", (300, 200), (0, 0, 0, 0)).save(small)
-            self.assertEqual(auto_tagger._source_rgb(small).size, (300, 200))
+            self.assertEqual(auto_tagger.taggers.onnx_inputs._source_rgb(small).size, (300, 200))
 
             # A rewritten file is decoded again, not served from the cache.
             Image.new("RGB", (640, 480), "white").save(small)
-            self.assertEqual(auto_tagger._source_rgb(small).size, (640, 480))
+            self.assertEqual(auto_tagger.taggers.onnx_inputs._source_rgb(small).size, (640, 480))
 
     def test_restart_waiter_returns_when_the_old_process_exits(self):
         from app.process_wait import wait_for_exit

@@ -3,7 +3,7 @@
 // runtime packages each model needs.
 //
 // The server owns the registry (GET /api/auto-tags/registry, from
-// backend/app/ai/auto_tagger/core.py); loadAiModelRegistry() fetches it
+// backend/app/ai/auto_tagger/registry.py); loadAiModelRegistry() fetches it
 // before the AI controls render. The copy below is only the fallback for a
 // server that cannot be reached or predates the endpoint, and
 // tests/test_auto_tags_api_models.py fails when it drifts from what the server

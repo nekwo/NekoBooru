@@ -6,34 +6,17 @@ import re
 from collections import Counter
 from typing import Any
 
-from .core import (
-    AutoTagOptions,
-    AutoTagResult,
-    DEFAULT_SEMANTIC_PROMPT,
-    LEGACY_SEMANTIC_PROMPTS,
-    normalize_tag,
-)
-from .tag_rules import _dedupe_plain_strings, _dedupe_tags, _is_frame_metadata_tag, normalize_safety_label
-
-
-MAX_SEMANTIC_PROMPT_CHARS = 8000
-# Saving used to cut the default at 4,000 characters; what that stored is the default, not an edit.
-_CUT_DEFAULT_PROMPT = DEFAULT_SEMANTIC_PROMPT[:4000].strip()
-
-
-def _clean_semantic_prompt(value: Any) -> str:
-    prompt = str(value or "").strip()
-    if not prompt:
-        return DEFAULT_SEMANTIC_PROMPT
-    if prompt in LEGACY_SEMANTIC_PROMPTS or prompt == _CUT_DEFAULT_PROMPT:
-        return DEFAULT_SEMANTIC_PROMPT
-    return prompt[:MAX_SEMANTIC_PROMPT_CHARS]
+from ....core import normalize_tag
+from ..core import AutoTagOptions, AutoTagResult, DEFAULT_SEMANTIC_PROMPT
+from ..options import clean_semantic_prompt
+from ..results import dedupe_plain_strings, dedupe_tags, is_frame_metadata_tag
+from ..sensitivity import normalize_safety_label
 
 
 def _semantic_prompt(opts: AutoTagOptions) -> str:
     if not opts.semanticPromptEnabled:
         return DEFAULT_SEMANTIC_PROMPT
-    return _clean_semantic_prompt(opts.semanticPrompt)
+    return clean_semantic_prompt(opts.semanticPrompt)
 
 
 def _semantic_tag_limit(opts: AutoTagOptions) -> int:
@@ -76,8 +59,8 @@ def _compact_semantic_context(context: dict | None) -> dict:
     hints = context.get("visualTagHints")
     if isinstance(hints, dict):
         visual = {
-            "tags": _dedupe_tags(hints.get("tags") or [])[:40],
-            "models": _dedupe_plain_strings(hints.get("models") or [])[:8],
+            "tags": dedupe_tags(hints.get("tags") or [])[:40],
+            "models": dedupe_plain_strings(hints.get("models") or [])[:8],
         }
         visual = {key: value for key, value in visual.items() if value}
         if visual:
@@ -94,8 +77,8 @@ def _sanitize_qwen_semantic_payload(parsed: dict, context: dict | None = None) -
         return parsed
     blocked = _semantic_identity_hint_tags(context)
     tags = [normalize_tag(tag) for tag in parsed.get("tags", []) if normalize_tag(tag)]
-    tags = [tag for tag in tags if tag not in blocked and not _is_frame_metadata_tag(tag)]
-    parsed["tags"] = _dedupe_tags(tags)
+    tags = [tag for tag in tags if tag not in blocked and not is_frame_metadata_tag(tag)]
+    parsed["tags"] = dedupe_tags(tags)
     for key in ("rationale", "description", "summary"):
         if parsed.get(key):
             parsed[key] = _sanitize_semantic_rationale(str(parsed.get(key) or ""), blocked)
@@ -261,7 +244,7 @@ def _sanitize_semantic_rationale(text: str, blocked_tags: set[str] | None = None
     return re.sub(r"\s+", " ", out).strip()
 
 
-def _add_visual_tag_hints(context: dict | None, results: list[AutoTagResult]) -> None:
+def add_visual_tag_hints(context: dict | None, results: list[AutoTagResult]) -> None:
     if context is None:
         return
     hints = context.setdefault("visualTagHints", {"tags": [], "characterTags": [], "copyrightTags": [], "models": []})
@@ -275,10 +258,10 @@ def _add_visual_tag_hints(context: dict | None, results: list[AutoTagResult]) ->
         hints.setdefault("copyrightTags", []).extend(result.copyright_tags)
         if result.model:
             hints.setdefault("models", []).append(result.model)
-    hints["tags"] = _dedupe_tags(hints.get("tags") or [])[:60]
-    hints["characterTags"] = _dedupe_tags(hints.get("characterTags") or [])[:30]
-    hints["copyrightTags"] = _dedupe_tags(hints.get("copyrightTags") or [])[:30]
-    hints["models"] = _dedupe_plain_strings(hints.get("models") or [])[:10]
+    hints["tags"] = dedupe_tags(hints.get("tags") or [])[:60]
+    hints["characterTags"] = dedupe_tags(hints.get("characterTags") or [])[:30]
+    hints["copyrightTags"] = dedupe_tags(hints.get("copyrightTags") or [])[:30]
+    hints["models"] = dedupe_plain_strings(hints.get("models") or [])[:10]
 
 
 def _looks_political(text: str) -> bool:
@@ -310,7 +293,7 @@ def _whisper_tags_from_text(text: str) -> list[str]:
         tags.append("political_audio")
     if _looks_like_music_transcript(text):
         tags.extend(["music", "edit"])
-    return _dedupe_tags(tags)
+    return dedupe_tags(tags)
 
 
 def _meaningful_ocr_text(text: str) -> bool:
@@ -358,7 +341,7 @@ def _parse_semantic_json(raw: str) -> dict:
     )
     if not tags:
         tags = _semantic_tags_from_text(semantic_text)
-    tags = _dedupe_tags([
+    tags = dedupe_tags([
         *tags,
         *_semantic_pose_action_tags_from_text(semantic_text),
         *_semantic_symbol_tags_from_text(semantic_text),
@@ -368,7 +351,7 @@ def _parse_semantic_json(raw: str) -> dict:
 
 
 def _semantic_fallback_payload(raw: str) -> dict:
-    tags = _dedupe_tags([
+    tags = dedupe_tags([
         *_semantic_tag_list_from_text(raw),
         *_semantic_tags_from_text(raw),
         *_semantic_symbol_tags_from_text(raw),
@@ -418,7 +401,7 @@ def _semantic_symbol_tags_from_text(text: str) -> list[str]:
         or (present(r"\bred\s+stars?\b") and present(r"\bcommunis[mt]\b"))
     ) and not negated(r"\b(red\s+stars?|communist\s+red\s+stars?)\b"):
         tags.extend(["communist_red_star", "communism"])
-    return _dedupe_tags(tags)
+    return dedupe_tags(tags)
 
 
 def _semantic_pose_action_tags_from_text(text: str) -> list[str]:
@@ -449,7 +432,7 @@ def _semantic_pose_action_tags_from_text(text: str) -> list[str]:
     for tag, patterns in candidates.items():
         if any(re.search(pattern, haystack) for pattern in patterns):
             tags.append(tag)
-    return _dedupe_tags(tags)
+    return dedupe_tags(tags)
 
 
 def _semantic_tags_from_text(text: str) -> list[str]:

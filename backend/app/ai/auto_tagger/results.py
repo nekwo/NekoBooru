@@ -1,0 +1,224 @@
+"""What every tagger's result goes through: merging models and frames, excluded tags, and merging into a post."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from ...core import normalize_tag
+from .core import AutoTagOptions, AutoTagResult
+from .sensitivity import higher_safety, safety_from_rating
+
+
+MEDIA_TYPE_TAGS = {
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".png": "image",
+    ".webp": "image",
+    ".gif": "gif",
+    ".mp4": "video",
+    ".webm": "video",
+}
+
+DEFAULT_NOISY_TAGS = {
+    "absurdres",
+    "best_quality",
+    "card_medium",
+    "commentary_request",
+    "compression_artifacts",
+    "high_quality",
+    "highres",
+    "jpeg_artifacts",
+    "low_quality",
+    "lowres",
+    "medium_quality",
+    "outline",
+    "signature",
+    "text_focus",
+    "thumbnail",
+    "transparent_background",
+    "twitter_username",
+    "username",
+    "watermark",
+    "worst_quality",
+}
+
+
+def dedupe_plain_strings(values: list[Any]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        item = str(value or "").strip()
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def merge_with_existing(existing: list[str], result: AutoTagResult, opts: AutoTagOptions) -> tuple[list[str], dict[str, str]]:
+    excluded = _excluded_tags(opts)
+    raw = list(existing or [])
+    raw.extend(result.all_tags)
+    if opts.addProvenanceTag and result.all_tags:
+        raw.append(opts.provenanceTag)
+
+    seen: set[str] = set()
+    out: list[str] = []
+    categories = dict(result.categories)
+    if opts.addProvenanceTag and result.all_tags:
+        categories[normalize_tag(opts.provenanceTag)] = "meta"
+    for tag in (normalize_tag(t) for t in raw):
+        if tag and tag not in excluded and tag not in seen:
+            seen.add(tag)
+            out.append(tag)
+    categories = {tag: category for tag, category in categories.items() if normalize_tag(tag) in seen}
+    return out, categories
+
+
+def dedupe_tags(tags: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for tag in tags:
+        norm = normalize_tag(tag)
+        if norm and not is_frame_metadata_tag(norm) and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def is_frame_metadata_tag(tag: str) -> bool:
+    normalized = normalize_tag(tag)
+    if normalized in {"frame", "frames", "sampled_frame", "sampled_frames", "timestamp", "timestamps", "grid", "collage", "contact_sheet", "photo_collage", "image_grid"}:
+        return True
+    if re.fullmatch(r"frame_\d+", normalized):
+        return True
+    if re.fullmatch(r"\d+_frames?", normalized):
+        return True
+    if re.fullmatch(r"(?:one|two|three|four|five|six|seven|eight)_frames?", normalized):
+        return True
+    if re.fullmatch(r"t_\d+(?:[._]\d+)?s?", normalized):
+        return True
+    return False
+
+
+def _excluded_tags(opts: AutoTagOptions) -> set[str]:
+    return {normalize_tag(t) for t in [*DEFAULT_NOISY_TAGS, *(opts.excludedTags or [])] if normalize_tag(t)}
+
+
+def _media_type_tag(path: Path) -> str | None:
+    return MEDIA_TYPE_TAGS.get(Path(path).suffix.lower())
+
+
+def _append_media_type_tag(result: AutoTagResult, path: Path) -> None:
+    tag = _media_type_tag(path)
+    if not tag:
+        return
+    result.tags.append(tag)
+    result.categories[normalize_tag(tag)] = "meta"
+
+
+def _apply_tag_filters(result: AutoTagResult, opts: AutoTagOptions) -> AutoTagResult:
+    excluded = _excluded_tags(opts)
+    result.tags = [tag for tag in dedupe_tags(result.tags) if tag not in excluded]
+    result.character_tags = [tag for tag in dedupe_tags(result.character_tags) if tag not in excluded]
+    result.copyright_tags = [tag for tag in dedupe_tags(result.copyright_tags) if tag not in excluded]
+    allowed = set(result.all_tags)
+    result.categories = {
+        normalize_tag(tag): category
+        for tag, category in result.categories.items()
+        if normalize_tag(tag) in allowed
+    }
+    return result
+
+
+def combine_results(results: list[AutoTagResult]) -> AutoTagResult:
+    combined = AutoTagResult(enabled=True)
+    evidence_models = []
+    errors = []
+    for result in results:
+        if not result:
+            continue
+        combined.tags.extend(result.tags)
+        combined.character_tags.extend(result.character_tags)
+        combined.copyright_tags.extend(result.copyright_tags)
+        combined.categories.update(result.categories)
+        combined.display_names.update(result.display_names)
+        combined.rating.update(result.rating)
+        combined.safety = higher_safety(combined.safety, result.safety)
+        evidence_models.append({
+            "model": result.model,
+            "error": result.error,
+            "durationMs": result.duration_ms,
+            "evidence": result.evidence,
+        })
+        if result.error:
+            errors.append(f"{result.model}: {result.error}")
+    combined.tags = dedupe_tags(combined.tags)
+    combined.character_tags = dedupe_tags(combined.character_tags)
+    combined.copyright_tags = dedupe_tags(combined.copyright_tags)
+    combined.model = "+".join([result.model for result in results if result and result.model])
+    combined.duration_ms = sum(int(result.duration_ms or 0) for result in results if result)
+    combined.evidence = {"models": evidence_models, "durationMs": combined.duration_ms}
+    combined.error = "; ".join(errors) if errors and not combined.all_tags else None
+    return combined
+
+
+def post_process(result: AutoTagResult, path: Path, opts: AutoTagOptions) -> AutoTagResult:
+    _append_media_type_tag(result, path)
+    for rule in opts.keywordRules:
+        try:
+            needle = normalize_tag(rule.get("contains", ""))
+            tag = normalize_tag(rule.get("tag", ""))
+            scope = str(rule.get("scope", "path"))
+            haystack = normalize_tag(str(path if scope == "path" else path.name))
+            if needle and tag and needle in haystack:
+                result.tags.append(tag)
+                result.categories[tag] = "general"
+        except Exception:
+            continue
+    return _apply_tag_filters(result, opts)
+
+
+def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: AutoTagOptions) -> AutoTagResult:
+    tag_counts: dict[str, int] = {}
+    char_counts: dict[str, int] = {}
+    rating_max: dict[str, float] = {}
+    evidence_frames = []
+
+    for ts, result in frame_results:
+        for tag in result.tags:
+            tag_counts[tag] = tag_counts.get(tag, 0) + 1
+        for tag in result.character_tags:
+            char_counts[tag] = char_counts.get(tag, 0) + 1
+        for key, value in result.rating.items():
+            rating_max[key] = max(rating_max.get(key, 0.0), float(value))
+        evidence_frames.append({
+            "timestamp": ts,
+            "tags": result.tags[:10],
+            "characters": result.character_tags[:10],
+            "safety": result.safety,
+        })
+
+    frame_count = len(frame_results)
+    tags = [
+        tag for tag, count in sorted(tag_counts.items(), key=lambda item: (-item[1], item[0]))
+        if count >= 2 or frame_count == 1
+    ][: opts.maxTags]
+    chars = [
+        tag for tag, count in sorted(char_counts.items(), key=lambda item: (-item[1], item[0]))
+        if count >= 2 or frame_count == 1
+    ][: opts.maxTags]
+    if "video" not in tags:
+        tags.insert(0, "video")
+    safety = safety_from_rating(rating_max, opts)
+    categories = {tag: "general" for tag in tags}
+    categories.update({tag: "character" for tag in chars})
+    return AutoTagResult(
+        tags=tags,
+        character_tags=chars,
+        rating=rating_max,
+        safety=safety,
+        categories=categories,
+        evidence={"kind": "video", "frames": evidence_frames, "rating": rating_max},
+        enabled=True,
+    )

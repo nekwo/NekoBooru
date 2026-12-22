@@ -9,9 +9,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from ...media import upright
-from .. import auto_tagger as _at
-from .core import CL_QUALITY_WORDS, CL_RATING_WORDS, normalize_tag, qualified_display_name
+from ....core import normalize_tag, qualified_display_name
+from ....media import upright
+from ..registry import CL_QUALITY_WORDS, CL_RATING_WORDS
+
+
+_source_image_cache: tuple[tuple, Image.Image] | None = None
 
 
 def _cached_file(files: dict, filename: str) -> str | None:
@@ -118,20 +121,22 @@ class _TagVocabulary:
 # models that squash to a square (CL) would otherwise have to stretch a
 # panorama's few remaining rows back up.
 TAGGER_SOURCE_MAX_SIDE = 2048
+
 TAGGER_SOURCE_MIN_SIDE = 1024
 _source_image_lock = threading.Lock()
 
 
 def _source_rgb(path: Path):
     """The image at ``path`` as RGB, shrunk toward TAGGER_SOURCE_MAX_SIDE on its long side."""
+    global _source_image_cache
     try:
         stat = Path(path).stat()
         key = (str(path), stat.st_mtime_ns, stat.st_size)
     except OSError:
         key = None
     with _source_image_lock:
-        if key is not None and _at._source_image_cache is not None and _at._source_image_cache[0] == key:
-            return _at._source_image_cache[1]
+        if key is not None and _source_image_cache is not None and _source_image_cache[0] == key:
+            return _source_image_cache[1]
 
     with Image.open(path) as image:
         # JPEG decodes straight to a 1/2, 1/4 or 1/8 scale that still covers
@@ -145,7 +150,7 @@ def _source_rgb(path: Path):
 
     if key is not None:
         with _source_image_lock:
-            _at._source_image_cache = (key, image)
+            _source_image_cache = (key, image)
     return image
 
 

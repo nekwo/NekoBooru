@@ -1,4 +1,4 @@
-"""Model status, the single-worker model load queue, unloading, and cache deletion."""
+"""Which models are ready or loaded, the one-at-a-time load queue, unloading, and deleting a model's files."""
 from __future__ import annotations
 
 import json
@@ -8,93 +8,44 @@ import threading
 import time
 import uuid
 from importlib.util import find_spec
-from pathlib import Path
 
 from ...boorus import gelbooru_credentials
 from ...media import check_ffmpeg_available
-from .. import auto_tagger as _at
-from .cache import _model_cache_paths, _qwen_gguf_dir, _repo_cache_path, model_cache_status
-from .core import (
-    _gpu_work_lock,
-    AutoTagOptions,
-    CAMIE_METADATA_FILE,
-    CL_VOCAB_FILE,
-    HARUKA_METADATA_FILE,
-    MODEL_REGISTRY,
-    QWEN_SEMANTIC_MODEL_IDS,
-    SUPPORTED_IMAGE_EXTS,
-    SUPPORTED_VIDEO_EXTS,
-    WD_MODEL_ID,
+from .core import AutoTagOptions, SUPPORTED_IMAGE_EXTS, SUPPORTED_VIDEO_EXTS
+from .local_models import (
+    current_download_job,
+    gpu_work_lock,
+    is_downloading,
+    llama_cpp_importable,
+    model_cache_paths,
+    model_cache_status,
+    onnx_runtime_info,
+    qwen_gguf_dir,
+    repo_cache_path,
+    runtime_available,
+    torch_runtime_info,
+    transformers_pipeline_available,
 )
-from .downloads import _DOWNLOAD_ACTIVE_STATUSES, _download_lock, current_download_job
-from .onnx_inputs import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
-from .media_taggers import (
-    _ocr_tagger,
-    _qwen_gguf_q4_tagger,
-    _qwen_gguf_q8_tagger,
-    _qwen_tagger,
-    _whisper_tagger,
-)
-from .haruka_tagger import _haruka_tagger, _read_haruka_metadata
-from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
 from .options import huggingface_token, load_options, semantic_model_id
-from .remote_worker import _remote_worker_status
-from .runtime import (
-    _llama_cpp_importable,
-    _onnx_providers,
-    ONNX_TAGGER_MODEL_IDS,
-    _torch_runtime_info,
-    _transformers_pipeline_available,
-)
+from .registry import MODEL_REGISTRY, ONNX_TAGGER_MODEL_IDS, QWEN_SEMANTIC_MODEL_IDS, WD_MODEL_ID
+from .remote_worker import remote_worker_status
+from .taggers import tagger_for_model, wd_tagger
 
 logger = logging.getLogger(__package__)
-
-
-_TAGGERS = {
-    "wd": _wd_tagger,
-    "pixai": _pixai_tagger,
-    "camie": _camie_tagger,
-    "cl": _cl_tagger,
-    "haruka": _haruka_tagger,
-    "ocr": _ocr_tagger,
-    "whisper": _whisper_tagger,
-    "qwen": _qwen_tagger,
-    "qwen_gguf_q4": _qwen_gguf_q4_tagger,
-    "qwen_gguf_q8": _qwen_gguf_q8_tagger,
-}
-
-
+_load_worker: threading.Thread | None = None
+_load_job: dict | None = None
 _load_lock = threading.Lock()
-
-
 _load_queue: list[str] = []
-
-
-def _onnx_runtime_info() -> dict:
-    info = {
-        "available": find_spec("onnxruntime") is not None,
-        "availableProviders": [],
-        "preferredProviders": [],
-        **{f"{model_id}Providers": list(_TAGGERS[model_id].providers) for model_id in ONNX_TAGGER_MODEL_IDS},
-    }
-    if not info["available"]:
-        return info
-    try:
-        import onnxruntime as ort  # type: ignore
-
-        info["availableProviders"] = list(ort.get_available_providers())
-        info["preferredProviders"] = _onnx_providers(ort)
-    except Exception as exc:  # noqa: BLE001
-        info["available"] = False
-        info["error"] = str(exc)
-    return info
 
 
 def worker_status() -> dict:
     """What a main server shows about this instance when it is that server's worker."""
     return {
-        "torch": _torch_runtime_info(),
-        "onnx": _onnx_runtime_info(),
+        "torch": torch_runtime_info(),
+        "onnx": {
+            **onnx_runtime_info(),
+            **{f"{model_id}Providers": list(tagger_for_model(model_id).providers) for model_id in ONNX_TAGGER_MODEL_IDS},
+        },
         "torchDevice": load_options().torchDevice,
         "models": [
             {key: model.get(key) for key in ("id", "name", "downloaded", "loaded", "runtimeAvailable")}
@@ -109,20 +60,23 @@ def status() -> dict:
     opts = load_options()
     return {
         "enabled": opts.enabled,
-        "model": _wd_tagger.name,
+        "model": wd_tagger.name,
         "modelId": WD_MODEL_ID,
-        "modelLoaded": _wd_tagger.is_loaded(),
+        "modelLoaded": wd_tagger.is_loaded(),
         "modelDownloaded": model_cache["downloaded"],
         "modelFiles": model_cache["files"],
         "models": model_statuses(),
         "downloadJob": current_download_job(),
         "loadJob": current_model_load_job(),
-        "torch": _torch_runtime_info(),
-        "onnx": _onnx_runtime_info(),
+        "torch": torch_runtime_info(),
+        "onnx": {
+            **onnx_runtime_info(),
+            **{f"{model_id}Providers": list(tagger_for_model(model_id).providers) for model_id in ONNX_TAGGER_MODEL_IDS},
+        },
         "torchDevice": opts.torchDevice,
         "qwenDevice": _semantic_tagger_for_options(opts).device_info(),
         "semanticModelId": opts.semanticModelId,
-        "remote": _remote_worker_status(opts),
+        "remote": remote_worker_status(opts),
         "huggingFaceTokenConfigured": bool(huggingface_token()),
         "gelbooruCredentialsConfigured": bool(gelbooru_credentials()),
         "dependencies": {
@@ -131,10 +85,10 @@ def status() -> dict:
             "numpy": find_spec("numpy") is not None,
             "pillow": find_spec("PIL") is not None,
             "transformers": find_spec("transformers") is not None,
-            "transformers_pipeline": _transformers_pipeline_available(),
+            "transformers_pipeline": transformers_pipeline_available(),
             "torch": find_spec("torch") is not None,
             "qwen_vl_utils": find_spec("qwen_vl_utils") is not None,
-            "llama_cpp": _llama_cpp_importable(),
+            "llama_cpp": llama_cpp_importable(),
         },
         "ffmpeg": check_ffmpeg_available(),
         "supportedImages": sorted(SUPPORTED_IMAGE_EXTS),
@@ -149,29 +103,24 @@ def status() -> dict:
 
 def current_model_load_job() -> dict | None:
     with _load_lock:
-        if not _at._load_job and not _load_queue:
+        if not _load_job and not _load_queue:
             return None
         return _load_job_snapshot_locked()
 
 
-def _tagger_for_model(model_id: str):
-    if model_id not in _TAGGERS:
-        raise ValueError(f"Unknown model: {model_id}")
-    return _TAGGERS[model_id]
-
-
 def _semantic_tagger_for_options(opts: AutoTagOptions):
-    return _tagger_for_model(semantic_model_id(opts))
+    return tagger_for_model(semantic_model_id(opts))
 
 
 def start_model_load(model_id: str = "wd") -> dict:
-    tagger = _tagger_for_model(model_id)
+    global _load_job, _load_worker
+    tagger = tagger_for_model(model_id)
 
     with _load_lock:
         if tagger.is_loaded():
-            _at._load_job = _new_load_job(model_id, status="completed", progress=100, message="Model weights already loaded")
+            _load_job = _new_load_job(model_id, status="completed", progress=100, message="Model weights already loaded")
             return _load_job_snapshot_locked()
-        running = _at._load_job if _at._load_job and _at._load_job.get("status") in {"queued", "running"} else None
+        running = _load_job if _load_job and _load_job.get("status") in {"queued", "running"} else None
         if running and running.get("modelId") == model_id:
             return _load_job_snapshot_locked()
         if model_id in _load_queue:
@@ -183,34 +132,35 @@ def start_model_load(model_id: str = "wd") -> dict:
             _load_queue.append(model_id)
             return _load_job_snapshot_locked()
         _load_queue.append(model_id)
-        if _at._load_worker is None or not _at._load_worker.is_alive():
-            _at._load_worker = threading.Thread(target=_run_model_load_queue, daemon=True)
-            _at._load_worker.start()
+        if _load_worker is None or not _load_worker.is_alive():
+            _load_worker = threading.Thread(target=_run_model_load_queue, daemon=True)
+            _load_worker.start()
         return _load_job_snapshot_locked()
 
 
 def _load_job_snapshot_locked() -> dict:
     """Current load job plus anything waiting behind it. Caller holds _load_lock."""
-    snapshot = json.loads(json.dumps(_at._load_job)) if _at._load_job else {}
+    snapshot = json.loads(json.dumps(_load_job)) if _load_job else {}
     snapshot["queued"] = list(_load_queue)
     return snapshot
 
 
 def _run_model_load_queue() -> None:
+    global _load_job
     while True:
         with _load_lock:
             if not _load_queue:
                 return
             model_id = _load_queue.pop(0)
-            _at._load_job = _new_load_job(model_id, status="queued", progress=0, message="Queued model weight load")
-            job_id = _at._load_job["id"]
+            _load_job = _new_load_job(model_id, status="queued", progress=0, message="Queued model weight load")
+            job_id = _load_job["id"]
         _run_model_load_job(job_id, model_id)
 
 
 def unload_model(model_id: str) -> dict:
-    tagger = _tagger_for_model(model_id)
+    tagger = tagger_for_model(model_id)
     # Freeing weights out from under a running inference crashes the process.
-    with _gpu_work_lock:
+    with gpu_work_lock:
         was_loaded = bool(tagger.unload())
     return {
         "modelId": model_id,
@@ -224,16 +174,15 @@ def unload_model(model_id: str) -> dict:
 def delete_model_cache(model_id: str) -> dict:
     if model_id not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model: {model_id}")
-    with _download_lock:
-        if _at._download_job and _at._download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES:
-            raise RuntimeError("Wait for the active model download to finish before deleting model files")
+    if is_downloading():
+        raise RuntimeError("Wait for the active model download to finish before deleting model files")
 
     # As in unload_model: the weights may be in use.
-    with _gpu_work_lock:
-        was_loaded = bool(_tagger_for_model(model_id).unload())
+    with gpu_work_lock:
+        was_loaded = bool(tagger_for_model(model_id).unload())
     meta = MODEL_REGISTRY[model_id]
     if meta.get("storage") == "local_files":
-        cache_path = _qwen_gguf_dir(model_id)
+        cache_path = qwen_gguf_dir(model_id)
         deleted_paths = []
         if cache_path.exists():
             shutil.rmtree(cache_path)
@@ -249,7 +198,7 @@ def delete_model_cache(model_id: str) -> dict:
         }
 
     repo_id = str(meta["repoId"])
-    cache_paths = _model_cache_paths(repo_id)
+    cache_paths = model_cache_paths(repo_id)
 
     deleted_paths = []
     for cache_path in cache_paths:
@@ -266,7 +215,7 @@ def delete_model_cache(model_id: str) -> dict:
         "model": meta["name"],
         "deleted": bool(deleted_paths),
         "unloaded": was_loaded,
-        "cachePath": deleted_paths[0] if deleted_paths else str(_repo_cache_path(repo_id).resolve()),
+        "cachePath": deleted_paths[0] if deleted_paths else str(repo_cache_path(repo_id).resolve()),
         "deletedPaths": deleted_paths,
         "models": model_statuses(),
     }
@@ -306,51 +255,51 @@ def _new_load_job(model_id: str, *, status: str, progress: int, message: str) ->
 def _run_model_load_job(job_id: str, model_id: str) -> None:
     def progress(stage: str, percent: int, message: str) -> None:
         with _load_lock:
-            if not _at._load_job or _at._load_job.get("id") != job_id:
+            if not _load_job or _load_job.get("id") != job_id:
                 return
-            _at._load_job["status"] = "running"
-            _at._load_job["stage"] = stage
-            _at._load_job["progress"] = max(0, min(100, int(percent)))
-            _at._load_job["message"] = message
-            _at._load_job["updatedAt"] = time.time()
+            _load_job["status"] = "running"
+            _load_job["stage"] = stage
+            _load_job["progress"] = max(0, min(100, int(percent)))
+            _load_job["message"] = message
+            _load_job["updatedAt"] = time.time()
 
     try:
         progress("start", 3, "Preparing model runtime")
         # Wait for any in-flight inference: allocating a second model's weights
         # while a tag run is mid-image is how this used to OOM the process.
-        if not _gpu_work_lock.acquire(blocking=False):
+        if not gpu_work_lock.acquire(blocking=False):
             progress("waiting", 5, "Waiting for the current tagging run to finish")
-            _gpu_work_lock.acquire()
+            gpu_work_lock.acquire()
         try:
             if model_id == "wd":
-                _wd_tagger.ensure_loaded(progress=progress)
+                wd_tagger.ensure_loaded(progress=progress)
             else:
                 progress("load_weights", 15, f"Loading {MODEL_REGISTRY[model_id]['name']} weights into memory")
                 if model_id in QWEN_SEMANTIC_MODEL_IDS:
-                    _tagger_for_model(model_id).ensure_loaded(load_options().torchDevice)
+                    tagger_for_model(model_id).ensure_loaded(load_options().torchDevice)
                 else:
-                    _tagger_for_model(model_id).ensure_loaded()
+                    tagger_for_model(model_id).ensure_loaded()
                 progress("ready", 100, "Model weights loaded")
         finally:
-            _gpu_work_lock.release()
+            gpu_work_lock.release()
         with _load_lock:
-            if _at._load_job and _at._load_job.get("id") == job_id:
-                _at._load_job["status"] = "completed"
-                _at._load_job["stage"] = "ready"
-                _at._load_job["progress"] = 100
-                _at._load_job["message"] = "Model weights loaded"
-                _at._load_job["finishedAt"] = time.time()
-                _at._load_job["updatedAt"] = time.time()
+            if _load_job and _load_job.get("id") == job_id:
+                _load_job["status"] = "completed"
+                _load_job["stage"] = "ready"
+                _load_job["progress"] = 100
+                _load_job["message"] = "Model weights loaded"
+                _load_job["finishedAt"] = time.time()
+                _load_job["updatedAt"] = time.time()
     except Exception as exc:  # noqa: BLE001
         logger.warning("model load failed for %s: %s", model_id, exc)
         with _load_lock:
-            if _at._load_job and _at._load_job.get("id") == job_id:
-                _at._load_job["status"] = "failed"
-                _at._load_job["stage"] = "failed"
-                _at._load_job["message"] = "Model load failed"
-                _at._load_job["error"] = str(exc)
-                _at._load_job["finishedAt"] = time.time()
-                _at._load_job["updatedAt"] = time.time()
+            if _load_job and _load_job.get("id") == job_id:
+                _load_job["status"] = "failed"
+                _load_job["stage"] = "failed"
+                _load_job["message"] = "Model load failed"
+                _load_job["error"] = str(exc)
+                _load_job["finishedAt"] = time.time()
+                _load_job["updatedAt"] = time.time()
 
 
 def model_statuses() -> list[dict]:
@@ -358,7 +307,7 @@ def model_statuses() -> list[dict]:
     for model_id, meta in MODEL_REGISTRY.items():
         cache = model_cache_status(model_id)
         try:
-            loaded = bool(_tagger_for_model(model_id).is_loaded())
+            loaded = bool(tagger_for_model(model_id).is_loaded())
         except ValueError:
             loaded = False
         rows.append({
@@ -374,43 +323,7 @@ def model_statuses() -> list[dict]:
 
 def _model_runtime_providers(model_id: str) -> list[str]:
     if model_id in ONNX_TAGGER_MODEL_IDS:
-        return list(_TAGGERS[model_id].providers)
-    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and _llama_cpp_importable():
+        return list(tagger_for_model(model_id).providers)
+    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and llama_cpp_importable():
         return ["llama.cpp"]
     return []
-
-
-def vocabulary_tags(model_id: str, files: dict) -> list[str] | None:
-    """Every tag a tagger knows, as its vocabulary spells it, read from its cached ``files``.
-
-    None when the vocabulary is not downloaded.
-    """
-    if model_id in {"wd", "pixai"}:
-        path = _cached_tag_metadata_file(files)
-        return [name for name, _category in _read_pixai_tag_rows(Path(path))] if path else None
-    filename = {"camie": CAMIE_METADATA_FILE, "cl": CL_VOCAB_FILE, "haruka": HARUKA_METADATA_FILE}[model_id]
-    path = _cached_file(files, filename)
-    if not path:
-        return None
-    if model_id == "cl":
-        return list(_read_cl_vocabulary(Path(path))[0].values())
-    if model_id == "haruka":
-        return _read_haruka_metadata(Path(path))[0]
-    mapping = (json.loads(Path(path).read_text(encoding="utf-8")).get("dataset_info") or {}).get("tag_mapping") or {}
-    return [str(tag) for tag in (mapping.get("idx_to_tag") or {}).values()]
-
-
-def runtime_available(model_id: str) -> bool:
-    if model_id in ONNX_TAGGER_MODEL_IDS:
-        return bool(_onnx_runtime_info().get("available")) and find_spec("numpy") is not None
-    if model_id in {"ocr", "whisper"}:
-        return find_spec("transformers") is not None and find_spec("torch") is not None
-    if model_id == "qwen":
-        return (
-            find_spec("transformers") is not None
-            and find_spec("torch") is not None
-            and find_spec("qwen_vl_utils") is not None
-        )
-    if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"}:
-        return _llama_cpp_importable()
-    return False
