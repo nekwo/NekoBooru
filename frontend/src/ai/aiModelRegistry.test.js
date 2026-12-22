@@ -1,4 +1,5 @@
 import AI_MODEL_REGISTRY from './aiModelRegistry.fixture.json'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
@@ -38,6 +39,7 @@ const IMAGE_UPLOAD = { file: { type: 'image/png', name: 'a.png' }, tags: [], saf
 
 describe('every surface runs the whole saved profile stack', () => {
   beforeEach(async () => {
+    setActivePinia(createPinia())
     api.createAutoTagJob.mockClear()
     await loadAiModelRegistry()
   })
