@@ -6,13 +6,7 @@
         <span class="logo-neko">Neko</span><span class="logo-booru">Booru</span>
       </router-link>
       <nav class="main-nav desktop-nav">
-        <router-link to="/">Posts</router-link>
-        <router-link to="/tags">Tags</router-link>
-        <router-link to="/pools">Pools</router-link>
-        <router-link to="/upload">Upload</router-link>
-        <router-link to="/stats">Stats</router-link>
-        <router-link to="/settings">Settings</router-link>
-        <router-link v-if="authStore.isAdmin" to="/admin/users">Users</router-link>
+        <router-link v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</router-link>
       </nav>
     </div>
     <div class="header-right">
@@ -35,13 +29,7 @@
   <div class="mobile-menu-overlay" :class="{ open: mobileMenuOpen }" @click="closeMobileMenu">
     <nav class="mobile-menu" @click.stop>
       <p v-if="authStore.user" class="mobile-menu-user">Signed in as <strong>{{ authStore.user.username }}</strong></p>
-      <router-link to="/" @click="closeMobileMenu">Posts</router-link>
-      <router-link to="/tags" @click="closeMobileMenu">Tags</router-link>
-      <router-link to="/pools" @click="closeMobileMenu">Pools</router-link>
-      <router-link to="/upload" @click="closeMobileMenu">Upload</router-link>
-      <router-link to="/stats" @click="closeMobileMenu">Stats</router-link>
-      <router-link to="/settings" @click="closeMobileMenu">Settings</router-link>
-      <router-link v-if="authStore.isAdmin" to="/admin/users" @click="closeMobileMenu">Users</router-link>
+      <router-link v-for="link in links" :key="link.to" :to="link.to" @click="closeMobileMenu">{{ link.label }}</router-link>
       <button v-if="authStore.isAuthenticated" class="mobile-theme-toggle" @click="handleLogout">Log out</button>
       <button class="mobile-theme-toggle" @click="$emit('toggle-theme')">
         {{ dark ? '&#9788; Light Mode' : '&#9789; Dark Mode' }}
@@ -51,7 +39,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../account'
 import { SourcePicker } from '../boorus'
@@ -66,6 +54,16 @@ const mobileMenuOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+
+const links = computed(() => [
+  { to: '/', label: 'Posts' },
+  { to: '/tags', label: 'Tags' },
+  { to: '/pools', label: 'Pools' },
+  { to: '/upload', label: 'Upload' },
+  { to: '/stats', label: 'Stats' },
+  { to: '/settings', label: 'Settings' },
+  ...(authStore.isAdmin ? [{ to: '/admin/users', label: 'Users' }] : []),
+])
 
 async function handleLogout() {
   await authStore.logout()
