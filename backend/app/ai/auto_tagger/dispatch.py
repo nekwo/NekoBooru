@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import logging
 import shutil
-import tempfile
 import time
 from pathlib import Path
 
 from ...boorus import copyrights_for_characters
-from ...core import settings
 from ...media import check_ffmpeg_available, get_video_info
 from .. import auto_tagger as _at
 from .cache import model_cache_status
@@ -26,8 +24,7 @@ from .core import (
 from .media_io import (
     _analyze_qwen_image,
     _analyze_qwen_video_frames,
-    _extract_frame,
-    _is_near_black,
+    _extract_video_frames_at_timestamps,
     _sample_qwen_video_frames,
     _sample_video_frames,
     _timestamps,
@@ -387,22 +384,13 @@ def _tag_video(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     if not timestamps:
         return AutoTagResult(enabled=True, model=_wd_tagger.name, error="video_duration_unknown")
 
-    frame_results: list[tuple[float, AutoTagResult]] = []
-    cache_root = settings.cache_dir / "auto-tags"
-    cache_root.mkdir(parents=True, exist_ok=True)
-    tmpdir = Path(tempfile.mkdtemp(prefix="frames-", dir=cache_root))
-    try:
-        for idx, ts in enumerate(timestamps):
-            frame = tmpdir / f"frame-{idx}.jpg"
-            if _extract_frame(path, frame, ts) and not _is_near_black(frame):
-                frame_results.append((ts, _wd_tagger.tag_image(frame, opts)))
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-
-    if not frame_results:
+    frames = _extract_video_frames_at_timestamps(path, timestamps, prefix="frames-")
+    if not frames:
         return AutoTagResult(enabled=True, model=_wd_tagger.name, error="no_video_frames")
-
-    return _merge_frame_results(frame_results, opts)
+    try:
+        return _merge_frame_results([(ts, _wd_tagger.tag_image(frame, opts)) for ts, frame in frames], opts)
+    finally:
+        shutil.rmtree(frames[0][1].parent, ignore_errors=True)
 
 
 def _merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: AutoTagOptions) -> AutoTagResult:
