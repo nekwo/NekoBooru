@@ -9,17 +9,13 @@ from sqlalchemy.orm import selectinload
 
 from ..core import get_db, normalize_tag, qualified_display_name
 from ..accounts import get_current_user, visible_owner_ids
-from ..boorus import (
-    SourceThrottled,
-    fetch_danbooru_aliases,
-    lookup_e621_name,
-    lookup_sankaku_name,
-)
+from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_name
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
-from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
+from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag
 from .lookup import alias_named, category_named, tag_named
 from .search import autocomplete, search_tags
+from .site_names import name_on_site
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -42,6 +38,16 @@ async def _refuse_alias_name(db: AsyncSession, owner_id: int, name: str) -> None
 async def _own_tag(db: AsyncSession, user: User, name: str) -> Tag:
     """This user's own tag: a shared library's tags are read-only."""
     tag = await tag_named(db, user.id, name)
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    return tag
+
+
+async def _visible_tag(db: AsyncSession, user: User, name: str, *options) -> Tag:
+    """This user's own tag, or one from a library shared with them."""
+    owner_ids = await visible_owner_ids(db, user)
+    result = await db.execute(select(Tag).options(*options).where(Tag.name == name, Tag.owner_id.in_(owner_ids)))
+    tag = result.scalars().first()
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
     return tag
@@ -126,21 +132,15 @@ async def autocomplete_tags(
 @router.get("/tags/{tag_name}")
 async def get_tag(tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Get a single tag by name - this user's own, or from a library shared with them."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(
-        select(Tag)
-        .options(
-            selectinload(Tag.category),
-            selectinload(Tag.implications_from).selectinload(TagImplication.consequent),
-            selectinload(Tag.implications_to).selectinload(TagImplication.antecedent),
-            selectinload(Tag.aliases),
-        )
-        .where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids))
+    tag = await _visible_tag(
+        db,
+        current_user,
+        tag_name,
+        selectinload(Tag.category),
+        selectinload(Tag.implications_from).selectinload(TagImplication.consequent),
+        selectinload(Tag.implications_to).selectinload(TagImplication.antecedent),
+        selectinload(Tag.aliases),
     )
-    tag = result.scalars().first()
-
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
 
     data = tag.to_dict()
     data["implications"] = [impl.consequent.name for impl in tag.implications_from]
@@ -169,42 +169,14 @@ async def create_tag(
     return tag.to_dict()
 
 
-async def _name_on_site(db: AsyncSession, user: User, tag_name: str, site: str, lookup) -> dict:
-    """The name to search ``site`` for, looked up the first time it is needed.
-
-    A found name is stored on the tag, so each tag is looked up at most once;
-    when nothing better is found, or the lookup fails, the tag's own booru
-    spelling is returned and nothing is stored.
-    """
-    column, key = f"{site}_name", f"{site}Name"
-    owner_ids = await visible_owner_ids(db, user)
-    result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids)))
-    tag = result.scalars().first()
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
-    if getattr(tag, column):
-        return {key: getattr(tag, column), "found": True}
-
-    spelling = tag_spelling(tag)
-    try:
-        found = await lookup(spelling)
-    except (SourceThrottled, httpx.HTTPError, ValueError):
-        found = None
-    if not found:
-        return {key: spelling, "found": False}
-    # Only the owner's library is written; a shared viewer just gets the answer.
-    if tag.owner_id == user.id:
-        setattr(tag, column, found)
-        await db.commit()
-    return {key: found, "found": True}
-
-
 @router.post("/tags/{tag_name}/sankaku-name")
 async def resolve_sankaku_name(
     tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Sankaku spells some qualified tags in full (honoka_(dead_or_alive) for honoka_(doa))."""
-    return await _name_on_site(db, current_user, tag_name, "sankaku", lookup_sankaku_name)
+    tag = await _visible_tag(db, current_user, tag_name)
+    name, found = await name_on_site(db, current_user, tag, "sankaku", lookup_sankaku_name)
+    return {"sankakuName": name, "found": found}
 
 
 @router.post("/tags/{tag_name}/e621-name")
@@ -213,7 +185,9 @@ async def resolve_e621_name(
 ):
     """e621 orders two-part names given-name first (yui_hirasawa for hirasawa_yui)
     and spells some qualifiers in full."""
-    return await _name_on_site(db, current_user, tag_name, "e621", lookup_e621_name)
+    tag = await _visible_tag(db, current_user, tag_name)
+    name, found = await name_on_site(db, current_user, tag, "e621", lookup_e621_name)
+    return {"e621Name": name, "found": found}
 
 
 @router.put("/tags/{tag_name}")
