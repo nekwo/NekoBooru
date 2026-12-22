@@ -42,7 +42,7 @@ Organize your personal media collection with tags, pools, favorites, and more.
 ### Booru Search (optional)
 Search other boorus from the home search bar and import what you pick.
 
-- **Off by default.** An admin turns it on under Settings → Search ("Enable booru search"). Until then nothing about it shows up in the UI and its API answers 403.
+- **Off by default.** An admin turns it on under Settings → Search and tags ("Enable booru search"). Until then nothing about it shows up in the UI and its API answers 403.
 - **Sources:** a checkbox dropdown next to the search bar. NekoBooru is ticked by default; add Danbooru, Gelbooru, Safebooru, e621 / e926 or Sankaku to aggregate their results with your library's. Results are grouped by source, or interleaved with a toggle, and each section shows "page X of Y" (`~` marks an estimate for e621 and Sankaku).
 - **Page size:** the per-page dropdown's "Default" uses each booru's own page size (Danbooru 20, e621 75, Sankaku 20, Gelbooru/Safebooru 42); a number applies to every ticked source, capped at each site's maximum.
 - **What talks to whom:** Danbooru, e621 and Sankaku are queried straight from your browser. Gelbooru and Safebooru don't allow that, so the server relays their searches (`/api/booru-search/*`). Thumbnails load first; full-size media loads only when you open a post or import it.
@@ -213,7 +213,7 @@ pip install -r backend/requirements-tagger-legacy.txt
 # CPU only (slower; large models may be impractical):
 pip install -r backend/requirements-tagger-cpu.txt
 ```
-Then open **Settings → Auto Tagging**, toggle **Enable AI features**, and download the models you want.
+Then open **Settings → AI tagging**, toggle **Enable AI features**, and download the models you want.
 The web UI also shows these commands and a CPU/GPU picker when the runtime isn't installed yet.
 
 ### CL Tagger v2 (gated model)
@@ -221,7 +221,7 @@ The web UI also shows these commands and a CPU/GPU picker when the runtime isn't
 108k-tag vocabulary (characters, copyrights, general, rating). It is **gated**, so before downloading it:
 
 1. Open the model page while signed in to Hugging Face and accept its licence (approval is automatic).
-2. Create a Hugging Face access token and save it under **Settings → Auto Tagging → Hugging Face token**.
+2. Create a Hugging Face access token and save it under **Settings → AI tagging → Hugging Face token**.
 3. Download **CL Tagger v2** from the model registry (~2.3 GB; it is excluded from *Download all* because
    the download fails for anyone who has not accepted the licence).
 
@@ -276,10 +276,10 @@ If your GPU is on a different LAN machine, keep the main server light and offloa
    ```bash
    NEKO_TAGGER_WORKER_TOKEN=<your-secret>
    ```
-   Download/load the models there via its own **Settings → Auto Tagging**.
-2. **On the main server**, go to **Settings → Auto Tagging → Compute location**, enable
-   **Run AI on a remote GPU worker**, enter the worker URL (e.g. `http://192.168.1.50:8772`) and the
-   same token, then click **Test connection**.
+   Download/load the models there via its own **Settings → AI tagging**.
+2. **On the main server**, go to **Settings → AI tagging → Where AI runs**, enable
+   **Run AI on another computer**, enter the worker address (e.g. `http://192.168.1.50:8772`) and the
+   same token, then click **Save and test**.
 
 All tagging (uploads, per-post, and bulk backfill jobs) is then forwarded to the worker's
 `/api/auto-tags/infer` endpoint. If the worker is offline, uploads are still saved — just untagged —
