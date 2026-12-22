@@ -150,6 +150,14 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual((smaller["width"], smaller["height"]), (50, 100))
         self._assert_shown_upright(smaller["contentUrl"])
 
+    def test_a_grey_picture_with_transparency_gets_a_thumbnail(self):
+        from PIL import Image
+
+        content = io.BytesIO()
+        Image.new("LA", (40, 40), (120, 200)).save(content, "PNG")
+        post = self._create(content.getvalue(), "grey.png").json()
+        self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 200)
+
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()
         with disk_full_once_a_file_is_stored():

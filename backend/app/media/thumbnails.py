@@ -18,7 +18,7 @@ def create_image_thumbnail(source: Path, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source) as img:
             # Convert to RGB if necessary (for PNG with transparency, etc.)
-            if img.mode in ("RGBA", "P"):
+            if img.mode in ("RGBA", "LA", "P"):
                 img = img.convert("RGB")
             # Calculate thumbnail size preserving aspect ratio
             img.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
