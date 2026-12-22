@@ -87,6 +87,23 @@ class ObjectStorageTests(support.AutoTagApiTestCase):
         self.assertEqual(refused.status_code, 503)
         self.assertEqual(self.storage.objects, {})
 
+    def test_a_library_is_copied_over_once(self):
+        from app.media.copy_to_object_storage import copy_all
+
+        with patch("app.core.settings.s3_endpoint", ""):
+            post = self._create(picture((4, 5, 6))).json()
+        here = self._here()
+        self.assertEqual(len(here), 2)
+        for path in here:
+            self.addCleanup(path.unlink)
+        self.storage.broken = lambda method, key: method == "PUT" and "/thumbs/" in key
+        self.assertEqual(dict(copy_all(lambda _: None)), {"copied": 1, "failed": 1})
+        self.storage.broken = lambda method, key: False
+        self.assertEqual(dict(copy_all()), {"copied": 1, "there": 1})
+        self.assertEqual(self._here(), here)
+        self.assertEqual(self.client.get(post["contentUrl"]).content, picture((4, 5, 6)))
+        self.client.post(f"/api/admin/posts/{post['id']}/remove", json={})
+
     def test_the_secret_stays_out_of_answers_and_logs(self):
         from app.core.config import Settings
 
