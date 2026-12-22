@@ -542,7 +542,7 @@ async function handleContextMenuClick(info, tab) {
     if (xTweetId) params.set('xTweetId', xTweetId)
     const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(target)
     if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-    const instagramUsername = instagramUsernameFromUrl(target) || lastInstagramUsername
+    const instagramUsername = NekoBooruInstagram.instagramUsernameFromUrl(target) || lastInstagramUsername
     if (instagramUsername) params.set('instagramUsername', instagramUsername)
     const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(target)
     if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
@@ -568,7 +568,7 @@ async function handleContextMenuClick(info, tab) {
   if (xTweetId) params.set('xTweetId', xTweetId)
   const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(sourcePageUrl)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-  const instagramUsername = instagramUsernameFromUrl(sourcePageUrl) || lastInstagramUsername
+  const instagramUsername = NekoBooruInstagram.instagramUsernameFromUrl(sourcePageUrl) || lastInstagramUsername
   if (instagramUsername) params.set('instagramUsername', instagramUsername)
   const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(sourcePageUrl)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
@@ -591,7 +591,7 @@ async function openUploadFromMessage(msg, sender) {
   if (xTweetId) params.set('xTweetId', xTweetId)
   const xTweetUsername = msg.xTweetUsername || NekoBooruMediaUrls.tweetUsernameFromUrl(msg.page || target)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-  const instagramUsername = msg.instagramUsername || instagramUsernameFromUrl(msg.page || target)
+  const instagramUsername = msg.instagramUsername || NekoBooruInstagram.instagramUsernameFromUrl(msg.page || target)
   if (instagramUsername) params.set('instagramUsername', instagramUsername)
   const xMediaIndex = Number.isInteger(msg.xMediaIndex)
     ? msg.xMediaIndex

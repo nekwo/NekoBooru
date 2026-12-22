@@ -7,7 +7,7 @@ const pageUrl = params.get('page') || ''
 const mediaType = params.get('type') || 'image'
 const xTweetId = params.get('xTweetId') || NekoBooruMediaUrls.tweetIdFromUrl(pageUrl) || NekoBooruMediaUrls.tweetIdFromUrl(srcUrl)
 const xTweetUsername = params.get('xTweetUsername') || NekoBooruMediaUrls.tweetUsernameFromUrl(pageUrl) || NekoBooruMediaUrls.tweetUsernameFromUrl(srcUrl)
-const instagramUsername = params.get('instagramUsername') || instagramUsernameFromUrl(pageUrl)
+const instagramUsername = params.get('instagramUsername') || NekoBooruInstagram.instagramUsernameFromUrl(pageUrl)
 const xMediaIndex = parseXMediaIndex(params.get('xMediaIndex')) ?? NekoBooruMediaUrls.xMediaIndexFromUrl(pageUrl) ?? NekoBooruMediaUrls.xMediaIndexFromUrl(srcUrl)
 // 'link' when src is a page URL the server should fetch (yt-dlp), not direct
 // media to preview inline (e.g. an X tweet whose <video> is a blob URL).
@@ -391,10 +391,9 @@ function twitterPostTag() {
 }
 
 // Same checkbox as the tweet ID, for a booru download: `danbooru_12345`,
-// `gelbooru_12345`, etc. detectBooruPost() is defined in booru-tags.js, loaded
-// before this file in upload.html.
+// `gelbooru_12345`, etc. shared/booru-tags.js recognises the site.
 function booruPostTag() {
-  const site = detectBooruPost(pageUrl) || detectBooruPost(srcUrl)
+  const site = NekoBooruBooruTags.detectBooruPost(pageUrl) || NekoBooruBooruTags.detectBooruPost(srcUrl)
   return site ? `${site.siteId}_${site.postId}` : ''
 }
 
@@ -402,7 +401,7 @@ function booruPostTag() {
 function uploaderUsernameTag() {
   const username = normalizeTag(xTweetUsername).replace(/[^a-z0-9_]/g, '')
   if (username) return `twitter_user_${username}`
-  return instagramUserTag(instagramUsername)
+  return NekoBooruInstagram.instagramUserTag(instagramUsername)
 }
 
 function selectedSourceUrl() {
