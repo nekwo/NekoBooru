@@ -6,6 +6,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 
 from ...accounts import get_current_admin, get_current_user, hide_server_paths
+from ...core import refuse_when_managed
 from ...models import User
 from ..restart import request_restart
 from ..diagnostics import runtime_status
@@ -22,6 +23,7 @@ async def get_runtime_status(current_user: User = Depends(get_current_user)):
 
 @router.post("/restart")
 async def restart_app(current_user: User = Depends(get_current_admin)):
+    refuse_when_managed("restart itself")
     try:
         return request_restart()
     except RuntimeError as exc:

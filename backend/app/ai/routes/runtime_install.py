@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ...accounts import get_current_admin
+from ...core import refuse_when_managed
 from ...models import User
 from .. import runtime_installer
 
@@ -23,6 +24,7 @@ async def get_ai_runtime_profiles(current_user: User = Depends(get_current_admin
 
 @router.post("/install")
 async def install_ai_runtime(body: AiRuntimeInstallRequest, current_user: User = Depends(get_current_admin)):
+    refuse_when_managed("install AI packages")
     try:
         return runtime_installer.start_install(body.profile, force=body.force)
     except ValueError as exc:

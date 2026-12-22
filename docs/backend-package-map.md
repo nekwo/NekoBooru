@@ -65,7 +65,7 @@ stop reaching the sync log.
 
 | Package | Modules |
 |---|---|
-| core | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` |
+| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (passwords, sessions, tokens), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `router` |
 | media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |

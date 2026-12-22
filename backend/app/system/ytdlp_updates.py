@@ -140,6 +140,8 @@ def _record_startup_update(target: str) -> None:
 
 async def update_ytdlp_if_due() -> None:
     """The update a start may bring, as the saved policy says."""
+    if settings.managed:
+        return
     cfg = load_settings()
     if cfg["updatePolicy"] == "manual":
         return

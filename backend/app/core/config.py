@@ -77,6 +77,10 @@ class Settings(BaseSettings):
     port: int = 8772
     frontend_port: int = 5173
 
+    # Whoever runs the server, such as a container, also updates and restarts it: the app then
+    # refuses to update itself or yt-dlp, restart, install AI packages or move its data folder.
+    managed: bool = False
+
     # Serving a public site.
     # Everyone reaches the site over HTTPS and it stays that way: browsers are told never to
     # use plain HTTP for this address again, and remember that for a year.

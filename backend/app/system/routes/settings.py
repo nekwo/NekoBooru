@@ -3,7 +3,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 
-from ...core import settings, SettingsManager
+from ...core import refuse_when_managed, settings, SettingsManager
 from ...accounts import get_current_admin, get_current_user
 from ...models import User
 from ..data_directory import change_data_directory
@@ -171,6 +171,7 @@ async def update_booru_search_settings(
 @router.put("/data-dir")
 async def update_data_dir(request: UpdateDataDirRequest, current_user: User = Depends(get_current_admin)):
     """Use another data folder from the next start on, copying the present one there when asked to."""
+    refuse_when_managed("move its data folder")
     try:
         return await asyncio.to_thread(change_data_directory, request.data_dir, request.migrate)
     except ValueError as exc:
@@ -252,12 +253,14 @@ async def get_ytdlp_status(current_user: User = Depends(get_current_admin)):
 @router.put("/ytdlp")
 async def update_ytdlp_settings(request: YtdlpSettingsRequest, current_user: User = Depends(get_current_admin)):
     """Persist yt-dlp update policy."""
+    refuse_when_managed("update yt-dlp")
     return ytdlp_updates.save_settings(request.model_dump())
 
 
 @router.post("/ytdlp/update")
 async def update_ytdlp(request: YtdlpUpdateRequest, current_user: User = Depends(get_current_admin)):
     """Start a background yt-dlp pip update in the backend Python environment."""
+    refuse_when_managed("update yt-dlp")
     try:
         return await ytdlp_updates.start_update(request.target)
     except ValueError as exc:

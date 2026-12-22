@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from ..core import settings
 from ..process_wait import wait_for_exit
 from ..runtime_paths import runtime_paths
 
@@ -56,13 +57,15 @@ def clear_restart_handler() -> None:
 
 def restart_status() -> dict[str, Any]:
     with _restart_lock:
-        available = _launcher is not None
+        available = _launcher is not None and not settings.managed
     return {
         "available": available,
         "mode": "packaged" if runtime_paths.packaged else "source",
         "message": (
             "NekoBooru can restart itself."
             if available
+            else "Whoever runs this server restarts it."
+            if settings.managed
             else "Restart is unavailable for this launcher. Restart this NekoBooru process from the terminal."
         ),
     }

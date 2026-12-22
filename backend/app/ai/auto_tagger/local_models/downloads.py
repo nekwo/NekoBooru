@@ -9,6 +9,7 @@ import uuid
 from contextlib import contextmanager
 from importlib.util import find_spec
 
+from ....core import settings
 from ... import runtime_installer
 from ..options import huggingface_token, load_options, semantic_model_id
 from ..registry import MODEL_REGISTRY
@@ -329,7 +330,7 @@ def _enqueue_download_models_locked(model_ids: list[str]) -> list[str]:
 def _ensure_download_runtime(model_ids: list[str]) -> dict | None:
     if not any(model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} for model_id in model_ids):
         return None
-    if llama_cpp_importable():
+    if llama_cpp_importable() or settings.managed:
         return None
     try:
         return runtime_installer.start_llama_cpp_install()

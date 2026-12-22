@@ -161,6 +161,7 @@ async def me(request: Request):
             **user.to_dict(),
             "sharedWithMe": shared_with_me(db, user),
             "canBrowseBoorus": booru_search_allowed(user),
+            "managed": settings.managed,
         }
 
     return await for_signed_in_user(request, describe)

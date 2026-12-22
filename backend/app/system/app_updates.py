@@ -159,7 +159,7 @@ def check_now() -> dict:
 
 def status(auto_check: bool = False) -> dict:
     cfg = load_settings()
-    if auto_check and cfg["autoCheck"] and cfg["channel"] != "off":
+    if auto_check and not settings.managed and cfg["autoCheck"] and cfg["channel"] != "off":
         last_at = cfg.get("lastCheckedAt")
         should_check = True
         if last_at:

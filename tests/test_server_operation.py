@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import auto_tag_support as support
 
@@ -20,6 +21,53 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             database.execute("ALTER TABLE users_away RENAME TO users")
         self.assertEqual((broken.status_code, alive.status_code), (503, 200), broken.text)
         self.assertEqual(self.client.get("/api/health/ready").status_code, 200)
+
+    def test_a_managed_server_leaves_its_upkeep_to_whoever_runs_it(self):
+        from app.core import SettingsManager, settings
+        from app.system.restart import clear_restart_handler, register_restart_handler
+
+        self.assertIs(self.client.get("/api/auth/me").json()["managed"], False)
+        moved = Path(self.tmp.name) / "moved"
+        SettingsManager(settings.config_file).set_ytdlp_settings({"updatePolicy": "startup_latest"})
+        started = []
+        register_restart_handler(lambda arguments: started.append("restart"), lambda: None)
+        self.addCleanup(clear_restart_handler)
+        with (
+            patch.object(settings, "managed", True),
+            patch("subprocess.Popen", side_effect=lambda *command, **_: started.append(command)),
+            patch("app.system.app_updates.urlopen", side_effect=lambda *_, **__: started.append("asked GitHub")),
+            patch("app.system.ytdlp_updates.STARTUP_UPDATE_DELAY_SECONDS", 0),
+        ):
+            for method, path, body in (
+                ("POST", "/api/updates/check", None),
+                ("PUT", "/api/updates/settings", {}),
+                ("PUT", "/api/settings/ytdlp", {}),
+                ("POST", "/api/settings/ytdlp/update", {}),
+                ("POST", "/api/runtime/restart", None),
+                ("POST", "/api/runtime/ai/install", {}),
+                ("PUT", "/api/settings/data-dir", {"data_dir": str(moved), "migrate": True}),
+            ):
+                refused = self.client.request(method, path, json=body)
+                self.assertEqual((refused.status_code, refused.json()["detail"]["code"]), (403, "managed"), path)
+            for path in ("/api/updates/status?auto=true", "/api/settings/ytdlp", "/api/runtime/ai/profiles"):
+                self.assertEqual(self.client.get(path).status_code, 200, path)
+            self.assertIs(self.client.get("/api/auth/me").json()["managed"], True)
+            # Downloading this model otherwise also installs what runs it.
+            downloads = "app.ai.auto_tagger.local_models.downloads"
+            with (
+                patch(f"{downloads}._download_job", None),
+                patch(f"{downloads}._run_model_download_job"),
+                patch(f"{downloads}.find_spec", return_value=object()),
+                patch(f"{downloads}.llama_cpp_importable", return_value=False),
+            ):
+                download = self.client.post("/api/auto-tags/models/qwen_gguf_q4/download")
+            self.assertEqual(download.status_code, 200, download.text)
+            self.assertNotIn("runtimeInstallJob", download.json())
+            with type(self.client)(self.client.app):  # a start, which may bring a yt-dlp update
+                ytdlp = self.client.get("/api/settings/ytdlp").json()
+        self.assertEqual(started, [])
+        self.assertEqual(ytdlp["job"]["status"], "idle")
+        self.assertFalse(moved.exists())
 
 
 if __name__ == "__main__":
