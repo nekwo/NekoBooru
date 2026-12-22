@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import threading
 import uuid
 from datetime import datetime
@@ -14,15 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import async_session, calculate_md5, calculate_sha256, settings
-from ..media import create_thumbnail, get_media_info, optimize_media_to_temp
-from ..models import Post, Tag
-from ..tags import process_tags_for_post
-from .lookup import post_by_sha256
+from ..core import async_session, settings
+from ..media import optimize_media_to_temp
+from ..models import Post
 from .optimize_previews import claim_preview, store_preview
-from .similarity import phash_for_media
-
-logger = logging.getLogger(__name__)
+from .posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, refuse_known_file
+from .stored_files import inspect_file, store_file
 
 _jobs_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
@@ -112,353 +108,44 @@ async def optimize_posts(
     db: AsyncSession,
     owner_id: int,
     progress: Callable[[int, str], None] | None = None,
-):
-    """Resize/re-encode selected post media and rewrite metadata.
-
-    This replaces stored originals only after an optimized temp file succeeds,
-    then regenerates thumbnail/media metadata for the new content hash.
-    """
-
-    if not request.postIds:
-        return {
-            "processed": 0,
-            "optimized": 0,
-            "skipped": 0,
-            "failed": 0,
-            "preview": request.preview,
-            "socialCompatible": request.socialCompatible,
-            "applyMode": request.applyMode,
-            "results": [],
-        }
-
-    image_quality = max(1, min(100, int(request.imageQuality or 85)))
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), Post.owner_id == owner_id)
-    )
-    posts = list(result.scalars().all())
+) -> dict:
+    """Resize or re-encode the media of the selected posts, one post at a time."""
+    post_ids = list((
+        await db.execute(
+            select(Post.id)
+            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), Post.owner_id == owner_id)
+            .order_by(Post.id)
+        )
+    ).scalars())
     results = []
-    optimized = 0
-    skipped = 0
-    failed = 0
-
-    total_posts = max(1, len(posts))
-    for index, post in enumerate(posts):
-        item_base_progress = int((index / total_posts) * 92) + 4
-        item_span = max(1, int(92 / total_posts))
+    for index, post_id in enumerate(post_ids):
+        base = int((index / len(post_ids)) * 92) + 4
+        span = max(1, int(92 / len(post_ids)))
         if progress:
-            progress(item_base_progress, f"Preparing post #{post.id} ({index + 1} / {len(posts)})")
-        old_sha = post.sha256
-        old_extension = post.extension.lower()
-        old_file_size = post.file_size
-        old_file_path = settings.posts_dir / post.content_path
-        old_thumb_path = settings.thumbs_dir / post.thumb_path
-        if not old_file_path.exists():
-            failed += 1
-            results.append({"postId": post.id, "status": "failed", "message": "stored file is missing"})
-            continue
+            progress(base, f"Preparing post #{post_id} ({index + 1} / {len(post_ids)})")
 
-        social_video = request.socialCompatible and old_extension in {".mp4", ".webm"}
-        if request.socialCompatible and not social_video:
-            skipped += 1
-            results.append({
-                "postId": post.id,
-                "status": "skipped",
-                "message": "Social / X compatibility applies to videos only",
-                "extension": post.extension,
-                "oldSize": old_file_size,
-                "newSize": old_file_size,
-                "oldWidth": post.width,
-                "oldHeight": post.height,
-                "width": post.width,
-                "height": post.height,
-                "duration": post.duration,
-                "compatibility": "social",
-            })
-            continue
+        def report(percent, message, base=base, span=span, post_id=post_id):
+            if progress:
+                progress(base + int(max(0, min(100, percent)) / 100 * span), f"Post #{post_id}: {message}")
 
-        reviewed_preview_id = request.previewIds.get(post.id) if not request.preview else None
-        if request.previewIds and not request.preview and not reviewed_preview_id:
-            failed += 1
-            results.append({
-                "postId": post.id,
-                "status": "failed",
-                "message": "reviewed preview is required; refusing to re-encode during Set",
-            })
-            continue
-        if reviewed_preview_id:
-            try:
-                claimed_preview = claim_preview(
-                    reviewed_preview_id,
-                    post,
-                    required_compatibility="social" if social_video else None,
-                )
-                optimized_result = {
-                    "changed": True,
-                    "path": claimed_preview["path"],
-                    "extension": claimed_preview["extension"],
-                    "expectedSha256": claimed_preview["outputSha256"],
-                    "compatibility": claimed_preview.get("compatibility"),
-                }
-                if progress:
-                    progress(item_base_progress + max(1, item_span // 2), f"Post #{post.id}: applying reviewed preview")
-            except ValueError as exc:
-                failed += 1
-                results.append({"postId": post.id, "status": "failed", "message": str(exc)})
-                continue
-        else:
-            optimized_result = optimize_media_to_temp(
-                old_file_path,
-                post.extension,
-                image_max_dimension=request.imageMaxDimension,
-                image_quality=image_quality,
-                video_max_dimension=request.videoMaxDimension,
-                video_bitrate_kbps=request.videoBitrateKbps,
-                social_compatible=social_video,
-                progress=(
-                    lambda media_percent, message, base=item_base_progress, span=item_span, pid=post.id:
-                        progress(base + int((max(0, min(100, media_percent)) / 100) * span), f"Post #{pid}: {message}")
-                ) if progress else None,
-            )
-        if not optimized_result.get("changed"):
-            skipped += 1
-            results.append({
-                "postId": post.id,
-                "status": "skipped",
-                "message": optimized_result.get("reason") or "no media changes needed",
-                "extension": post.extension,
-                "oldSize": old_file_size,
-                "newSize": old_file_size,
-                "oldWidth": post.width,
-                "oldHeight": post.height,
-                "width": post.width,
-                "height": post.height,
-                "duration": post.duration,
-                "compatibility": "social" if social_video else None,
-            })
-            continue
-
-        optimized_path = Path(optimized_result["path"])
-        output_extension = str(optimized_result.get("extension") or old_extension).lower()
-        compatibility = optimized_result.get("compatibility")
         try:
-            new_file_size = optimized_path.stat().st_size
-            if new_file_size <= 0:
-                optimized_path.unlink(missing_ok=True)
-                failed += 1
-                results.append({"postId": post.id, "status": "failed", "message": "reviewed output is empty"})
-                continue
-            if new_file_size >= old_file_size and compatibility != "social":
-                optimized_path.unlink(missing_ok=True)
-                skipped += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "skipped",
-                    "message": "reviewed output is no longer smaller than the original",
-                    "extension": post.extension,
-                    "oldSize": old_file_size,
-                    "newSize": old_file_size,
-                    "oldWidth": post.width,
-                    "oldHeight": post.height,
-                    "width": post.width,
-                    "height": post.height,
-                    "duration": post.duration,
-                })
-                continue
-
-            validated_media_info = get_media_info(optimized_path, output_extension)
-            if not validated_media_info.get("width") or not validated_media_info.get("height"):
-                optimized_path.unlink(missing_ok=True)
-                failed += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "failed",
-                    "message": "reviewed output failed media inspection",
-                })
-                continue
-            if (
-                output_extension in {".mp4", ".webm"}
-                and not validated_media_info.get("duration")
-            ):
-                optimized_path.unlink(missing_ok=True)
-                failed += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "failed",
-                    "message": "reviewed video has no valid duration",
-                })
-                continue
-
-            new_sha = calculate_sha256(optimized_path)
-            new_md5 = calculate_md5(optimized_path)
-            expected_sha = optimized_result.get("expectedSha256")
-            if expected_sha and new_sha != expected_sha:
-                optimized_path.unlink(missing_ok=True)
-                failed += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "failed",
-                    "message": "reviewed preview bytes changed after inspection",
-                })
-                continue
-            if new_sha == old_sha:
-                optimized_path.unlink(missing_ok=True)
-                skipped += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "skipped",
-                    "message": "optimized bytes matched original",
-                    "extension": post.extension,
-                    "oldSize": old_file_size,
-                    "newSize": old_file_size,
-                    "oldWidth": post.width,
-                    "oldHeight": post.height,
-                    "width": post.width,
-                    "height": post.height,
-                    "duration": post.duration,
-                    "compatibility": compatibility,
-                })
-                continue
-
-            existing = await post_by_sha256(db, new_sha)
-            if existing and existing.id != post.id:
-                optimized_path.unlink(missing_ok=True)
-                failed += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "failed",
-                    "message": (
-                        f"optimized media duplicates post #{existing.id}"
-                        if existing.owner_id == owner_id
-                        else "optimized media already exists in another user's library"
-                    ),
-                })
-                continue
-
-            if request.preview:
-                preview_id, preview_url = store_preview(
-                    optimized_path,
-                    output_extension,
-                    owner_id=post.owner_id,
-                    post_id=post.id,
-                    source_sha256=old_sha,
-                    source_extension=old_extension,
-                    output_sha256=new_sha,
-                    compatibility=compatibility,
-                )
-                optimized += 1
-                results.append({
-                    "postId": post.id,
-                    "status": "preview",
-                    "previewId": preview_id,
-                    "previewUrl": preview_url,
-                    "extension": output_extension,
-                    "oldSize": old_file_size,
-                    "newSize": new_file_size,
-                    "oldWidth": post.width,
-                    "oldHeight": post.height,
-                    "width": validated_media_info.get("width"),
-                    "height": validated_media_info.get("height"),
-                    "duration": validated_media_info.get("duration"),
-                    "newSha256": new_sha,
-                    "compatibility": compatibility,
-                    "sourceCodec": optimized_result.get("sourceCodec"),
-                    "sourceBitrateKbps": optimized_result.get("sourceBitrateKbps"),
-                    "qualityCrf": optimized_result.get("qualityCrf"),
-                })
-                continue
-
-            new_subdir = settings.posts_dir / new_sha[:2]
-            new_subdir.mkdir(parents=True, exist_ok=True)
-            new_file_path = new_subdir / f"{new_sha}{output_extension}"
-            if new_file_path.exists():
-                optimized_path.unlink(missing_ok=True)
-            else:
-                optimized_path.replace(new_file_path)
-
-            new_thumb_subdir = settings.thumbs_dir / new_sha[:2]
-            new_thumb_path = new_thumb_subdir / f"{new_sha}.jpg"
-            thumbnail_created = create_thumbnail(new_file_path, new_thumb_path, output_extension)
-            if not thumbnail_created:
-                logger.warning("Failed to create thumbnail for optimized post %s", post.id)
-
-            new_phash = phash_for_media(new_file_path, new_thumb_path, output_extension)
-            if request.applyMode == "create":
-                variant = "social" if compatibility == "social" else "optimized"
-                new_post = Post(
-                    owner_id=post.owner_id,
-                    sha256=new_sha,
-                    filename=f"{Path(post.filename).stem}_{variant}{output_extension}",
-                    extension=output_extension,
-                    file_size=new_file_path.stat().st_size,
-                    width=validated_media_info.get("width"),
-                    height=validated_media_info.get("height"),
-                    duration=validated_media_info.get("duration"),
-                    safety=post.safety,
-                    source=post.source,
-                    phash=new_phash,
-                    md5=new_md5,
-                )
-                db.add(new_post)
-                await db.flush()
-                await process_tags_for_post(
-                    db, new_post.id, [tag.name for tag in (post.tags or [])], owner_id=post.owner_id
-                )
-                optimized += 1
-                results.append({
-                    "postId": post.id,
-                    "sourcePostId": post.id,
-                    "newPostId": new_post.id,
-                    "status": "created",
-                    "oldSize": old_file_size,
-                    "newSize": new_file_path.stat().st_size,
-                    "width": new_post.width,
-                    "height": new_post.height,
-                    "extension": new_post.extension,
-                    "compatibility": compatibility,
-                    "copiedTags": len(post.tags or []),
-                })
-                continue
-
-            post.sha256 = new_sha
-            post.file_size = new_file_path.stat().st_size
-            post.width = validated_media_info.get("width")
-            post.height = validated_media_info.get("height")
-            post.duration = validated_media_info.get("duration")
-            if output_extension != old_extension:
-                post.filename = f"{Path(post.filename).stem}{output_extension}"
-                post.extension = output_extension
-            post.phash = new_phash
-            post.md5 = new_md5
-            post.updated_at = datetime.utcnow()
-
-            if old_file_path != new_file_path:
-                old_file_path.unlink(missing_ok=True)
-            if old_thumb_path != new_thumb_path:
-                old_thumb_path.unlink(missing_ok=True)
-            old_cached_gif = settings.cache_dir / old_sha[:2] / f"{old_sha}.gif"
-            old_cached_gif.unlink(missing_ok=True)
-
-            optimized += 1
-            results.append({
-                "postId": post.id,
-                "status": "optimized",
-                "oldSize": old_file_size,
-                "newSize": new_file_path.stat().st_size,
-                "width": post.width,
-                "height": post.height,
-                "extension": post.extension,
-                "compatibility": compatibility,
-            })
+            # Loaded one by one: a post that fails rolls the session back, which expires the others.
+            post = (
+                await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id))
+            ).scalars().first()
+            results.append(await _optimize_post(request, db, post, report))
+        except DuplicatePost as exc:
+            results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
+        except FileInAnotherLibrary:
+            results.append(_failed(post_id, "optimized media already exists in another user's library"))
         except Exception as exc:
-            optimized_path.unlink(missing_ok=True)
-            failed += 1
-            results.append({"postId": post.id, "status": "failed", "message": str(exc)})
+            results.append(_failed(post_id, str(exc)))
 
+    skipped = sum(result["status"] == "skipped" for result in results)
+    failed = sum(result["status"] == "failed" for result in results)
     return {
-        "processed": len(posts),
-        "optimized": optimized,
+        "processed": len(results),
+        "optimized": len(results) - skipped - failed,
         "skipped": skipped,
         "failed": failed,
         "preview": request.preview,
@@ -466,3 +153,172 @@ async def optimize_posts(
         "applyMode": request.applyMode,
         "results": results,
     }
+
+
+def _failed(post_id: int, message: str) -> dict:
+    return {"postId": post_id, "status": "failed", "message": message}
+
+
+def _skipped(post: Post, message: str, **extra) -> dict:
+    return {
+        "postId": post.id,
+        "status": "skipped",
+        "message": message,
+        "extension": post.extension,
+        "oldSize": post.file_size,
+        "newSize": post.file_size,
+        "oldWidth": post.width,
+        "oldHeight": post.height,
+        "width": post.width,
+        "height": post.height,
+        "duration": post.duration,
+        **extra,
+    }
+
+
+async def _optimize_post(
+    request: OptimizeRequest, db: AsyncSession, post: Post, report: Callable[[float, str], None]
+) -> dict:
+    source = settings.posts_dir / post.content_path
+    if not source.exists():
+        return _failed(post.id, "stored file is missing")
+
+    social = request.socialCompatible and post.extension.lower() in {".mp4", ".webm"}
+    if request.socialCompatible and not social:
+        return _skipped(post, "Social / X compatibility applies to videos only", compatibility="social")
+
+    reviewed_id = request.previewIds.get(post.id) if not request.preview else None
+    if request.previewIds and not request.preview and not reviewed_id:
+        return _failed(post.id, "reviewed preview is required; refusing to re-encode during Set")
+    if reviewed_id:
+        reviewed = claim_preview(reviewed_id, post, required_compatibility="social" if social else None)
+        output = {
+            "changed": True,
+            "path": reviewed["path"],
+            "expectedSha256": reviewed["outputSha256"],
+            "compatibility": reviewed.get("compatibility"),
+        }
+        report(50, "applying reviewed preview")
+    else:
+        output = optimize_media_to_temp(
+            source,
+            post.extension,
+            image_max_dimension=request.imageMaxDimension,
+            image_quality=max(1, min(100, int(request.imageQuality or 85))),
+            video_max_dimension=request.videoMaxDimension,
+            video_bitrate_kbps=request.videoBitrateKbps,
+            social_compatible=social,
+            progress=report,
+        )
+    if not output.get("changed"):
+        return _skipped(
+            post, output.get("reason") or "no media changes needed", compatibility="social" if social else None
+        )
+    try:
+        return await _use_output(request, db, post, output)
+    finally:
+        Path(output["path"]).unlink(missing_ok=True)
+
+
+async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, output: dict) -> dict:
+    """Check the optimized file, then offer it as a preview, save it as a new post or replace the post's file."""
+    path = Path(output["path"])
+    compatibility = output.get("compatibility")
+    new_size = path.stat().st_size
+    if new_size <= 0:
+        return _failed(post.id, "reviewed output is empty")
+    if new_size >= post.file_size and compatibility != "social":
+        return _skipped(post, "reviewed output is no longer smaller than the original")
+    facts = inspect_file(path)
+    if not facts.width or not facts.height:
+        return _failed(post.id, "reviewed output failed media inspection")
+    if facts.extension in {".mp4", ".webm"} and not facts.duration:
+        return _failed(post.id, "reviewed video has no valid duration")
+    if output.get("expectedSha256") and facts.sha256 != output["expectedSha256"]:
+        return _failed(post.id, "reviewed preview bytes changed after inspection")
+    if facts.sha256 == post.sha256:
+        return _skipped(post, "optimized bytes matched original", compatibility=compatibility)
+    await refuse_known_file(db, facts.sha256, [post.owner_id])
+
+    if request.preview:
+        preview_id, preview_url = store_preview(
+            path,
+            facts.extension,
+            owner_id=post.owner_id,
+            post_id=post.id,
+            source_sha256=post.sha256,
+            source_extension=post.extension,
+            output_sha256=facts.sha256,
+            compatibility=compatibility,
+        )
+        return {
+            "postId": post.id,
+            "status": "preview",
+            "previewId": preview_id,
+            "previewUrl": preview_url,
+            "extension": facts.extension,
+            "oldSize": post.file_size,
+            "newSize": facts.file_size,
+            "oldWidth": post.width,
+            "oldHeight": post.height,
+            "width": facts.width,
+            "height": facts.height,
+            "duration": facts.duration,
+            "newSha256": facts.sha256,
+            "compatibility": compatibility,
+            "sourceCodec": output.get("sourceCodec"),
+            "sourceBitrateKbps": output.get("sourceBitrateKbps"),
+            "qualityCrf": output.get("qualityCrf"),
+        }
+
+    result = {
+        "postId": post.id,
+        "status": "optimized",
+        "oldSize": post.file_size,
+        "newSize": facts.file_size,
+        "width": facts.width,
+        "height": facts.height,
+        "extension": facts.extension,
+        "compatibility": compatibility,
+    }
+    if request.applyMode == "create":
+        variant = "social" if compatibility == "social" else "optimized"
+        tags = [tag.name for tag in post.tags]
+        created = await create_post(
+            db,
+            NewPost(
+                owner_id=post.owner_id,
+                source_file=path,
+                filename=f"{Path(post.filename).stem}_{variant}{facts.extension}",
+                safety=post.safety,
+                source=post.source,
+                tags=tags,
+            ),
+            [post.owner_id],
+            facts,
+        )
+        return {
+            **result,
+            "status": "created",
+            "sourcePostId": post.id,
+            "newPostId": created.post.id,
+            "copiedTags": len(tags),
+        }
+
+    old_file = settings.posts_dir / post.content_path
+    old_thumb = settings.thumbs_dir / post.thumb_path
+    old_gif = settings.cache_dir / post.sha256[:2] / f"{post.sha256}.gif"
+    _, post.phash = store_file(path, facts)
+    post.sha256 = facts.sha256
+    post.md5 = facts.md5
+    post.file_size = facts.file_size
+    post.width = facts.width
+    post.height = facts.height
+    post.duration = facts.duration
+    if facts.extension != post.extension.lower():
+        post.filename = f"{Path(post.filename).stem}{facts.extension}"
+        post.extension = facts.extension
+    post.updated_at = datetime.utcnow()
+    for old in (old_file, old_thumb, old_gif):
+        old.unlink(missing_ok=True)
+    return result
