@@ -195,15 +195,13 @@ def copyright_for_character(
     display_name: str | None = None,
     min_confidence: float = DEFAULT_MIN_CONFIDENCE,
     timeout: float = DEFAULT_TIMEOUT,
-    use_cache: bool = True,
 ) -> str | None:
     """Best-effort copyright for one character tag, or None when unsure."""
     if not tag:
         return None
-    if use_cache:
-        with _cache_lock:
-            if tag in _cache:
-                return _cache[tag]
+    with _cache_lock:
+        if tag in _cache:
+            return _cache[tag]
 
     found: str | None = None
     answered = True
@@ -230,7 +228,7 @@ def copyright_for_character(
             answered = False
 
     # "No series" is only known when every site answered.
-    if use_cache and (found or answered):
+    if found or answered:
         with _cache_lock:
             _cache[tag] = found
     return found
