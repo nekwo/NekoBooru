@@ -214,10 +214,6 @@ export const postsApi = {
   },
 
   // Stats
-  async getStats(userId) {
-    return request(userId ? `/settings/stats?userId=${userId}` : '/settings/stats')
-  },
-
   async getDashboard(userId) {
     return request(userId ? `/settings/dashboard?userId=${userId}` : '/settings/dashboard')
   },

@@ -165,7 +165,7 @@ nekobooru/
 | POST /api/uploads | Upload a file |
 | GET /api/tags | List tags |
 | GET /api/pools | List pools |
-| GET /api/settings/stats | Storage statistics |
+| GET /api/settings/dashboard | Library statistics |
 
 Full API documentation is available at `/docs` when the server is running.
 

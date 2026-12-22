@@ -30,18 +30,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
 
     def test_only_an_admin_sees_another_accounts_numbers(self):
         self._upload_image_post()
-        for path in ("/api/settings/dashboard", "/api/settings/stats"):
-            with self.subTest(path=path):
-                self._sign_in("test-admin")
-                own = self.client.get(path).json()
-                guests = self.client.get(path, params={"userId": self.guest_id})
-                self.assertEqual(guests.status_code, 200, guests.text)
-                self.assertNotEqual(guests.json(), own)
-                self.assertEqual(self.client.get(path, params={"userId": 9999}).status_code, 404)
+        path = "/api/settings/dashboard"
+        own = self.client.get(path).json()
+        guests = self.client.get(path, params={"userId": self.guest_id})
+        self.assertEqual(guests.status_code, 200, guests.text)
+        self.assertNotEqual(guests.json(), own)
+        self.assertEqual(self.client.get(path, params={"userId": 9999}).status_code, 404)
 
-                self._sign_in("guest")
-                self.assertEqual(self.client.get(path).json(), guests.json())
-                self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
+        self._sign_in("guest")
+        self.assertEqual(self.client.get(path).json(), guests.json())
+        self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
 
     def _status(self, method, path, body=None):
         return self.client.request(method, path, json=body).status_code
