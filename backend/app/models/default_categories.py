@@ -28,7 +28,7 @@ async def ensure_default_categories(session: AsyncSession, user_id: int) -> None
     Adds only what's missing rather than only seeding an empty set: a
     category introduced after a library was created would otherwise never
     appear in it. Called for every user at startup, and for a single user
-    right after they're created (bootstrap_admin / create_user).
+    right after they're created (accounts/users.py).
     """
     result = await session.execute(select(TagCategory.name).where(TagCategory.owner_id == user_id))
     existing = {name for (name,) in result.all()}

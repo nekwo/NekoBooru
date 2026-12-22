@@ -16,3 +16,45 @@ async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
     )
     shared_owner_ids = [row[0] for row in result.all()]
     return [user.id, *shared_owner_ids]
+
+
+class UnknownUsers(LookupError):
+    """A library cannot be shared with these names: nobody has them."""
+
+
+async def shared_with_me(db: AsyncSession, user: User) -> list[str]:
+    """Who has shared their library with this user."""
+    result = await db.execute(
+        select(User.username)
+        .join(LibraryShare, LibraryShare.owner_id == User.id)
+        .where(LibraryShare.grantee_id == user.id)
+    )
+    return [row[0] for row in result.all()]
+
+
+async def shared_by_me(db: AsyncSession, user: User) -> list[str]:
+    """Whom this user has shared their library with."""
+    result = await db.execute(
+        select(User.username)
+        .join(LibraryShare, LibraryShare.grantee_id == User.id)
+        .where(LibraryShare.owner_id == user.id)
+    )
+    return [row[0] for row in result.all()]
+
+
+async def share_library_with(db: AsyncSession, owner: User, usernames: set[str]) -> list[str]:
+    """Share the owner's library with exactly these accounts; returns their names, the owner's left out."""
+    result = await db.execute(select(User).where(User.username.in_(usernames)))
+    grantees = result.scalars().all()
+    missing = usernames - {user.username for user in grantees}
+    if missing:
+        raise UnknownUsers(f"Unknown user(s): {', '.join(sorted(missing))}")
+
+    existing = await db.execute(select(LibraryShare).where(LibraryShare.owner_id == owner.id))
+    for share in existing.scalars().all():
+        await db.delete(share)
+    grantees = [user for user in grantees if user.id != owner.id]
+    for grantee in grantees:
+        db.add(LibraryShare(owner_id=owner.id, grantee_id=grantee.id))
+    await db.commit()
+    return sorted(user.username for user in grantees)

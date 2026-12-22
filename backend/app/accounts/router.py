@@ -2,25 +2,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import get_db, settings
-from ..models import (
-    ApiToken,
-    AutoTagJob,
-    Favorite,
-    LibraryShare,
-    Pool,
-    Post,
-    SyncLog,
-    Tag,
-    TagAlias,
-    TagCategory,
-    UploadJob,
-    User,
-    ensure_default_categories,
-)
+from ..models import ApiToken, User
 from .auth import (
     create_session,
     generate_api_token,
@@ -31,6 +17,8 @@ from .auth import (
 )
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, get_current_admin, get_current_user
+from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
+from .users import add_first_admin, add_user, has_any_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -85,11 +73,6 @@ def _set_session_cookie(response: Response, session_id: str) -> None:
     )
 
 
-async def _has_any_user(db: AsyncSession) -> bool:
-    result = await db.execute(select(func.count(User.id)))
-    return (result.scalar() or 0) > 0
-
-
 async def _authenticate(db: AsyncSession, username: str, password: str) -> User:
     result = await db.execute(select(User).where(User.username == username.strip()))
     user = result.scalars().first()
@@ -102,42 +85,17 @@ async def _authenticate(db: AsyncSession, username: str, password: str) -> User:
 
 @router.get("/status")
 async def auth_status(db: AsyncSession = Depends(get_db)):
-    return {"hasUsers": await _has_any_user(db)}
+    return {"hasUsers": await has_any_user(db)}
 
 
 @router.post("/bootstrap-admin")
 async def bootstrap_admin(payload: BootstrapAdminRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    if await _has_any_user(db):
+    if await has_any_user(db):
         raise HTTPException(status_code=409, detail="An admin account already exists")
     if not payload.username.strip() or not payload.password:
         raise HTTPException(status_code=422, detail="Username and password are required")
 
-    admin = User(
-        username=payload.username.strip(),
-        password_hash=hash_password(payload.password),
-        is_admin=True,
-        is_active=True,
-    )
-    db.add(admin)
-    await db.flush()
-
-    # Backfill: every pre-existing row (this was a single-user install before
-    # this moment) becomes the new admin's library, including tags/categories/
-    # aliases - _migrate() already reassigned any legacy (owner_id NULL) ones
-    # to this admin if it ran first, but a same-transaction bootstrap on a
-    # brand-new install needs this too.
-    await db.execute(update(Post).where(Post.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(Pool).where(Pool.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(UploadJob).where(UploadJob.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(AutoTagJob).where(AutoTagJob.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(Favorite).where(Favorite.user_id.is_(None)).values(user_id=admin.id))
-    await db.execute(update(Tag).where(Tag.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(TagCategory).where(TagCategory.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(TagAlias).where(TagAlias.owner_id.is_(None)).values(owner_id=admin.id))
-    await db.execute(update(SyncLog).where(SyncLog.user_id.is_(None)).values(user_id=admin.id))
-
-    await ensure_default_categories(db, admin.id)
-
+    admin = await add_first_admin(db, payload.username.strip(), payload.password)
     session_id = await create_session(db, admin.id)
     await db.commit()
     _set_session_cookie(response, session_id)
@@ -197,13 +155,8 @@ async def list_directory(current_user: User = Depends(get_current_user), db: Asy
 
 @router.get("/me")
 async def me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    shared_with_me = await db.execute(
-        select(User.username)
-        .join(LibraryShare, LibraryShare.owner_id == User.id)
-        .where(LibraryShare.grantee_id == current_user.id)
-    )
     data = current_user.to_dict()
-    data["sharedWithMe"] = [row[0] for row in shared_with_me.all()]
+    data["sharedWithMe"] = await shared_with_me(db, current_user)
     data["canBrowseBoorus"] = booru_search_allowed(current_user)
     return data
 
@@ -231,15 +184,7 @@ async def create_user(
     if existing.scalars().first() is not None:
         raise HTTPException(status_code=409, detail="That username is already taken")
 
-    user = User(
-        username=username,
-        password_hash=hash_password(payload.password),
-        is_admin=payload.isAdmin,
-        is_active=True,
-    )
-    db.add(user)
-    await db.flush()
-    await ensure_default_categories(db, user.id)
+    user = await add_user(db, username, payload.password, is_admin=payload.isAdmin)
     await db.commit()
     return user.to_dict()
 
@@ -282,19 +227,9 @@ async def update_user(
 
 @router.get("/shares")
 async def list_shares(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    shared_by_me = await db.execute(
-        select(User.username)
-        .join(LibraryShare, LibraryShare.grantee_id == User.id)
-        .where(LibraryShare.owner_id == current_user.id)
-    )
-    shared_with_me = await db.execute(
-        select(User.username)
-        .join(LibraryShare, LibraryShare.owner_id == User.id)
-        .where(LibraryShare.grantee_id == current_user.id)
-    )
     return {
-        "sharedByMe": [row[0] for row in shared_by_me.all()],
-        "sharedWithMe": [row[0] for row in shared_with_me.all()],
+        "sharedByMe": await shared_by_me(db, current_user),
+        "sharedWithMe": await shared_with_me(db, current_user),
     }
 
 
@@ -305,23 +240,10 @@ async def set_shares(
     db: AsyncSession = Depends(get_db),
 ):
     usernames = {name.strip() for name in payload.granteeUsernames if name.strip()}
-    result = await db.execute(select(User).where(User.username.in_(usernames)))
-    grantees = result.scalars().all()
-    found_usernames = {u.username for u in grantees}
-    missing = usernames - found_usernames
-    if missing:
-        raise HTTPException(status_code=404, detail=f"Unknown user(s): {', '.join(sorted(missing))}")
-
-    existing = await db.execute(select(LibraryShare).where(LibraryShare.owner_id == current_user.id))
-    for share in existing.scalars().all():
-        await db.delete(share)
-    for grantee in grantees:
-        if grantee.id == current_user.id:
-            continue
-        db.add(LibraryShare(owner_id=current_user.id, grantee_id=grantee.id))
-
-    await db.commit()
-    return {"sharedByMe": sorted(u.username for u in grantees if u.id != current_user.id)}
+    try:
+        return {"sharedByMe": await share_library_with(db, current_user, usernames)}
+    except UnknownUsers as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # ---------------------------------------------------------------------------

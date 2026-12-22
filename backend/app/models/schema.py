@@ -50,7 +50,7 @@ def _migrate(conn) -> None:
 
     # Multi-user: ownership columns. Nullable at the DB level - NULL means
     # "not yet claimed" and is only possible on a pre-existing install before
-    # its first-admin bootstrap runs (see accounts/router.py), which backfills
+    # its first-admin bootstrap runs (see accounts/users.py), which backfills
     # every such row to the new admin in one transaction.
     for table in ("posts", "pools", "upload_jobs", "auto_tag_jobs"):
         _add_column(conn, table, "owner_id", "INTEGER REFERENCES users(id)", index=True)
@@ -314,9 +314,9 @@ def _assign_unowned_tags(conn) -> None:
     # Legacy backfill: an install that already had users before this
     # migration ran left its tags/categories/aliases owner_id NULL (they
     # used to be one instance-wide vocabulary). Assign them to the earliest
-    # admin, mirroring what bootstrap_admin does for posts/pools on a
+    # admin, mirroring what add_first_admin() does for posts/pools on a
     # single-user install's first-ever bootstrap. A no-op once applied (and
-    # a no-op before any user exists - bootstrap_admin seeds fresh rows then).
+    # a no-op before any user exists - add_first_admin() seeds fresh rows then).
     has_users = conn.exec_driver_sql("SELECT COUNT(*) FROM users").scalar()
     if has_users:
         legacy_owner = conn.exec_driver_sql(
