@@ -225,7 +225,6 @@ class AuthApiTests(unittest.TestCase):
         for method, path in (
             ("PUT", "/api/settings/server"),
             ("PUT", "/api/settings/data-dir"),
-            ("POST", "/api/settings/migrate"),
             ("POST", "/api/settings/ytdlp-cookies"),
             ("DELETE", "/api/settings/ytdlp-cookies"),
             ("PUT", "/api/settings/ytdlp"),

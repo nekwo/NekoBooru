@@ -1,14 +1,12 @@
 """Settings management router."""
 import asyncio
-from pathlib import Path
-from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 
 from ...core import settings, SettingsManager
 from ...accounts import get_current_admin, get_current_user
 from ...models import User
-from ..data_directory import migrate_data_directory
+from ..data_directory import change_data_directory
 from .. import ytdlp_updates
 from ..shared_defaults import ai_model_defaults, extension_settings, save_ai_model_defaults, save_extension_settings
 
@@ -65,15 +63,6 @@ class AiModelDefaultsRequest(BaseModel):
 
 class BooruSearchSettingsRequest(BaseModel):
     enabled: bool
-
-
-class MigrationResponse(BaseModel):
-    success: bool
-    message: str
-    old_path: Optional[str] = None
-    new_path: Optional[str] = None
-    files_copied: Optional[int] = None
-    directories_copied: Optional[int] = None
 
 
 @router.get("")
@@ -181,77 +170,13 @@ async def update_booru_search_settings(
 
 @router.put("/data-dir")
 async def update_data_dir(request: UpdateDataDirRequest, current_user: User = Depends(get_current_admin)):
-    """Update data directory path."""
-    settings_manager = SettingsManager(settings.config_file)
-    
-    # Normalize the path
-    new_path = settings_manager.normalize_path(request.data_dir)
-    new_path_obj = Path(new_path)
-    
-    # Validate the path
-    if not new_path_obj.parent.exists():
-        raise HTTPException(
-            status_code=400,
-            detail=f"Parent directory does not exist: {new_path_obj.parent}"
-        )
-    
-    # Check if migration is needed
-    old_path = settings.data_dir
-    needs_migration = old_path.exists() and old_path != new_path_obj
-    
-    if needs_migration:
-        if not request.migrate:
-            return {
-                "needs_migration": True,
-                "old_path": str(old_path),
-                "new_path": new_path,
-                "message": "Data directory exists at old location. Set migrate=true to migrate data."
-            }
-        
-        # Perform migration
-        result = migrate_data_directory(old_path, new_path_obj)
-        
-        if not result["success"]:
-            raise HTTPException(
-                status_code=500,
-                detail=result["message"]
-            )
-    
-    # Update settings
-    settings_manager.set_data_dir(new_path)
-    
-    # Recreate directory structure at new location
-    new_path_obj.mkdir(parents=True, exist_ok=True)
-    (new_path_obj / "posts").mkdir(parents=True, exist_ok=True)
-    (new_path_obj / "thumbs").mkdir(parents=True, exist_ok=True)
-    (new_path_obj / "uploads").mkdir(parents=True, exist_ok=True)
-    
-    response = {
-        "success": True,
-        "message": "Data directory updated successfully",
-        "new_path": new_path
-    }
-    
-    if needs_migration and request.migrate:
-        response["migration"] = result
-    
-    return response
-
-
-@router.post("/migrate")
-async def migrate_data(request: UpdateDataDirRequest, current_user: User = Depends(get_current_admin)):
-    """Migrate data from current location to new location."""
-    settings_manager = SettingsManager(settings.config_file)
-    old_path = settings.data_dir
-    new_path_obj = Path(settings_manager.normalize_path(request.data_dir))
-    
-    result = migrate_data_directory(old_path, new_path_obj)
-    
-    if result["success"]:
-        # Update settings after successful migration
-        settings_manager.set_data_dir(str(new_path_obj))
-    
-    return MigrationResponse(**result)
+    """Use another data folder from the next start on, copying the present one there when asked to."""
+    try:
+        return await asyncio.to_thread(change_data_directory, request.data_dir, request.migrate)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.post("/ytdlp-cookies")
@@ -269,7 +194,7 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
 
     # Basic validation - check if it looks like a Netscape cookies file
     try:
-        text_content = content.decode('utf-8')
+        content.decode('utf-8')
     except UnicodeDecodeError:
         raise HTTPException(
             status_code=400,
