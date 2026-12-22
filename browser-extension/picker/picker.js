@@ -99,8 +99,18 @@ async function loadPage(which) {
   }
 }
 
-function mediaUrl(relative) {
-  return instanceUrl + relative
+// Built here, not taken from the post: contentUrl and thumbUrl may lead to the
+// server's image CDN, whose links do not last and take no sign-in.
+function contentPath(post) {
+  return `${post.sha256.slice(0, 2)}/${post.sha256}${post.extension}`
+}
+
+function contentUrl(post) {
+  return `${instanceUrl}/api/media/posts/${contentPath(post)}`
+}
+
+function thumbUrl(post) {
+  return `${instanceUrl}/api/media/thumbs/${post.sha256.slice(0, 2)}/${post.sha256}.jpg`
 }
 
 async function loadStorageSettings() {
@@ -130,7 +140,7 @@ function renderCell(post) {
   const img = document.createElement('img')
   img.alt = ''
   cell.appendChild(img)
-  loadThumb(img, mediaUrl(post.thumbUrl))
+  loadThumb(img, thumbUrl(post))
 
   const kind = kindOf(post)
   if (kind !== 'image') {
@@ -178,7 +188,7 @@ window.addEventListener('pagehide', releaseThumbs)
 // ---------------------------------------------------------------------------
 
 async function selectPost(post, kind) {
-  const url = mediaUrl(post.contentUrl)
+  const url = contentUrl(post)
   const localPath = localMediaPath(post)
   try {
     if (kind === 'image') {
@@ -253,7 +263,7 @@ function closeSoon() {
 }
 
 async function copyImageToClipboard(url) {
-  // url is the instance's own media URL (post.contentUrl), which now
+  // url is the instance's own media URL (contentUrl()), which
   // requires the logged-in user's auth like the rest of the API.
   const res = await NekoAuth.authFetch(url)
   if (!res.ok) throw new Error(`could not fetch image (HTTP ${res.status})`)
@@ -313,12 +323,7 @@ async function copyMediaReferenceToClipboard(url, kind, localPath = '') {
 }
 
 function localMediaPath(post) {
-  if (!postsDir || !post?.contentUrl) return ''
-  const marker = '/api/media/posts/'
-  const index = post.contentUrl.indexOf(marker)
-  if (index < 0) return ''
-  const relative = decodeURIComponent(post.contentUrl.slice(index + marker.length))
-  return joinPath(postsDir, relative)
+  return postsDir ? joinPath(postsDir, contentPath(post)) : ''
 }
 
 function joinPath(root, relative) {
