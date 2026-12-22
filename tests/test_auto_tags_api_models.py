@@ -127,6 +127,20 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
         self.assertEqual((job["status"], job["error"]), ("cancelled", None))
 
+    def test_cancelling_with_no_ai_runtime_install_running_answers(self):
+        import threading
+
+        from app.ai import runtime_installer
+
+        answers = []
+        # Its own lock and a thread: the bug was that the server never answered again.
+        with patch.object(runtime_installer, "_job", None), \
+             patch.object(runtime_installer, "_job_lock", threading.Lock()):
+            cancel = threading.Thread(target=lambda: answers.append(runtime_installer.cancel_install()), daemon=True)
+            cancel.start()
+            cancel.join(timeout=3)
+        self.assertEqual(answers, [{"status": "idle"}])
+
     def test_worker_inference_needs_the_configured_token(self):
         from app.ai.routes import auto_tags
 

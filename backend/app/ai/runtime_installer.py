@@ -167,7 +167,8 @@ def start_install(profile_id: str, force: bool = False) -> dict:
 def cancel_install() -> dict:
     with _job_lock:
         if not _job or _job.get("status") not in {"queued", "running"}:
-            return current_job() or {"status": "idle"}
+            # Not current_job(): it takes the lock held here, which would hang the server.
+            return json.loads(json.dumps(_job)) if _job else {"status": "idle"}
         _job["status"] = "cancelling"
         _job["message"] = "Cancelling AI runtime install"
         _job["updatedAt"] = time.time()
