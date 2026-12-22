@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from ..core import async_session, settings
 from ..media import optimize_media_to_temp
 from ..models import Post
+from .file_types import VIDEO_EXTENSIONS
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, refuse_known_file, replace_post_file
 from .stored_files import inspect_file
@@ -182,7 +183,7 @@ async def _optimize_post(
     if not source.exists():
         return _failed(post.id, "stored file is missing")
 
-    social = request.socialCompatible and post.extension.lower() in {".mp4", ".webm"}
+    social = request.socialCompatible and post.extension.lower() in VIDEO_EXTENSIONS
     if request.socialCompatible and not social:
         return _skipped(post, "Social / X compatibility applies to videos only", compatibility="social")
 
@@ -232,7 +233,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
     facts = await asyncio.to_thread(inspect_file, path)
     if not facts.width or not facts.height:
         return _failed(post.id, "reviewed output failed media inspection")
-    if facts.extension in {".mp4", ".webm"} and not facts.duration:
+    if facts.extension in VIDEO_EXTENSIONS and not facts.duration:
         return _failed(post.id, "reviewed video has no valid duration")
     if output.get("expectedSha256") and facts.sha256 != output["expectedSha256"]:
         return _failed(post.id, "reviewed preview bytes changed after inspection")

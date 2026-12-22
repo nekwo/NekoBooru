@@ -17,6 +17,7 @@ from ...core import get_db, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...models import Favorite, Post, User
 from ...media import convert_video_to_gif
+from ..file_types import VIDEO_EXTENSIONS, content_type
 from .access import require_visible_post
 
 router = APIRouter()
@@ -105,7 +106,7 @@ async def serve_post_media(
     ext = Path(filename).suffix.lower()
 
     # On-demand video -> GIF conversion (cached by sha/filename).
-    if format == "gif" and ext in (".mp4", ".webm"):
+    if format == "gif" and ext in VIDEO_EXTENSIONS:
         gif_path = settings.cache_dir / subdir / f"{Path(filename).stem}.gif"
         if not gif_path.exists() and not await _make_gif(file_path, gif_path):
             raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
@@ -115,19 +116,7 @@ async def serve_post_media(
             filename=f"{Path(filename).stem}.gif",
         )
 
-    # Determine media type
-    media_types = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".webm": "video/webm",
-        ".mp4": "video/mp4",
-    }
-    media_type = media_types.get(ext, "application/octet-stream")
-
-    return FileResponse(file_path, media_type=media_type)
+    return FileResponse(file_path, media_type=content_type(ext))
 
 
 @router.get("/media/thumbs/{subdir}/{filename}")

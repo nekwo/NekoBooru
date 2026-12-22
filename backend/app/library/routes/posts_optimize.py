@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...core import get_db
 from ...accounts import get_current_user
 from ...models import User
+from ..file_types import content_type
 from ..optimize import OptimizeRequest, get_job, optimize_posts, start_job
 from ..optimize_previews import owned_preview
 
@@ -49,14 +50,4 @@ async def serve_optimize_preview(preview_id: str, current_user: User = Depends(g
     if preview is None:
         raise HTTPException(status_code=404, detail="Optimize preview not found or expired")
     file_path, extension = preview
-
-    media_types = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".webm": "video/webm",
-        ".mp4": "video/mp4",
-    }
-    return FileResponse(file_path, media_type=media_types.get(extension, "application/octet-stream"))
+    return FileResponse(file_path, media_type=content_type(extension))

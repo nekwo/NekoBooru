@@ -10,10 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..accounts import visible_owner_ids
 from ..core import settings
 from ..models import Comment, Favorite, Note, Pool, Post, PostTag, Tag, TagCategory, User
-
-IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
-GIF_EXTENSIONS = (".gif",)
-VIDEO_EXTENSIONS = (".webm", ".mp4")
+from .file_types import EXTENSIONS_BY_TYPE
 
 
 def format_size(size_bytes: int) -> str:
@@ -60,9 +57,7 @@ async def post_totals(db: AsyncSession, *where) -> PostTotals:
         await db.execute(
             select(
                 func.count(Post.id),
-                matching(Post.extension.in_(IMAGE_EXTENSIONS)),
-                matching(Post.extension.in_(GIF_EXTENSIONS)),
-                matching(Post.extension.in_(VIDEO_EXTENSIONS)),
+                *(matching(Post.extension.in_(EXTENSIONS_BY_TYPE[kind])) for kind in ("image", "gif", "video")),
                 matching(Post.safety == "safe"),
                 matching(Post.safety == "sketchy"),
                 matching(Post.safety == "unsafe"),

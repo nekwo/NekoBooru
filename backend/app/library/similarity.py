@@ -20,11 +20,11 @@ from sqlalchemy.orm import selectinload
 from ..core import async_session, settings
 from ..models import Post, Tag
 from .backfill import fill_missing
+from .file_types import EXTENSIONS_BY_TYPE
 
 logger = logging.getLogger(__name__)
 
 HASH_SIZE = 8  # 8x8 adjacent-pixel comparisons -> 64 bits
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 
 def compute_dhash(path: Path) -> str | None:
@@ -59,7 +59,8 @@ def image_size(path: Path) -> tuple[int, int] | None:
 def phash_for_media(content_path: Path, thumb_path: Path | None, extension: str) -> str | None:
     """Hash the original for images/gifs; for videos hash the generated thumb."""
     ext = (extension or "").lower()
-    target = content_path if ext in IMAGE_EXTS else thumb_path
+    readable = ext in (*EXTENSIONS_BY_TYPE["image"], *EXTENSIONS_BY_TYPE["gif"])
+    target = content_path if readable else thumb_path
     if target and Path(target).exists():
         return compute_dhash(Path(target))
     return None

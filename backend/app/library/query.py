@@ -9,6 +9,7 @@ from sqlalchemy import false, func, not_, or_, select
 
 from ..core import normalize_tag
 from ..models import Favorite, PoolPost, Post, PostTag, Tag
+from .file_types import EXTENSIONS_BY_TYPE
 
 
 class TokenType(Enum):
@@ -251,12 +252,8 @@ def apply_filter(token: Token, current_user_id: int | None = None):
             return None
 
     elif key == "type":
-        if value == "image":
-            return Post.extension.in_([".jpg", ".jpeg", ".png", ".webp"])
-        elif value == "gif":
-            return Post.extension == ".gif"
-        elif value == "video":
-            return Post.extension.in_([".webm", ".mp4"])
+        if value in EXTENSIONS_BY_TYPE:
+            return Post.extension.in_(EXTENSIONS_BY_TYPE[value])
 
     elif key in ("hash", "md5", "sha256"):
         normalized = str(value or "").strip().lower()
