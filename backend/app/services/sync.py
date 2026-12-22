@@ -131,6 +131,16 @@ def register_sync_listeners():
 
     @event.listens_for(Post, "after_update")
     def _post_update(mapper, connection, target):
+        replaced = inspect(target).attrs.sha256.history.deleted
+        if replaced:
+            # Clients key posts by their file, and their pools name the old one.
+            _log(connection, "post", replaced[0], "delete", target.owner_id)
+            for uuid_, owner_id in connection.execute(
+                select(Pool.__table__.c.uuid, Pool.__table__.c.owner_id)
+                .join(PoolPost.__table__, PoolPost.__table__.c.pool_id == Pool.__table__.c.id)
+                .where(PoolPost.__table__.c.post_id == target.id)
+            ).all():
+                _log(connection, "pool", uuid_, "upsert", owner_id)
         _log(connection, "post", target.sha256, "upsert", target.owner_id)
 
     # --- Tag: private per library, so logged with the owner's user_id like

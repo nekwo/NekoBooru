@@ -203,6 +203,33 @@ class SyncIsolationTests(unittest.TestCase):
         self.assertIn(second["serverId"], [item["post"]["id"] for item in similar.json()["results"]])
         self._logout()
 
+    def test_09_a_replaced_file_takes_the_old_post_off_the_phone(self):
+        import io
+
+        from PIL import Image
+
+        self._login("alice", "alicepassword1")
+        noise = io.BytesIO()
+        Image.effect_noise((400, 400), 80).convert("RGB").save(noise, "JPEG", quality=95)
+        token = self.client.post("/api/uploads", files={"content": ("n.jpg", noise.getvalue())}).json()["token"]
+        old = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        pool = self.client.post("/api/pools", json={"name": "album"}).json()
+        self.client.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [old["id"]]})
+        cursor = self.client.get("/api/sync/changes", params={"limit": 2000}).json()["cursor"]
+
+        self.client.post("/api/posts/bulk-optimize", json={"postIds": [old["id"]], "imageMaxDimension": 100})
+        new = self.client.get(f"/api/posts/{old['id']}").json()
+        self.assertNotEqual(new["sha256"], old["sha256"])
+        changes = self.client.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
+        self.assertEqual(
+            {change["key"]: change["op"] for change in changes if change["type"] == "post"},
+            {old["sha256"]: "delete", new["sha256"]: "upsert"},
+        )
+        # The phone knows a pool's posts by their files, and sends that list back.
+        pools = [change["data"]["postSha256s"] for change in changes if change["type"] == "pool"]
+        self.assertEqual(pools, [[new["sha256"]]])
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()
