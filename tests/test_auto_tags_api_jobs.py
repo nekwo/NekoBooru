@@ -181,6 +181,27 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertEqual(after["safety"], "unsafe")
         self.assertEqual(self.client.get(f"/api/posts/{light['id']}").json()["safety"], "unsafe")
 
+    def test_a_post_that_gains_no_tag_still_keeps_its_description(self):
+        from app.ai.auto_tagger import AutoTagResult
+
+        self._enable_auto_tags()
+        described = AutoTagResult(
+            tags=["red_eyes"], model="Qwen", enabled=True,
+            evidence={"kind": "qwen", "parsed": {"summary": "A portrait by a window."}},
+        )
+        post = self._upload_image_post(tags=["red_eyes", "auto_tagged"])
+        with patch("app.ai.jobs.tag_media", return_value=described), \
+                patch("app.ai.jobs._model_unready", return_value=None):
+            response = self.client.post("/api/auto-tags/jobs", json={
+                "mode": "selected", "dryRun": False, "postIds": [post["id"]],
+                "settings": {"saveSemanticAnalysis": True, "provenanceTag": "auto_tagged"},
+            })
+            job = self._wait_for_job(response.json()["id"])
+
+        self.assertEqual((job["skipped"], job["tagged"]), (1, 0))
+        saved = self.client.get(f"/api/posts/{post['id']}/ai-analysis").json()["results"]
+        self.assertEqual([row["summary"] for row in saved], ["A portrait by a window."])
+
     def test_near_duplicate_inheritance_skips_the_other_copy_source_ids(self):
         self._enable_auto_tags()
         # Flat images all hash alike, so the two posts are near-duplicates.
