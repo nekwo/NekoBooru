@@ -25,7 +25,7 @@ below it.
 | 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |
 | 12 | `gallery` | the home grid, its booru results and batch tools | api, ui, account, media, boorus, tags, ai, posts, pools |
-| 13 | `stats` | the Statistics screen | api, account |
+| 13 | `stats` | the Statistics screen | api, ui, account |
 | 14 | `settings` | the Settings screen | api, ui, account, ai |
 | 15 | `app` | header, addresses, what stays open while you look at a post | everything |
 | - | `main.js` | starting it all | app, account, boorus |
@@ -40,7 +40,7 @@ flowchart TD
   post --> pools & media & boorus & tags & ai
   upload --> posts & tags & ai
   settings --> account & ai & ui
-  stats --> account
+  stats --> account & ui
   pools --> posts
   tags --> boorus & ui
   boorus & posts --> account

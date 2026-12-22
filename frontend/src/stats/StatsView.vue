@@ -120,6 +120,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../api'
 import BreakdownBar from './BreakdownBar.vue'
+import { serverTime } from '../ui'
 import { useAuthStore } from '../account'
 
 const authStore = useAuthStore()
@@ -160,7 +161,7 @@ function barHeight(count) {
 }
 
 function fmtDate(s) {
-  return s ? new Date(s).toLocaleDateString() : '—'
+  return s ? serverTime(s).toLocaleDateString() : '—'
 }
 
 onMounted(async () => {
