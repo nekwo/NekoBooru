@@ -1,5 +1,7 @@
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -81,6 +83,27 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertEqual(by_name["miyu_blue_archive"]["displayName"], "miyu (blue archive)")
         # Anything the client said nothing about keeps the old default.
         self.assertEqual(by_name["1girl"]["category"], "general")
+
+    def test_other_requests_are_answered_while_a_new_post_is_tagged(self):
+        self._enable_auto_tags()
+        token = self._upload_image_token()
+        tagging, release = threading.Event(), threading.Event()
+
+        def slow_tagging(*_args):
+            tagging.set()
+            release.wait(10)
+            return self._fake_result()
+
+        with patch("app.ai.jobs.tag_media", side_effect=slow_tagging), ThreadPoolExecutor(2) as pool:
+            creating = pool.submit(self.client.post, "/api/posts", json={"contentToken": token, "autoTag": True})
+            try:
+                self.assertTrue(tagging.wait(5))
+                self.assertEqual(pool.submit(self.client.get, "/api/posts").result(timeout=3).status_code, 200)
+            finally:
+                release.set()
+            created = creating.result(timeout=10)
+        self.assertEqual(created.status_code, 200, created.text)
+        self.assertIn("hatsune_miku", created.json()["tags"])
 
     def test_pending_upload_is_served_for_preview(self):
         """The popup can only preview yt-dlp media by asking the server for it."""

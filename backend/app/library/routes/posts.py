@@ -167,8 +167,8 @@ async def create_post(
         opts = load_options()
         should_auto_tag = opts.tagNewUploads if request.autoTag is None else request.autoTag
         if should_auto_tag:
-            from ...ai import merge_with_existing, promote_safety, tag_media
-            auto_result = tag_media(final_path, opts)
+            from ...ai import merge_with_existing, promote_safety, tag_media_async
+            auto_result = await tag_media_async(final_path, opts)
             final_tags, auto_categories = merge_with_existing(final_tags, auto_result, opts)
             auto_display_names = dict(auto_result.display_names)
             final_safety = promote_safety(final_safety, auto_result.safety, opts)
