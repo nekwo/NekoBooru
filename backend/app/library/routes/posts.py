@@ -5,19 +5,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from ...core import get_db, normalize_tag, settings
+from ...core import get_db, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
-from ...models import Post, Tag, User
+from ...models import Post, User
 from ...media import own_upload_path, remove_upload_token
+from ...tags import replace_tags_for_post
+from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_page_dicts
 from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
-from ...tags import replace_tags_for_post
 from . import favorites, posts_ai, posts_media, posts_optimize
 from .access import visible_post
 
@@ -291,24 +291,9 @@ async def restore_post(
 async def delete_post(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
-    """Soft-delete a post.
-
-    The row and its files are kept (marked with ``deleted_at``) so the deletion
-    can propagate as a tombstone through the sync change log. A separate purge
-    step can reclaim disk space later. Soft-deleted posts are hidden from search.
-    """
-
-    result = await db.execute(
-        select(Post).where(Post.id == post_id, Post.owner_id == current_user.id)
-    )
-    post = result.scalars().first()
-
-    if not post or post.deleted_at is not None:
+    """Soft-delete a post: hidden everywhere, but it can be restored."""
+    if not await delete_posts(db, current_user.id, [post_id]):
         raise HTTPException(status_code=404, detail="Post not found")
-
-    post.deleted_at = datetime.utcnow()
-    await db.commit()
-
     return {"success": True}
 
 
@@ -318,26 +303,8 @@ async def bulk_delete_posts(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Soft-delete many posts in one transaction (multi-select editing).
-
-    Mirrors :func:`delete_post`: each row is marked with ``deleted_at`` (kept for
-    sync tombstones), committed together so the change log captures every one.
-    """
-
-    if not request.postIds:
-        return {"deleted": 0}
-
-    result = await db.execute(
-        select(Post).where(
-            Post.id.in_(request.postIds), Post.deleted_at.is_(None), Post.owner_id == current_user.id
-        )
-    )
-    posts = list(result.scalars().all())
-    now = datetime.utcnow()
-    for post in posts:
-        post.deleted_at = now
-    await db.commit()
-    return {"deleted": len(posts)}
+    """Soft-delete many posts in one transaction (multi-select editing)."""
+    return {"deleted": await delete_posts(db, current_user.id, request.postIds)}
 
 
 @router.post("/posts/bulk-update")
@@ -354,46 +321,19 @@ async def bulk_update_posts(
     - replace: replace the full tag set with the listed tags
     - clear: remove every tag
     """
-
     if not request.postIds:
         return {"updated": 0}
 
     tag_mode = (request.tagMode or "").strip().lower()
-    if tag_mode and tag_mode not in {"add", "remove", "replace", "clear"}:
+    if tag_mode and tag_mode not in TAG_MODES:
         raise HTTPException(status_code=400, detail="Unsupported tag mode")
     if request.safety is not None and request.safety not in {"safe", "sketchy", "unsafe"}:
         raise HTTPException(status_code=400, detail="Unsupported safety rating")
 
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category))
-        .where(
-            Post.id.in_(request.postIds), Post.deleted_at.is_(None), Post.owner_id == current_user.id
-        )
+    updated = await edit_posts(
+        db, current_user.id, request.postIds, tag_mode=tag_mode, tags=request.tags, safety=request.safety
     )
-    posts = list(result.scalars().all())
-    incoming_tags = [tag for tag in (normalize_tag(raw) for raw in request.tags) if tag]
-    incoming_set = set(incoming_tags)
-    now = datetime.utcnow()
-
-    for post in posts:
-        if tag_mode:
-            existing_tags = [tag.name for tag in (post.tags or [])]
-            if tag_mode == "add":
-                next_tags = list(dict.fromkeys([*existing_tags, *incoming_tags]))
-            elif tag_mode == "remove":
-                next_tags = [tag for tag in existing_tags if normalize_tag(tag) not in incoming_set]
-            elif tag_mode == "replace":
-                next_tags = incoming_tags
-            else:
-                next_tags = []
-            await replace_tags_for_post(db, post, next_tags)
-        if request.safety is not None:
-            post.safety = request.safety
-            post.updated_at = now
-
-    await db.commit()
-    return {"updated": len(posts)}
+    return {"updated": updated}
 
 
 router.include_router(posts_optimize.router)

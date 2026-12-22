@@ -139,6 +139,9 @@ class PostIsolationTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 404)
         resp = self.client.delete(f"/api/posts/{post['id']}")
         self.assertEqual(resp.status_code, 404)
+        for path, answer in (("bulk-delete", {"deleted": 0}), ("bulk-update", {"updated": 0})):
+            body = {"postIds": [post["id"]], "safety": "unsafe", "tagMode": "clear"}
+            self.assertEqual(self.client.post(f"/api/posts/{path}", json=body).json(), answer)
         self._logout()
 
     def test_04_duplicate_upload_across_users_is_blocked_without_leaking_details(self):
