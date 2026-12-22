@@ -38,7 +38,7 @@ runs on a real device.
   preserve local cache columns (previously a re-pull wiped them and re-downloaded).
 - **Search parity** (`GalleryViewModel.filter`): whitespace-separated terms AND together,
   `OR` groups adjacent terms, `-tag` excludes, `rating:`/`safety:` filter by level;
-  case-insensitive. Mirrors the backend `library/search.py` tokenizer. Tag
+  case-insensitive. Mirrors the backend `library/query.py` tokenizer. Tag
   **autocomplete** suggests from the offline tag set (`SyncRepository.observeAllTags`).
 - **Tag editor** (`ui/TagEditor.kt`): Add/Edit screens commit tags as removable pills on
   space/Done with live suggestions, instead of a raw text field.

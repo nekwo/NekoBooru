@@ -4,7 +4,7 @@ import com.nekobooru.app.data.db.PoolEntity
 import com.nekobooru.app.data.db.PostEntity
 
 /**
- * The server's search (`backend/app/library/search.py`) over the offline cache.
+ * The server's search (`backend/app/library/query.py`) over the offline cache.
  *
  * Whitespace-separated terms must all match, `OR` joins the tag or filter after
  * it to the one before, and `-` excludes; an excluded term stands alone, on

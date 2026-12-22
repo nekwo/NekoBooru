@@ -10,7 +10,7 @@ export const DANBOORU_META = ['id', 'user', 'score', 'favcount', 'width', 'heigh
 export const SANKAKU_META = ['id', 'user', 'score', 'width', 'height', 'source', 'parent', 'rating', 'date', 'md5', 'file_type', 'threshold']
 export const GELBOORU_META = ['id', 'user', 'score', 'width', 'height', 'source', 'parent', 'rating', 'sort', 'md5', 'status']
 
-// Filters only the library understands (backend/app/library/search.py
+// Filters only the library understands (backend/app/library/query.py
 // FILTER_KEYS minus the ones translated below). Their local meaning would be
 // wrong on a booru even where the booru has a metatag of the same name.
 const NEKOBOORU_ONLY = new Set(['sha256', 'fav', 'favorite', 'pool', 'type', 'sort'])
