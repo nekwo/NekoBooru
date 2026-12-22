@@ -110,7 +110,7 @@ Rules:
   show sources (yes/no), listed (yes/no), enabled.
 - `booru_grants`: booru, label, invite code hash, expires, redeemed at, token
   hash, last used, revoked. Like API tokens, only hashes are stored.
-- `directory_entries`: address, booru name, title, note from the applicant, state
+- `directory_entries`: address, public key, booru name, title, note from the applicant, state
   (asked, listed, refused, removed), who decided and when.
 - `saved_boorus`: account, kind (`nekobooru`), server address, booru name, title,
   icon, grant token, order, added at. Unique per account and address.
@@ -192,18 +192,12 @@ server library, so every account sees it.
 
 ### 4.6 Terms
 
-An admin can turn on terms of use at any time and write their text. A starting text is
-offered; it says that what goes into the server library is seen by every account and
-may be published on the internet.
+A text the admin can write and turn on at any time. It is shown where an account is made
+and linked from the sign-in page: **having an account is agreeing to it**. Nothing is
+locked, asked again or recorded.
 
-- A new account accepts them at its first sign-in (accounts are made by an admin; there is
-  no sign-up page).
-- **Existing accounts accept them at their next sign-in or page load** after they are
-  turned on, or after the admin marks a change as needing it. Accepting covers what
-  the account added to the server library before.
-- Until then an account can read the terms, sign out, or delete what it added; nothing else.
-  The server refuses the rest, API tokens included, with an answer the clients understand.
-- Stored: the text's version, and for each account which version it accepted and when.
+A starting text is offered. It says that what goes into the server library is seen by
+every account and may be published on the internet.
 
 ### 4.7 What an account may do
 
@@ -212,6 +206,25 @@ plain ticks per account on the Users page: may browse boorus, may add to the ser
 library, and the storage limit. Each is a row in the queues already; they share one
 place on that page and one function each in `accounts`. An invite tick can join them if
 the server switch turns out too coarse.
+
+### 4.8 Each server's key
+
+A server makes a key pair (Ed25519) the first time it needs one. The private half stays on
+the server, beside the settings, and is part of the backup. The public half is in the
+answer at `/api/public/v1/server`.
+
+- **It signs** applications to a list, and later whatever else one server tells another.
+  What is signed names the receiving server and the time, so it cannot be used elsewhere
+  or again.
+- **A key alone does not prove an address**: anyone can make a key and claim to be
+  `example.org`. So the first time, the public key is fetched from the address itself
+  over HTTPS and must match the signature. From then on it is remembered.
+- **A known key is recognised** when a booru moves: a message signed with the old key names
+  the new address, and lists and saved boorus follow.
+- **Another key at a known address** is not trusted by itself. The admin sees it and
+  decides: the server may have been set up again, or the address may have a new owner.
+- Python has no Ed25519 of its own, so this adds `cryptography` to the base install and to
+  the packaged app: a new dependency, checked when the stage is built.
 
 ## 5. Web app
 
@@ -272,9 +285,8 @@ room for the second.
 1. *Each server's own list.* Anyone who runs a NekoBooru can **apply** to be on another
    server's list. That server's admin looks at each application by hand and lists or
    refuses it. The list is public, and it fills the browse page of that server's accounts.
-   - An application comes from the applying server, not from a form anyone can fill in:
-     the receiving server asks the named booru back whether it applied, so nobody
-     can be put forward by someone else.
+   - An application is **signed with the applying server's key** (4.8), so nobody can be
+     put forward by someone else.
    - One open application per booru, a limit per address, and an admin can stop taking
      them. Listed boorus that stay unreachable are marked, not removed.
    - Adult boorus are listed like any other.
@@ -290,8 +302,6 @@ library.
 Stage D: with the setting on, every way of adding a post puts a standard account's in
 the server library, and asking for the private one is refused; posts from before stay
 invisible to others; only an admin can change the setting.
-Terms: an account that has not accepted is refused everything but reading them, signing out
-and deleting its own, with a session and with a token.
 Stage 1: an unpublished post cannot be reached by search, suggestion, id, file
 address or count; `OR`, `fav:` and `pool:` do not widen the result; no field
 beyond the list in 4.2 is sent; a published photo carries no GPS position; turning it
@@ -302,7 +312,8 @@ HTML are not passed on; opening an add link adds nothing.
 Stage 4: an invite works once, not after it expires; a revoked grant fails on the
 next request, and so does every grant while the switch is off; a standard account cannot
 invite to the server library.
-Stage 5: an application for someone else's booru is dropped; only an admin sees and decides
+Stage 5: an application whose signature does not match the key at its address is dropped,
+and so is one sent a second time or meant for another server; only an admin sees and decides
 applications.
 
 ## 8. The owner's answers
@@ -315,10 +326,10 @@ All of 2026-12-22, except the open one.
 | 2 | What does an invite open? | The whole library. No choices per invite: one server switch, which only an admin can turn on. No permission system for now (4.7) |
 | 3 | May visitors download originals? | Yes, always |
 | 4 | Remove EXIF data? | Yes by default, with a switch for when it is wanted |
-| 5 | Who looks after the list of boorus? | Each server's admin, by hand; people apply to be listed |
+| 5 | Who looks after the list of boorus? | Each server's admin, by hand; people apply to be listed, and applications are signed with the server's key (4.8) |
 | 6 | Are boorus with adult posts allowed? | Yes, without extra restrictions |
 | 7 | Who gets reports about a booru? | **Open.** Default: its owner, through a contact link; for the server library its admins. Anyone can hide a booru for themselves, and an admin can take one off the list |
-| 8 | May the server library be published with other people's uploads in it? | Yes. The terms say so; an admin can turn them on at any time |
+| 8 | May the server library be published with other people's uploads in it? | Yes. The terms say so, and having an account is agreeing to them; no locks (4.6) |
 
 ## 9. Risks
 
