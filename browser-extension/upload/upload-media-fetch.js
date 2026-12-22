@@ -1,78 +1,12 @@
-// Upload popup: getting the media to the server - source URL and X/Twitter
-// post helpers, browser cookies for yt-dlp, captured X media, and the
-// content token upload itself.
+// Upload popup: getting the media to the server - browser cookies for
+// yt-dlp, captured X media, and the content token upload itself.
 //
 // Plain script sharing upload.html's global scope; loaded before upload.js.
-
-function normalizeUploadSrcUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
-      const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
-      if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-      // name=orig answers only in the upload's own format (jpg or png); webp
-      // 404s as orig, while 4096x4096 is full size in any format.
-      const format = url.searchParams.get('format')?.toLowerCase()
-      if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
-      url.hash = ''
-      return url.href
-    }
-  } catch {
-    // keep original
-  }
-  return raw
-}
-
-function tweetIdFromUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return ''
-    return url.pathname.match(/\/status\/(\d+)/)?.[1] || ''
-  } catch {
-    return ''
-  }
-}
-
-function tweetUsernameFromUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return ''
-    const match = url.pathname.match(/^\/([^/]+)\/status\/\d+/)
-    const username = match?.[1] || ''
-    if (!username || username.toLowerCase() === 'i') return ''
-    return username
-  } catch {
-    return ''
-  }
-}
 
 function parseXMediaIndex(value) {
   if (value == null || value === '') return null
   const index = Number.parseInt(String(value), 10)
   return Number.isFinite(index) && index >= 0 ? index : null
-}
-
-// /status/<id>/photo/<n> (stills) and /status/<id>/video/<n> (videos) are both
-// 1-based and both map onto the same 0-based attachment index.
-function xMediaIndexFromUrl(raw) {
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return null
-    const match = url.pathname.match(/\/(?:photo|video)\/(\d+)/)
-    if (!match) return null
-    const index = Number.parseInt(match[1], 10)
-    return Number.isFinite(index) && index > 0 ? index - 1 : null
-  } catch {
-    return null
-  }
 }
 
 function getXCookiePermissionSpec() {
@@ -97,21 +31,6 @@ async function ensureXCookiePermission() {
   return Boolean(chrome.cookies?.getAll)
 }
 
-// Video-platform hosts the server can grab with yt-dlp (RedGifs, X, YouTube,
-// TikTok, Reddit, etc.). Kept in sync with the web UI and the Android app.
-const VIDEO_PLATFORMS = [
-  'twitter.com', 'x.com',
-  'youtube.com', 'youtu.be',
-  'tiktok.com',
-  'instagram.com',
-  'reddit.com', 'v.redd.it',
-  'vimeo.com',
-  'twitch.tv', 'clips.twitch.tv',
-  'dailymotion.com',
-  'streamable.com',
-  'redgifs.com',
-]
-
 const X_COOKIE_URLS = ['https://x.com/', 'https://twitter.com/']
 const X_COOKIE_DOMAINS = ['x.com', '.x.com', 'twitter.com', '.twitter.com']
 
@@ -121,24 +40,13 @@ function videoPlatformUrl(url) {
   try {
     const u = new URL(url)
     if (!['http:', 'https:'].includes(u.protocol)) return ''
-    const host = u.host.toLowerCase()
-    const match = VIDEO_PLATFORMS.some((d) => host === d || host.endsWith('.' + d))
-    if (!match) return ''
-    if (host.includes('instagram.com')) {
+    if (!NekoBooruMediaUrls.isVideoPlatformUrl(url)) return ''
+    if (u.host.toLowerCase().includes('instagram.com')) {
       return u.pathname.includes('/reel/') || u.pathname.includes('/p/') ? url : ''
     }
     return url
   } catch {
     return ''
-  }
-}
-
-function isXUrl(url) {
-  try {
-    const host = new URL(url).host.toLowerCase()
-    return host === 'x.com' || host.endsWith('.x.com') || host === 'twitter.com' || host.endsWith('.twitter.com')
-  } catch {
-    return false
   }
 }
 
@@ -200,7 +108,7 @@ async function collectXCookieDiagnostics() {
 }
 
 async function ytdlpCookiesForUrl(url) {
-  if (!isXUrl(url)) return ''
+  if (!NekoBooruMediaUrls.isXUrl(url)) return ''
   const hasPermission = await ensureXCookiePermission()
   if (!hasPermission) {
     throw new Error('X/Twitter cookie access is not available. Reload extension version 1.2.5 so Brave applies the required cookies permission.')
@@ -430,13 +338,9 @@ function canonicalMediaUrl(raw) {
   try {
     const url = new URL(raw)
     url.hash = ''
-    const host = url.hostname.toLowerCase()
     // One photo whatever format or size the URL asks for: the preview may be
     // the webp the page showed while the capture holds the .jpg original.
-    if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
-      return url.origin + url.pathname.replace(/\.[a-z0-9]+$/i, '')
-    }
-    return url.href
+    return NekoBooruMediaUrls.pbsMediaKey(raw) || url.href
   } catch {
     return String(raw)
   }
@@ -444,12 +348,14 @@ function canonicalMediaUrl(raw) {
 
 // Get an upload token. For X/Twitter CDN images, prefer fetching bytes inside
 // the extension because protected posts depend on the browser's authenticated
-// session. For other hosts, prefer backend fetch first because it sends stable
-// browser-like headers and keeps large downloads off the popup when possible.
+// session, and a GIF's own mp4 beats yt-dlp, which only ever returns the
+// tweet's first video. For other hosts, prefer backend fetch first because it
+// sends stable browser-like headers and keeps large downloads off the popup
+// when possible.
 async function getContentToken() {
   if (contentToken) return contentToken
   await ensureBackendReady()
-  if (fetchMode === 'direct' && isTwitterMediaCdnUrl(srcUrl)) {
+  if (fetchMode === 'direct' && NekoBooruMediaUrls.isTwitterCdnMediaUrl(srcUrl)) {
     contentToken = await uploadMediaUrl(srcUrl, mediaType === 'video' ? 'video/mp4' : 'image/jpeg', { browserFirst: true })
     return contentToken
   }
@@ -515,7 +421,7 @@ async function getContentToken() {
     }
   }
 
-  if (isTwitterMediaCdnUrl(srcUrl)) {
+  if (NekoBooruMediaUrls.isTwitterCdnMediaUrl(srcUrl)) {
     contentToken = await uploadMediaUrl(srcUrl, mediaType === 'video' ? 'video/mp4' : 'image/jpeg', { browserFirst: true })
     return contentToken
   }
@@ -558,21 +464,6 @@ async function getContentToken() {
   if (!data.token) throw new Error('no upload token returned')
   contentToken = data.token
   return contentToken
-}
-
-// Media X serves straight off its CDN: stills on pbs.twimg.com, and the plain
-// mp4 behind an animated GIF on video.twimg.com. Both can be fetched here with
-// the browser's own session, which is what protected posts need — and for a
-// GIF it beats yt-dlp, which only ever returns the tweet's first video.
-function isTwitterMediaCdnUrl(raw) {
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (host === 'pbs.twimg.com') return url.pathname.includes('/media/')
-    return host === 'video.twimg.com' || host.endsWith('.video.twimg.com')
-  } catch {
-    return false
-  }
 }
 
 function filenameFromUrl(url, mime) {

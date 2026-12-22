@@ -24,40 +24,6 @@ function normalizedStatusUrl(raw) {
   }
 }
 
-function tweetIdFromUrl(raw) {
-  const url = normalizedStatusUrl(raw)
-  return url.match(/\/status\/(\d+)/)?.[1] || ''
-}
-
-function tweetUsernameFromUrl(raw) {
-  const url = normalizedStatusUrl(raw)
-  return url.match(/\/([^/]+)\/status\/\d+/)?.[1] || ''
-}
-
-// /status/<id>/photo/<n> (stills) and /status/<id>/video/<n> (videos) are both
-// 1-based and both map onto the same 0-based attachment index.
-function xMediaIndexFromUrl(raw) {
-  const url = normalizedStatusUrl(raw)
-  const match = url.match(/\/(?:photo|video)\/(\d+)/)
-  if (!match) return null
-  const index = Number.parseInt(match[1], 10)
-  return Number.isFinite(index) && index > 0 ? index - 1 : null
-}
-
-// A tweet's timestamp link is always the bare status URL, so a status URL read
-// off the page loses the attachment the reader opened. Restore it from the
-// address bar when both point at the same tweet.
-function withLocationMediaIndex(statusUrl) {
-  if (!statusUrl || xMediaIndexFromUrl(statusUrl) !== null) return statusUrl
-  const current = normalizedStatusUrl(location.href)
-  if (!current || tweetIdFromUrl(current) !== tweetIdFromUrl(statusUrl)) return statusUrl
-  const suffix = new URL(current).pathname.match(/\/(?:photo|video)\/\d+/)?.[0]
-  if (!suffix) return statusUrl
-  const url = new URL(statusUrl)
-  url.pathname = url.pathname.replace(/\/+$/, '') + suffix
-  return url.href
-}
-
 // X posts are <article>s. The old layout tagged them data-testid="tweet"; the
 // 2026 rewrite dropped every data-testid, so a bare <article> is the post. A
 // quoted post is an <article> nested inside its quoter's.
@@ -81,7 +47,7 @@ function statusUrlFromArticle(article) {
     .filter((link) => xPostArticle(link) === article)
   const timeLink = own.find((link) => link.querySelector('time'))
   const statusLink = timeLink || own[0]
-  return withLocationMediaIndex(bareStatusUrl(statusLink?.getAttribute('href') || statusLink?.href || ''))
+  return NekoBooruMediaUrls.withXMediaIndexPath(bareStatusUrl(statusLink?.getAttribute('href') || statusLink?.href || ''), location.href)
 }
 
 function normalizeCapturedMediaUrl(raw, type) {
@@ -89,16 +55,7 @@ function normalizeCapturedMediaUrl(raw, type) {
   try {
     const url = new URL(raw, location.origin)
     const host = url.hostname.toLowerCase()
-    if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
-      const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
-      if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-      // name=orig answers only in the upload's own format (jpg or png); webp
-      // 404s as orig, while 4096x4096 is full size in any format.
-      const format = url.searchParams.get('format')?.toLowerCase()
-      if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
-      url.hash = ''
-      return url.href
-    }
+    if (NekoBooruMediaUrls.pbsMediaKey(url.href)) return NekoBooruMediaUrls.normalizeUploadSrcUrl(url.href)
     if (host.endsWith('video.twimg.com')) {
       url.hash = ''
       return url.href
@@ -194,7 +151,7 @@ function installXMediaCaptureBridge() {
 function cachePlaylistForTweet(url, mediaId, attempt = 0) {
   const video = Array.from(document.querySelectorAll('video'))
     .find((element) => (element.poster || '').includes(`/${mediaId}/`))
-  const tweetId = video ? tweetIdFromUrl(statusUrlFromArticle(xPostArticle(video))) : ''
+  const tweetId = video ? NekoBooruMediaUrls.tweetIdFromUrl(statusUrlFromArticle(xPostArticle(video))) : ''
   if (!tweetId) {
     if (attempt < 5) setTimeout(() => cachePlaylistForTweet(url, mediaId, attempt + 1), 500)
     return
@@ -272,21 +229,7 @@ function exposeXPhotoUnderPointer(stack, x, y) {
 }
 
 function normalizedXImageUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw, location.origin)
-    const host = url.hostname.toLowerCase()
-    if (host !== 'pbs.twimg.com') return ''
-    if (!url.pathname.includes('/media/')) return ''
-    const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
-    if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-    const format = url.searchParams.get('format')?.toLowerCase()
-    if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
-    url.hash = ''
-    return url.href
-  } catch {
-    return ''
-  }
+  return NekoBooruMediaUrls.pbsMediaKey(raw) ? NekoBooruMediaUrls.normalizeUploadSrcUrl(raw) : ''
 }
 
 function imageUrlFromArticle(article) {
@@ -308,7 +251,7 @@ function mediaLinkFor(article, element) {
 function statusUrlForMediaElement(article, element) {
   const mediaLink = mediaLinkFor(article, element)
   const mediaStatusUrl = normalizedStatusUrl(mediaLink?.getAttribute('href') || mediaLink?.href || '')
-  if (mediaStatusUrl) return withLocationMediaIndex(mediaStatusUrl)
+  if (mediaStatusUrl) return NekoBooruMediaUrls.withXMediaIndexPath(mediaStatusUrl, location.href)
 
   const nestedArticle = xPostArticle(element)
   const nestedStatusUrl = nestedArticle && nestedArticle !== article ? statusUrlFromArticle(nestedArticle) : ''
@@ -362,8 +305,8 @@ function uploadTargetFromArticle(article) {
       page: video.statusUrl,
       mediaType: 'video',
       fetch: 'link',
-      xTweetId: tweetIdFromUrl(video.statusUrl),
-      xTweetUsername: tweetUsernameFromUrl(video.statusUrl),
+      xTweetId: NekoBooruMediaUrls.tweetIdFromUrl(video.statusUrl),
+      xTweetUsername: NekoBooruMediaUrls.tweetUsernameFromUrl(video.statusUrl),
     }
   }
 
@@ -373,9 +316,9 @@ function uploadTargetFromArticle(article) {
       page: image.statusUrl || statusUrl,
       mediaType: 'image',
       fetch: 'direct',
-      xTweetId: tweetIdFromUrl(image.statusUrl || statusUrl),
-      xTweetUsername: tweetUsernameFromUrl(image.statusUrl || statusUrl),
-      xMediaIndex: xMediaIndexFromUrl(image.statusUrl || statusUrl),
+      xTweetId: NekoBooruMediaUrls.tweetIdFromUrl(image.statusUrl || statusUrl),
+      xTweetUsername: NekoBooruMediaUrls.tweetUsernameFromUrl(image.statusUrl || statusUrl),
+      xMediaIndex: NekoBooruMediaUrls.xMediaIndexFromUrl(image.statusUrl || statusUrl),
     }
   }
 
@@ -475,12 +418,12 @@ function openUploadForTarget(target) {
       page: target.page || target.src,
       mediaType: target.mediaType || 'image',
       fetch: target.fetch || 'direct',
-      xTweetId: target.xTweetId || tweetIdFromUrl(target.page || target.src),
-      xTweetUsername: target.xTweetUsername || tweetUsernameFromUrl(target.page || target.src),
+      xTweetId: target.xTweetId || NekoBooruMediaUrls.tweetIdFromUrl(target.page || target.src),
+      xTweetUsername: target.xTweetUsername || NekoBooruMediaUrls.tweetUsernameFromUrl(target.page || target.src),
     }
     const xMediaIndex = Number.isInteger(target.xMediaIndex)
       ? target.xMediaIndex
-      : xMediaIndexFromUrl(target.page || target.src)
+      : NekoBooruMediaUrls.xMediaIndexFromUrl(target.page || target.src)
     if (Number.isInteger(xMediaIndex)) message.xMediaIndex = xMediaIndex
     chrome.runtime.sendMessage(message)
       .then((response) => {

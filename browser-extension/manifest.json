@@ -17,7 +17,7 @@
     },
     {
       "matches": ["*://*/*"],
-      "js": ["shared/instagram-user.js", "capture/track-cursor-paste.js", "capture/track-cursor-x.js", "capture/track-cursor.js"],
+      "js": ["shared/instagram-user.js", "shared/media-urls.js", "capture/track-cursor-paste.js", "capture/track-cursor-x.js", "capture/track-cursor.js"],
       "run_at": "document_start",
       "all_frames": true
     },

@@ -2,13 +2,13 @@
 // to the configured NekoBooru instance.
 
 const params = new URLSearchParams(location.search)
-const srcUrl = normalizeUploadSrcUrl(params.get('src') || '')
+const srcUrl = NekoBooruMediaUrls.normalizeUploadSrcUrl(params.get('src') || '')
 const pageUrl = params.get('page') || ''
 const mediaType = params.get('type') || 'image'
-const xTweetId = params.get('xTweetId') || tweetIdFromUrl(pageUrl) || tweetIdFromUrl(srcUrl)
-const xTweetUsername = params.get('xTweetUsername') || tweetUsernameFromUrl(pageUrl) || tweetUsernameFromUrl(srcUrl)
+const xTweetId = params.get('xTweetId') || NekoBooruMediaUrls.tweetIdFromUrl(pageUrl) || NekoBooruMediaUrls.tweetIdFromUrl(srcUrl)
+const xTweetUsername = params.get('xTweetUsername') || NekoBooruMediaUrls.tweetUsernameFromUrl(pageUrl) || NekoBooruMediaUrls.tweetUsernameFromUrl(srcUrl)
 const instagramUsername = params.get('instagramUsername') || instagramUsernameFromUrl(pageUrl)
-const xMediaIndex = parseXMediaIndex(params.get('xMediaIndex')) ?? xMediaIndexFromUrl(pageUrl) ?? xMediaIndexFromUrl(srcUrl)
+const xMediaIndex = parseXMediaIndex(params.get('xMediaIndex')) ?? NekoBooruMediaUrls.xMediaIndexFromUrl(pageUrl) ?? NekoBooruMediaUrls.xMediaIndexFromUrl(srcUrl)
 // 'link' when src is a page URL the server should fetch (yt-dlp), not direct
 // media to preview inline (e.g. an X tweet whose <video> is a blob URL).
 const fetchMode = params.get('fetch') || ''

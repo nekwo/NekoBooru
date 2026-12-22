@@ -5,7 +5,7 @@
 // Shared with the popup: booru site detection, the injected DOM scraper, and
 // the JSON parsers. The fetching itself happens here so it runs with the
 // extension's host permissions rather than a page's origin.
-importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js')
+importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js', '/shared/media-urls.js')
 
 const MENU_ID = 'nekobooru-upload'
 // Same title as MENU_ID so the two read as a single "Download to NekoBooru"
@@ -53,32 +53,6 @@ const REVERSE_SEARCH_SERVICES = [
     upload: 'trace',
   },
 ]
-
-// Video platforms where the direct media often can't be grabbed normally (blob
-// <video> srcs, poster images standing in for the video), so the click handler
-// downloads from the page URL with yt-dlp instead.
-const VIDEO_PLATFORM_DOMAINS = [
-  'x.com', 'twitter.com',
-  'youtube.com', 'youtu.be',
-  'tiktok.com',
-  'instagram.com',
-  'reddit.com', 'v.redd.it',
-  'redgifs.com',
-  'vimeo.com',
-  'twitch.tv', 'clips.twitch.tv',
-  'dailymotion.com',
-  'streamable.com',
-]
-
-// True if a URL's host is one of the video platforms above.
-function isVideoPlatformUrl(url) {
-  try {
-    const host = new URL(url).host.toLowerCase()
-    return VIDEO_PLATFORM_DOMAINS.some((d) => host === d || host.endsWith('.' + d))
-  } catch {
-    return false
-  }
-}
 
 // Single-page-app players (X, etc.) that hijack the right-click and overlay the
 // <video>, so the click often lands on a non-media element. Only here do we add
@@ -347,7 +321,7 @@ function injectPasteContentScript(tabId, frameId) {
     chrome.scripting.executeScript(
       {
         target: { tabId, frameIds: [frameId] },
-        files: ['capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
+        files: ['shared/media-urls.js', 'capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
       },
       () => {
         const error = chrome.runtime.lastError
@@ -554,7 +528,7 @@ async function handleContextMenuClick(info, tab) {
   if (info.menuItemId !== MENU_ID && info.menuItemId !== DOWNLOAD_PAGE_ID) return
 
   const pageUrl = info.pageUrl || (tab && tab.url) || ''
-  const onVideoSite = isVideoPlatformUrl(pageUrl)
+  const onVideoSite = NekoBooruMediaUrls.isVideoPlatformUrl(pageUrl)
 
   // Route to the server's yt-dlp (via the page URL) when the direct media can't
   // be grabbed: the page-context entry (no media under the click, e.g. X
@@ -564,12 +538,12 @@ async function handleContextMenuClick(info, tab) {
   const overVideo = lastHasVideo || info.mediaType === 'video'
   const useYtdlp = onVideoSite && (info.menuItemId === DOWNLOAD_PAGE_ID || overVideo)
 
-  const linkedPageUrl = info.linkUrl && isVideoPlatformUrl(info.linkUrl) ? info.linkUrl : ''
+  const linkedPageUrl = info.linkUrl && NekoBooruMediaUrls.isVideoPlatformUrl(info.linkUrl) ? info.linkUrl : ''
   // X's 2026 layout lays its media link beside the photo, not around it, so
   // Chrome reports no linkUrl; the post track-cursor.js found under the
   // pointer stands in for it.
-  const pointedXPost = isXPageUrl(pageUrl) && tweetIdFromUrl(lastPostUrl) ? lastPostUrl : ''
-  const sourcePageUrl = withXMediaIndexPath(linkedPageUrl || pointedXPost || pageUrl, pageUrl)
+  const pointedXPost = NekoBooruMediaUrls.isXUrl(pageUrl) && NekoBooruMediaUrls.tweetIdFromUrl(lastPostUrl) ? lastPostUrl : ''
+  const sourcePageUrl = NekoBooruMediaUrls.withXMediaIndexPath(linkedPageUrl || pointedXPost || pageUrl, pageUrl)
 
   // X numbers animated GIFs /photo/<n> just like stills, so "the second photo"
   // is routinely a GIF served as an mp4. yt-dlp does honour that index, but
@@ -581,13 +555,13 @@ async function handleContextMenuClick(info, tab) {
     : null
 
   if (useYtdlp && !xAttachment) {
-    const contextualPost = lastPostUrl && isVideoPlatformUrl(lastPostUrl) ? lastPostUrl : ''
-    const resolvedPost = isXPageUrl(pageUrl)
+    const contextualPost = lastPostUrl && NekoBooruMediaUrls.isVideoPlatformUrl(lastPostUrl) ? lastPostUrl : ''
+    const resolvedPost = NekoBooruMediaUrls.isXUrl(pageUrl)
       ? await resolveXStatusUrlFromTab(tab?.id, info.srcUrl || lastMediaUrl)
       : ''
     // Each of these can be the tweet's bare status URL; re-attach the
     // attachment the address bar is showing so the popup keeps the index.
-    const target = withXMediaIndexPath(linkedPageUrl || resolvedPost || contextualPost || pageUrl, pageUrl)
+    const target = NekoBooruMediaUrls.withXMediaIndexPath(linkedPageUrl || resolvedPost || contextualPost || pageUrl, pageUrl)
     if (!target) return
     const params = new URLSearchParams({
       src: target,
@@ -595,13 +569,13 @@ async function handleContextMenuClick(info, tab) {
       type: 'video',
       fetch: 'link', // the src is a page for the server to fetch, not media to preview
     })
-    const xTweetId = tweetIdFromUrl(target)
+    const xTweetId = NekoBooruMediaUrls.tweetIdFromUrl(target)
     if (xTweetId) params.set('xTweetId', xTweetId)
-    const xTweetUsername = tweetUsernameFromUrl(target)
+    const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(target)
     if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
     const instagramUsername = instagramUsernameFromUrl(target) || lastInstagramUsername
     if (instagramUsername) params.set('instagramUsername', instagramUsername)
-    const xMediaIndex = xMediaIndexFromUrl(target)
+    const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(target)
     if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
     if (tab?.id != null) params.set('sourceTabId', String(tab.id))
     openPopup('upload/upload.html', params, tab)
@@ -621,13 +595,13 @@ async function handleContextMenuClick(info, tab) {
     type: xAttachment?.type || info.mediaType || underPointer?.type || 'image',
     fetch: 'direct', // grab this src as-is; don't second-guess via yt-dlp
   })
-  const xTweetId = tweetIdFromUrl(sourcePageUrl)
+  const xTweetId = NekoBooruMediaUrls.tweetIdFromUrl(sourcePageUrl)
   if (xTweetId) params.set('xTweetId', xTweetId)
-  const xTweetUsername = tweetUsernameFromUrl(sourcePageUrl)
+  const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(sourcePageUrl)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
   const instagramUsername = instagramUsernameFromUrl(sourcePageUrl) || lastInstagramUsername
   if (instagramUsername) params.set('instagramUsername', instagramUsername)
-  const xMediaIndex = xMediaIndexFromUrl(sourcePageUrl)
+  const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(sourcePageUrl)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (tab?.id != null) params.set('sourceTabId', String(tab.id))
   openPopup('upload/upload.html', params, tab)
@@ -644,15 +618,15 @@ async function openUploadFromMessage(msg, sender) {
     type: msg.mediaType || 'video',
     fetch: msg.fetch || 'link',
   })
-  const xTweetId = msg.xTweetId || tweetIdFromUrl(msg.page || target)
+  const xTweetId = msg.xTweetId || NekoBooruMediaUrls.tweetIdFromUrl(msg.page || target)
   if (xTweetId) params.set('xTweetId', xTweetId)
-  const xTweetUsername = msg.xTweetUsername || tweetUsernameFromUrl(msg.page || target)
+  const xTweetUsername = msg.xTweetUsername || NekoBooruMediaUrls.tweetUsernameFromUrl(msg.page || target)
   if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
   const instagramUsername = msg.instagramUsername || instagramUsernameFromUrl(msg.page || target)
   if (instagramUsername) params.set('instagramUsername', instagramUsername)
   const xMediaIndex = Number.isInteger(msg.xMediaIndex)
     ? msg.xMediaIndex
-    : xMediaIndexFromUrl(msg.page || target)
+    : NekoBooruMediaUrls.xMediaIndexFromUrl(msg.page || target)
   if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
   if (msg.traceMoe && typeof msg.traceMoe === 'object') params.set('traceMoe', JSON.stringify(msg.traceMoe))
   openPopup('upload/upload.html', params, sender.tab)

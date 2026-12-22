@@ -1,125 +1,18 @@
 // Background worker: X/Twitter media - the captured-media cache fed by
-// x-media-capture.js, status/media URL helpers, and resolving which post a
-// right-clicked image or video belongs to.
+// x-media-capture.js, and resolving which post a right-clicked image or video
+// belongs to.
 //
 // Plain script imported by background.js (importScripts) after its constants.
-
-function tweetIdFromUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return ''
-    return url.pathname.match(/\/status\/(\d+)/)?.[1] || ''
-  } catch {
-    return ''
-  }
-}
-
-function tweetUsernameFromUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return ''
-    return url.pathname.match(/^\/([^/]+)\/status\/\d+/)?.[1] || ''
-  } catch {
-    return ''
-  }
-}
-
-// X addresses an individual attachment as /status/<id>/photo/<n> (stills) or
-// /status/<id>/video/<n> (videos), both 1-based. Both forms map onto the same
-// 0-based media index the captured tweet payload uses.
-function xMediaIndexFromUrl(raw) {
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return null
-    const match = url.pathname.match(/\/(?:photo|video)\/(\d+)/)
-    if (!match) return null
-    const index = Number.parseInt(match[1], 10)
-    return Number.isFinite(index) && index > 0 ? index - 1 : null
-  } catch {
-    return null
-  }
-}
-
-// A tweet's canonical status URL (the timestamp link) never carries the
-// /photo/<n> the reader is actually looking at. When `reference` points at the
-// same tweet and does carry one, put it back — otherwise the attachment index
-// is lost and every download falls back to the first attachment.
-function withXMediaIndexPath(statusUrl, reference) {
-  if (!statusUrl || !reference) return statusUrl
-  if (xMediaIndexFromUrl(statusUrl) !== null) return statusUrl
-  const tweetId = tweetIdFromUrl(statusUrl)
-  if (!tweetId || tweetId !== tweetIdFromUrl(reference)) return statusUrl
-  const suffix = new URL(reference).pathname.match(/\/(?:photo|video)\/\d+/)?.[0]
-  if (!suffix) return statusUrl
-  try {
-    const url = new URL(statusUrl)
-    url.pathname = url.pathname.replace(/\/+$/, '') + suffix
-    return url.href
-  } catch {
-    return statusUrl
-  }
-}
-
-function normalizeUploadSrcUrl(raw) {
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (host === 'pbs.twimg.com' && url.pathname.includes('/media/')) {
-      const inferredFormat = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()
-      if (!url.searchParams.has('format') && inferredFormat) url.searchParams.set('format', inferredFormat)
-      const format = url.searchParams.get('format')?.toLowerCase()
-      // name=orig exists only in the upload's own format (jpg or png); the webp
-      // X now shows everywhere 404s as orig. 4096x4096 is full size in any
-      // format. resolvePbsOriginalUrl finds the true original when it matters.
-      if (format) url.searchParams.set('name', format === 'jpg' || format === 'png' ? 'orig' : '4096x4096')
-      url.hash = ''
-      return url.href
-    }
-    // trace.moe scene clips: ?size=l is the largest it serves.
-    if (host === 'api.trace.moe' && url.pathname.startsWith('/video/')) {
-      url.searchParams.set('size', 'l')
-      url.searchParams.delete('mute')
-      url.hash = ''
-      return url.href
-    }
-  } catch {
-    // keep original
-  }
-  return raw
-}
 
 // The original bytes of a pbs.twimg.com photo. The URL a page shows names a
 // display format (webp in X's 2026 layout, sometimes jpg over a PNG upload),
 // and name=orig answers only in the upload's own format, so ask for each
 // original format in turn. Falls back to the full-size variant of what the
 // page showed, which always exists.
-// One key per pbs photo whatever format or size a URL asks for.
-function pbsMediaKey(raw) {
-  try {
-    const url = new URL(raw)
-    if (url.hostname.toLowerCase() !== 'pbs.twimg.com' || !url.pathname.includes('/media/')) return ''
-    return url.origin + url.pathname.replace(/\.[a-z0-9]+$/i, '')
-  } catch {
-    return ''
-  }
-}
-
 async function resolvePbsOriginalUrl(raw) {
-  const normalized = normalizeUploadSrcUrl(raw)
-  let url
-  try {
-    url = new URL(normalized)
-  } catch {
-    return normalized
-  }
-  if (url.hostname.toLowerCase() !== 'pbs.twimg.com' || !url.pathname.includes('/media/')) return normalized
+  const normalized = NekoBooruMediaUrls.normalizeUploadSrcUrl(raw)
+  if (!NekoBooruMediaUrls.pbsMediaKey(normalized)) return normalized
+  const url = new URL(normalized)
   const hinted = url.searchParams.get('format')?.toLowerCase()
   const formats = [...new Set([hinted, 'jpg', 'png'])].filter((format) => format === 'jpg' || format === 'png')
   for (const format of formats) {
@@ -146,11 +39,11 @@ function normalizeMediaList(media = []) {
     .map((item) => ({
       ...item,
       index: Number.isInteger(item.index) ? item.index : null,
-      url: item.type === 'image' ? normalizeUploadSrcUrl(item.url) : item.url,
+      url: item.type === 'image' ? NekoBooruMediaUrls.normalizeUploadSrcUrl(item.url) : item.url,
     }))
     .sort((a, b) => (a.index ?? Number.MAX_SAFE_INTEGER) - (b.index ?? Number.MAX_SAFE_INTEGER))
     .filter((item) => {
-      const key = pbsMediaKey(item.url) || item.url
+      const key = NekoBooruMediaUrls.pbsMediaKey(item.url) || item.url
       if (seen.has(key)) return false
       seen.add(key)
       return true
@@ -219,7 +112,7 @@ function persistXMediaCache() {
 loadXMediaCache()
 
 function capturedXMediaFromPage(postUrl, mediaUrl, mediaType) {
-  const tweetId = tweetIdFromUrl(postUrl)
+  const tweetId = NekoBooruMediaUrls.tweetIdFromUrl(postUrl)
   if (!tweetId || !mediaUrl || !['image', 'video'].includes(mediaType)) return null
   try {
     const url = new URL(mediaUrl)
@@ -230,24 +123,9 @@ function capturedXMediaFromPage(postUrl, mediaUrl, mediaType) {
     // Only /photo/<n> and /video/<n> URLs say which attachment this is. Without
     // one the position is genuinely unknown — claiming index 0 would relabel
     // the second attachment as the first.
-    return { tweetId, media: [{ type: mediaType, url: url.href, index: xMediaIndexFromUrl(postUrl) }] }
+    return { tweetId, media: [{ type: mediaType, url: url.href, index: NekoBooruMediaUrls.xMediaIndexFromUrl(postUrl) }] }
   } catch {
     return null
-  }
-}
-
-// True for media X serves straight off its CDN, which the extension can fetch
-// with the browser's own session: stills on pbs.twimg.com and the plain mp4
-// behind an animated GIF. A real X video is an MSE blob with no such URL.
-function isTwitterCdnMediaUrl(raw) {
-  if (!raw) return false
-  try {
-    const url = new URL(raw)
-    const host = url.hostname.toLowerCase()
-    if (host === 'pbs.twimg.com') return url.pathname.includes('/media/')
-    return host === 'video.twimg.com' || host.endsWith('.video.twimg.com')
-  } catch {
-    return false
   }
 }
 
@@ -259,7 +137,7 @@ function isTwitterCdnMediaUrl(raw) {
 // nothing was playing under the pointer: over a player it is the poster frame.
 function xAttachmentFromClick(info, overVideo) {
   const url = String(info?.srcUrl || '')
-  if (!isTwitterCdnMediaUrl(url)) return null
+  if (!NekoBooruMediaUrls.isTwitterCdnMediaUrl(url)) return null
   if (info.mediaType === 'video') return { url, type: 'video' }
   if (info.mediaType === 'image' && !overVideo) return { url, type: 'image' }
   return null
@@ -269,8 +147,8 @@ function xAttachmentFromClick(info, overVideo) {
 // x-media-capture.js recorded. That payload carries X's own ordering, so it is
 // the authority on which attachment is the second one.
 async function capturedXAttachment(rawUrl) {
-  const tweetId = tweetIdFromUrl(rawUrl)
-  const index = xMediaIndexFromUrl(rawUrl)
+  const tweetId = NekoBooruMediaUrls.tweetIdFromUrl(rawUrl)
+  const index = NekoBooruMediaUrls.xMediaIndexFromUrl(rawUrl)
   if (!tweetId || !Number.isInteger(index)) return null
   if (!xMediaCache.has(tweetId)) await loadXMediaCache()
   // A playlist is not bytes to grab directly; the popup hands it to yt-dlp.
@@ -279,15 +157,6 @@ async function capturedXAttachment(rawUrl) {
   // scrape can land in the cache without one.
   const found = media.find((item) => item.index === index) || media[index]
   return found?.url ? { url: found.url, type: found.type } : null
-}
-
-function isXPageUrl(raw) {
-  try {
-    const host = new URL(raw).hostname.toLowerCase()
-    return /(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)
-  } catch {
-    return false
-  }
 }
 
 async function resolveXStatusUrlFromTab(tabId, mediaUrl = '') {

@@ -64,7 +64,7 @@ async function captureCurrentFrame(tab, info) {
     const fallbackUrl = info.srcUrl || lastMediaUrl
     if (!result.ok && fallbackUrl) {
       await chrome.downloads.download({
-        url: normalizeUploadSrcUrl(fallbackUrl),
+        url: NekoBooruMediaUrls.normalizeUploadSrcUrl(fallbackUrl),
         filename: frameFallbackFilename(fallbackUrl),
         saveAs: false,
       })
@@ -311,7 +311,7 @@ function reverseUploadFilename(info) {
 async function publicMediaUrl(raw) {
   let url
   try {
-    url = new URL(normalizeUploadSrcUrl(raw || ''))
+    url = new URL(NekoBooruMediaUrls.normalizeUploadSrcUrl(raw || ''))
   } catch {
     return ''
   }
@@ -327,7 +327,7 @@ async function blobForReverseSearch(tab, info, options = {}) {
   const preferFrame = shouldCaptureFrameForUpload(info, directUrl)
   if (directUrl && !preferFrame) {
     try {
-      const response = await fetch(normalizeUploadSrcUrl(directUrl), { credentials: 'include' })
+      const response = await fetch(NekoBooruMediaUrls.normalizeUploadSrcUrl(directUrl), { credentials: 'include' })
       if (response.ok) return await response.blob()
     } catch {
       // Fall back to content-script frame capture below.
@@ -354,7 +354,7 @@ async function blobForReverseSearch(tab, info, options = {}) {
     // read back (cross-origin), send the file itself.
     if (directUrl && /\.gif(?:$|[?#])/i.test(directUrl)) {
       try {
-        const response = await fetch(normalizeUploadSrcUrl(directUrl), { credentials: 'include' })
+        const response = await fetch(NekoBooruMediaUrls.normalizeUploadSrcUrl(directUrl), { credentials: 'include' })
         if (response.ok) return await response.blob()
       } catch {
         // Fall through to the capture error.
