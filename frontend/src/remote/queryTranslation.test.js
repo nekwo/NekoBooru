@@ -97,6 +97,8 @@ describe('translateQuery: terms', () => {
       ['cat OR width:>=1000 solo', 'e621', ['solo', '~cat', '~width:>=1000'], []],
       ['cat OR width:>=1000 solo', 'gelbooru', ['solo'], ['cat', 'width:>=1000']],
       ['cat OR width:>=1000 solo', 'sankaku', ['solo'], ['cat', 'width:>=1000']],
+      ['cat* OR dog solo', 'e621', ['solo'], ['cat*', 'dog']],
+      ['~cat* ~dog solo', 'e621', ['solo'], ['~cat*', '~dog']],
       ['rating:unsafe OR cat', 'danbooru', ['~rating:e', '~cat'], []],
       ['cat OR rating:sketchy OR score:>9', 'e621', ['~cat', '~rating:q', '~score:>9'], []],
       [`cat OR ${md5}`, 'danbooru', ['~cat', `~md5:${md5}`], []],

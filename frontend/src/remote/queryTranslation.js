@@ -198,7 +198,8 @@ function hashTerm(token) {
 // One member of an OR group in the site's words, without the `~`; null when
 // the site cannot say it inside an OR.
 function orMember(site, token) {
-  if (token.kind === 'or') return [token.value]
+  // e621 reads `~cat*` as a tag with that very name.
+  if (token.kind === 'or') return site === 'e621' && token.value.includes('*') ? null : [token.value]
   if (token.key === 'safety' || token.key === 'rating') {
     const named = token.op ? null : safetiesFor(site, token.value)
     if (!named) return null
@@ -283,6 +284,8 @@ export function translateQuery(site, q, options = {}) {
       others.push(metaTerm(token))
     }
   }
+
+  if (site === 'e621' && loose.some((term) => term.includes('*'))) ignored.push(...loose.splice(0))
 
   const rating = ratingTerms(site, allowed)
   const sorting = sortTerm(site, options.sort || 'date', options.order || 'desc')
