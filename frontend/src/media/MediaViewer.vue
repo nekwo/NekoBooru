@@ -225,10 +225,18 @@ function afterPaint(run) {
 }
 
 function onLoad(e) {
+  if (isGone(e)) return
   onMediaSize(e.target.naturalWidth, e.target.naturalHeight)
 }
 
+// An element that made way for the next media can still answer; nobody waits
+// for it any more.
+function isGone(e) {
+  return e.target !== mediaRef.value
+}
+
 function onVideoLoad(e) {
+  if (isGone(e)) return
   onMediaSize(e.target.videoWidth, e.target.videoHeight)
 }
 
@@ -241,7 +249,8 @@ function onMediaSize(width, height) {
   fitNewMedia()
 }
 
-function onError() {
+function onError(e) {
+  if (isGone(e)) return
   loading.value = false
   error.value = true
 }
@@ -434,6 +443,9 @@ function fitToScreen() {
 
 // Reset on src change
 watch(() => props.src, () => {
+  // The outgoing element is about to be replaced: stop its download, which
+  // would hold up the next one's.
+  if (hasThumb.value) stopLoading(mediaRef.value)
   settling.value = true
   loading.value = true
   mediaLoaded.value = false
@@ -444,6 +456,15 @@ watch(() => props.src, () => {
   else autoFit.value = true
   showThumb()
 })
+
+function stopLoading(el) {
+  if (el?.tagName === 'VIDEO') {
+    el.removeAttribute('src')
+    el.load()
+  } else if (el && !el.complete) {
+    el.src = ''
+  }
+}
 
 // Handle Escape key to close
 function onKeyDown(e) {

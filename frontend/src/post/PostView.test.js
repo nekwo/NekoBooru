@@ -116,11 +116,15 @@ describe('PostView', () => {
     const wrapper = await mountPost({ gridPosts: [onGrid(7), onGrid(8)] })
     expect(wrapper.get('.post-info-id').text()).toContain('#7')
     expect(wrapper.get('.media-wrapper img').attributes('style')).toContain('/thumb/7.jpg')
+    const earlierPicture = wrapper.get('.media-wrapper img').element
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
     await flushPromises()
     expect(wrapper.get('.post-info-id').text()).toContain('#8')
     expect(wrapper.text()).toContain('about 8')
+    earlierPicture.dispatchEvent(new Event('load'))
+    await flushPromises()
+    expect(wrapper.get('.media-wrapper img').attributes('style')).toContain('/thumb/8.jpg')
     answers[8]({ ...onGrid(8), width: 1111 })
     answers[7](onGrid(7))
     await flushPromises()
