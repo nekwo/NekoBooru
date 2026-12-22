@@ -3,7 +3,6 @@ import asyncio
 import hmac
 import json
 import tempfile
-from ipaddress import ip_address
 from pathlib import Path
 from typing import Optional
 
@@ -11,7 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from starlette.datastructures import FormData, UploadFile
 
 from ...accounts import hide_server_paths
-from ...core import settings
+from ...core import bound_to_loopback, called_from_this_machine, settings
 from ...models import User
 from ..auto_tagger import (
     infer_local,
@@ -26,10 +25,6 @@ from ..auto_tagger import (
 router = APIRouter()
 
 
-# A proxy on this machine connects from loopback on behalf of anyone; these are how it says so.
-_FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip")
-
-
 def _require_worker_token(request: Request, x_tagger_token: Optional[str] = Header(None)) -> None:
     """Authenticate inbound worker calls.
 
@@ -38,29 +33,13 @@ def _require_worker_token(request: Request, x_tagger_token: Optional[str] = Head
     """
     expected = tagger_worker_token()
     if not expected:
-        if not (_host_is_loopback(settings.host) and _called_from_this_machine(request)):
+        if not (bound_to_loopback() and called_from_this_machine(request)):
             raise HTTPException(
                 status_code=403,
                 detail="This tagger worker needs a worker token before it accepts calls from other machines",
             )
     elif not hmac.compare_digest((x_tagger_token or "").encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Invalid or missing tagger worker token")
-
-
-def _called_from_this_machine(request: Request) -> bool:
-    if any(header in request.headers for header in _FORWARDING_HEADERS):
-        return False
-    return request.client is not None and _host_is_loopback(request.client.host)
-
-
-def _host_is_loopback(host: str) -> bool:
-    normalized = str(host or "").strip().lower()
-    if normalized in {"localhost", "127.0.0.1", "::1"}:
-        return True
-    try:
-        return ip_address(normalized).is_loopback
-    except ValueError:
-        return False
 
 
 @router.get("/worker-status", dependencies=[Depends(_require_worker_token)])

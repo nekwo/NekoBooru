@@ -112,6 +112,7 @@ if __name__ == "__main__":
             reload=False,
             log_level="info",
             access_log=False,
+            proxy_headers=False,  # core/visitor.py decides which proxy to believe
             # Without a cap, one long request (a slow video download, an open
             # progress stream) holds a restart hostage indefinitely.
             timeout_graceful_shutdown=5,

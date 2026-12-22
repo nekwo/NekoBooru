@@ -189,6 +189,9 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 # A proxy on this machine is loopback too, but says whom it speaks for.
                 for header in ("X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP"):
                     self.assertEqual(infer(**{header: "127.0.0.1"}), 403, header)
+                # Or is known to be one, and says nothing.
+                with patch.object(worker_routes.settings, "trusted_proxies", "127.0.0.1"):
+                    self.assertEqual(infer(), 403)
         with patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"):
             self.assertEqual(infer(), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)

@@ -21,5 +21,6 @@ if __name__ == "__main__":
         reload=True,
         reload_dirs=["app"],
         access_log=False,
+        proxy_headers=False,  # core/visitor.py decides which proxy to believe
         timeout_graceful_shutdown=5,
     )

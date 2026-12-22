@@ -1,6 +1,8 @@
 import os
+from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
 from ..runtime_paths import runtime_paths
 from .settings_store import SettingsManager
@@ -19,6 +21,12 @@ def _env_dir(name: str) -> Path | None:
 def get_bundle_dir() -> Path:
     """Get the bundle directory where internal resources are stored."""
     return runtime_paths.bundle_dir
+
+
+@lru_cache(maxsize=8)
+def parse_networks(value: str) -> tuple[IPv4Network | IPv6Network, ...]:
+    """The addresses and ranges of a comma-separated list."""
+    return tuple(ip_network(entry.strip(), strict=False) for entry in value.split(",") if entry.strip())
 
 
 # The data folder each settings file named when it was first asked.
@@ -91,6 +99,12 @@ class Settings(BaseSettings):
     # so that nobody goes around the CDN. Empty: everyone is answered.
     origin_secret: SecretStr = SecretStr("")
 
+    # The reverse proxies or CDN in front of the server, as comma-separated
+    # addresses or ranges (NEKO_TRUSTED_PROXIES="127.0.0.1,172.16.0.0/12"). Only
+    # these are believed when they say who the visitor is (X-Forwarded-For) and
+    # that they came over HTTPS (X-Forwarded-Proto). See core/visitor.py.
+    trusted_proxies: str = ""
+
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't
     # subject to CORS, so nothing here is needed for normal use. Restricting it
@@ -106,6 +120,12 @@ class Settings(BaseSettings):
 
     class Config:
         env_prefix = "NEKO_"
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def refuse_unreadable_networks(cls, value: str) -> str:
+        parse_networks(value)
+        return value
 
     @model_validator(mode="after")
     def set_derived_paths(self):

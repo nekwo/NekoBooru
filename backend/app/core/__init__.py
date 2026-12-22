@@ -8,6 +8,14 @@ from .managed import refuse_when_managed
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 from .version import APP_VERSION
+from .visitor import (
+    bound_to_loopback,
+    called_from_this_machine,
+    came_over_https,
+    came_through_a_proxy,
+    visitor_address,
+    visitor_network,
+)
 
 __all__ = [
     "APP_VERSION",
@@ -16,8 +24,12 @@ __all__ = [
     "async_session",
     "backup_before_upgrade",
     "booru_spelling",
+    "bound_to_loopback",
     "calculate_md5",
     "calculate_sha256",
+    "called_from_this_machine",
+    "came_over_https",
+    "came_through_a_proxy",
     "create_backup",
     "get_bundle_dir",
     "get_db",
@@ -29,4 +41,6 @@ __all__ = [
     "refuse_when_managed",
     "settings",
     "watched",
+    "visitor_address",
+    "visitor_network",
 ]
