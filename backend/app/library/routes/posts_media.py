@@ -1,4 +1,4 @@
-"""Authenticated media and thumbnail serving for posts.
+"""Sending posts' files and thumbnails: to whoever is signed in and may see them, and to the image CDN.
 
 Included into posts.router.
 """
@@ -12,9 +12,10 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...accounts import for_signed_in_user, visible_to
-from ...media import VIDEO_EXTENSIONS, content_type, files_are_here, has_copy, original, thumbnail
+from ...accounts import for_signed_in_user, in_lookup_session, visible_to
+from ...media import CDN_PATH, VIDEO_EXTENSIONS, content_type, files_are_here, has_copy, original, thumbnail
 from ...models import Post, User
+from ..image_cdn import open_link
 from ..stored_files import gif_copy
 
 router = APIRouter()
@@ -107,3 +108,25 @@ async def serve_thumbnail(
     if response is None:
         raise HTTPException(status_code=404, detail="Thumbnail not found")
     return response
+
+
+@router.get(CDN_PATH.removeprefix("/api") + "{expires}/{signature}/{kind}/{name}")
+async def serve_to_cdn(expires: str, signature: str, kind: str, name: str, request: Request):
+    """A file for the image CDN: the signature in the link stands for the sign-in.
+
+    No cache may keep the answer for longer than the link lives.
+    """
+    link = await in_lookup_session(lambda db: open_link(db, expires, signature, kind, name))
+    answer = None
+    if link is not None:
+        sha256 = link.file.name[:64]
+        headers = {
+            "etag": f'"{sha256 if kind == "posts" else name}"',
+            "cache-control": f"public, max-age={link.seconds_left}",
+        }
+        if has_copy(request.headers.get("if-none-match"), headers["etag"]):
+            return Response(status_code=304, headers=headers)
+        answer = await link.file.answer(request, content_type(link.file.extension), headers)
+    if answer is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return answer

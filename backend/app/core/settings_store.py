@@ -152,6 +152,14 @@ class SettingsManager:
         """Persist the server's terms."""
         self._store(terms=values)
 
+    def get_image_cdn(self) -> dict:
+        """Get the image CDN as library/image_cdn.py keeps it, its keys included (empty when unset)."""
+        return self._section("imageCdn")
+
+    def set_image_cdn(self, values: dict) -> None:
+        """Persist the image CDN."""
+        self._store(imageCdn=values)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")

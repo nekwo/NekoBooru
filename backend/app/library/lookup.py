@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from ..accounts import Libraries, visible_libraries
 from ..models import Favorite, Post, PostTag, Tag, TagCategory, User, tag_detail_dict
+from .image_cdn import picture_links
 
 
 def select_posts():
@@ -26,7 +27,8 @@ async def post_by_id(db: AsyncSession, post_id: int, allowed: ColumnElement[bool
 async def post_dict(db: AsyncSession, user: User, post: Post) -> dict:
     """A post from select_posts() as the API shows it to this user."""
     libraries = await visible_libraries(db, user)
-    return post.to_dict(user.id, **_whose(post, libraries, await _adders(db, [post])))
+    shown = post.to_dict(user.id, **_whose(post, libraries, await _adders(db, [post])))
+    return {**shown, **picture_links()(post)}
 
 
 def _whose(post: Post, libraries: Libraries, adders: dict[int, str]) -> dict:
@@ -119,12 +121,16 @@ async def post_page_dicts(
     for post_id, tag_id in links:
         if tag_id in entries:  # not deleted since the links were read
             details[post_id].append(entries[tag_id])
+    links = picture_links()
     return [
-        post.to_dict(
-            current_user_id,
-            tag_details=details[post.id],
-            is_favorited=post.id in favorited,
-            **_whose(post, libraries, adders),
-        )
+        {
+            **post.to_dict(
+                current_user_id,
+                tag_details=details[post.id],
+                is_favorited=post.id in favorited,
+                **_whose(post, libraries, adders),
+            ),
+            **links(post),
+        }
         for post in posts
     ]

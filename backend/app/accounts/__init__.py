@@ -3,6 +3,7 @@ from .admin_log import record_admin_action
 from .booru_access import booru_search_allowed, require_booru_imports, require_booru_search
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
 from .leaving import leaving_accounts, remove_account, start_leaving
+from .lookup_db import in_lookup_session
 from .passwords import hash_password, MIN_PASSWORD_LENGTH
 from .permissions import (
     BROWSE_BOORUS,
@@ -51,6 +52,7 @@ __all__ = [
     "get_current_user",
     "hash_password",
     "hide_server_paths",
+    "in_lookup_session",
     "leaving_accounts",
     "library_for_new_post",
     "library_to_manage",

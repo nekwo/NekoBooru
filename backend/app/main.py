@@ -33,7 +33,7 @@ from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
-from .system.routes import notices, runtime, settings as settings_router, updates
+from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
 from .web import AnswerHeaders, CompressJson, RequireOriginSecret, install_frontend
 from .startup import init_db
 
@@ -124,6 +124,7 @@ app.include_router(auto_tags.router)
 app.include_router(runtime_install.router)
 app.include_router(runtime.router)
 app.include_router(notices.router)
+app.include_router(image_cdn.router)
 app.include_router(updates.router)
 app.include_router(site_imports.router)
 app.include_router(booru_search.router)

@@ -6,6 +6,10 @@ from pathlib import Path
 
 from fastapi import Response
 
+# What begins with this is asked for by an image CDN: the only stored files sent without a sign-in,
+# and the only ones a cache may share between people.
+CDN_PATH = "/api/media/cdn/"
+
 
 def has_copy(if_none_match: str | None, etag: str) -> bool:
     """Whether the browser says it already holds this version of the file."""

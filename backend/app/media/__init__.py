@@ -19,7 +19,7 @@ from .pending_uploads import (
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
-from .serving import has_copy
+from .serving import CDN_PATH, has_copy
 from .object_storage import StorageUnavailable
 from .storage import StoredFile, files_are_here, original, storage_folders, thumbnail
 from .thumbnails import convert_video_to_gif, create_thumbnail
@@ -36,6 +36,7 @@ from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_
 from .upload_check import MediaRefused, check_media, check_video
 
 __all__ = [
+    "CDN_PATH",
     "EXTENSIONS_BY_TYPE",
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",

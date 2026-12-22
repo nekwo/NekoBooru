@@ -5,6 +5,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 from ..core import settings
+from ..media import CDN_PATH
 from .browser_policy import NO_FRAMES, NOTHING_RUNS
 
 # An API answer is for one account: no browser, proxy or CDN may hold on to it.
@@ -41,6 +42,8 @@ class AnswerHeaders:
                 headers = MutableHeaders(raw=list(message["headers"]))
                 if scope["path"].startswith("/api/"):
                     headers.setdefault("cache-control", _KEEP_NOWHERE)
+                if scope["path"].startswith(CDN_PATH):
+                    _for_any_page(headers)
                 if settings.api_docs and scope["path"] in _API_DOCS:
                     headers["content-security-policy"] = NO_FRAMES
                 for name, value in _PROTECTIONS.items():
@@ -57,3 +60,11 @@ class AnswerHeaders:
             if not started:
                 await JSONResponse({"detail": "Internal Server Error"}, status_code=500)(scope, receive, send_with_headers)
             raise
+
+
+def _for_any_page(headers: MutableHeaders) -> None:
+    """The CDN keeps one copy for every page: it must not name the origin of the first one that asked."""
+    for name in ("access-control-allow-credentials", "access-control-expose-headers", "vary"):
+        if name in headers:
+            del headers[name]
+    headers["access-control-allow-origin"] = "*"
