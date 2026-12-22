@@ -19,6 +19,7 @@ CL_ONNX_DATA_FILE = f"{CL_MODEL_VERSION}/model.onnx.data"
 CL_VOCAB_FILE = f"{CL_MODEL_VERSION}/model_vocabulary.json"
 CL_METADATA_FILE = f"{CL_MODEL_VERSION}/model_metadata.json"
 CL_IMAGE_SIZE = 384
+CAMIE_METADATA_FILE = "camie-tagger-v2-metadata.json"
 # The model card recommends 0.55 for practical tagging; the per-tag best_thr
 # table maximizes F1 but over-tags badly across a 108k-tag vocabulary.
 CL_MIN_THRESHOLD = 0.55
@@ -110,7 +111,7 @@ MODEL_REGISTRY = {
         "vramRequirement": "~0.5-2 GB",
         "status": "tagging_ready",
         "allowPatterns": None,
-        "requiredFiles": ["camie-tagger-v2.onnx", "camie-tagger-v2-metadata.json"],
+        "requiredFiles": ["camie-tagger-v2.onnx", CAMIE_METADATA_FILE],
     },
     "cl": {
         "id": "cl",

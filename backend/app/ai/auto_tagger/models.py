@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from importlib.util import find_spec
+from pathlib import Path
 
 from ...media import check_ffmpeg_available
 from .. import auto_tagger as _at
@@ -15,6 +16,9 @@ from .cache import _model_cache_paths, _qwen_gguf_dir, _repo_cache_path, model_c
 from .core import (
     _gpu_work_lock,
     AutoTagOptions,
+    CAMIE_METADATA_FILE,
+    CL_VOCAB_FILE,
+    HARUKA_METADATA_FILE,
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,
     SUPPORTED_IMAGE_EXTS,
@@ -22,6 +26,7 @@ from .core import (
     WD_MODEL_ID,
 )
 from .downloads import _download_lock, current_download_job, start_model_download
+from .media_io import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
 from .media_taggers import (
     _ocr_tagger,
     _qwen_gguf_q4_tagger,
@@ -29,9 +34,9 @@ from .media_taggers import (
     _qwen_tagger,
     _whisper_tagger,
 )
-from .haruka_tagger import _haruka_tagger
+from .haruka_tagger import _haruka_tagger, _read_haruka_metadata
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
-from .options import _semantic_model_id, huggingface_token, load_options, tagger_worker_token
+from .options import huggingface_token, load_options, semantic_model_id, tagger_worker_token
 from .runtime import (
     _llama_cpp_importable,
     _onnx_providers,
@@ -190,7 +195,7 @@ def _tagger_for_model(model_id: str):
 
 
 def _semantic_tagger_for_options(opts: AutoTagOptions):
-    return _tagger_for_model(_semantic_model_id(opts))
+    return _tagger_for_model(semantic_model_id(opts))
 
 
 def start_model_load(model_id: str = "wd") -> dict:
@@ -414,6 +419,26 @@ def _model_runtime_providers(model_id: str) -> list[str]:
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and _llama_cpp_importable():
         return ["llama.cpp"]
     return []
+
+
+def vocabulary_tags(model_id: str, files: dict) -> list[str] | None:
+    """Every tag a tagger knows, as its vocabulary spells it, read from its cached ``files``.
+
+    None when the vocabulary is not downloaded.
+    """
+    if model_id in {"wd", "pixai"}:
+        path = _cached_tag_metadata_file(files)
+        return [name for name, _category in _read_pixai_tag_rows(Path(path))] if path else None
+    filename = {"camie": CAMIE_METADATA_FILE, "cl": CL_VOCAB_FILE, "haruka": HARUKA_METADATA_FILE}[model_id]
+    path = _cached_file(files, filename)
+    if not path:
+        return None
+    if model_id == "cl":
+        return list(_read_cl_vocabulary(Path(path))[0].values())
+    if model_id == "haruka":
+        return _read_haruka_metadata(Path(path))[0]
+    mapping = (json.loads(Path(path).read_text(encoding="utf-8")).get("dataset_info") or {}).get("tag_mapping") or {}
+    return [str(tag) for tag in (mapping.get("idx_to_tag") or {}).values()]
 
 
 def runtime_available(model_id: str) -> bool:

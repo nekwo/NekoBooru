@@ -17,7 +17,7 @@ from .cache import (
     model_cache_status,
 )
 from .core import MODEL_REGISTRY
-from .options import _semantic_model_id, huggingface_token, load_options
+from .options import huggingface_token, load_options, semantic_model_id
 from .runtime import _llama_cpp_importable
 
 logger = logging.getLogger(__package__)
@@ -341,7 +341,7 @@ def _ensure_download_runtime(model_ids: list[str]) -> dict | None:
 
 def download_all_model_ids() -> list[str]:
     opts = load_options()
-    selected_semantic = _semantic_model_id(opts)
+    selected_semantic = semantic_model_id(opts)
     ids: list[str] = []
     for model_id, meta in MODEL_REGISTRY.items():
         if meta.get("role") == "semantic":

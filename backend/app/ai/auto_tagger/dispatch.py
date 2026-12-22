@@ -38,8 +38,8 @@ from .haruka_tagger import _haruka_tagger
 from .media_taggers import _ocr_tagger, _whisper_tagger
 from .models import _tagger_for_model, runtime_available
 from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
-from .options import _semantic_model_id, load_options, tagger_worker_token
-from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, _ONNX_TAGGER_MODEL_IDS
+from .options import load_options, semantic_model_id, tagger_worker_token
+from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, ONNX_TAGGER_MODEL_IDS
 from .semantic import (
     _add_visual_tag_hints,
     _append_media_type_tag,
@@ -61,10 +61,10 @@ def tag_media(path: Path, opts: AutoTagOptions | None = None) -> AutoTagResult:
         # Remote work happens on the worker's GPU, so it must not queue behind
         # the local lock.
         return _tag_media_remote(path, opts)
-    return _infer_local(path, opts)
+    return infer_local(path, opts)
 
 
-def _infer_local(path: Path, opts: AutoTagOptions) -> AutoTagResult:
+def infer_local(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     """Run the model pipeline in this process (the worker side / local mode).
 
     Holds the GPU lock here rather than in tag_media() so the worker's /infer
@@ -229,7 +229,7 @@ def _optional_image_results(
         if context is not None and ocr.evidence.get("text"):
             context["ocrText"] = ocr.evidence.get("text")
     if include_qwen and (opts.qwenEnabled or opts.semanticPoliticalEnabled):
-        model_id = _semantic_model_id(opts)
+        model_id = semantic_model_id(opts)
         tagger = _tagger_for_model(model_id)
         results.append(
             _unavailable_model_result(model_id)
@@ -262,7 +262,7 @@ def _tag_video_with_enrichers(path: Path, opts: AutoTagOptions) -> AutoTagResult
             finally:
                 shutil.rmtree(frames[0][1].parent, ignore_errors=True)
     if qwen_enricher:
-        model_id = _semantic_model_id(opts)
+        model_id = semantic_model_id(opts)
         tagger = _tagger_for_model(model_id)
         unavailable = _unavailable_model_result(model_id)
         if unavailable:
@@ -311,7 +311,7 @@ def _run_optional(model_id: str, fn) -> AutoTagResult:
 
 def _retry_optional_on_cpu(model_id: str, fn, started: float) -> AutoTagResult | None:
     """Rebuild an ONNX tagger on CPU after a fatal CUDA fault and run it once more."""
-    if model_id not in _ONNX_TAGGER_MODEL_IDS or model_id in _at._ONNX_CPU_REBUILT:
+    if model_id not in ONNX_TAGGER_MODEL_IDS or model_id in _at._ONNX_CPU_REBUILT:
         return None
     _at._ONNX_CPU_REBUILT.add(model_id)
     try:

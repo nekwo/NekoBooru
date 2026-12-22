@@ -16,12 +16,12 @@ from .auto_tagger import (
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,
     AutoTagOptions,
-    _semantic_model_id,
     load_options,
     merge_with_existing,
     model_cache_status,
     promote_safety,
     runtime_available,
+    semantic_model_id,
     tag_media,
     validate_options,
 )
@@ -119,7 +119,7 @@ def _model_unready(model_id: str) -> str | None:
 
 def _enabled_models(opts: AutoTagOptions) -> list[str]:
     # The three Qwen ids share qwenEnabled; semanticModelId picks the one that runs.
-    semantic = _semantic_model_id(opts)
+    semantic = semantic_model_id(opts)
     out = []
     for model_id, meta in MODEL_REGISTRY.items():
         key = meta.get("settingKey")
@@ -150,7 +150,7 @@ def everything_overrides(opts: AutoTagOptions) -> dict:
         if key and model_id not in QWEN_SEMANTIC_MODEL_IDS and (remote or _model_unready(model_id) is None):
             overrides[key] = True
     # One Qwen backend runs: the selected one if it is ready, else any that is.
-    preferred = _semantic_model_id(opts)
+    preferred = semantic_model_id(opts)
     qwen_ready = [preferred] if remote else [
         model_id
         for model_id in (preferred, *sorted(QWEN_SEMANTIC_MODEL_IDS - {preferred}))

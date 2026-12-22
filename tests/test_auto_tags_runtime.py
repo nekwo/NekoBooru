@@ -169,7 +169,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         auto_tagger._load_queue.clear()
         auto_tagger._load_worker = None
         try:
-            # Patch the inner function: _infer_local itself now takes the GPU lock.
+            # Patch the inner function: infer_local itself now takes the GPU lock.
             with patch.object(auto_tagger.dispatch, "_infer_local_locked", slow_infer), \
                  patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: FakeTagger()):
                 tag_thread = threading.Thread(

@@ -11,6 +11,7 @@ from .cache import _hf_cache_dir, model_cache_status
 from .core import (
     AutoTagOptions,
     AutoTagResult,
+    CAMIE_METADATA_FILE,
     CL_IMAGE_SIZE,
     CL_MIN_THRESHOLD,
     CL_MODEL_VERSION,
@@ -367,7 +368,7 @@ class CamieTagger:
         cache = model_cache_status("camie")
         files = cache.get("files") or {}
         model_path = _cached_file(files, "camie-tagger-v2.onnx")
-        metadata_path = _cached_file(files, "camie-tagger-v2-metadata.json")
+        metadata_path = _cached_file(files, CAMIE_METADATA_FILE)
         if not model_path or not metadata_path:
             raise RuntimeError("Camie model files are not downloaded")
 

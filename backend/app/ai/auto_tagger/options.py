@@ -110,6 +110,6 @@ def validate_options(raw: dict) -> AutoTagOptions:
     return AutoTagOptions(**data)
 
 
-def _semantic_model_id(opts: AutoTagOptions) -> str:
+def semantic_model_id(opts: AutoTagOptions) -> str:
     model_id = str(opts.semanticModelId or "qwen")
     return model_id if model_id in QWEN_SEMANTIC_MODEL_IDS else "qwen"
