@@ -112,7 +112,7 @@ async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination)
         raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_change(post))
 
 
-async def _ready_for(db: AsyncSession, to: Destination, source: Path, facts: FileFacts) -> FileFacts:
+async def ready_for(db: AsyncSession, to: Destination, source: Path, facts: FileFacts) -> FileFacts:
     """The file as this library keeps it; raises when it has it already, as it was sent or as it is kept."""
     await refuse_known_file(db, facts, to)
     await db.commit()  # frees the connection while the file is worked on
@@ -132,7 +132,7 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
     try:
         to = await _destination(db, new)
         facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
-        facts = await _ready_for(db, to, new.source_file, facts)
+        facts = await ready_for(db, to, new.source_file, facts)
         await require_storage(db, new.added_by_id, facts.file_size)
         await db.commit()  # frees the connection while the file is worked on
         return await _store_new_post(db, new, to, facts)
@@ -162,9 +162,6 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
             warning = tagged.error
 
     async def write_rows(phash: str | None) -> None:
-        deleted = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
-        if deleted is not None and deleted.deleted_at is not None:
-            await erase_post(db, deleted)
         post = Post(
             owner_id=to.owner_id,
             added_by_id=new.added_by_id,
@@ -200,38 +197,43 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
         if tagged is not None and opts.saveSemanticAnalysis:
             await save_analysis_from_result(db, post.id, tagged, opts=opts, profile=new.auto_tag_profile or "upload")
 
-    await _store(db, new.source_file, facts, to, write_rows)
+    await store_file(db, new.source_file, facts, to, write_rows)
     return CreatedPost(await post_by_sha256(db, facts.sha256, to.owner_id), warning)
 
 
 async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: FileFacts, rights: Rights) -> None:
     """Give a post another file, commit, and remove the old one unless another library has it too."""
     to = await destination_in(db, post.owner_id, rights)
-    facts = await _ready_for(db, to, source, facts)
+    facts = await ready_for(db, to, source, facts)
     old_sha256, old_extension, old_size = post.sha256, post.extension, post.file_size
 
     async def write_rows(phash: str | None) -> None:
-        if facts.extension != old_extension.lower():
-            post.filename = f"{Path(post.filename).stem}{facts.extension}"
-            post.extension = facts.extension
-        post.sha256 = facts.sha256
-        post.original_sha256 = facts.original_sha256
-        post.md5 = facts.md5
-        post.file_size = facts.file_size
-        post.width = facts.width
-        post.height = facts.height
-        post.duration = facts.duration
-        post.phash = phash
-        post.updated_at = datetime.utcnow()
+        record_file(post, facts, phash)
         await db.flush()
         if facts.file_size > old_size:  # a smaller file is welcome over the limit too
             await require_storage(db, post.owner_id)
 
-    await _store(db, source, facts, to, write_rows)
+    await store_file(db, source, facts, to, write_rows)
     await remove_unused_file(db, old_sha256, old_extension)
 
 
-async def _store(
+def record_file(post: Post, facts: FileFacts, phash: str | None) -> None:
+    """Write down that this is the post's file now."""
+    if facts.extension != post.extension.lower():
+        post.filename = f"{Path(post.filename).stem}{facts.extension}"
+        post.extension = facts.extension
+    post.sha256 = facts.sha256
+    post.original_sha256 = facts.original_sha256
+    post.md5 = facts.md5
+    post.file_size = facts.file_size
+    post.width = facts.width
+    post.height = facts.height
+    post.duration = facts.duration
+    post.phash = phash
+    post.updated_at = datetime.utcnow()
+
+
+async def store_file(
     db: AsyncSession,
     source: Path,
     facts: FileFacts,
@@ -240,13 +242,19 @@ async def _store(
 ) -> None:
     """Write the rows, move the file into storage, commit; on failure undo all of it.
 
+    A deleted post that has the file makes room: refuse_known_file() has let it through.
+
     The rows go first. SQLite has one writer at a time, so from then until the
     commit no other request can store or remove this file, and a file that some
     library already has is left as it is.
     """
     thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
-    placing = False
+    placing, freed = False, None
     try:
+        in_the_way = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
+        if in_the_way is not None and in_the_way.deleted_at is not None:
+            freed = in_the_way.sha256, in_the_way.extension
+            await erase_post(db, in_the_way)
         await write_rows(phash)
         placing = True
         await asyncio.to_thread(place_file, source, thumb, facts)
@@ -262,3 +270,5 @@ async def _store(
         raise
     finally:
         thumb.unlink(missing_ok=True)
+    if freed:
+        await remove_unused_file(db, *freed)

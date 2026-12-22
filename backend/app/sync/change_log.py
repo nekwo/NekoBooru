@@ -124,7 +124,16 @@ def register_sync_listeners():
     @event.listens_for(Post, "after_update")
     def _post_update(mapper, connection, target):
         replaced = inspect(target).attrs.sha256.history.deleted
-        if replaced:
+        moved_from = inspect(target).attrs.owner_id.history.deleted
+        if moved_from:
+            # Gone from the library it was in, with what was written on it.
+            _log(connection, "post", replaced[0] if replaced else target.sha256, "delete", moved_from[0])
+            for kind, model in (("note", Note), ("comment", Comment)):
+                table = model.__table__
+                for uuid_ in connection.scalars(select(table.c.uuid).where(table.c.post_id == target.id)).all():
+                    _log(connection, kind, uuid_, "delete", moved_from[0])
+                    _log(connection, kind, uuid_, "upsert", target.owner_id)
+        elif replaced:
             # Clients key posts by their file, and their pools name the old one.
             _log(connection, "post", replaced[0], "delete", target.owner_id)
             for uuid_, owner_id in connection.execute(

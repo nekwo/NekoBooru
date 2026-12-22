@@ -24,6 +24,7 @@ from ...media import MediaRefused, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_dict, post_page_dicts
+from ..moving import move_to_server_library
 from ..posts import DuplicatePost, NewPost, create_post, destination_of
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
@@ -62,6 +63,10 @@ class UpdatePostRequest(BaseModel):
 
 
 class BulkDeleteRequest(BaseModel):
+    postIds: list[int]
+
+
+class ToServerLibraryRequest(BaseModel):
     postIds: list[int]
 
 
@@ -331,6 +336,16 @@ async def bulk_delete_posts(
 ):
     """Soft-delete many posts in one transaction (multi-select editing)."""
     return {"deleted": await delete_posts(db, current_user, request.postIds)}
+
+
+@router.post("/posts/to-server-library")
+async def move_posts_to_server_library(
+    request: ToServerLibraryRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Move your own posts to where everybody on this server sees them."""
+    return await move_to_server_library(db, current_user, request.postIds)
 
 
 @router.post("/posts/bulk-update")

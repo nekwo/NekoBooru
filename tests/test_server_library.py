@@ -302,6 +302,46 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
         kept = self._photo("The old mill")
         self.assertEqual(self.ben.get(self._added(self.ann, kept, library="server")["contentUrl"]).content, kept)
 
+    def test_ones_own_posts_can_be_moved_there(self):
+        self.assertEqual(self._refusal(self.ann.post("/api/posts/to-server-library", json={"postIds": []})), "server_library_closed")
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        photo = self._photo("Anns porch")
+        post = self._added(self.ann, photo, tags=["moved_word"], tagCategories={"moved_word": "artist"})
+        path = f"/api/posts/{post['id']}"
+        comment = self.ann.post(f"{path}/comments", json={"text": "my porch"}).json()
+        pool = self.ann.post("/api/pools", json={"name": "porches"}).json()
+        self.ann.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [post["id"]]})
+        twice = picture(next(self.colors))
+        self._added(self.gallery, twice)
+        there, bens = self._added(self.ann, twice), self._added(self.ben)
+        cursor = self.ann.get("/api/sync/changes?limit=2000").json()["cursor"]
+
+        answer = self.ann.post(
+            "/api/posts/to-server-library", json={"postIds": [post["id"], there["id"], bens["id"]]}
+        ).json()
+        self.assertEqual(answer, {"moved": 1, "skipped": [
+            {"postId": there["id"], "reason": "already_there"}, {"postId": bens["id"], "reason": "not_found"},
+        ]})
+        moved = self.ben.get(path).json()
+        self.assertEqual((moved["addedBy"], moved["inServerLibrary"], moved["tags"]), ("ann", True, ["moved_word"]))
+        self.assertEqual(moved["tagDetails"][0]["category"], "artist")
+        self.assertNotIn(b"Anns porch", self.ben.get(moved["contentUrl"]).content)
+        self.assertEqual(self.ben.get(moved["thumbUrl"]).status_code, 200)
+        self.assertIs(self.ann.get(path).json()["canEdit"], True)
+        # The file with the place in it is gone, and her own tag, pool and phone no longer have the post.
+        self.assertFalse(self._stored(post).exists())
+        self.assertEqual(self.ann.get("/api/tags/moved_word").json()["usageCount"], 0)
+        self.assertEqual(self.ann.get(f"/api/pools/{pool['id']}").json()["posts"], [])
+        changes = {change["key"]: change["op"] for change in self.ann.get(f"/api/sync/changes?since={cursor}").json()["changes"]}
+        self.assertEqual((changes[post["sha256"]], changes[comment["uuid"]]), ("delete", "delete"))
+        self.assertNotIn(moved["sha256"], changes)
+
+    def _stored(self, post):
+        from app.core import settings
+
+        return settings.posts_dir / post["contentUrl"].removeprefix("/api/media/posts/")
+
     def test_a_file_already_there_is_told_only_of_the_library_it_was_meant_for(self):
         for person in (self.ann, self.ben):
             self._allow(person)
