@@ -57,11 +57,6 @@ class Settings(BaseSettings):
     # large; set NEKO_AUTO_TAGGER_ENABLED=true after installing the optional
     # tagger requirements.
     auto_tagger_enabled: bool = False
-    auto_tagger_model: str = "wd-eva02-large-tagger-v3"
-    auto_tagger_general_threshold: float = 0.35
-    auto_tagger_character_threshold: float = 0.45
-    auto_tagger_max_tags: int = 40
-    auto_tagger_apply_safety: bool = True
 
     # Multi-user auth. Session cookies default to non-Secure because the app
     # binds loopback/LAN plain HTTP by default; flip session_cookie_secure to
