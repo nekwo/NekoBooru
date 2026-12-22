@@ -263,8 +263,8 @@ class TagAliasMergeTests(unittest.TestCase):
             "remoteCount": 12,
             "usageCount": 0,
         }
-        with patch("app.boorus.booru_suggest_enabled", return_value=False), patch(
-            "app.boorus.suggest_tags", AsyncMock(return_value=[remote_row])
+        with patch("app.tags.router.booru_suggest_enabled", return_value=False), patch(
+            "app.tags.router.suggest_tags", AsyncMock(return_value=[remote_row])
         ):
             gated = self.client.get("/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true"}).json()
             forced = self.client.get(
@@ -351,7 +351,7 @@ class TagAliasMergeTests(unittest.TestCase):
     def test_sankaku_name_is_looked_up_once_on_demand(self):
         self._post(["momiji_(doa)"], {"momiji_(doa)": "character"})
         lookup = AsyncMock(return_value="momiji_(dead_or_alive)")
-        with patch("app.boorus.lookup_sankaku_name", lookup):
+        with patch("app.tags.router.lookup_sankaku_name", lookup):
             first = self.client.post("/api/tags/momiji_doa/sankaku-name")
             second = self.client.post("/api/tags/momiji_doa/sankaku-name")
         self.assertEqual(first.json(), {"sankakuName": "momiji_(dead_or_alive)", "found": True})
@@ -363,10 +363,10 @@ class TagAliasMergeTests(unittest.TestCase):
         import httpx
 
         self._post(["sayuri_(doa)"], {"sayuri_(doa)": "character"})
-        with patch("app.boorus.lookup_sankaku_name", AsyncMock(return_value=None)):
+        with patch("app.tags.router.lookup_sankaku_name", AsyncMock(return_value=None)):
             missed = self.client.post("/api/tags/sayuri_doa/sankaku-name")
         with patch(
-            "app.boorus.lookup_sankaku_name", AsyncMock(side_effect=httpx.ConnectError("offline"))
+            "app.tags.router.lookup_sankaku_name", AsyncMock(side_effect=httpx.ConnectError("offline"))
         ):
             failed = self.client.post("/api/tags/sayuri_doa/sankaku-name")
         self.assertEqual(missed.json(), {"sankakuName": "sayuri_(doa)", "found": False})
@@ -377,7 +377,7 @@ class TagAliasMergeTests(unittest.TestCase):
     def test_e621_name_is_looked_up_once_on_demand(self):
         self._post(["hirasawa_yui"], {"hirasawa_yui": "character"})
         lookup = AsyncMock(return_value="yui_hirasawa")
-        with patch("app.boorus.lookup_e621_name", lookup):
+        with patch("app.tags.router.lookup_e621_name", lookup):
             first = self.client.post("/api/tags/hirasawa_yui/e621-name")
             second = self.client.post("/api/tags/hirasawa_yui/e621-name")
         self.assertEqual(first.json(), {"e621Name": "yui_hirasawa", "found": True})
@@ -387,7 +387,7 @@ class TagAliasMergeTests(unittest.TestCase):
 
     def test_post_tag_details_carry_the_stored_e621_name(self):
         post = self._post(["kotobuki_tsumugi", "piano"], {"kotobuki_tsumugi": "character"})
-        with patch("app.boorus.lookup_e621_name", AsyncMock(return_value="tsumugi_kotobuki")):
+        with patch("app.tags.router.lookup_e621_name", AsyncMock(return_value="tsumugi_kotobuki")):
             self.client.post("/api/tags/kotobuki_tsumugi/e621-name")
 
         def e621_names(details):
@@ -404,11 +404,11 @@ class TagAliasMergeTests(unittest.TestCase):
         from app.boorus import SourceThrottled
 
         self._post(["akiyama_mio"], {"akiyama_mio": "character"})
-        with patch("app.boorus.lookup_e621_name", AsyncMock(return_value=None)):
+        with patch("app.tags.router.lookup_e621_name", AsyncMock(return_value=None)):
             missed = self.client.post("/api/tags/akiyama_mio/e621-name")
-        with patch("app.boorus.lookup_e621_name", AsyncMock(side_effect=httpx.ConnectError("offline"))):
+        with patch("app.tags.router.lookup_e621_name", AsyncMock(side_effect=httpx.ConnectError("offline"))):
             failed = self.client.post("/api/tags/akiyama_mio/e621-name")
-        with patch("app.boorus.lookup_e621_name", AsyncMock(side_effect=SourceThrottled("429"))):
+        with patch("app.tags.router.lookup_e621_name", AsyncMock(side_effect=SourceThrottled("429"))):
             throttled = self.client.post("/api/tags/akiyama_mio/e621-name")
         for response in (missed, failed, throttled):
             self.assertEqual(response.json(), {"e621Name": "akiyama_mio", "found": False})

@@ -9,6 +9,13 @@ from sqlalchemy.orm import selectinload
 
 from ..core import booru_spelling, get_db, normalize_tag
 from ..accounts import get_current_user, visible_owner_ids
+from ..boorus import (
+    SourceThrottled,
+    booru_suggest_enabled,
+    lookup_e621_name,
+    lookup_sankaku_name,
+    suggest_tags,
+)
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
@@ -194,8 +201,6 @@ async def autocomplete_tags(
     if not include_remote or len(rows) >= limit:
         return rows
 
-    from ..boorus import booru_suggest_enabled, suggest_tags
-
     if not force_remote and not booru_suggest_enabled():
         return rows
 
@@ -275,75 +280,51 @@ async def create_tag(
     return tag.to_dict()
 
 
-@router.post("/tags/{tag_name}/sankaku-name")
-async def resolve_sankaku_name(
-    tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
-):
-    """The name to search Sankaku for, looked up the first time it is needed.
+async def _name_on_site(db: AsyncSession, user: User, tag_name: str, site: str, lookup) -> dict:
+    """The name to search ``site`` for, looked up the first time it is needed.
 
-    Sankaku spells some qualified tags in full (honoka_(dead_or_alive) for
-    honoka_(doa)). A found name is stored on the tag, so each tag is looked up
-    at most once; when nothing better is found, or the lookup fails, the
-    tag's own booru spelling is returned and nothing is stored.
+    A found name is stored on the tag, so each tag is looked up at most once;
+    when nothing better is found, or the lookup fails, the tag's own booru
+    spelling is returned and nothing is stored.
     """
-    import httpx
-    from ..boorus import lookup_sankaku_name, SourceThrottled
-
-    owner_ids = await visible_owner_ids(db, current_user)
+    column, key = f"{site}_name", f"{site}Name"
+    owner_ids = await visible_owner_ids(db, user)
     result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids)))
     tag = result.scalars().first()
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
-    if tag.sankaku_name:
-        return {"sankakuName": tag.sankaku_name, "found": True}
+    if getattr(tag, column):
+        return {key: getattr(tag, column), "found": True}
 
     spelling = tag_spelling(tag)
     try:
-        found = await lookup_sankaku_name(spelling)
+        found = await lookup(spelling)
     except (SourceThrottled, httpx.HTTPError, ValueError):
-        return {"sankakuName": spelling, "found": False}
+        found = None
     if not found:
-        return {"sankakuName": spelling, "found": False}
+        return {key: spelling, "found": False}
     # Only the owner's library is written; a shared viewer just gets the answer.
-    if tag.owner_id == current_user.id:
-        tag.sankaku_name = found
+    if tag.owner_id == user.id:
+        setattr(tag, column, found)
         await db.commit()
-    return {"sankakuName": found, "found": True}
+    return {key: found, "found": True}
+
+
+@router.post("/tags/{tag_name}/sankaku-name")
+async def resolve_sankaku_name(
+    tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """Sankaku spells some qualified tags in full (honoka_(dead_or_alive) for honoka_(doa))."""
+    return await _name_on_site(db, current_user, tag_name, "sankaku", lookup_sankaku_name)
 
 
 @router.post("/tags/{tag_name}/e621-name")
 async def resolve_e621_name(
     tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
-    """The name to search e621 for, looked up the first time it is needed.
-
-    e621 orders two-part names given-name first (yui_hirasawa for
-    hirasawa_yui) and spells some qualifiers in full. Same contract as the
-    Sankaku lookup: a found name is stored on the tag; a miss or a failure
-    returns the tag's booru spelling and stores nothing.
-    """
-    import httpx
-    from ..boorus import lookup_e621_name, SourceThrottled
-
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids)))
-    tag = result.scalars().first()
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
-    if tag.e621_name:
-        return {"e621Name": tag.e621_name, "found": True}
-
-    spelling = tag_spelling(tag)
-    try:
-        found = await lookup_e621_name(spelling)
-    except (SourceThrottled, httpx.HTTPError, ValueError):
-        return {"e621Name": spelling, "found": False}
-    if not found:
-        return {"e621Name": spelling, "found": False}
-    if tag.owner_id == current_user.id:
-        tag.e621_name = found
-        await db.commit()
-    return {"e621Name": found, "found": True}
+    """e621 orders two-part names given-name first (yui_hirasawa for hirasawa_yui)
+    and spells some qualifiers in full."""
+    return await _name_on_site(db, current_user, tag_name, "e621", lookup_e621_name)
 
 
 @router.put("/tags/{tag_name}")
