@@ -183,6 +183,7 @@ export function usePostPageOptimize({ post, router, loadPost }) {
       setStatus(e.message || 'Optimization failed.', 'error')
     } finally {
       optimizeBusy.value = false
+      optimizeJob.value = null
     }
   }
 
@@ -238,7 +239,8 @@ export function usePostPageOptimize({ post, router, loadPost }) {
   // Another post is on the page: nothing here is about it.
   function resetOptimize() {
     jobRunner.stop()
-    optimizeStatus.value = ''
+    optimizeBusy.value = false
+    setStatus('')
     optimizePreview.value = null
     optimizePreviewOpen.value = false
     showOptimizeConfirm.value = false

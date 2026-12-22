@@ -35,6 +35,15 @@ vi.mock('../api', () => {
     getComments: vi.fn(async () => []),
     autocomplete: vi.fn(async () => [{ name: 'new_tag', usageCount: 3, categoryColor: '#fff' }]),
     updatePost: vi.fn(async () => ({})),
+    createOptimizeJob: vi.fn(async (request) => ({ id: request.preview ? 'preview' : 'apply', status: 'queued' })),
+    getOptimizeJob: vi.fn(async (id) => ({
+      id,
+      status: 'completed',
+      optimized: 1,
+      results: [id === 'preview'
+        ? { postId: 7, status: 'preview', previewId: 'p1', previewUrl: '/preview/p1.png', extension: '.png', oldSize: 2048, newSize: 1024 }
+        : { postId: 7, status: 'optimized', oldSize: 2048, newSize: 1024 }],
+    })),
   }
   return { api, default: api }
 })
@@ -111,5 +120,26 @@ describe('PostView', () => {
     await flushPromises()
     expect(api.updatePost).toHaveBeenCalledWith(7, { tags: ['cat', 'new_tag'], tagCategories: {}, tagDisplayNames: {} })
     expect(wrapper.find('.raw-tag-editor').exists()).toBe(false)
+  })
+
+  it('replaces the file with exactly the smaller copy that was previewed', async () => {
+    const { api } = await import('../api')
+    const wrapper = await mountPost()
+    const press = (label, within = '.post-optimize-menu') => wrapper
+      .findAll(`${within} button`).find((b) => b.text() === label).trigger('click')
+
+    await wrapper.findAll('.media-optimize-profile').find((b) => b.text().includes('Compact')).trigger('click')
+    await press('Preview')
+    await vi.waitFor(() => expect(wrapper.get('.optimize-review-card').text()).toContain('50% smaller'), 3000)
+    expect(api.createOptimizeJob).toHaveBeenLastCalledWith(expect.objectContaining({
+      postIds: [7], preview: true, imageMaxDimension: 640, imageQuality: 82, socialCompatible: false,
+    }))
+
+    await press('Set')
+    await press('Replace Original', '.optimize-confirm')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Optimized from 2.0 KB to 1.0 KB.'), 3000)
+    expect(api.createOptimizeJob).toHaveBeenLastCalledWith(expect.objectContaining({
+      postIds: [7], applyMode: 'replace', previewIds: { 7: 'p1' },
+    }))
   })
 })
