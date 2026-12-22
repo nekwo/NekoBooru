@@ -278,7 +278,7 @@ async def _read_infer_form(request: Request) -> FormData:
         nonlocal received
         message = await request.receive()
         received += len(message.get("body") or b"")
-        if received > settings.max_upload_size + _INFER_FORM_OVERHEAD:
+        if received > settings.max_direct_upload_size + _INFER_FORM_OVERHEAD:
             raise too_large
         return message
 
@@ -286,7 +286,7 @@ async def _read_infer_form(request: Request) -> FormData:
     file = form.get("file")
     if not isinstance(file, UploadFile):
         raise HTTPException(status_code=422, detail="file is required")
-    if (file.size or 0) > settings.max_upload_size:
+    if (file.size or 0) > settings.max_direct_upload_size:
         await form.close()
         raise too_large
     return form

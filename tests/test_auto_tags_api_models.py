@@ -215,7 +215,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             for _ in range(8):
                 yield b"x" * 1024 * 1024
 
-        with patch.object(auto_tags.settings, "max_upload_size", limit), \
+        with patch.object(auto_tags.settings, "max_direct_upload_size", limit), \
              patch.object(auto_tags, "infer_local", return_value=self._fake_result()) as infer:
             for size, expected in ((limit, 200), (limit + 1, 413)):
                 sent = self.client.post("/api/auto-tags/infer", files={"file": ("x.png", b"x" * size, "image/png")})
