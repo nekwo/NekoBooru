@@ -96,13 +96,13 @@ function parseMeta(body) {
  * joined by the library's `a OR b` keyword; the keyword itself is dropped.
  *
  * Every term an OR joins, filters included, carries the same `group` number.
- * As in the library, a negated term never joins the one before it, and `sort:`
- * filters nothing, so OR reaches past it.
+ * As in the library, a negated term stands alone on either side of an OR, and
+ * `sort:` filters nothing, so OR reaches past it.
  */
 export function parseQuery(q) {
   const parts = String(q ?? '').split(/\s+/).filter(Boolean)
   const tokens = []
-  let last = null
+  let last = null // the term an OR would join, null after a negated one
   let joining = false
   let groups = 0
   for (let i = 0; i < parts.length; i += 1) {
@@ -125,12 +125,13 @@ export function parseQuery(q) {
     }
     tokens.push(token)
     if (token.key === 'sort') continue
-    if (joining && token.kind !== 'neg' && !token.negated) {
+    const negated = token.kind === 'neg' || token.negated
+    if (joining && !negated) {
       if (!last.group) last.group = groups += 1
       token.group = last.group
       for (const member of [last, token]) if (member.kind === 'tag') member.kind = 'or'
     }
-    last = token
+    last = negated ? null : token
     joining = false
   }
   return tokens
@@ -198,7 +199,6 @@ function hashTerm(token) {
 // the site cannot say it inside an OR.
 function orMember(site, token) {
   if (token.kind === 'or') return [token.value]
-  if (token.kind === 'neg' || token.negated) return null
   if (token.key === 'safety' || token.key === 'rating') {
     const named = token.op ? null : safetiesFor(site, token.value)
     return named && SAFETY_ORDER.filter((safety) => named.has(safety))
@@ -222,7 +222,7 @@ function orGroupTerms(site, members) {
 // through its rating terms; null for any other group.
 function orGroupSafeties(site, members) {
   const named = members.map((token) => (
-    (token.key === 'safety' || token.key === 'rating') && !token.op && !token.negated ? safetiesFor(site, token.value) : null))
+    (token.key === 'safety' || token.key === 'rating') && !token.op ? safetiesFor(site, token.value) : null))
   return named.includes(null) ? null : new Set(named.flatMap((safeties) => [...safeties]))
 }
 
