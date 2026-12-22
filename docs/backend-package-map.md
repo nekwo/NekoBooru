@@ -23,7 +23,7 @@ ones below it.
 | 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, boorus, ai, library |
 | 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
 | 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library |
-| 12 | `web` | serving the built frontend, the headers of every answer | core, accounts |
+| 12 | `web` | serving the built frontend, the headers of every answer | core, accounts, media |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
 ```mermaid
@@ -68,14 +68,14 @@ stop reaching the sync log.
 | core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `disk_room` (whether there is room for new files), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing), `hashing`, `tag_names`, and fetching from public hosts only: `public_addresses`, `public_fetch`, `public_proxy` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing` (whose libraries an account sees, and `Rights`: what in them it may change), `server_library` (which library everybody sees, who may add to it, where a new post goes), `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `refusals` (how a route says no), `server_paths`, `routes/` |
-| media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit), `upload_check` (what a file really is, and its limits), `metadata` (taking out what a file says about itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
+| media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit), `upload_check` (what a file really is, and its limits), `metadata` (taking out what a file says about itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage` (the one door to stored pictures and thumbnails) with `local_folder` or `object_storage` (and `s3_signature`, `copy_to_object_storage`) behind it, `serving`, `pending_uploads` |
 | boorus | `hosts` (which addresses are a booru's), `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `post_tagging`, `similar_tags`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
-| library | `posts` (creating a post, replacing its file), `moving` (own posts into the server library), `editing`, `removing` (a post and its file for good), `take_down` (by an admin), `blocked_files`, `reports`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
+| library | `posts` (creating a post, replacing its file), `moving` (own posts into the server library), `editing`, `removing` (a post and its file for good), `take_down` (by an admin), `blocked_files`, `reports`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `image_cdn` (its settings, and links that open without a sign-in), `cdn_clearing` (having it drop what was deleted), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | uploads | fetching with `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`, `turns` (sharing the slots between accounts); `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
-| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `tray`, `routes/` |
+| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN) |
 | top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
 
@@ -100,6 +100,12 @@ Every file enters a library through `library/posts.py`: `create_post` for a new 
 one library to another. That is where a blocked file is refused, metadata is removed for
 the server library, and `accounts.library_for_new_post` is asked whose library it is.
 Uploads, sync and upload jobs turn its exceptions into their own answers.
+
+Stored files are asked for through `media.original()` and `media.thumbnail()`; nothing else knows
+where they are. With object storage most of what they can do takes a while: not on the event loop,
+and not while the database is locked. Wherever a post goes out of sight, `clear_from_cdn` joins the
+transaction. `Post.to_dict` has the server's own addresses; only `library/lookup.py`, which makes
+the answers a browser shows, puts the CDN's in their place.
 
 Every write asks `accounts.rights_of`: its `posts` is a condition for queries, its
 `libraries` are those whose tags and pools the account may change too.

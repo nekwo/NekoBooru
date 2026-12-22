@@ -191,7 +191,11 @@ NEKO_MAX_MEDIA_STREAMS=32               # Most tracks in one video
 NEKO_MEDIA_TOOL_MEMORY_MB=8192          # Memory one FFmpeg may use (Windows and Linux; 0: no limit)
 NEKO_MAX_UNFINISHED_UPLOAD_JOBS=100     # Unfinished uploads one account may have
 NEKO_MIN_FREE_DISK_MB=1024              # Uploads and downloads are refused below this much free disk (0: never)
+NEKO_S3_ENDPOINT, _BUCKET, _REGION, _KEY_ID, _SECRET, _PREFIX  # Pictures in an object storage
 ```
+
+Keeping pictures in an object storage, and having visitors load them through a CDN:
+[docs/object-storage-and-cdn.md](docs/object-storage-and-cdn.md).
 
 ### Settings
 The data directory can be configured in the Settings page or by editing `config/settings.json`.
