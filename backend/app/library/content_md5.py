@@ -13,7 +13,6 @@ import logging
 from ..core import calculate_md5, settings
 from ..models import Post
 from .backfill import fill_missing
-from .upright_sizes import correct_turned_posts
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +33,3 @@ async def backfill_md5s() -> int:
     if filled:
         logger.info("Filled in the MD5 of %d posts", filled)
     return filled
-
-
-async def run_backfill() -> None:
-    """What the app does in the background after a start, for posts an older version stored."""
-    for bring_up_to_date in (correct_turned_posts, backfill_md5s):
-        try:
-            await bring_up_to_date()
-        except Exception as exc:  # noqa: BLE001 - background courtesy; retried next start
-            logger.warning("Backfill stopped in %s: %s", bring_up_to_date.__name__, exc)
