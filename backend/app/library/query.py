@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import false, func, not_, or_, select
+from sqlalchemy import and_, false, func, not_, or_, select
 
 from ..core import normalize_tag
 from ..models import Favorite, PoolPost, Post, PostTag, Tag
 from .file_types import EXTENSIONS_BY_TYPE
+from .lookup import among
 
 
 class TokenType(Enum):
@@ -99,15 +100,13 @@ def tokenize(query: str) -> list[Token]:
 
 def build_conditions(
     query: str,
-    alias_map: dict[str, str] | None = None,
+    tag_ids: dict[str, list[int]],
     current_user_id: int | None = None,
 ) -> list:
     """Translate a search query into a list of SQLAlchemy WHERE conditions.
 
-    ``alias_map`` maps a normalized tag alias (e.g. "sango_pokemon") to its
-    canonical target tag name (e.g. "coral_pokemon"), from ``search._alias_target_map()``.
-    Without it, searching an alias someone typed instead of the tag it merges
-    into would silently return nothing.
+    ``tag_ids`` holds the ids of the tags each of ``searched_tag_names()``
+    matches, from ``search._matching_tag_ids()``.
 
     ``current_user_id`` scopes the ``fav:`` filter to that user's own
     favorites (each user favorites independently now), not the whole table.
@@ -123,7 +122,7 @@ def build_conditions(
             joining = joinable
             continue
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG):
-            condition = _post_has_tag_name_like(token.value, alias_map)
+            condition = _post_has_searched_tag(token.value, tag_ids)
         else:
             condition = apply_filter(token, current_user_id)
         if condition is None:
@@ -167,8 +166,12 @@ def fuzzy_name_match(column, normalized: str):
     # "_<name>_" contains "_<term>_" exactly when the name equals the term,
     # starts with "term_", ends with "_term" or contains "_term_" - the same
     # four cases as before, but one instr() per row instead of four
-    # lower()+LIKE evaluations (about 3x faster over every tag).
-    return func.instr("_" + func.lower(column) + "_", f"_{normalized}_") > 0
+    # lower()+LIKE evaluations (about 3x faster over every tag). The plain LIKE
+    # first rules out nearly every row without building a string for it.
+    return and_(
+        column.contains(normalized, autoescape=True),
+        func.instr("_" + func.lower(column) + "_", f"_{normalized}_") > 0,
+    )
 
 
 def searched_tag(normalized: str, alias_map: dict[str, str] | None):
@@ -185,23 +188,22 @@ def searched_tag(normalized: str, alias_map: dict[str, str] | None):
     return condition
 
 
-def _post_has_tag_name_like(value: str, alias_map: dict[str, str] | None = None):
+def _post_has_searched_tag(value: str, tag_ids: dict[str, list[int]]):
     normalized = normalize_tag(value)
     if not normalized:
         return None
-    # Resolve the matching tag ids first, then their posts through
-    # ix_post_tags_tag_id. Written as a join, SQLite may instead walk every
-    # post_tags row and test the tag condition once per row (~1 s per term).
-    tag_ids = select(Tag.id).where(searched_tag(normalized, alias_map))
-    return Post.id.in_(select(PostTag.c.post_id).where(PostTag.c.tag_id.in_(tag_ids)))
+    # "+ 0" keeps SQLite from looking up each tagged post's row on its own:
+    # going through ix_posts_listing once is several times faster for a common tag.
+    return (Post.id + 0).in_(select(PostTag.c.post_id).where(PostTag.c.tag_id.in_(among(tag_ids[normalized]))))
 
 
 def searched_tag_names(tokens: list[Token]) -> set[str]:
-    return {
+    names = {
         normalize_tag(token.value)
         for token in tokens
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG)
     }
+    return {name for name in names if name}
 
 
 def safety_filters(query: str) -> str:

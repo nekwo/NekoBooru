@@ -44,9 +44,6 @@ async def _alias_target_map(
     are private per library now, so without this an unrelated user's
     same-named alias could win the tiebreak and misroute the caller's search.
     """
-    names = {name for name in names if name}
-    if not names:
-        return {}
     result: dict[str, str] = {}
     for name in names:
         stmt = (
@@ -62,6 +59,16 @@ async def _alias_target_map(
         if target_name:
             result[name] = target_name
     return result
+
+
+async def _matching_tag_ids(
+    session: AsyncSession, names: set[str], alias_map: dict[str, str]
+) -> dict[str, list[int]]:
+    """The tags each searched name matches, read once however many statements a search takes."""
+    return {
+        name: list((await session.execute(select(Tag.id).where(searched_tag(name, alias_map)))).scalars())
+        for name in names
+    }
 
 
 async def _semantic_expansion_conditions(
@@ -127,10 +134,11 @@ async def _matching_conditions(
     """
     semantic = await _semantic_expansion_conditions(session, query, owner_ids) if semantic_search else []
     if semantic:
-        conditions = [*build_conditions(safety_filters(query), None, current_user_id), *semantic]
+        conditions = [*build_conditions(safety_filters(query), {}, current_user_id), *semantic]
     else:
-        alias_map = await _alias_target_map(session, searched_tag_names(tokenize(query)), owner_ids)
-        conditions = build_conditions(query, alias_map, current_user_id)
+        names = searched_tag_names(tokenize(query))
+        alias_map = await _alias_target_map(session, names, owner_ids)
+        conditions = build_conditions(query, await _matching_tag_ids(session, names, alias_map), current_user_id)
     if owner_ids is not None:
         conditions.append(Post.owner_id.in_(owner_ids))
     return conditions

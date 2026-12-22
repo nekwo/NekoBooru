@@ -1,7 +1,10 @@
 """Finding stored posts, ready for Post.to_dict()."""
 from __future__ import annotations
 
-from sqlalchemy import select
+import json
+from collections.abc import Iterable
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -24,6 +27,15 @@ async def post_by_sha256(db: AsyncSession, sha256: str, owner_ids: list[int] | N
         stmt = stmt.where(Post.owner_id.in_(owner_ids))
     result = await db.execute(stmt)
     return result.scalars().first()
+
+
+def among(ids: Iterable[int]):
+    """These ids for ``column.in_()``, as one value.
+
+    SQLite limits how many values a statement may have, and a word can match
+    more tags than that. Naming each one is also slow for hundreds of them.
+    """
+    return select(func.json_each(json.dumps(list(ids))).table_valued("value").c.value)
 
 
 async def post_page_dicts(db: AsyncSession, posts: list[Post], current_user_id: int) -> list[dict]:
