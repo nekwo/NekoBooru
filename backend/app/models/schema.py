@@ -105,6 +105,12 @@ def _migrate(conn) -> None:
         "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"
     )
     conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_pool_posts_pool_id ON pool_posts(pool_id, post_id)")
+    # Deleting a tag looks for what names it. Without these that read both tables whole, for each
+    # tag: minutes for a library of 30k tags, and seconds at a time in which nobody else could write.
+    for table, column in (
+        ("tag_aliases", "target_id"), ("tag_implications", "antecedent_id"), ("tag_implications", "consequent_id")
+    ):
+        conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})")
     _recount_tag_usage(conn)
     _index_ai_analysis(conn)
 
