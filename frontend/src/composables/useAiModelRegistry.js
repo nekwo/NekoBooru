@@ -2,12 +2,13 @@
 // backend/app/ai/auto_tagger/core.py (model_registry_payload). The
 // Settings, post, upload and batch views derive their model lists, flag keys,
 // per-model labels and runtime packages, and the Anime / Realistic profile
-// stacks from it; none of them keeps a copy. Adding a tagger model needs no
+// stacks from it, and Settings the built-in Qwen instructions; none of them
+// keeps a copy. Adding a tagger model needs no
 // change here.
 import { ref } from 'vue'
 import api from '../api/client'
 
-const EMPTY_REGISTRY = { flags: [], flagKeys: [], mirroredFlags: {}, models: [], profiles: {} }
+const EMPTY_REGISTRY = { flags: [], flagKeys: [], mirroredFlags: {}, models: [], profiles: {}, defaultSemanticPrompt: '' }
 
 export const aiModelRegistry = ref(EMPTY_REGISTRY)
 export const aiProfileIds = ['custom', 'anime', 'realistic']

@@ -11,23 +11,6 @@ import {
 // "AI Tag Selected": which model profile/stack to run on the selection and
 // the settings sent with the backend auto-tag job.
 
-const defaultSemanticPrompt = [
-  'Return compact JSON only with keys: tags, safety, rationale.',
-  'Use snake_case tags only.',
-  '',
-  'Semantic description:',
-  '- The rationale should describe the visible image or frame collection in detail, including clothing garments, describe the pose, setting, text, audio/transcript evidence, and why semantic/context tags were included.',
-  '',
-  'Tags in priority order:',
-  '- Return 6-28 useful searchable tags supported by the image, frame, OCR, transcript, or source page.',
-  '- Start with directly visible tags: media type, pose, subject count, male/female/girl/boy, setting, objects, actions, expression, hair color, eye color, framing, text/audio presence, and meme/edit format.',
-  '- Decompose clothing into specific garments and attributes. Name the garment type separately from pattern or theme. Example cow_print_outfit, bikini, swimsuit, would all be included.',
-  '- Do not confuse animal ears or horns for clothing, or horns for ears. Tag what is visibly present, such as animal_ears, cow_horns, white_horns, tail, or cow_tail.',
-  '- Add frequent or matching primary colors for the scene or clothing, hair color, eye color, standout accessories, exact pose, and anything visually distinctive.',
-  '- Include screenshot, photo, video, image, or gif when they fit.',
-  '- Add semantic/context tags only when supported: political_edit, meme_edit, amv, music_video, captioned, protest, politician, propaganda, music, edit, has_text, text_overlay, has_speech, swastika, sonnenrad, black_sun, national_socialism, hammer_and_sickle, communism.',
-].join('\n')
-
 // The batch panel's model checkboxes: every registry model flag (booru lookup
 // is a setting, not a model, and stays out).
 function batchModelOptions() {
@@ -57,7 +40,8 @@ function defaultBatchAiSettings() {
     maxTags: 40,
     videoMaxFrames: 4,
     applySafety: true,
-    semanticPrompt: defaultSemanticPrompt,
+    // Blank means the server's built-in prompt; its settings send the text in use.
+    semanticPrompt: '',
     semanticPromptEnabled: true,
     semanticSearchEnabled: false,
   }
@@ -164,7 +148,6 @@ export function useBatchAiTagging({ selection, operations }) {
         ...customDefaults,
         enabled: true,
         semanticPoliticalEnabled: customDefaults.qwenEnabled === true,
-        semanticPrompt: settings.semanticPrompt || defaultSemanticPrompt,
         semanticModelId: settings.semanticModelId || 'qwen',
       }
     } catch (e) {

@@ -3,6 +3,7 @@
 // worker credentials. Also holds the model catalog the other AI pieces read.
 import { computed, ref } from 'vue'
 import api from '../api/client'
+import { loadAiModelRegistry } from './useAiModelRegistry'
 
 export function useSettingsAutoTag() {
   const autoTagSettings = ref({})
@@ -20,32 +21,6 @@ export function useSettingsAutoTag() {
   const switchStatus = ref({})
   const workerStatus = ref(null)
   const promptStatus = ref(null)
-  const defaultSemanticPrompt = [
-    'Return compact JSON with keys: tags, safety, rationale, safety_reason, confidence.',
-    'Use snake_case tags only.',
-    '',
-    'Semantic description:',
-    '- The rationale should be a direct factual caption of the visible content. Describe clothing garments, pose, setting, text, and audio/transcript evidence. When describing adult or NSFW visual content, respond plainly with a clear safety classification. If the content is erotic or sexually suggestive, say so plainly and explain why. Do not euphemize visible adult content, but do not invent details that are not visible. If lewd, sketchy, unsafe, or nsfw, explain the concrete visual reason: visible or emphasized body parts, nudity or partial nudity, transparent/tight/revealing garments, lingerie, swimwear, cleavage, underboob, sideboob, pose, framing, explicit acts, and why the safety rating was selected. Do not rely only on suggestive pose. Do not mention sampled frame counts, frame labels, contact sheets, timestamps, or model sampling mechanics.',
-    '',
-    'Example expected rationale style:',
-    '"A single woman with long black hair and brown eyes is shown in a video. She wears a white lace bra and matching panties, revealing her breasts and cleavage. She smiles at the camera while sitting indoors, sometimes touching her head or hair, occasionally resting her hand on her chest or stomach. The setting appears to be an indoor room with soft lighting. Visible details include a mole under her mouth, bare shoulders, and her navel. The content is explicitly erotic due to the revealing lingerie, prominent cleavage, and suggestive poses."',
-    '',
-    'Safety values:',
-    '- Use safety safe for ordinary SFW content, sketchy for suggestive/revealing content, and unsafe for explicit NSFW/adult erotic content. safety_reason should briefly explain the classification based only on visible evidence. confidence must be low, medium, or high.',
-    '',
-    'Tags in priority order:',
-    '- Return 6-28 useful searchable tags supported by the image, frame, OCR, transcript, or source page.',
-    '- For video frame collections or contact sheets, compare the sampled frames in order and infer temporal context, but describe it as the video/content, and do not output metadata tags or mention metadata such as frame_1, frame_2, three_frames, timestamps, contact_sheet, or sampled_frame.',
-    '- When model tag hints are provided, use only their visual tags as grounding. Prefer specific animal type, ear, horn, tail, and clothing hints unless the image clearly contradicts them. Do not output named character, franchise, copyright, or source tags, and do not mention guessed identities in the rationale.',
-    '- Start with directly visible tags: media type, exact pose/action, subject count, male/female/girl/boy, setting, objects, actions, expression, hair color, eye color, framing, text/audio presence, and meme/edit format.',
-    '- Always include the main visible pose or action as a searchable tag when clear, such as lying, sitting, standing, kneeling, crouching, squatting, walking, running, jumping, dancing, sleeping, stretching, arms_up, looking_at_viewer, or selfie.',
-    '- Decompose clothing into specific garments and attributes. Name the garment type separately from pattern or theme. Example cow_print_outfit, bikini, swimsuit, would all be included.',
-    '- Do not confuse animal ears types or horns for clothing, or horns for ears. Tag what is visibly present, such as animal_ears, cow_horns, white_horns, tail, or cow_tail.',
-    '- Add frequent or matching primary colors for the scene or clothing, hair color, eye color, standout accessories, exact pose, and anything visually distinctive.',
-    '- Include screenshot, photo, video, image, or gif when they fit.',
-    '- If lewd or nsfw explain what is erotic about it with concrete visible evidence, not only pose.',
-    '- Add semantic/context tags only when supported: political_edit, meme_edit, amv, music_video, captioned, protest, politician, propaganda, music, edit, has_text, text_overlay, has_speech, swastika, sonnenrad, black_sun, national_socialism, hammer_and_sickle, communism.',
-  ].join('\n')
   const huggingFaceToken = ref('')
   const savingToken = ref(false)
   const gelbooruUserId = ref('')
@@ -130,7 +105,6 @@ export function useSettingsAutoTag() {
       ...result,
       wdEnabled: result.wdEnabled !== false,
       torchDevice: result.torchDevice || 'auto',
-      semanticPrompt: result.semanticPrompt || defaultSemanticPrompt,
       semanticPromptEnabled: result.semanticPromptEnabled !== false,
       semanticSearchEnabled: result.semanticSearchEnabled === true,
       saveSemanticAnalysis: result.saveSemanticAnalysis === true,
@@ -151,7 +125,6 @@ export function useSettingsAutoTag() {
     savingAutoTags.value = true
     autoTagSaveStatus.value = null
     try {
-      autoTagSettings.value.semanticPrompt = (autoTagSettings.value.semanticPrompt || defaultSemanticPrompt).trim()
       adoptAutoTagSettings(await api.updateAutoTagSettings(autoTagSettings.value))
       promptStatus.value = null
       autoTagSaveStatus.value = { show: true, success: true, message: 'AI settings saved.' }
@@ -200,7 +173,12 @@ export function useSettingsAutoTag() {
     }
   }
 
-  function resetSemanticPrompt() {
+  async function resetSemanticPrompt() {
+    const { defaultSemanticPrompt } = await loadAiModelRegistry()
+    if (!defaultSemanticPrompt) {
+      promptStatus.value = { show: true, success: false, message: 'Could not load the built-in instructions. Try again.' }
+      return
+    }
     autoTagSettings.value.semanticPrompt = defaultSemanticPrompt
     promptStatus.value = { show: true, success: true, message: 'Built-in instructions restored. Save AI settings to keep them.' }
   }

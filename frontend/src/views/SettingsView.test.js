@@ -143,6 +143,22 @@ describe('SettingsView', () => {
     expect(button(wrapper, 'Save AI settings')).toBeUndefined()
   })
 
+  it("restores the server's built-in Qwen instructions over a custom prompt", async () => {
+    const { api } = await import('../api/client')
+    api.getAutoTagSettings.mockResolvedValueOnce({ enabled: true, semanticModelId: 'qwen', semanticPrompt: 'My own prompt.' })
+    api.updateAutoTagSettings = vi.fn(async (value) => value)
+    const wrapper = await mountSettings()
+    const prompt = setting(wrapper, 'qwen-prompt').get('textarea')
+    expect(prompt.element.value).toBe('My own prompt.')
+
+    await button(wrapper, 'Restore the built-in instructions').trigger('click')
+    await flushPromises()
+    expect(prompt.element.value).toBe(AI_MODEL_REGISTRY.defaultSemanticPrompt)
+    await button(wrapper, 'Save AI settings').trigger('click')
+    await flushPromises()
+    expect(api.updateAutoTagSettings.mock.lastCall[0].semanticPrompt).toBe(AI_MODEL_REGISTRY.defaultSemanticPrompt)
+  })
+
   const shownSettings = (wrapper) => wrapper.findAll('[data-setting]')
     .filter((row) => {
       for (let el = row.element; el; el = el.parentElement) if (el.style.display === 'none') return false

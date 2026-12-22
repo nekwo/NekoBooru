@@ -504,4 +504,6 @@ def model_registry_payload() -> dict:
             for meta in MODEL_REGISTRY.values()
         ],
         "profiles": profiles,
+        # What the Settings page puts back when the instructions are reset.
+        "defaultSemanticPrompt": DEFAULT_SEMANTIC_PROMPT,
     }
