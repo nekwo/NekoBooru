@@ -32,6 +32,8 @@ class InLibraryRequest(BaseModel):
     keys: list[str] = []
     # key -> the booru's MD5 of its original, for copies imported from another booru.
     md5s: dict[str, str] = {}
+    # key -> the file's SHA-256, which is all that a source without id tags is known by.
+    sha256s: dict[str, str] = {}
     # Where the imports are to go, as for POST /api/posts.
     library: Literal["mine", "server"] | None = None
 
@@ -107,12 +109,12 @@ async def lookup_in_library(
     db: AsyncSession = Depends(get_db),
 ):
     """Which ``<site>:<id>`` keys already have a live post: one carrying the
-    ``<site>_<id>`` tag, or else one whose file has the MD5 given for the key."""
+    ``<site>_<id>`` tag, or else one whose file has the SHA-256 or MD5 given for the key."""
     libraries = await visible_libraries(db, current_user)
     import_into = library_for_new_post(current_user, libraries.server, request.library)
     owner_ids = sorted(libraries, key=lambda owner_id: owner_id != import_into)
     try:
-        return await in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s)
+        return await in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s, sha256s=request.sha256s)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

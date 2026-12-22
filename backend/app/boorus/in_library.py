@@ -10,10 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core import normalize_tag
 from ..models import Post, PostTag, Tag
 
+# The boorus whose imports carry a tag with the post's id there. A post of any other source is
+# known by its file alone.
 SOURCES = ("danbooru", "e621", "sankaku", "gelbooru", "safebooru")
 
 MAX_LOOKUP_KEYS = 500
 _MD5 = re.compile(r"[0-9a-f]{32}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 LOOKUP_CHUNK = 200
 
 # Sankaku ids are alphanumeric; every other site numbers its posts.
@@ -42,9 +45,11 @@ async def in_library_lookup(
     owner_ids: list[int],
     *,
     md5s: dict[str, str] | None = None,
+    sha256s: dict[str, str] | None = None,
 ) -> dict:
-    """Keys first by their own ``<site>_<id>`` tag, then the rest by file MD5:
-    a Gelbooru result is in the library when it was imported from Danbooru.
+    """Keys first by their own ``<site>_<id>`` tag, then the rest by the file's hashes:
+    a Gelbooru result is in the library when it was imported from Danbooru. With a
+    SHA-256 or MD5 a key may be of any source.
 
     ``owner_ids`` has the library an import would go into first: its post is given when
     several have one. ``shared`` says that only another library has it, so that importing
@@ -78,25 +83,31 @@ async def in_library_lookup(
             for key in keys_by_tag.get(name, []):
                 found[key] = hit
 
-    keys_by_md5: dict[str, list[str]] = {}
-    for key in keys:
-        md5 = str((md5s or {}).get(key) or "").lower()
-        if key not in found and _MD5.fullmatch(md5):
-            keys_by_md5.setdefault(md5, []).append(key)
-    hashes = list(keys_by_md5)
-    for offset in range(0, len(hashes), LOOKUP_CHUNK):
-        result = await db.execute(
-            select(Post.md5, Post.owner_id, func.min(Post.id))
-            .where(
-                Post.md5.in_(hashes[offset:offset + LOOKUP_CHUNK]),
-                Post.owner_id.in_(owner_ids),
-                Post.deleted_at.is_(None),
-            )
-            .group_by(Post.md5, Post.owner_id)
-        )
-        for md5, hit in _nearest(result.all(), owner_ids).items():
-            for key in keys_by_md5.get(md5, []):
-                found[key] = hit
+    # What was stored without its metadata is known by the hash it came with as well.
+    by_file = (((Post.sha256, Post.original_sha256), sha256s, _SHA256), ((Post.md5,), md5s, _MD5))
+    for columns, hashes, pattern in by_file:
+        keys_by_hash: dict[str, list[str]] = {}
+        for key in keys:
+            digits = str((hashes or {}).get(key) or "").lower()
+            if key not in found and pattern.fullmatch(digits):
+                keys_by_hash.setdefault(digits, []).append(key)
+        wanted = list(keys_by_hash)
+        for offset in range(0, len(wanted), LOOKUP_CHUNK):
+            rows = []
+            for column in columns:
+                result = await db.execute(
+                    select(column, Post.owner_id, func.min(Post.id))
+                    .where(
+                        column.in_(wanted[offset:offset + LOOKUP_CHUNK]),
+                        Post.owner_id.in_(owner_ids),
+                        Post.deleted_at.is_(None),
+                    )
+                    .group_by(column, Post.owner_id)
+                )
+                rows += result.all()
+            for digits, hit in _nearest(rows, owner_ids).items():
+                for key in keys_by_hash.get(digits, []):
+                    found[key] = hit
     return {"found": found}
 
 

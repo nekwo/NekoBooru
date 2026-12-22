@@ -114,6 +114,8 @@ class BooruSearchTests(unittest.TestCase):
     # Files imported from one booru, for matching another booru's copy by MD5.
     SEED_MD5S = {"a_danbooru": "d" * 32, "a_sankaku_deleted": "f" * 32, "b_e621": "e" * 32, "b_danbooru": "d" * 32}
 
+    sha256s = {}
+
     @classmethod
     def _seed_library(cls) -> dict:
         from app.core import async_session
@@ -143,10 +145,12 @@ class BooruSearchTests(unittest.TestCase):
                         owner_id=owner_id,
                         deleted_at=datetime.utcnow() if deleted else None,
                         md5=cls.SEED_MD5S.get(label),
+                        original_sha256="c" * 64 if label == "a_danbooru" else None,
                     )
                     session.add(post)
                     await session.flush()
                     ids[label] = post.id
+                    cls.sha256s[label] = digest
                     for name in tag_names:
                         tag = tags.get((owner_id, name))
                         if tag is None:
@@ -441,6 +445,20 @@ class BooruSearchTests(unittest.TestCase):
         self.assertEqual(resp.json(), {"found": {
             "gelbooru:77": {"postId": self.posts["a_danbooru"], "shared": False},
             "danbooru:1": {"postId": self.posts["a_danbooru"], "shared": False},
+        }})
+
+    def test_in_library_lookup_knows_a_post_of_any_source_by_its_file(self):
+        sha256s = {
+            "neko.example/b/cats:1": self.sha256s["a_sankaku_mixed"].upper(),
+            "neko.example/b/cats:2": self.sha256s["b_e621"],             # the member's: not visible to admin
+            "neko.example/b/cats:3": self.sha256s["a_sankaku_deleted"],
+            "neko.example/b/cats:4": "0" * 63,
+            "neko.example/b/cats:5": "c" * 64,                           # as it was before its metadata went
+        }
+        resp = self.admin.post("/api/booru-search/in-library", json={"keys": [*sha256s, "x:6"], "sha256s": sha256s})
+        self.assertEqual(resp.json(), {"found": {
+            "neko.example/b/cats:1": {"postId": self.posts["a_sankaku_mixed"], "shared": False},
+            "neko.example/b/cats:5": {"postId": self.posts["a_danbooru"], "shared": False},
         }})
 
     def test_in_library_lookup_prefers_your_own_copy(self):
