@@ -19,6 +19,7 @@ from ..accounts import (
     library_for_new_post,
     may_still,
     require_storage,
+    require_storage_for,
     rights_of,
 )
 from ..models import Post, User
@@ -215,7 +216,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
         record_file(post, facts, phash)
         await db.flush()
         if facts.file_size > old_size:  # a smaller file is welcome over the limit too
-            await require_storage(db, post.owner_id)
+            await require_storage_for(db, post)
 
     await store_file(db, source, facts, to, write_rows)
     await remove_unused_file(db, old_sha256, old_extension)

@@ -6,6 +6,7 @@ import time
 import unittest
 from contextlib import closing
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from PIL import Image
 
@@ -301,6 +302,46 @@ class ServerLibraryTests(ServerLibraryTestCase):
         shown = self.ann.get(f"/api/pools/{pool['id']}").json()
         self.assertEqual((shown["canEdit"], shown["inServerLibrary"]), (False, True))
         self.assertEqual([entry["id"] for entry in shown["posts"]], [post["id"]])
+
+    def _account(self, name):
+        """One that only this test uses."""
+        login = {"username": name, "password": f"{name}-password"}
+        made = self.client.post("/api/auth/users", json=login)
+        self.assertEqual(made.status_code, 200, made.text)
+        person = type(self.client)(self.client.app)
+        person.portal, person.user_id = self.client.portal, made.json()["id"]
+        self.assertEqual(person.post("/api/auth/login", json=login).status_code, 200)
+        return person
+
+    def _change_account(self, person, **changes):
+        self.assertEqual(self.client.patch(f"/api/auth/users/{person.user_id}", json=changes).status_code, 200)
+
+    def test_what_somebody_adds_counts_for_them_and_not_for_its_owner(self):
+        carl, content = self._account("carl"), picture(next(self.colors))
+        self._change_account(carl, may={"addToServerLibrary": True, "useAi": False})
+        self._change_account(self.gallery, storageLimit=0)
+        self.addCleanup(self._change_account, self.gallery, storageLimit=None)
+
+        added = self._added(carl, content, library="server", autoTag=True)
+        self.assertIn("not allowed this account to use the AI", added["autoTagWarning"])
+        self.assertEqual(carl.get("/api/account/storage").json()["used"], len(content))
+        full = self.gallery.post("/api/uploads", files={"content": ("a.png", content)})
+        self.assertEqual(self._refusal(full), "storage_limit_reached")
+        own = self._added(carl)
+        with ZipFile(io.BytesIO(carl.get("/api/account/export").content)) as archive:
+            self.assertIn(content, [archive.read(name) for name in archive.namelist()])
+
+        # At the limit nothing new comes by any door, but one's own post can still change libraries.
+        waiting = [carl.post("/api/uploads", files={"content": ("a.png", picture(next(self.colors)))}).json()["token"] for _ in "12"]
+        self._change_account(carl, storageLimit=1)
+        self.assertEqual(self._refusal(carl.post("/api/posts", json={"contentToken": waiting[0], "library": "server"})), "storage_limit_reached")
+        change = {"type": "post", "contentToken": waiting[1], "library": "server"}
+        (pushed,) = carl.post("/api/sync/push", json={"changes": [change]}).json()["results"]
+        self.assertEqual((pushed["status"], pushed["code"]), ("error", "storage_limit_reached"))
+        moved = carl.post("/api/posts/to-server-library", json={"postIds": [own["id"]]}).json()
+        self.assertEqual(moved, {"moved": 1, "skipped": []})
+        carl.delete(f"/api/posts/{added['id']}")
+        self.assertEqual(self._refusal(carl.post(f"/api/posts/{added['id']}/restore")), "storage_limit_reached")
 
     def test_only_an_admin_chooses_it_and_that_is_recorded(self):
         path = "/api/admin/server-library"

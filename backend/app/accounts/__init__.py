@@ -30,7 +30,7 @@ from .sharing import (
     visible_to,
 )
 from .sign_in import check_own_password
-from .storage import require_storage, require_storage_left, who_added
+from .storage import require_storage, require_storage_for, require_storage_left, who_added
 
 __all__ = [
     "BROWSE_BOORUS",
@@ -64,6 +64,7 @@ __all__ = [
     "require_booru_search",
     "require_links",
     "require_storage",
+    "require_storage_for",
     "require_storage_left",
     "rights_of",
     "start_leaving",

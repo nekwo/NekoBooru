@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal
+from ..accounts import Refusal, require_storage_for
 from ..core import settings
 from ..media import MediaRefused
 from ..models import PoolPost, Post, PostTag, Tag, TagCategory, User
@@ -61,6 +61,7 @@ async def _move_or_say_why_not(db: AsyncSession, user_id: int, post_id: int) -> 
 
 async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> None:
     old_sha256, old_extension = post.sha256, post.extension
+    counted = (post.added_by_id or post.owner_id, post.file_size)
     # The library may keep the file differently, and another one may have it too: work on a copy.
     copy = settings.uploads_dir / f"{uuid.uuid4()}{old_extension}"
     try:
@@ -78,6 +79,8 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
             # As in create_post(): what holds from here on is what counts.
             if await destination_of(db, user_id, "server") != to:
                 raise Refusal(403, "server_library_closed", "The server library was changed meanwhile.")
+            if counted[0] != user_id or post.file_size > counted[1]:  # else no more room is taken than before
+                await require_storage_for(db, post)
             await replace_tags_for_post(
                 db,
                 post,

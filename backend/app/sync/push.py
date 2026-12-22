@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal, require_storage
+from ..accounts import Refusal, require_storage_for
 from ..library import DuplicatePost, NewPost, create_post, post_by_sha256
 from ..media import own_upload_path, remove_upload_token
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
@@ -102,12 +102,10 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
                 if exc.post.deleted_at is not None:
                     exc.post.deleted_at = None
                     await db.flush()
-                    await require_storage(db, owner_id)
+                    await require_storage_for(db, exc.post)
                 await _merge_post_metadata(db, exc.post, ch, incoming_dt)
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
                     "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
-        except Refusal as exc:
-            return {"clientId": ch.clientId, "type": "post", "status": "error", **exc.detail}
         finally:
             remove_upload_token(ch.contentToken)
         return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
@@ -280,6 +278,9 @@ async def apply_changes(db: AsyncSession, changes: list[PushChange], owner_id: i
             result = await handler(db, ch, owner_id)
             await db.commit()
             results.append(result)
+        except Refusal as exc:
+            await db.rollback()
+            results.append({"type": ch.type, "clientId": ch.clientId, "status": "error", **exc.detail})
         except Exception as e:
             await db.rollback()
             results.append({"type": ch.type, "clientId": ch.clientId,

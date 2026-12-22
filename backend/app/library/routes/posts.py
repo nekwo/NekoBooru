@@ -12,7 +12,7 @@ from ...accounts import (
     LIBRARY_PATTERN,
     Refusal,
     get_current_user,
-    require_storage,
+    require_storage_for,
     rights_of,
     visible_libraries,
     visible_owner_ids,
@@ -315,7 +315,7 @@ async def restore_post(
     post.deleted_at = None
     post.updated_at = datetime.utcnow()
     await db.flush()
-    await require_storage(db, current_user.id)
+    await require_storage_for(db, post)
     await db.commit()
     return await post_dict(db, current_user, post)
 

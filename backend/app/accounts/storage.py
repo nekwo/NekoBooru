@@ -20,8 +20,8 @@ class StorageLimitReached(Refusal):
 
 
 def who_added() -> ColumnElement[int]:
-    """The account a post counts for."""
-    return Post.owner_id
+    """The account a post counts for, whichever library it is in."""
+    return func.coalesce(Post.added_by_id, Post.owner_id)
 
 
 async def storage_used(db: AsyncSession, user_id: int) -> int:
@@ -51,6 +51,11 @@ async def require_storage(db: AsyncSession, user_id: int, needed: int = 0) -> No
         raise NotAllowed("This account is being deleted.")
     if limit is not None and await storage_used(db, user_id) + needed > limit:
         raise StorageLimitReached(limit)
+
+
+async def require_storage_for(db: AsyncSession, post: Post) -> None:
+    """require_storage() for a post that came back or got larger, once that is written: of the account it counts for."""
+    await require_storage(db, post.added_by_id or post.owner_id)
 
 
 async def require_storage_left(user: User, needed: int = 0) -> None:
