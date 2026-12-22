@@ -141,6 +141,8 @@ export function useBatchPostEdits({ selection, operations, browser }) {
   const pools = ref([])
   const chosenPoolId = ref('')
   const newPoolName = ref('')
+  // 'server' only for an admin.
+  const newPoolLibrary = ref('mine')
 
   const canConfirmPool = computed(() => {
     if (chosenPoolId.value === '__new__') return newPoolName.value.trim().length > 0
@@ -151,6 +153,7 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     if (!selectedIds.value.length) return
     chosenPoolId.value = ''
     newPoolName.value = ''
+    newPoolLibrary.value = 'mine'
     try {
       pools.value = await loadAllPools(api)
     } catch {
@@ -175,12 +178,15 @@ export function useBatchPostEdits({ selection, operations, browser }) {
       beginBatchOperation('Adding selected posts to pool', 'Preparing pool selection.', selectedIds.value.length)
       let poolId = chosenPoolId.value
       let poolName = ''
-      const ids = idsForPool(pools.value.find((pool) => pool.id === Number(poolId)))
+      const library = newPoolLibrary.value
+      const ids = idsForPool(poolId === '__new__'
+        ? { sharedBy: library === 'server' ? useAuthStore().user?.serverLibrary?.name : null }
+        : pools.value.find((pool) => pool.id === Number(poolId)))
       const others = selectedIds.value.length - ids.length
       if (!ids.length) throw new Error('These posts are in another library than that pool.')
       if (poolId === '__new__') {
         updateBatchOperation('Creating the new pool.', 35)
-        const created = await api.createPool({ name: newPoolName.value.trim() })
+        const created = await api.createPool({ name: newPoolName.value.trim(), library })
         poolId = created.id
         poolName = created.name
       } else {
@@ -262,6 +268,7 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     pools,
     chosenPoolId,
     newPoolName,
+    newPoolLibrary,
     canConfirmPool,
     openPoolModal,
     confirmAddToPool,

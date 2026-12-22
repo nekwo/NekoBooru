@@ -39,6 +39,7 @@
           <label>Description</label>
           <textarea v-model="newPool.description" placeholder="Description (optional)" rows="3"></textarea>
         </div>
+        <ManagedLibraryChoice v-model="newPool.library" class="form-group" label="In" />
         <div class="modal-actions">
           <button class="btn btn-secondary" @click="showCreateModal = false">Cancel</button>
           <button class="btn" @click="createPool" :disabled="!newPool.name.trim()">Create</button>
@@ -53,7 +54,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
 import { serverTime } from '../ui'
-import { useAuthStore } from '../account'
+import { ManagedLibraryChoice, useAuthStore } from '../account'
 import { ownerLabel } from '../posts'
 
 const router = useRouter()
@@ -62,7 +63,7 @@ const auth = useAuthStore()
 const pools = ref([])
 const loading = ref(true)
 const showCreateModal = ref(false)
-const newPool = ref({ name: '', description: '' })
+const newPool = ref({ name: '', description: '', library: 'mine' })
 
 onMounted(async () => {
   await fetchPools()
@@ -86,7 +87,7 @@ async function createPool() {
     const pool = await api.createPool(newPool.value)
     pools.value.unshift(pool)
     showCreateModal.value = false
-    newPool.value = { name: '', description: '' }
+    newPool.value = { name: '', description: '', library: 'mine' }
     router.push(`/pool/${pool.id}`)
   } catch (e) {
     alert('Failed to create pool: ' + e.message)

@@ -290,6 +290,10 @@ describe('ImportCard', () => {
     await button(wrapper, 'upload-library').setValue('server')
     expect(offered()).toEqual(['No pool', 'Everyone\'s'])
     expect(queue.options.poolId).toBe(null)
+    // New pools there are for an admin.
+    useAuthStore().user.isAdmin = true
+    await flushPromises()
+    expect(offered()).toEqual(['No pool', 'Everyone\'s', 'Create new pool…'])
     await button(wrapper, 'upload-library').setValue('mine')
   })
 

@@ -15,7 +15,7 @@
 
     <template v-if="preview">
       <p class="sync-summary">
-        Danbooru has {{ preview.fetched.toLocaleString() }} active aliases. For your library:
+        Danbooru has {{ preview.fetched.toLocaleString() }} active aliases. For {{ library === 'server' ? 'the server library' : 'your library' }}:
         {{ countLabel(preview.counts.merge, 'merge') }},
         {{ countLabel(preview.counts.rename, 'rename') }} and
         {{ countLabel(preview.counts.alias, 'new search alias', 'new search aliases') }}.
@@ -79,6 +79,9 @@
 import { computed, ref } from 'vue'
 import api from '../api'
 
+// Whose tags to compare; undefined for your own.
+const props = defineProps({ library: { type: String, default: undefined } })
+
 const emit = defineEmits(['applied'])
 
 // The search-alias list can run to thousands; show a page of it.
@@ -115,7 +118,7 @@ function countLabel(count, singular, plural = `${singular}s`) {
 }
 
 function effect(item) {
-  if (item.action === 'rename') return `renames your tag (${countLabel(item.posts, 'post')})`
+  if (item.action === 'rename') return `renames the tag (${countLabel(item.posts, 'post')})`
   return `moves ${countLabel(item.posts, 'post')} onto it (has ${Number(item.targetPosts).toLocaleString()})`
 }
 
@@ -130,7 +133,7 @@ async function loadPreview() {
   error.value = ''
   result.value = ''
   try {
-    preview.value = await api.previewDanbooruAliasSync()
+    preview.value = await api.previewDanbooruAliasSync(props.library)
     selected.value = Object.fromEntries(changes.value.map((item) => [item.alias, true]))
     includeSearchAliases.value = true
   } catch (e) {
@@ -148,7 +151,7 @@ async function apply() {
   applying.value = true
   error.value = ''
   try {
-    const summary = await api.applyDanbooruAliasSync(pairs)
+    const summary = await api.applyDanbooruAliasSync(pairs, props.library)
     const failed = summary.failed?.length ? `; ${summary.failed.length} failed (${summary.failed[0].alias}: ${summary.failed[0].error})` : ''
     result.value = `Merged ${countLabel(summary.merged, 'tag')} (${countLabel(summary.movedPosts, 'post')} moved), `
       + `renamed ${countLabel(summary.renamed, 'tag')}, added ${countLabel(summary.aliased, 'search alias', 'search aliases')}${failed}.`

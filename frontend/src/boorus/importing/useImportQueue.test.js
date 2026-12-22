@@ -420,11 +420,11 @@ describe('useImportQueue', () => {
 
   it('creates a new pool when asked to', async () => {
     const api = fakeApi()
-    const queue = useImportQueue({ api, inLibrary: notInLibrary() })
+    const queue = useImportQueue({ api, inLibrary: notInLibrary(), library: () => 'server' })
     Object.assign(queue.options, { poolId: '__new__', newPoolName: '  Cat ears  ' })
     queue.enqueue([remotePost('danbooru', 1)])
     await queue.start()
-    expect(api.createPool).toHaveBeenCalledWith({ name: 'Cat ears' })
+    expect(api.createPool).toHaveBeenCalledWith({ name: 'Cat ears', library: 'server' })
     expect(api.addPostsToPool).toHaveBeenCalledWith(9, [100])
   })
 

@@ -27,6 +27,13 @@ export const useAuthStore = defineStore('auth', () => {
   // change its program or its folders is refused, and not offered.
   const managed = computed(() => user.value?.managed === true)
 
+  // An admin looks after the server library's tags and pools, too; to the account
+  // it belongs to they are simply its own.
+  const managesServerLibrary = computed(() => {
+    const name = user.value?.serverLibrary?.name
+    return isAdmin.value && Boolean(name) && name !== user.value.username
+  })
+
   async function fetchStatus() {
     const status = await api.getAuthStatus()
     hasUsers.value = status.hasUsers
@@ -115,6 +122,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     canBrowseBoorus,
     managed,
+    managesServerLibrary,
     fetchStatus,
     fetchMe,
     init,

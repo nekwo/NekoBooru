@@ -8,6 +8,7 @@
         placeholder="Search tags~ nyaa"
         @input="debouncedSearch"
       />
+      <ManagedLibraryChoice :model-value="library || 'mine'" label="Tags of" @update:model-value="chooseLibrary" />
     </div>
 
     <p v-if="notice" class="tags-notice">{{ notice }}</p>
@@ -56,6 +57,7 @@
                   ref="aliasTargetInput"
                   v-model="aliasTarget"
                   :exclude="tag.name"
+                  :library="library"
                   placeholder="Canonical tag, e.g. honoka_(doa)"
                   @keydown.esc="cancelAliasing"
                 />
@@ -125,7 +127,7 @@
       <div class="add-form">
         <input v-model="newAlias.alias" placeholder="Alias" />
         <span>points to</span>
-        <TagNameInput v-model="newAlias.target" placeholder="Canonical tag" />
+        <TagNameInput v-model="newAlias.target" :library="library" placeholder="Canonical tag" />
         <button class="btn" @click="addAlias">Add</button>
       </div>
 
@@ -139,7 +141,7 @@
       </div>
     </div>
 
-    <DanbooruAliasSync @applied="onAliasSyncApplied" />
+    <DanbooruAliasSync :key="library" :library="library" @applied="onAliasSyncApplied" />
   </div>
 </template>
 
@@ -148,6 +150,7 @@ import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { Pagination } from '../ui'
+import { ManagedLibraryChoice, useAuthStore } from '../account'
 import TagNameInput from './TagNameInput.vue'
 import TagSearchMenu from './TagSearchMenu.vue'
 import DanbooruAliasSync from './DanbooruAliasSync.vue'
@@ -155,6 +158,14 @@ import { sankakuFallbackUrl, openSankakuSearch } from '../boorus'
 
 const route = useRoute()
 const router = useRouter()
+
+// Whose tags these are: an admin chooses, and the choice is in the address. For
+// everyone else the server is not told, and shows what they may see.
+const auth = useAuthStore()
+const library = computed(() => {
+  if (!auth.managesServerLibrary) return undefined
+  return route.query.library === 'server' ? 'server' : 'mine'
+})
 
 const tags = ref([])
 const categories = ref([])
@@ -184,13 +195,24 @@ const pages = computed(() => Math.ceil(total.value / limit))
 
 let debounceTimer = null
 
-onMounted(async () => {
-  await Promise.all([
-    fetchTags(),
-    fetchCategories(),
-    fetchImplications(),
-    fetchAliases(),
-  ])
+function fetchAll() {
+  return Promise.all([fetchTags(), fetchCategories(), fetchImplications(), fetchAliases()])
+}
+onMounted(fetchAll)
+
+function chooseLibrary(value) {
+  router.replace({ path: '/tags', query: { ...route.query, library: value === 'server' ? value : undefined } })
+}
+
+// Nothing of the other library stays: a row acted on now would be the wrong one's.
+watch(library, () => {
+  tags.value = []
+  implications.value = []
+  aliases.value = []
+  page.value = 1
+  notice.value = ''
+  cancelAliasing()
+  fetchAll()
 })
 
 // Following another tag's "?" while already here only changes the query, so
@@ -207,14 +229,17 @@ watch(
 )
 
 async function fetchTags() {
+  const asked = library.value
   try {
     const result = await api.getTags({
+      ...(asked && { library: asked }),
       q: searchQuery.value,
       page: page.value,
       limit,
       sort: sortKey.value,
       order: sortAsc.value ? 'asc' : 'desc',
     })
+    if (library.value !== asked) return
     tags.value = result.results
     total.value = result.total
   } catch (e) {
@@ -223,24 +248,30 @@ async function fetchTags() {
 }
 
 async function fetchCategories() {
+  const asked = library.value
   try {
-    categories.value = await api.getCategories()
+    const found = await api.getCategories(asked)
+    if (library.value === asked) categories.value = found
   } catch (e) {
     console.error('Failed to fetch categories:', e)
   }
 }
 
 async function fetchImplications() {
+  const asked = library.value
   try {
-    implications.value = await api.getImplications()
+    const found = await api.getImplications(asked ? { library: asked } : {})
+    if (library.value === asked) implications.value = found
   } catch (e) {
     console.error('Failed to fetch implications:', e)
   }
 }
 
 async function fetchAliases() {
+  const asked = library.value
   try {
-    aliases.value = await api.getAliases()
+    const found = await api.getAliases(asked ? { library: asked } : {})
+    if (library.value === asked) aliases.value = found
   } catch (e) {
     console.error('Failed to fetch aliases:', e)
   }
@@ -272,7 +303,7 @@ function sortBy(key) {
 
 async function updateCategory(tag, category) {
   try {
-    await api.updateTag(tag.name, { category })
+    await api.updateTag(tag.name, { category }, library.value)
     tag.category = category
     const cat = categories.value.find(c => c.name === category)
     if (cat) tag.categoryColor = cat.color
@@ -284,7 +315,7 @@ async function updateCategory(tag, category) {
 async function deleteTag(tag) {
   if (!confirm(`Delete tag "${tag.name}"? This will remove it from all posts.`)) return
   try {
-    await api.deleteTag(tag.name)
+    await api.deleteTag(tag.name, library.value)
     tags.value = tags.value.filter(t => t.id !== tag.id)
   } catch (e) {
     alert('Failed to delete tag: ' + e.message)
@@ -294,7 +325,7 @@ async function deleteTag(tag) {
 async function addImplication() {
   if (!newImplication.value.antecedent || !newImplication.value.consequent) return
   try {
-    const impl = await api.createImplication(newImplication.value)
+    const impl = await api.createImplication(newImplication.value, library.value)
     implications.value.push(impl)
     newImplication.value = { antecedent: '', consequent: '' }
   } catch (e) {
@@ -304,7 +335,7 @@ async function addImplication() {
 
 async function deleteImplication(id) {
   try {
-    await api.deleteImplication(id)
+    await api.deleteImplication(id, library.value)
     implications.value = implications.value.filter(i => i.id !== id)
   } catch (e) {
     alert('Failed to delete implication: ' + e.message)
@@ -314,7 +345,7 @@ async function deleteImplication(id) {
 async function addAlias() {
   if (!newAlias.value.alias || !newAlias.value.target) return
   try {
-    const alias = await api.createAlias(newAlias.value)
+    const alias = await api.createAlias(newAlias.value, library.value)
     aliases.value.push(alias)
     newAlias.value = { alias: '', target: '' }
     showAliasNotice(alias)
@@ -356,7 +387,7 @@ async function aliasRowTag(tag) {
   if (!target || aliasSaving.value) return
   aliasSaving.value = true
   try {
-    const alias = await api.createAlias({ alias: tag.name, target })
+    const alias = await api.createAlias({ alias: tag.name, target }, library.value)
     aliases.value.push(alias)
     cancelAliasing()
     showAliasNotice(alias)
@@ -386,7 +417,7 @@ async function onAliasSyncApplied() {
 
 async function deleteAlias(id) {
   try {
-    await api.deleteAlias(id)
+    await api.deleteAlias(id, library.value)
     aliases.value = aliases.value.filter(a => a.id !== id)
   } catch (e) {
     alert('Failed to delete alias: ' + e.message)
@@ -401,6 +432,8 @@ async function deleteAlias(id) {
 
 .header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 1.5rem;

@@ -1,5 +1,9 @@
 import { request } from './request.js'
 
+// `library` names whose tags a call is about: 'mine' (or nothing), or for an admin
+// 'server'. The lists take it with their other parameters.
+const forLibrary = (library) => (library ? `?${new URLSearchParams({ library })}` : '')
+
 // Tags, implications and aliases.
 export const tagsApi = {
   // Tags
@@ -11,7 +15,7 @@ export const tagsApi = {
   async autocomplete(q, options = {}) {
     const params = new URLSearchParams({ q })
     if (options.nameParts) params.set('nameParts', 'true')
-    // Only tags of one library: 'mine' or 'user:<name>'.
+    // Only tags of one library: 'mine', 'server' or 'user:<name>'.
     if (options.library) params.set('library', options.library)
     // Tags this library does not have yet, from public boorus. The server
     // ignores it unless booru suggestions are enabled in settings.
@@ -26,15 +30,15 @@ export const tagsApi = {
     return request(`/tags/${encodeURIComponent(name)}`)
   },
 
-  async createTag(data) {
-    return request('/tags', {
+  async createTag(data, library) {
+    return request(`/tags${forLibrary(library)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  async updateTag(name, data) {
-    return request(`/tags/${encodeURIComponent(name)}`, {
+  async updateTag(name, data, library) {
+    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library)}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     })
@@ -50,12 +54,12 @@ export const tagsApi = {
     return request(`/tags/${encodeURIComponent(name)}/e621-name`, { method: 'POST' })
   },
 
-  async deleteTag(name) {
-    return request(`/tags/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  async deleteTag(name, library) {
+    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library)}`, { method: 'DELETE' })
   },
 
-  async getCategories() {
-    return request('/tag-categories')
+  async getCategories(library) {
+    return request(`/tag-categories${forLibrary(library)}`)
   },
 
   // Implications
@@ -64,15 +68,15 @@ export const tagsApi = {
     return request(`/tag-implications${query ? `?${query}` : ''}`)
   },
 
-  async createImplication(data) {
-    return request('/tag-implications', {
+  async createImplication(data, library) {
+    return request(`/tag-implications${forLibrary(library)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  async deleteImplication(id) {
-    return request(`/tag-implications/${id}`, { method: 'DELETE' })
+  async deleteImplication(id, library) {
+    return request(`/tag-implications/${id}${forLibrary(library)}`, { method: 'DELETE' })
   },
 
   // Aliases
@@ -81,25 +85,25 @@ export const tagsApi = {
     return request(`/tag-aliases${query ? `?${query}` : ''}`)
   },
 
-  async createAlias(data) {
-    return request('/tag-aliases', {
+  async createAlias(data, library) {
+    return request(`/tag-aliases${forLibrary(library)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  async deleteAlias(id) {
-    return request(`/tag-aliases/${id}`, { method: 'DELETE' })
+  async deleteAlias(id, library) {
+    return request(`/tag-aliases/${id}${forLibrary(library)}`, { method: 'DELETE' })
   },
 
   // What Danbooru's current aliases would merge, rename or add here; changes nothing.
-  async previewDanbooruAliasSync() {
-    return request('/tag-aliases/danbooru-sync/preview', { method: 'POST' })
+  async previewDanbooruAliasSync(library) {
+    return request(`/tag-aliases/danbooru-sync/preview${forLibrary(library)}`, { method: 'POST' })
   },
 
   // Apply the [{ alias, target }] pairs kept from a preview.
-  async applyDanbooruAliasSync(pairs) {
-    return request('/tag-aliases/danbooru-sync/apply', {
+  async applyDanbooruAliasSync(pairs, library) {
+    return request(`/tag-aliases/danbooru-sync/apply${forLibrary(library)}`, {
       method: 'POST',
       body: JSON.stringify({ pairs }),
     })

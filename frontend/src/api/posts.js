@@ -138,6 +138,7 @@ export const postsApi = {
     return request(`/pools/${id}`)
   },
 
+  // { name, description, library }: 'server' for an admin, else it is your own.
   async createPool(data) {
     return request('/pools', {
       method: 'POST',

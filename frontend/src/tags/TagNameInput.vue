@@ -67,6 +67,11 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // Whose tags to suggest; undefined for all you may see.
+  library: {
+    type: String,
+    default: undefined,
+  },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -100,7 +105,7 @@ function onInput(value) {
 async function lookup(query) {
   const seq = ++requestSeq
   try {
-    const rows = await api.autocomplete(query, { includeRemote: true, forceRemote: true })
+    const rows = await api.autocomplete(query, { includeRemote: true, forceRemote: true, library: props.library })
     if (seq !== requestSeq) return
     suggestions.value = (rows || []).filter((tag) => tag.name !== props.exclude)
     selectedIndex.value = -1

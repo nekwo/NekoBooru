@@ -55,7 +55,7 @@ describe('DanbooruAliasSync', () => {
     expect(view.text()).toContain('41,966 active aliases')
     expect(view.findAll('tbody tr')).toHaveLength(3)
     expect(rowFor(view, 'drunken_goddess_reflux').text()).toContain('moves 2 posts onto it')
-    expect(rowFor(view, 'naked_bandage').text()).toContain('renames your tag')
+    expect(rowFor(view, 'naked_bandage').text()).toContain('renames the tag')
     expect(view.text()).toContain('Add 2 search aliases')
   })
 

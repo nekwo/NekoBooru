@@ -18,6 +18,7 @@
           type="text"
           placeholder="New pool name"
         />
+        <ManagedLibraryChoice v-if="chosenPoolId === '__new__'" v-model="newPoolLibrary" label="In" />
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" @click="poolModalOpen = false" :disabled="busy">Cancel</button>
@@ -30,6 +31,8 @@
 </template>
 
 <script setup>
+import { ManagedLibraryChoice } from '../../account'
+
 const props = defineProps({
   // The object returned by useBatchPostEdits().
   edits: {
@@ -46,7 +49,7 @@ const props = defineProps({
   },
 })
 
-const { poolModalOpen, pools, chosenPoolId, newPoolName, canConfirmPool, confirmAddToPool } = props.edits
+const { poolModalOpen, pools, chosenPoolId, newPoolName, newPoolLibrary, canConfirmPool, confirmAddToPool } = props.edits
 </script>
 
 <style scoped>

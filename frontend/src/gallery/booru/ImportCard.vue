@@ -224,7 +224,7 @@ const poolChoices = computed(() => {
   const owner = intoServerLibrary.value ? auth.user?.serverLibrary?.name : null
   return pools.filter((pool) => (pool.sharedBy || null) === owner)
 })
-const newPoolOffered = computed(() => !intoServerLibrary.value)
+const newPoolOffered = computed(() => !intoServerLibrary.value || auth.managesServerLibrary)
 watch(intoServerLibrary, () => { options.value.poolId = null })
 
 const remotePosts = computed(() => props.selectedRemote.filter((post) => (

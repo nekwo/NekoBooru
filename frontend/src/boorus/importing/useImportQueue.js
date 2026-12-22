@@ -571,7 +571,10 @@ export function useImportQueue({
     let poolId = chosen
     try {
       if (chosen === NEW_POOL) {
-        const pool = await api.createPool({ name: String(options.newPoolName || '').trim() || 'Booru import' })
+        const pool = await api.createPool({
+          name: String(options.newPoolName || '').trim() || 'Booru import',
+          library: library(),
+        })
         poolId = pool?.id
         if (!poolId) throw new Error('NekoBooru did not return the new pool ID.')
       }
