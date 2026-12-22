@@ -50,7 +50,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=["kept_tag"], safety="unsafe")
 
-        with patch("app.ai.jobs.tag_media", return_value=self._failed_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._failed_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self._start_job([post["id"]])
             self.assertEqual(response.status_code, 200, response.text)
@@ -97,7 +97,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         async def slow_backup(label):
             await asyncio.sleep(0.5)
 
-        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             with patch("app.ai.jobs.create_backup", side_effect=OSError("disk full")):
                 self.assertEqual(self._start_job([post["id"]]).status_code, 409)
@@ -148,7 +148,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         def current(name):
             return people[name].get("/api/auto-tags/jobs/current").json()
 
-        with patch("app.ai.jobs.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
+        with patch("app.ai.post_tagging.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
             jobs = {}
             for name in people:
                 response = start(name)
@@ -183,7 +183,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         posts = [self._upload_image_post() for _ in range(3)]
 
-        with patch("app.ai.jobs.tag_media", return_value=self._failed_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._failed_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None), \
                 patch("app.ai.jobs.EARLY_FAILURE_LIMIT", 2):
             response = self._start_job([p["id"] for p in posts])
@@ -233,7 +233,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             seen_opts.append(opts)
             return self._fake_result()  # red_eyes, close-up, hatsune_miku; rated unsafe
 
-        with patch("app.ai.jobs.tag_media", side_effect=fake_tag_media), \
+        with patch("app.ai.post_tagging.tag_media", side_effect=fake_tag_media), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",
@@ -262,7 +262,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             evidence={"kind": "qwen", "parsed": {"summary": "A portrait by a window."}},
         )
         post = self._upload_image_post(tags=["red_eyes", "auto_tagged"])
-        with patch("app.ai.jobs.tag_media", return_value=described), \
+        with patch("app.ai.post_tagging.tag_media", return_value=described), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post("/api/auto-tags/jobs", json={
                 "mode": "selected", "dryRun": False, "postIds": [post["id"]],
@@ -283,7 +283,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         ])
         target = self._upload_image_post()
 
-        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",
@@ -313,7 +313,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertEqual(created.status_code, 200, created.text)
         target = self._upload_image_post()  # 32x32
 
-        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",

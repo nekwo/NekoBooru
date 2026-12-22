@@ -18,7 +18,8 @@ from .auto_tagger import (
     tag_media,
     validate_options,
 )
-from .jobs import apply_post, merge_similar_post_tags, preview_post, tag_media_async
+from .post_tagging import apply_post, preview_post, tag_media_async
+from .similar_tags import merge_similar_post_tags
 from .vocabularies import vocabulary_names
 
 __all__ = [

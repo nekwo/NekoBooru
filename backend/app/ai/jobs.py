@@ -1,19 +1,19 @@
+"""Bulk tagging jobs: which posts and models one covers, the queue, and applying its suggestions."""
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
-import math
-import re
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
 from ..core import async_session, create_backup, settings
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
+from ..tags import replace_tags_for_post
+from .analysis import save_analysis_from_result
 from .auto_tagger import (
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,
@@ -24,11 +24,10 @@ from .auto_tagger import (
     promote_safety,
     runtime_available,
     semantic_model_id,
-    tag_media,
     validate_options,
 )
-from ..tags import replace_tags_for_post, SOCIAL_USER_TAG
-from .analysis import save_analysis_from_result
+from .post_tagging import tag_media_async
+from .similar_tags import merge_similar_post_tags
 
 logger = logging.getLogger(__name__)
 
@@ -57,16 +56,6 @@ EARLY_FAILURE_LIMIT = 10
 _SKIP_ERRORS = {"images_disabled", "videos_disabled", "unsupported_media_type"}
 # Target mode: the whole library through every model that can run.
 EVERYTHING_MODE = "everything"
-# Tags that name where one copy came from (gelbooru_123, twitter_456,
-# twitter_user_name), not what the image shows. A near-duplicate's copy has its
-# own, so inheriting them would label an X upload as that Gelbooru post.
-_SOURCE_ID_TAG = re.compile(
-    r"^(?:danbooru|e621|moebooru|gelbooru|safebooru|sankaku|pixiv|twitter)_\d+$"
-)
-
-
-def _is_source_tag(name: str) -> bool:
-    return bool(_SOURCE_ID_TAG.match(name) or SOCIAL_USER_TAG.match(name))
 
 
 class NoModelOutput(RuntimeError):
@@ -205,129 +194,6 @@ def _no_model_output(result) -> bool:
     # _combine_results only sets error when no model produced a tag, so an
     # error with no rating or safety verdict means nothing actually ran.
     return bool(result.error) and result.error not in _SKIP_ERRORS and not result.rating and not result.safety
-
-
-async def tag_media_async(path: Path, opts: AutoTagOptions):
-    return await asyncio.to_thread(tag_media, path, opts)
-
-
-def _near_hash_distance(a: str | None, b: str) -> int | None:
-    # SQLite may ask about an unhashed post before it applies the other filters.
-    try:
-        return (int(a, 16) ^ int(b, 16)).bit_count()
-    except (TypeError, ValueError):
-        return None
-
-
-async def _inherit_tags_from_similar(
-    db, phash: str, exclude_id: int | None, opts: AutoTagOptions, owner_id: int | None = None,
-    size: tuple[int, int] | None = None,
-) -> tuple[list[str], dict]:
-    """Return (tags, evidence) from library posts with a near-identical perceptual hash.
-
-    Uses a linear scan of stored phashes (fine for a personal library), inside
-    SQLite on the connection's own thread, so other requests go on. Only posts that already have >= inheritSimilarMinTags human-curated tags
-    contribute, so fresh untagged entries can't pollute the inheritance pool.
-
-    ``owner_id`` restricts the candidate pool to that user's own posts - tag
-    inheritance must stay inside one library, never pull from another user's
-    private (or merely shared-with-you) posts.
-    """
-    try:
-        int(phash, 16)
-    except (TypeError, ValueError):
-        return [], {}
-
-    max_dist = opts.inheritSimilarMaxDistance
-    min_tags = opts.inheritSimilarMinTags
-    connection = await (await db.connection()).get_raw_connection()
-    await connection.driver_connection.create_function(
-        "near_hash_distance", 2, _near_hash_distance, deterministic=True
-    )
-    distance = func.near_hash_distance(Post.phash, phash)
-    conditions = [
-        Post.phash != "",
-        distance <= max_dist,
-        Post.deleted_at.is_(None),
-    ]
-    if exclude_id is not None:
-        conditions.append(Post.id != exclude_id)
-    if owner_id is not None:
-        conditions.append(Post.owner_id == owner_id)
-
-    # Tags load for the near matches only: loading every post with its tags made
-    # each preview hydrate the whole library (~8k posts, ~340k tag rows).
-    scored = await db.execute(select(Post.id, distance, Post.width, Post.height).where(*conditions).order_by(Post.id))
-    near = {
-        post_id: dist for post_id, dist, width, height in scored.all() if _same_shape(size, (width, height))
-    }
-
-    tags_by_post: dict[int, list[str]] = {post_id: [] for post_id in near}
-    if near:
-        tag_rows = await db.execute(
-            select(PostTag.c.post_id, Tag.name)
-            .join(Tag, Tag.id == PostTag.c.tag_id)
-            .where(PostTag.c.post_id.in_(list(near)))
-        )
-        for post_id, name in tag_rows.all():
-            tags_by_post[post_id].append(name)
-
-    tag_votes: dict[str, int] = {}
-    matched: list[dict] = []
-    for post_id, dist in near.items():
-        post_tag_names = tags_by_post[post_id]
-        if len(post_tag_names) < min_tags:
-            continue
-        matched.append({"id": post_id, "distance": dist, "tagCount": len(post_tag_names)})
-        for name in post_tag_names:
-            if _is_source_tag(name):
-                continue
-            tag_votes[name] = tag_votes.get(name, 0) + 1
-
-    if not matched:
-        return [], {"kind": "similar_posts", "matchedPosts": 0}
-
-    inherited = [t for t, _ in sorted(tag_votes.items(), key=lambda x: -x[1])]
-    evidence = {
-        "kind": "similar_posts",
-        "matchedPosts": len(matched),
-        "posts": sorted(matched, key=lambda x: x["distance"])[:5],
-    }
-    return inherited, evidence
-
-
-def _same_shape(a: tuple[int, int] | None, b: tuple[int, int] | None) -> bool:
-    # A dHash is only 64 bits, and smooth or gradient-heavy pictures share most
-    # of them: a landscape Gelbooru post and a portrait X photo landed 8 bits
-    # apart. Copies of one picture keep its shape, so a different aspect ratio
-    # (or an unknown one) is a different picture.
-    if not a or not b or not all(a) or not all(b):
-        return False
-    return abs(math.log((a[0] / a[1]) / (b[0] / b[1]))) < 0.05
-
-
-async def merge_similar_post_tags(
-    db, result, phash: str | None, exclude_id: int | None, opts: AutoTagOptions, owner_id: int | None = None,
-    size: tuple[int, int] | None = None,
-) -> None:
-    """Fold near-duplicate posts' tags into ``result`` in place.
-
-    Inheritance is part of auto-tagging, so it is off whenever auto-tagging is:
-    with ``enabled`` false a preview must leave the post's tags untouched.
-    """
-    if not (opts.enabled and opts.inheritSimilarTags and phash):
-        return
-    inherited_tags, inherited_evidence = await _inherit_tags_from_similar(
-        db, phash, exclude_id, opts, owner_id=owner_id, size=size
-    )
-    if not inherited_tags:
-        return
-    existing_set = set(result.tags)
-    result.tags.extend(t for t in inherited_tags if t not in existing_set)
-    for tag in inherited_tags:
-        if tag not in result.categories:
-            result.categories[tag] = "general"
-    result.evidence = {**(result.evidence or {}), "similarPosts": inherited_evidence}
 
 
 async def create_job(
@@ -577,80 +443,6 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
     if not dry_run and opts.saveSemanticAnalysis:
         await save_analysis_from_result(db, post.id, result, opts=opts, profile=f"bulk:{job.mode}" if job else "bulk")
     return changed
-
-
-async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
-    opts = options_for_request(overrides)
-    async with async_session() as db:
-        post = (
-            await db.execute(
-                select(Post).options(selectinload(Post.tags).selectinload(Tag.category)).where(Post.id == post_id, Post.deleted_at.is_(None))
-            )
-        ).scalars().first()
-        if not post:
-            raise ValueError("post not found")
-        result = await tag_media_async(settings.posts_dir / post.content_path, opts)
-
-        await merge_similar_post_tags(
-            db, result, post.phash, post.id, opts, owner_id=post.owner_id, size=(post.width, post.height)
-        )
-
-        existing_tags = [tag.name for tag in (post.tags or [])]
-        merged_tags, categories = merge_with_existing(existing_tags, result, opts)
-        return {
-            "postId": post.id,
-            "existingTags": existing_tags,
-            "suggestedTags": merged_tags,
-            "suggestedSafety": promote_safety(post.safety or "safe", result.safety, opts),
-            "categories": categories,
-            "displayNames": result.display_names,
-            "evidence": result.evidence,
-            "model": result.model,
-            "error": result.error,
-            "durationMs": result.duration_ms,
-        }
-
-
-async def apply_post(
-    post_id: int,
-    tags: list[str] | None = None,
-    safety: str | None = None,
-    categories: dict | None = None,
-    display_names: dict | None = None,
-    overrides: dict | None = None,
-    suggestion: dict | None = None,
-    save_analysis: bool = False,
-    profile: str | None = None,
-) -> dict:
-    opts = options_for_request(overrides)
-    async with async_session() as db:
-        post = (
-            await db.execute(
-                select(Post).options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites)).where(Post.id == post_id, Post.deleted_at.is_(None))
-            )
-        ).scalars().first()
-        if not post:
-            raise ValueError("post not found")
-        generated_preview = None
-        if tags is None:
-            generated_preview = await preview_post(post_id, overrides=overrides)
-            tags = generated_preview["suggestedTags"]
-            safety = generated_preview["suggestedSafety"]
-            categories = generated_preview["categories"]
-            display_names = generated_preview.get("displayNames") or {}
-        await replace_tags_for_post(
-            db, post, tags, categories=categories or {}, display_names=display_names or {}
-        )
-        if safety in {"safe", "sketchy", "unsafe"}:
-            post.safety = promote_safety(post.safety or "safe", safety, opts)
-        if save_analysis or getattr(opts, "saveSemanticAnalysis", False):
-            if suggestion:
-                await save_analysis_from_result(db, post.id, suggestion, opts=opts, profile=profile or "post")
-            elif generated_preview:
-                await save_analysis_from_result(db, post.id, generated_preview, opts=opts, profile=profile or "post")
-        await db.commit()
-        await db.refresh(post, ["tags", "favorites"])
-        return post.to_dict()
 
 
 async def cancel_job(job_id: int) -> dict:

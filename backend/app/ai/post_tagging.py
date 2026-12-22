@@ -1,0 +1,93 @@
+"""Tagging one post: run the models on its file, preview what they suggest, and apply it."""
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from ..core import async_session, settings
+from ..models import Post, Tag
+from ..tags import replace_tags_for_post
+from .analysis import save_analysis_from_result
+from .auto_tagger import AutoTagOptions, merge_with_existing, options_for_request, promote_safety, tag_media
+from .similar_tags import merge_similar_post_tags
+
+
+async def tag_media_async(path: Path, opts: AutoTagOptions):
+    return await asyncio.to_thread(tag_media, path, opts)
+
+
+async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
+    opts = options_for_request(overrides)
+    async with async_session() as db:
+        post = (
+            await db.execute(
+                select(Post).options(selectinload(Post.tags).selectinload(Tag.category)).where(Post.id == post_id, Post.deleted_at.is_(None))
+            )
+        ).scalars().first()
+        if not post:
+            raise ValueError("post not found")
+        result = await tag_media_async(settings.posts_dir / post.content_path, opts)
+
+        await merge_similar_post_tags(
+            db, result, post.phash, post.id, opts, owner_id=post.owner_id, size=(post.width, post.height)
+        )
+
+        existing_tags = [tag.name for tag in (post.tags or [])]
+        merged_tags, categories = merge_with_existing(existing_tags, result, opts)
+        return {
+            "postId": post.id,
+            "existingTags": existing_tags,
+            "suggestedTags": merged_tags,
+            "suggestedSafety": promote_safety(post.safety or "safe", result.safety, opts),
+            "categories": categories,
+            "displayNames": result.display_names,
+            "evidence": result.evidence,
+            "model": result.model,
+            "error": result.error,
+            "durationMs": result.duration_ms,
+        }
+
+
+async def apply_post(
+    post_id: int,
+    tags: list[str] | None = None,
+    safety: str | None = None,
+    categories: dict | None = None,
+    display_names: dict | None = None,
+    overrides: dict | None = None,
+    suggestion: dict | None = None,
+    save_analysis: bool = False,
+    profile: str | None = None,
+) -> dict:
+    opts = options_for_request(overrides)
+    async with async_session() as db:
+        post = (
+            await db.execute(
+                select(Post).options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites)).where(Post.id == post_id, Post.deleted_at.is_(None))
+            )
+        ).scalars().first()
+        if not post:
+            raise ValueError("post not found")
+        generated_preview = None
+        if tags is None:
+            generated_preview = await preview_post(post_id, overrides=overrides)
+            tags = generated_preview["suggestedTags"]
+            safety = generated_preview["suggestedSafety"]
+            categories = generated_preview["categories"]
+            display_names = generated_preview.get("displayNames") or {}
+        await replace_tags_for_post(
+            db, post, tags, categories=categories or {}, display_names=display_names or {}
+        )
+        if safety in {"safe", "sketchy", "unsafe"}:
+            post.safety = promote_safety(post.safety or "safe", safety, opts)
+        if save_analysis or getattr(opts, "saveSemanticAnalysis", False):
+            if suggestion:
+                await save_analysis_from_result(db, post.id, suggestion, opts=opts, profile=profile or "post")
+            elif generated_preview:
+                await save_analysis_from_result(db, post.id, generated_preview, opts=opts, profile=profile or "post")
+        await db.commit()
+        await db.refresh(post, ["tags", "favorites"])
+        return post.to_dict()

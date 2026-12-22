@@ -88,7 +88,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         for slow_step, result in (
             ("app.library.stored_files.create_thumbnail", True),
-            ("app.ai.jobs.tag_media", self._fake_result()),
+            ("app.ai.post_tagging.tag_media", self._fake_result()),
         ):
             with self.subTest(slow_step):
                 token = self._upload_image_token()
@@ -99,7 +99,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
                     release.wait(10)
                     return result
 
-                with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                         patch(slow_step, side_effect=slow), ThreadPoolExecutor(2) as pool:
                     creating = pool.submit(self.client.post, "/api/posts", json={"contentToken": token, "autoTag": True})
                     try:
@@ -256,7 +256,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=["manual_tag"], safety="safe")
 
-        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()):
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()):
             applied = self.client.post(f"/api/posts/{post['id']}/auto-tags/apply", json={})
 
         self.assertEqual(applied.status_code, 200, applied.text)
@@ -285,7 +285,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         }
         for path in (f"/api/uploads/{token}/auto-tags/preview", f"/api/posts/{post['id']}/auto-tags/preview",
                      f"/api/posts/{post['id']}/auto-tags/apply"):
-            with self.subTest(path=path), patch("app.ai.jobs.tag_media", return_value=self._fake_result()) as tag:
+            with self.subTest(path=path), patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()) as tag:
                 response = self.client.post(path, json={"settings": asked})
                 self.assertEqual(response.status_code, 200, response.text)
                 opts = tag.call_args.args[1]
@@ -300,7 +300,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         result.character_tags.append("tokai_teio_peak_joy_umamusume")
         result.categories["tokai_teio_peak_joy_umamusume"] = "character"
         result.display_names["tokai_teio_peak_joy_umamusume"] = "tokai teio (peak joy) (umamusume)"
-        with patch("app.ai.jobs.tag_media", return_value=result):
+        with patch("app.ai.post_tagging.tag_media", return_value=result):
             preview = self.client.post(
                 f"/api/uploads/{token}/auto-tags/preview",
                 json={"tags": ["manual_tag"], "safety": "safe", "settings": {}},
@@ -322,7 +322,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=[], safety="safe")
 
-        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
             job_response = self.client.post(
                 "/api/auto-tags/jobs",
