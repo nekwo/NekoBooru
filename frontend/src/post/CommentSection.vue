@@ -8,8 +8,8 @@
         placeholder="Write a comment..."
         rows="3"
       ></textarea>
-      <button type="submit" class="btn" :disabled="!newComment.trim()">
-        Post Comment
+      <button type="submit" class="btn" :disabled="saving.has(postId) || !newComment.trim()">
+        {{ saving.has(postId) ? 'Saving...' : 'Post Comment' }}
       </button>
     </form>
 
@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import api from '../api'
 
 const props = defineProps({
@@ -54,6 +54,8 @@ const props = defineProps({
 
 const comments = ref([])
 const newComment = ref('')
+// The posts a comment is being saved for.
+const saving = reactive(new Set())
 
 // The post page stays open from one post to the next.
 watch([() => props.postId, () => props.waiting], loadComments, { immediate: true })
@@ -81,13 +83,16 @@ function includes(list, comment) {
 async function addComment() {
   const postId = props.postId
   const text = newComment.value
-  if (!text.trim()) return
+  if (!text.trim() || saving.has(postId)) return
+  saving.add(postId)
   try {
     const comment = await api.createComment(postId, text)
     if (newComment.value === text) newComment.value = ''
     if (postId === props.postId && !includes(comments.value, comment)) comments.value.push(comment)
   } catch (e) {
     alert('Failed to add comment: ' + e.message)
+  } finally {
+    saving.delete(postId)
   }
 }
 

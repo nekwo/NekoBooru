@@ -283,8 +283,12 @@ describe('PostView', () => {
 
     // The list was read after the first of these was saved, and before the second.
     await send('one')
-    await send('two')
+    expect(wrapper.get('.comment-form button').attributes('disabled')).toBeDefined()
+    await wrapper.get('.comment-form').trigger('submit')
+    expect(api.createComment).toHaveBeenCalledTimes(2)
     saved[1](comment(2, 'one'))
+    await flushPromises()
+    await send('two')
     saved[2](comment(3, 'two'))
     await flushPromises()
     expect(box.element.value).toBe('')
