@@ -22,7 +22,7 @@ from ..media import get_image_dimensions, upright
 from ..models import Post
 from .backfill import fill_missing
 from .file_types import EXTENSIONS_BY_TYPE
-from .lookup import select_posts
+from .lookup import post_page_dicts
 
 logger = logging.getLogger(__name__)
 
@@ -67,9 +67,15 @@ def phash_for_media(content_path: Path, thumb_path: Path | None, extension: str)
     return None
 
 
-def _distance(a: str | None, b: str) -> int | None:
-    # SQLite may ask about an unhashed post before it applies the other filters.
-    return (int(a, 16) ^ int(b, 16)).bit_count() if a else None
+def _distance_to(target: str):
+    """How far a stored hash is from this one."""
+    bits = int(target, 16)
+
+    def distance(phash: str | None) -> int | None:
+        # SQLite may ask about an unhashed post before it applies the other filters.
+        return (int(phash, 16) ^ bits).bit_count() if phash else None
+
+    return distance
 
 
 async def find_similar(
@@ -98,8 +104,8 @@ async def find_similar(
         return []
 
     connection = await (await session.connection()).get_raw_connection()
-    await connection.driver_connection.create_function("phash_distance", 2, _distance, deterministic=True)
-    distance = func.phash_distance(Post.phash, target)
+    await connection.driver_connection.create_function("phash_distance", 1, _distance_to(target), deterministic=True)
+    distance = func.phash_distance(Post.phash)
     nearest = select(Post.id, distance.label("distance")).where(
         Post.phash != "",
         Post.deleted_at.is_(None),
@@ -112,18 +118,9 @@ async def find_similar(
     if not scored:
         return []
 
-    ids = [pid for pid, _ in scored]
-    posts = (
-        await session.execute(
-            select_posts().where(Post.id.in_(ids))
-        )
-    ).scalars().all()
-    by_id = {p.id: p for p in posts}
-    return [
-        {"post": by_id[pid].to_dict(current_user_id), "distance": dist}
-        for pid, dist in scored
-        if pid in by_id
-    ]
+    posts = (await session.execute(select(Post).where(Post.id.in_([pid for pid, _ in scored])))).scalars().all()
+    by_id = {post["id"]: post for post in await post_page_dicts(session, posts, current_user_id)}
+    return [{"post": by_id[pid], "distance": dist} for pid, dist in scored if pid in by_id]
 
 
 def shared_hashes(owner_ids: list[int]):
@@ -140,17 +137,16 @@ async def duplicate_groups(session: AsyncSession, owner_ids: list[int], current_
     """The posts that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
     rows = (
         await session.execute(
-            select_posts()
+            select(Post)
             .where(
                 Post.phash.in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
             )
             .order_by(Post.phash, Post.id)
         )
     ).scalars().all()
-    return [
-        {"phash": phash, "posts": [post.to_dict(current_user_id) for post in posts]}
-        for phash, posts in groupby(rows, key=lambda post: post.phash)
-    ]
+    dicts = await post_page_dicts(session, rows, current_user_id)
+    pairs = groupby(zip(rows, dicts), key=lambda pair: pair[0].phash)
+    return [{"phash": phash, "posts": [post for _, post in group]} for phash, group in pairs]
 
 
 # --- One-time backfill of hashes for posts uploaded before this feature -------
