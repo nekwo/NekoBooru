@@ -1,13 +1,14 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ...core import get_db
-from ...accounts import get_current_user
+from ...accounts import for_signed_in_user, get_current_user
 from ...models import Comment, Post, User
-from .access import require_own_post, require_visible_post
+from .access import check_visible_post, require_own_post
 
 router = APIRouter(prefix="/api", tags=["comments"])
 
@@ -31,17 +32,15 @@ async def _own_comment(db: AsyncSession, user: User, comment_id: int) -> Comment
 
 
 @router.get("/posts/{post_id}/comments")
-async def list_comments(
-    post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
-):
+async def list_comments(post_id: int, request: Request):
     """List all comments on a post."""
-    await require_visible_post(db, current_user, post_id)
 
-    result = await db.execute(
-        select(Comment).where(Comment.post_id == post_id).order_by(Comment.created_at.asc())
-    )
-    comments = list(result.scalars().all())
-    return [c.to_dict() for c in comments]
+    def read(db: Session, user: User) -> list[dict]:
+        check_visible_post(db, user, post_id)
+        comments = db.scalars(select(Comment).where(Comment.post_id == post_id).order_by(Comment.created_at.asc()))
+        return [comment.to_dict() for comment in comments]
+
+    return await for_signed_in_user(request, read)
 
 
 @router.post("/posts/{post_id}/comments")

@@ -10,9 +10,12 @@ from ..models import LibraryShare, User
 
 async def visible_owner_ids(db: AsyncSession, user: User) -> list[int]:
     """This user's own id plus every owner who has shared their library with them."""
-    result = await db.execute(_owners_sharing_with(user))
-    shared_owner_ids = [row[0] for row in result.all()]
-    return [user.id, *shared_owner_ids]
+    return await db.run_sync(read_visible_owner_ids, user)
+
+
+def read_visible_owner_ids(db: DbSession, user: User) -> list[int]:
+    """visible_owner_ids() for work inside for_signed_in_user()."""
+    return [user.id, *db.execute(_owners_sharing_with(user)).scalars()]
 
 
 def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:

@@ -3,7 +3,7 @@ from .auth import hash_password
 from .booru_access import booru_search_allowed, require_booru_search
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
 from .server_paths import hide_server_paths
-from .sharing import visible_owner_ids, visible_to
+from .sharing import read_visible_owner_ids, visible_owner_ids, visible_to
 
 __all__ = [
     "booru_search_allowed",
@@ -12,6 +12,7 @@ __all__ = [
     "get_current_user",
     "hash_password",
     "hide_server_paths",
+    "read_visible_owner_ids",
     "require_booru_search",
     "visible_owner_ids",
     "visible_to",
