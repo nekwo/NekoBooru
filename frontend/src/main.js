@@ -1,8 +1,11 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { App, router } from './app'
+import { App, loadNextScreenWhenIdle, router, startOpeningRoute } from './app'
 import { useAuthStore } from './account'
 import { mirrorSourcesInto } from './boorus'
+
+startOpeningRoute(router)
+loadNextScreenWhenIdle(router)
 
 const app = createApp(App)
 

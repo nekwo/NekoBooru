@@ -156,7 +156,7 @@
 
 <script setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, toRef } from 'vue'
-import { PostGrid } from '../posts'
+import { PER_PAGE_DEFAULT, PostGrid } from '../posts'
 import { Pagination } from '../ui'
 import ThumbZoom from './ThumbZoom.vue'
 import { BooruResults, ImportCard, useHomeBooruSearch, useHomeImport } from './booru'
@@ -175,7 +175,7 @@ import {
   useBatchOperations,
   useBatchPostEdits,
 } from './batch'
-import { PER_PAGE_DEFAULT, usePostBrowser } from './usePostBrowser.js'
+import { usePostBrowser } from './usePostBrowser.js'
 import { useMixedSelection } from './useMixedSelection.js'
 import { usePostSemanticAnalysis } from './usePostSemanticAnalysis.js'
 import { useThumbZoom } from './useThumbZoom.js'

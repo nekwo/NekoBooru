@@ -95,7 +95,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { usePostsStore } from '../posts'
+import { postUrl, takeEarlyAnswer, usePostsStore } from '../posts'
 import { TagSidebar } from '../tags'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
@@ -245,7 +245,8 @@ function onKeydown(e) {
 async function loadPost() {
   loading.value = true
   try {
-    post.value = await api.getPost(route.params.id)
+    const id = route.params.id
+    post.value = await takeEarlyAnswer(postUrl(id)) || await api.getPost(id)
     editedTags.value = [...post.value.tags]
     optimizeControls.refreshProfile()
     loadPostAiAnalysis()

@@ -3,6 +3,24 @@
 export { default as PostCard } from './PostCard.vue'
 export { default as PostGrid } from './PostGrid.vue'
 export { default as ThumbPreview } from './ThumbPreview.vue'
+export { startEarlyRequest, takeEarlyAnswer } from './earlyRequest.js'
+export {
+  DEFAULT_PER_PAGE,
+  DEFAULT_SORT,
+  libraryPageUrl,
+  libraryPerPage,
+  loadPerPage,
+  loadSafetyFilter,
+  normalizePerPage,
+  openingPageUrl,
+  pageNumber,
+  PER_PAGE_DEFAULT,
+  PER_PAGE_OPTIONS,
+  postUrl,
+  queryWithSafety,
+  savePerPage,
+  saveSafetyFilter,
+} from './librarySearch.js'
 export { usePostsStore } from './posts.js'
 export { mediaRatio, thumbFrameStyle } from './thumbFrame.js'
 export { useThumbFrame } from './useThumbFrame.js'
