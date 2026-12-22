@@ -99,7 +99,8 @@ if __name__ == "__main__":
     _console_print(f"  {settings.app_name} - Production Server")
     _console_print(f"{'='*50}")
     _console_print(f"  URL: http://{settings.host}:{settings.port}")
-    _console_print(f"  API Docs: http://{settings.host}:{settings.port}/docs")
+    if settings.api_docs:
+        _console_print(f"  API Docs: http://{settings.host}:{settings.port}/docs")
     _console_print(f"  Database: {settings.database_path}")
     _console_print(f"{'='*50}\n")
 

@@ -40,7 +40,6 @@ cd frontend && npm run dev
 ## Development URLs
 
 - **Backend API**: http://localhost:8772
-- **Backend API Docs**: http://localhost:8772/docs
 - **Frontend**: http://localhost:5173
 
 ## Troubleshooting
@@ -51,7 +50,7 @@ If you see this error in the frontend, it means the backend server isn't running
 
 **Solution:**
 1. Make sure you've started the backend server using `start.bat` (Windows) or `./start.sh` (Linux)
-2. Check that the backend is running by visiting http://localhost:8772/docs
+2. Check that the backend is running by visiting http://localhost:8772/api/health
 3. If the backend isn't starting, check the terminal for error messages
 
 ### "ECONNREFUSED" Proxy Error
@@ -103,7 +102,7 @@ nekobooru/
 
 ## API Development
 
-The backend uses FastAPI with automatic API documentation:
+The backend uses FastAPI with automatic API documentation. It is closed unless the server runs with `NEKO_API_DOCS=true`:
 
 - **Swagger UI**: http://localhost:8772/docs
 - **ReDoc**: http://localhost:8772/redoc
@@ -124,6 +123,7 @@ Backend configuration can be set via environment variables with the `NEKO_` pref
 - `NEKO_HOST` - Backend host (default: `127.0.0.1`, loopback-only — reachable only from this machine). Set to `0.0.0.0` to expose it on your LAN. Every library needs an account to open, but traffic is plain HTTP and until the first admin account exists anyone who can reach the server can create it, so do that first.
 - `NEKO_CORS_ORIGINS` - Comma-separated browser origins allowed to call the API (default: `http://localhost:8772,http://127.0.0.1:8772,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000`). Widen only if you serve the web UI to another device's browser.
 - `NEKO_ALLOW_PRIVATE_FETCH` - Set to `true` to let pasted links point at this machine or your own network (default: off, because any account could then read your router or other devices through the server).
+- `NEKO_API_DOCS` - Set to `true` to open the API's documentation (`/docs`, `/redoc`, `/openapi.json`) to everyone who can reach the server (default: off).
 - `NEKO_HTTPS_ONLY` - Set to `true` when the site is only ever reached over HTTPS (default: off): browsers then refuse plain HTTP for its address, and remember that for a year.
 - `NEKO_DEBUG` - Debug mode (default: True)
 

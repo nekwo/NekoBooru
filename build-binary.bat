@@ -67,7 +67,6 @@ echo   instead ^(it sets NEKO_HOST / NEKO_PORT before launching^).
 echo.
 echo   The server will be available at:
 echo     - Application: http://localhost:8772
-echo     - API Docs:    http://localhost:8772/docs
 echo.
 echo   Your database and uploaded files are stored under:
 echo     %%LOCALAPPDATA%%\NekoBooru\data

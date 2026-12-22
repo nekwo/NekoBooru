@@ -409,7 +409,8 @@ def main():
     print(f"  {settings.app_name}")
     print(f"{'='*50}")
     print(f"  URL: http://localhost:{settings.port}")
-    print(f"  API Docs: http://localhost:{settings.port}/docs")
+    if settings.api_docs:
+        print(f"  API Docs: http://localhost:{settings.port}/docs")
     print(f"  Database: {settings.database_path}")
     print(f"  Data Dir: {settings.data_dir}")
     print(f"  Log: {log_path}")

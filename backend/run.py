@@ -9,7 +9,8 @@ if __name__ == "__main__":
     print(f"  {settings.app_name} - Development Server")
     print(f"{'='*50}")
     print(f"  URL: http://localhost:{settings.port}")
-    print(f"  API Docs: http://localhost:{settings.port}/docs")
+    if settings.api_docs:
+        print(f"  API Docs: http://localhost:{settings.port}/docs")
     print(f"  Database: {settings.database_path}")
     print(f"{'='*50}\n")
 

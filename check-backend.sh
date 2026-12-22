@@ -8,7 +8,6 @@ if curl -s http://localhost:8000/api/health > /dev/null 2>&1; then
     echo "[OK] Backend server is running!"
     echo
     echo "Backend API: http://localhost:8000"
-    echo "API Docs:    http://localhost:8000/docs"
     echo "Health:       http://localhost:8000/api/health"
     exit 0
 else

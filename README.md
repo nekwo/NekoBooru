@@ -98,7 +98,6 @@ chmod +x start.sh
 
 ### Access
 - Frontend: http://localhost:5173 (dev) or http://localhost:8772 (prod)
-- API Docs: http://localhost:8772/docs
 
 ## Manual Setup
 
@@ -174,7 +173,7 @@ nekobooru/
 | GET /api/pools | List pools |
 | GET /api/settings/dashboard | Library statistics |
 
-Full API documentation is available at `/docs` when the server is running.
+With `NEKO_API_DOCS=true` the server shows the full API documentation at `/docs`.
 
 ## Configuration
 

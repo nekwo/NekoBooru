@@ -76,6 +76,8 @@ app = FastAPI(
     title=settings.app_name,
     description="A lightweight, local booru-style image/video gallery",
     version=APP_VERSION,
+    # Without the schema's address there are no /docs and /redoc either.
+    openapi_url="/openapi.json" if settings.api_docs else None,
     lifespan=lifespan,
 )
 

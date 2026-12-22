@@ -61,6 +61,12 @@ class AnswerHeadersTests(support.AutoTagApiTestCase):
         with patch.object(settings, "https_only", True):
             self.assertIn("max-age=", self.client.get("/").headers["strict-transport-security"])
 
+    def test_the_api_describes_itself_to_nobody_unless_asked_to(self):
+        for path in ("/openapi.json", "/docs", "/redoc"):
+            answer = self.client.get(path)
+            # The web app's page, as at any address the server does not know.
+            self.assertNotIn("openapi", answer.text.lower(), path)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -112,7 +112,6 @@ cat > "$BUILD_DIR/README.md" << EOF
 The server will be available at:
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
 
 ## Requirements
 

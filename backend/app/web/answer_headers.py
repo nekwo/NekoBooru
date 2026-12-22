@@ -5,7 +5,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 from ..core import settings
-from .browser_policy import NOTHING_RUNS
+from .browser_policy import NO_FRAMES, NOTHING_RUNS
 
 # An API answer is for one account: no browser, proxy or CDN may hold on to it.
 _KEEP_NOWHERE = "private, no-store"
@@ -18,6 +18,8 @@ _PROTECTIONS = {
     "referrer-policy": "strict-origin-when-cross-origin",
 }
 _HTTPS_ONLY = "max-age=31536000"
+# FastAPI's own pages load their scripts from a CDN.
+_API_DOCS = {"/docs", "/redoc"}
 
 
 class AnswerHeaders:
@@ -39,6 +41,8 @@ class AnswerHeaders:
                 headers = MutableHeaders(raw=list(message["headers"]))
                 if scope["path"].startswith("/api/"):
                     headers.setdefault("cache-control", _KEEP_NOWHERE)
+                if settings.api_docs and scope["path"] in _API_DOCS:
+                    headers["content-security-policy"] = NO_FRAMES
                 for name, value in _PROTECTIONS.items():
                     headers.setdefault(name, value)
                 if settings.https_only:

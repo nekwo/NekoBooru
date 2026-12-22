@@ -52,7 +52,6 @@ fi
 echo "Starting NekoBooru backend server..."
 echo
 echo "  Backend API: http://localhost:8772"
-echo "  API Docs:    http://localhost:8772/docs"
 echo
 echo "  Press Ctrl+C to stop"
 echo

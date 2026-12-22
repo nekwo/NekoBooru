@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     # Everyone reaches the site over HTTPS and it stays that way: browsers are told never to
     # use plain HTTP for this address again, and remember that for a year.
     https_only: bool = False
+    # The API's documentation: /docs, /redoc and /openapi.json, for anyone who asks.
+    api_docs: bool = False
 
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't

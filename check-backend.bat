@@ -17,7 +17,6 @@ if errorlevel 1 (
     echo [OK] Backend server is running!
     echo.
     echo Backend API: http://localhost:8000
-    echo API Docs:    http://localhost:8000/docs
     echo Health:      http://localhost:8000/api/health
     exit /b 0
 )
