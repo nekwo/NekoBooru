@@ -1,0 +1,8 @@
+# Only what the image is made of; everything else stays out, data and settings above all.
+*
+!backend/app
+!backend/run_prod.py
+!backend/requirements*.txt
+!frontend/dist
+!packaging/container
+**/__pycache__

@@ -1,0 +1,33 @@
+name: Try the container image
+
+# Builds the image, runs it as docs/hosting.md says to, uses it, stops it and starts it
+# again. Nothing is published here: release.yml does that, for a version tag.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - packaging/container/**
+      - backend/**
+      - frontend/dist/**
+      - .github/workflows/container.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build
+        run: docker build --tag nekobooru:try .
+      - name: Run and use it
+        run: packaging/container/try-image.sh nekobooru:try
