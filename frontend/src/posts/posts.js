@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, toRaw } from 'vue'
 
 // Enough for a full page of results and a long walk through posts; the ones
 // seen longest ago go first.
@@ -34,7 +34,7 @@ export const usePostsStore = defineStore('posts', () => {
   function rememberPost(post) {
     if (!post?.id) return
     known.delete(post.id)
-    known.set(post.id, post)
+    known.set(post.id, toRaw(post))
     if (known.size > MOST_KNOWN_POSTS) known.delete(known.keys().next().value)
   }
 

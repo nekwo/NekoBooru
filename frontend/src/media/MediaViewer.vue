@@ -194,13 +194,14 @@ function fitNewMedia() {
   // With the zoom-in on, the media fades in at 100% and eases to its fit.
   // Off, it stays invisible until it has been fitted, so it never shows for a
   // frame at the wrong size.
+  const { src } = props
   if (props.animateLoad) loading.value = false
   nextTick(() => {
     fitToScreen()
     loading.value = false
     // The fitted transform has to be painted before the transition comes
     // back, or it would animate anyway.
-    afterPaint(() => { settling.value = false })
+    afterPaint(() => { if (props.src === src) settling.value = false })
   })
 }
 

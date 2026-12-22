@@ -128,6 +128,23 @@ describe('PostView', () => {
     expect(wrapper.get('.post-info-meta').text()).toContain('1111')
   })
 
+  it('keeps an edit made while the server was still answering', async () => {
+    const { api } = await import('../api')
+    let answer
+    api.getPost
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+      .mockImplementationOnce(async () => ({ ...POST, isFavorited: true }))
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.toggleFavorite = vi.fn(async () => ({ isFavorited: true }))
+    const wrapper = await mountPost({ gridPosts: [POST] })
+    await wrapper.get('.actions button').trigger('click')
+    await flushPromises()
+    answer({ ...POST, isFavorited: false })
+    await flushPromises()
+    expect(wrapper.get('.actions button').text()).toContain('Unfavorite')
+    expect(usePostsStore().withChanges([POST])[0].isFavorited).toBe(true)
+  })
+
   it('edits tags in the raw editor with autocomplete and saves them', async () => {
     const { api } = await import('../api')
     const wrapper = await mountPost()

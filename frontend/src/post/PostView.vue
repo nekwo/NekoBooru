@@ -185,6 +185,9 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
 })
 
+// Whatever changes the post here, the grid behind this page shows it too.
+watch(post, (shown) => { if (shown) postsStore.rememberPost(shown) }, { flush: 'sync' })
+
 const ownRouteName = route.name
 watch(() => route.params.id, () => {
   if (route.name === ownRouteName) showPost()
@@ -232,17 +235,18 @@ function onKeydown(e) {
 // Raised by every load and every edit here: an answer asked for earlier is about
 // another post, or from before the edit, and is not used.
 let latest = 0
+let loadInterrupted = false
 
 async function loadPost() {
   const id = route.params.id
   const asked = ++latest
+  loadInterrupted = false
   loading.value = true
   try {
     const answer = await takeEarlyAnswer(postUrl(id)) || await api.getPost(id)
     if (asked !== latest) return
     const sameFile = post.value?.contentUrl === answer.contentUrl
     post.value = answer
-    postsStore.rememberPost(answer)
     if (!sameFile) optimizeControls.refreshProfile()
   } catch (e) {
     if (asked !== latest) return
@@ -256,12 +260,18 @@ async function loadPost() {
 
 // `target` was changed on the server; by now another post may be on the page.
 function applyEdit(target, changes) {
-  const edited = { ...target, ...changes }
-  postsStore.rememberPost(edited)
-  if (post.value?.id !== target.id) return
+  if (post.value?.id !== target.id) {
+    postsStore.rememberPost({ ...(postsStore.knownPost(target.id) || target), ...changes })
+    return
+  }
   latest += 1
-  loading.value = false
+  loadInterrupted = loading.value
   post.value = { ...post.value, ...changes }
+}
+
+// An edit made while the post was still loading set that answer aside.
+function resumeLoading() {
+  if (loadInterrupted) loadPost()
 }
 
 // The dialog starts from the post's current tags, so not from the grid's older copy.
@@ -303,6 +313,7 @@ async function toggleFavorite() {
   } catch (e) {
     alert('Failed to toggle favorite: ' + e.message)
   }
+  resumeLoading()
 }
 
 async function setSafety(safety) {
@@ -315,6 +326,7 @@ async function setSafety(safety) {
     alert('Failed to update safety: ' + e.message)
     applyEdit(target, { safety: target.safety })
   }
+  resumeLoading()
 }
 
 async function addToPool() {
