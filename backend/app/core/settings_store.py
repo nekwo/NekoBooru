@@ -1,4 +1,4 @@
-"""Settings management service."""
+"""The settings file: the choices made in the app, kept as JSON."""
 import json
 import logging
 from pathlib import Path
@@ -34,6 +34,16 @@ class SettingsManager:
             logger.error(f"Failed to save settings: {e}")
             raise
     
+    def _section(self, name: str) -> dict:
+        return dict(self.load_settings().get(name) or {})
+
+    def _store(self, **values) -> None:
+        """Save these top-level settings and leave the others alone."""
+        self.save_settings({**self.load_settings(), **values})
+
+    def _forget(self, *names: str) -> None:
+        self.save_settings({key: value for key, value in self.load_settings().items() if key not in names})
+
     def get_data_dir(self) -> Optional[str]:
         """Get the configured data directory path."""
         settings = self.load_settings()
@@ -41,86 +51,63 @@ class SettingsManager:
     
     def set_data_dir(self, data_dir: str) -> None:
         """Set the data directory path."""
-        settings = self.load_settings()
-        settings['data_dir'] = data_dir
-        self.save_settings(settings)
+        self._store(data_dir=data_dir)
 
     def get_auto_tag_settings(self) -> dict:
         """Get persisted auto-tag settings."""
-        settings = self.load_settings()
-        return dict(settings.get("auto_tagging") or {})
+        return self._section("auto_tagging")
 
     def set_auto_tag_settings(self, auto_tagging: dict) -> None:
-        """Persist auto-tag settings without disturbing other settings."""
-        settings = self.load_settings()
-        settings["auto_tagging"] = auto_tagging
-        self.save_settings(settings)
+        """Persist auto-tag settings."""
+        self._store(auto_tagging=auto_tagging)
 
     def get_ytdlp_settings(self) -> dict:
         """Get persisted yt-dlp update settings."""
-        settings = self.load_settings()
-        return dict(settings.get("ytdlp") or {})
+        return self._section("ytdlp")
 
     def set_ytdlp_settings(self, ytdlp: dict) -> None:
-        """Persist yt-dlp update settings without disturbing other settings."""
-        settings = self.load_settings()
-        settings["ytdlp"] = ytdlp
-        self.save_settings(settings)
+        """Persist yt-dlp update settings."""
+        self._store(ytdlp=ytdlp)
 
     def get_update_settings(self) -> dict:
         """Get persisted app update settings."""
-        settings = self.load_settings()
-        return dict(settings.get("updates") or {})
+        return self._section("updates")
 
     def set_update_settings(self, updates: dict) -> None:
-        """Persist app update settings without disturbing other settings."""
-        settings = self.load_settings()
-        settings["updates"] = updates
-        self.save_settings(settings)
+        """Persist app update settings."""
+        self._store(updates=updates)
 
     def get_server_settings(self) -> dict:
         """Get persisted server bind/CORS settings."""
-        settings = self.load_settings()
-        return dict(settings.get("server") or {})
+        return self._section("server")
 
     def set_server_settings(self, server: dict) -> None:
-        """Persist server bind/CORS settings without disturbing other settings."""
-        settings = self.load_settings()
-        settings["server"] = server
-        self.save_settings(settings)
+        """Persist server bind/CORS settings."""
+        self._store(server=server)
 
     def get_extension_settings(self) -> dict:
         """Get persisted browser-extension defaults."""
-        settings = self.load_settings()
-        return dict(settings.get("extension") or {})
+        return self._section("extension")
 
     def set_extension_settings(self, extension: dict) -> None:
-        """Persist browser-extension defaults without disturbing other settings."""
-        settings = self.load_settings()
-        settings["extension"] = extension
-        self.save_settings(settings)
+        """Persist browser-extension defaults."""
+        self._store(extension=extension)
 
     def get_booru_search_settings(self) -> dict:
         """Get the instance-wide booru search switch ({"enabled": bool}; empty when unset)."""
-        settings = self.load_settings()
-        return dict(settings.get("booruSearch") or {})
+        return self._section("booruSearch")
 
     def set_booru_search_settings(self, values: dict) -> None:
-        """Persist the booru search switch without disturbing other settings."""
-        settings = self.load_settings()
-        settings["booruSearch"] = values
-        self.save_settings(settings)
+        """Persist the booru search switch."""
+        self._store(booruSearch=values)
 
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
-        settings = self.load_settings()
-        return dict(settings.get("aiModelDefaults") or {})
+        return self._section("aiModelDefaults")
 
     def set_ai_model_defaults(self, defaults: dict) -> None:
-        """Persist shared default model choices without disturbing other settings."""
-        settings = self.load_settings()
-        settings["aiModelDefaults"] = defaults
-        self.save_settings(settings)
+        """Persist shared default model choices."""
+        self._store(aiModelDefaults=defaults)
 
     def get_huggingface_token(self) -> Optional[str]:
         """Get the locally stored Hugging Face token, if configured."""
@@ -130,15 +117,11 @@ class SettingsManager:
 
     def set_huggingface_token(self, token: str) -> None:
         """Persist a Hugging Face token locally."""
-        settings = self.load_settings()
-        settings["huggingface_token"] = token.strip()
-        self.save_settings(settings)
+        self._store(huggingface_token=token.strip())
 
     def delete_huggingface_token(self) -> None:
         """Remove the locally stored Hugging Face token."""
-        settings = self.load_settings()
-        settings.pop("huggingface_token", None)
-        self.save_settings(settings)
+        self._forget("huggingface_token")
 
     def get_gelbooru_credentials(self) -> tuple[Optional[str], Optional[str]]:
         """Get the locally stored Gelbooru user ID and API key."""
@@ -152,17 +135,11 @@ class SettingsManager:
 
     def set_gelbooru_credentials(self, user_id: str, api_key: str) -> None:
         """Persist Gelbooru API credentials locally."""
-        settings = self.load_settings()
-        settings["gelbooru_user_id"] = str(user_id).strip()
-        settings["gelbooru_api_key"] = str(api_key).strip()
-        self.save_settings(settings)
+        self._store(gelbooru_user_id=str(user_id).strip(), gelbooru_api_key=str(api_key).strip())
 
     def delete_gelbooru_credentials(self) -> None:
         """Remove locally stored Gelbooru API credentials."""
-        settings = self.load_settings()
-        settings.pop("gelbooru_user_id", None)
-        settings.pop("gelbooru_api_key", None)
-        self.save_settings(settings)
+        self._forget("gelbooru_user_id", "gelbooru_api_key")
 
     def get_tagger_worker_token(self) -> Optional[str]:
         """Get the shared token used to authenticate remote tagger-worker calls."""
@@ -172,15 +149,11 @@ class SettingsManager:
 
     def set_tagger_worker_token(self, token: str) -> None:
         """Persist the tagger-worker token locally."""
-        settings = self.load_settings()
-        settings["tagger_worker_token"] = token.strip()
-        self.save_settings(settings)
+        self._store(tagger_worker_token=token.strip())
 
     def delete_tagger_worker_token(self) -> None:
         """Remove the locally stored tagger-worker token."""
-        settings = self.load_settings()
-        settings.pop("tagger_worker_token", None)
-        self.save_settings(settings)
+        self._forget("tagger_worker_token")
 
     def normalize_path(self, path_str: str) -> str:
         """Normalize path for cross-platform compatibility."""
