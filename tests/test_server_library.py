@@ -207,6 +207,8 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
         self.assertEqual(self._changed(self.client, mine), everything)
 
     def test_every_way_to_add_goes_where_it_may(self):
+        from app.core import SettingsManager, settings
+
         def outcome(person, **library):
             found = {}
             for how, add in self._every_way_to_add(person):
@@ -221,7 +223,18 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
         self.assertEqual(outcome(self.client, library="server"), "server")
         before = self._added(self.ben)
 
+        SettingsManager(settings.config_file).set_booru_search_settings({"enabled": True})
+        self._added(self.ben, tags=["danbooru_71"])
+        self._added(self.gallery, tags=["danbooru_72"])
+
+        def on_boorus(**library):
+            lookup = {"keys": ["danbooru:71", "danbooru:72"], **library}
+            found = self.ben.post("/api/booru-search/in-library", json=lookup).json()["found"]
+            return [found[key]["shared"] for key in lookup["keys"]]
+
+        self.assertEqual(on_boorus(), [False, True])
         self._choose("gallery", everyoneShares=True)
+        self.assertEqual(on_boorus(), [True, False])  # what an import would find there already
         me = self.ben.get("/api/auth/me").json()["serverLibrary"]
         self.assertEqual((me["mayAdd"], me["mustAdd"]), (True, True))
         self.assertEqual(outcome(self.ben), "server")

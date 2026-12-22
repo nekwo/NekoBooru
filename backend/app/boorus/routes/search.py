@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Awaitable
+from typing import Awaitable, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -10,7 +10,13 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
-from ...accounts import booru_search_allowed, get_current_user, require_booru_search, visible_owner_ids
+from ...accounts import (
+    booru_search_allowed,
+    get_current_user,
+    library_for_new_post,
+    require_booru_search,
+    visible_libraries,
+)
 from ...models import User
 from .. import gelbooru_media, search
 from ..dapi import gelbooru_configured, UpstreamThrottled
@@ -26,6 +32,8 @@ class InLibraryRequest(BaseModel):
     keys: list[str] = []
     # key -> the booru's MD5 of its original, for copies imported from another booru.
     md5s: dict[str, str] = {}
+    # Where the imports are to go, as for POST /api/posts.
+    library: Literal["mine", "server"] | None = None
 
 
 class GelbooruCategoriesRequest(BaseModel):
@@ -100,7 +108,9 @@ async def lookup_in_library(
 ):
     """Which ``<site>:<id>`` keys already have a live post: one carrying the
     ``<site>_<id>`` tag, or else one whose file has the MD5 given for the key."""
-    owner_ids = await visible_owner_ids(db, current_user)
+    libraries = await visible_libraries(db, current_user)
+    import_into = library_for_new_post(current_user, libraries.server, request.library)
+    owner_ids = sorted(libraries, key=lambda owner_id: owner_id != import_into)
     try:
         return await in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s)
     except ValueError as exc:

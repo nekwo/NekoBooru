@@ -46,8 +46,9 @@ async def in_library_lookup(
     """Keys first by their own ``<site>_<id>`` tag, then the rest by file MD5:
     a Gelbooru result is in the library when it was imported from Danbooru.
 
-    ``owner_ids`` has the user's own id first: several libraries may have the post, and
-    their own is the one they can edit."""
+    ``owner_ids`` has the library an import would go into first: its post is given when
+    several have one. ``shared`` says that only another library has it, so that importing
+    makes a post of its own."""
     if not keys:
         raise ValueError("No keys to look up")
     if len(keys) > MAX_LOOKUP_KEYS:
@@ -73,9 +74,9 @@ async def in_library_lookup(
             )
             .group_by(Tag.name, Post.owner_id)
         )
-        for name, post_id in _own_first(result.all(), owner_ids).items():
+        for name, hit in _nearest(result.all(), owner_ids).items():
             for key in keys_by_tag.get(name, []):
-                found[key] = {"postId": post_id}
+                found[key] = hit
 
     keys_by_md5: dict[str, list[str]] = {}
     for key in keys:
@@ -93,12 +94,15 @@ async def in_library_lookup(
             )
             .group_by(Post.md5, Post.owner_id)
         )
-        for md5, post_id in _own_first(result.all(), owner_ids).items():
+        for md5, hit in _nearest(result.all(), owner_ids).items():
             for key in keys_by_md5.get(md5, []):
-                found[key] = {"postId": post_id}
+                found[key] = hit
     return {"found": found}
 
 
-def _own_first(rows: Sequence[tuple[str, int, int]], owner_ids: list[int]) -> dict[str, int]:
+def _nearest(rows: Sequence[tuple[str, int, int]], owner_ids: list[int]) -> dict[str, dict]:
     """One post for each name among (name, owner, post) rows, by the order of the owners."""
-    return {name: post_id for name, _, post_id in sorted(rows, key=lambda row: owner_ids.index(row[1]), reverse=True)}
+    return {
+        name: {"postId": post_id, "shared": owner_id != owner_ids[0]}
+        for name, owner_id, post_id in sorted(rows, key=lambda row: owner_ids.index(row[1]), reverse=True)
+    }

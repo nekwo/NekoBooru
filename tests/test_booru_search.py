@@ -410,18 +410,18 @@ class BooruSearchTests(unittest.TestCase):
         resp = self.admin.post("/api/booru-search/in-library", json={"keys": keys})
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json(), {"found": {
-            "danbooru:1": {"postId": self.posts["a_danbooru"]},
-            "sankaku:zjrmd0QxWaD": {"postId": self.posts["a_sankaku_mixed"]},
+            "danbooru:1": {"postId": self.posts["a_danbooru"], "shared": False},
+            "sankaku:zjrmd0QxWaD": {"postId": self.posts["a_sankaku_mixed"], "shared": False},
         }})
 
         member_view = self.member.post("/api/booru-search/in-library", json={"keys": keys}).json()
-        self.assertEqual(member_view, {"found": {"e621:5": {"postId": self.posts["b_e621"]}}})
+        self.assertEqual(member_view, {"found": {"e621:5": {"postId": self.posts["b_e621"], "shared": False}}})
 
         shared = self.member.put("/api/auth/shares", json={"granteeUsernames": ["admin"]})
         self.assertEqual(shared.status_code, 200, shared.text)
         try:
             found = self.admin.post("/api/booru-search/in-library", json={"keys": keys}).json()["found"]
-            self.assertEqual(found["e621:5"], {"postId": self.posts["b_e621"]})
+            self.assertEqual(found["e621:5"], {"postId": self.posts["b_e621"], "shared": True})
             self.assertIn("danbooru:1", found)
             self.assertNotIn("sankaku:abc", found)
         finally:
@@ -439,8 +439,8 @@ class BooruSearchTests(unittest.TestCase):
         resp = self.admin.post("/api/booru-search/in-library", json={"keys": keys, "md5s": md5s})
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json(), {"found": {
-            "gelbooru:77": {"postId": self.posts["a_danbooru"]},
-            "danbooru:1": {"postId": self.posts["a_danbooru"]},
+            "gelbooru:77": {"postId": self.posts["a_danbooru"], "shared": False},
+            "danbooru:1": {"postId": self.posts["a_danbooru"], "shared": False},
         }})
 
     def test_in_library_lookup_prefers_your_own_copy(self):
@@ -449,8 +449,8 @@ class BooruSearchTests(unittest.TestCase):
         self.assertEqual(shared.status_code, 200, shared.text)
         try:
             found = self.member.post("/api/booru-search/in-library", json=lookup).json()["found"]
-            self.assertEqual(found["gelbooru:77"], {"postId": self.posts["b_danbooru"]})
-            self.assertEqual(found["danbooru:1"], {"postId": self.posts["a_danbooru"]})
+            self.assertEqual(found["gelbooru:77"], {"postId": self.posts["b_danbooru"], "shared": False})
+            self.assertEqual(found["danbooru:1"], {"postId": self.posts["a_danbooru"], "shared": True})
         finally:
             self.admin.put("/api/auth/shares", json={"granteeUsernames": []})
 
