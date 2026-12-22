@@ -5,7 +5,22 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NekoBooru ~ nyaa</title>
-    <script type="module" crossorigin src="/assets/index-C3YhAW4M.js"></script>
+    <script type="module" crossorigin src="/assets/index-360FXkmJ.js"></script>
+    <script>(function addPreloads(screens) {
+  const screen = screens.find(([path]) => new RegExp(path).test(location.pathname));
+  for (const file of screen ? screen[1] : []) {
+    const link = document.createElement("link");
+    if (file.endsWith(".css")) {
+      link.rel = "preload";
+      link.as = "style";
+      link.crossOrigin = "";
+    } else {
+      link.rel = "modulepreload";
+    }
+    link.href = `/${file}`;
+    document.head.append(link);
+  }
+})([["^/$",["assets/HomeView-MmWh-0ND.js","assets/HomeView-Bd-0kpkM.css","assets/inLibrary-Cu2T-j_M.js","assets/Pagination-ClVQhGOB.js","assets/Pagination-7mU7lXfE.css"]],["^/post/",["assets/PostView-Nxz-79AX.js","assets/PostView-B4njSKOE.css","assets/modal-Bcz6-BHF.css","assets/post-parts-SKYyr9DC.js","assets/post-parts-CARDYn4_.css"]]])</script>
     <link rel="stylesheet" crossorigin href="/assets/index-B2arPyiN.css">
   </head>
   <body>
