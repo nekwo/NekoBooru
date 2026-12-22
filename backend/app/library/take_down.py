@@ -11,6 +11,7 @@ from ..accounts import record_admin_action, visible_to
 from ..core import settings
 from ..models import Post, UploadArtifact, UploadJob, User
 from .blocked_files import block_file
+from .lookup import ids_of_file
 from .optimize_previews import forget_previews
 from .removing import erase_post, remove_unused_file
 from .reports import report_reasons
@@ -36,7 +37,8 @@ async def take_down(db: AsyncSession, admin: User, post_id: int, *, block: bool,
     await db.flush()  # from here on nobody else can add the file
     if block:
         await block_file(db, admin, post.sha256, post.original_sha256, "\n".join(reasons) or None)
-    copies = list(await db.scalars(_posts_of_the_same_file(post)))
+    same_file = ids_of_file(post.sha256, post.original_sha256)
+    copies = list(await db.scalars(select(Post).where(Post.id.in_(same_file), Post.id != post.id)))
     gone = [post, *(copies if everywhere else ())]
     files = {(each.sha256, each.extension) for each in gone}
     leftovers = [path for each in gone for path in await _upload_leftovers(db, each)]
@@ -58,7 +60,7 @@ async def _upload_leftovers(db: AsyncSession, post: Post) -> list[Path]:
     left = select(UploadArtifact).join(UploadJob).where(
         UploadJob.owner_id == (post.added_by_id or post.owner_id),
         or_(
-            UploadArtifact.sha256.in_(_hashes(post)),
+            UploadArtifact.sha256.in_([post.sha256, post.original_sha256]),
             and_(UploadJob.result_post_id == post.id, UploadJob.kind == "remote_clip"),
         ),
     )
@@ -66,13 +68,3 @@ async def _upload_leftovers(db: AsyncSession, post: Post) -> list[Path]:
     for artifact in artifacts:
         await db.delete(artifact)
     return [settings.cache_dir / artifact.relative_path for artifact in artifacts]
-
-
-def _hashes(post: Post) -> list[str]:
-    return [sha256 for sha256 in (post.sha256, post.original_sha256) if sha256]
-
-
-def _posts_of_the_same_file(post: Post):
-    hashes = _hashes(post)
-    same = or_(Post.sha256.in_(hashes), Post.original_sha256.in_(hashes))
-    return select(Post).where(same, Post.id != post.id)

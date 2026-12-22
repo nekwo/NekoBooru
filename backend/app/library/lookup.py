@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -52,12 +52,20 @@ async def post_by_sha256(db: AsyncSession, sha256: str, owner_id: int) -> Post |
     return result.scalars().first()
 
 
-async def post_of_file(db: AsyncSession, sha256: str, original_sha256: str | None, owner_id: int) -> Post | None:
-    """This library's post of the file, also when either had its metadata taken out before; a live one if there is one."""
+def ids_of_file(sha256: str, original_sha256: str | None):
+    """SELECT the ids of every post of this file, also when either had its metadata taken out before."""
     hashes = [sha256, original_sha256] if original_sha256 else [sha256]
+    # One SELECT each: joined by OR, SQLite reads through the whole library instead of using the indexes.
+    return union_all(
+        select(Post.id).where(Post.sha256.in_(hashes)), select(Post.id).where(Post.original_sha256.in_(hashes))
+    )
+
+
+async def post_of_file(db: AsyncSession, sha256: str, original_sha256: str | None, owner_id: int) -> Post | None:
+    """This library's post of the file as in ids_of_file(); a live one if there is one."""
     result = await db.execute(
         select_posts()
-        .where(or_(Post.sha256.in_(hashes), Post.original_sha256.in_(hashes)), Post.owner_id == owner_id)
+        .where(Post.id.in_(ids_of_file(sha256, original_sha256)), Post.owner_id == owner_id)
         .order_by(Post.deleted_at.is_not(None), Post.id)
     )
     return result.scalars().first()
