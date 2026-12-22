@@ -21,8 +21,9 @@ class UpdateSettingsRequest(BaseModel):
 
 @router.get("/status")
 async def get_update_status(auto: bool = False, current_user: User = Depends(get_current_user)):
-    # An auto check calls GitHub (up to 12 s); keep it off the event loop.
-    return await asyncio.to_thread(update_service.status, auto_check=auto)
+    # An auto check calls GitHub (up to 12 s) and saves the result: admins only,
+    # and off the event loop.
+    return await asyncio.to_thread(update_service.status, auto_check=auto and current_user.is_admin)
 
 
 @router.put("/settings")
@@ -31,5 +32,5 @@ async def put_update_settings(request: UpdateSettingsRequest, current_user: User
 
 
 @router.post("/check")
-async def check_updates(current_user: User = Depends(get_current_user)):
+async def check_updates(current_user: User = Depends(get_current_admin)):
     return await asyncio.to_thread(update_service.check_now)

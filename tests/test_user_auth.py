@@ -234,6 +234,7 @@ class AuthApiTests(unittest.TestCase):
             ("POST", "/api/runtime/ai/cancel-install"),
             ("POST", "/api/runtime/restart"),
             ("PUT", "/api/updates/settings"),
+            ("POST", "/api/updates/check"),
             ("PUT", "/api/auto-tags/settings"),
             ("POST", "/api/auto-tags/models/wd/download"),
             ("POST", "/api/auto-tags/models/download-all"),
