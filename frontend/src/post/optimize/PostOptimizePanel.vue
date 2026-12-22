@@ -87,7 +87,7 @@
             </div>
             <div>
               <span>{{ optimizePreviewStorageLabel }}</span>
-              <strong>{{ formatFileSize(optimizePreviewStorageBytes) }}</strong>
+              <strong>{{ formatBytes(optimizePreviewStorageBytes) }}</strong>
             </div>
           </div>
           <small>{{ optimizePreviewDimensionSummary }}</small>
@@ -139,7 +139,7 @@
 
 <script setup>
 import { MediaOptimizeFields, MediaOptimizeProfiles } from '../../media'
-import { formatFileSize } from '../../ui'
+import { formatBytes, formatFileSize } from '../../ui'
 
 const props = defineProps({
   post: {
