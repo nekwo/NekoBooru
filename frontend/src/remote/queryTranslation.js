@@ -290,9 +290,13 @@ export function translateQuery(site, q, options = {}) {
   // Fixed priority, which is also the term budgets' cut order. An OR group is
   // one entry: some of its members alone would hide posts the others match.
   const single = (list) => [...new Set(list)].map((term) => [term])
+  const orTerms = groups.filter((group) => group.length).map((group) => [...new Set(group)])
   const entries = [
     ...single([...plain, ...negations]),
-    ...groups.map((group) => [...new Set(group)]),
+    // A site reads all ~terms side by side as one group, so several need
+    // brackets. e621 documents `( ~a ~b )`, spaces included; two groups never
+    // fit Danbooru's limit, so there the second is cut below.
+    ...(site === 'e621' && orTerms.length > 1 ? orTerms.map((group) => [`( ${group.join(' ')} )`]) : orTerms),
     ...single([...rating, ...(sorting.term ? [sorting.term] : []), ...others]),
   ]
   const budget = TERM_LIMITS[site]

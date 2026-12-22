@@ -81,6 +81,14 @@ describe('translateQuery: terms', () => {
     expect(translateQuery('gelbooru', 'cat OR dog solo', { safety: ALL }).ignored).toEqual(['cat', 'dog'])
   })
 
+  it('keeps several OR groups apart on e621', () => {
+    expect(translateQuery('e621', 'cat OR dog solo red OR blue', { safety: ALL })).toMatchObject({
+      tags: 'solo ( ~cat ~dog ) ( ~red ~blue )',
+      ignored: [],
+    })
+    expect(terms('e621', '~cat ~dog red OR blue')).toEqual(['( ~cat ~dog )', '( ~red ~blue )'])
+  })
+
   it('joins filters with OR where the site can, and drops the whole group where it cannot', () => {
     const md5 = '1afe4a4b32b9460b7ec9fe9b77390513'
     const cases = [
