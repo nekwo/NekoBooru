@@ -1,7 +1,7 @@
 # Shared boorus: browse and add other people's NekoBoorus
 
 Status: draft, written 2026-12-22. Nothing is built. The questions in section 8
-are the owner's; each has a default this plan assumes until answered.
+are the owner's; each open one has a default this plan assumes until answered.
 
 ## 1. Goal
 
@@ -11,6 +11,8 @@ are the owner's; each has a default this plan assumes until answered.
   extension's menus without setting it up twice.
 - Friends can share privately between two servers with an **invite link**.
 - A page in the app helps people **find** boorus to add.
+- One library can be the **server library**: everyone on that server sees it, and
+  chosen people add to it.
 
 Not a goal: servers pushing posts to each other (as Mastodon does). A booru is
 only ever *read* by others. Copies that spread by themselves cannot be deleted,
@@ -18,8 +20,9 @@ moderated or kept free of spam. Importing a post stays something a person does.
 
 ## 2. Decisions
 
-1. **A booru is one account's published part**, not a whole server. Its address
-   is `https://<host>/b/<name>`.
+1. **A booru is always one library's published part** (owner, 2026-12-22). A server
+   gets a booru of its own by publishing its server library (section 4.5), which is
+   one library like any other. The address is `https://<host>/b/<name>`.
 2. **Off by default, twice.** The admin allows publishing on the server; then
    each account chooses to publish. Existing libraries stay private.
 3. **Publishing names what is let out, never what is held back.** The owner picks
@@ -127,6 +130,32 @@ Rules:
 - A server that fails or says "slow down" is left alone for a while, by the rule
   in `boorus/outbound.py`.
 
+### 4.5 The server library
+
+Today every account's library is private, and an owner shares it by naming accounts
+one by one, to look at only (`accounts/sharing.py`). The server library is the same
+thing with two additions: everyone has it, and some may add to it.
+
+- **Choosing it.** The admin picks one account, or none, which is the default. A
+  separate account is suggested, because everything in that library becomes
+  visible to every account, new ones included. The page says so, with the number of
+  posts, before it is saved.
+- **Seeing it** goes through the one rule that decides whose libraries an account may
+  see: `_owners_sharing_with()` also answers the server library. No route changes.
+- **Adding to it.** The admin allows accounts one by one. They choose "My library" or
+  "Server library" when uploading and importing. Their own library stays the default.
+- **Changing it.** A post remembers who added it (`posts.added_by_id`). That person may
+  edit and delete it, as long as they may still add; an admin may change any post in
+  it. Everyone else is refused, as with any shared library. Today's rule for writing
+  (`owner_id == user.id`) becomes one function in `accounts`, used by every write.
+- **Tags, aliases and pools** belong to the server library, not to who added a post.
+  Contributors create tags by using them; renaming, merging and aliases are the admin's.
+- **Leaving.** Deleting an account keeps the posts it added there.
+- **The phone** syncs only the account's own library, as today. A row can change that later.
+
+The same file must be allowed in two libraries first (row in
+`queues/uploads-and-imports.md`), or nobody could keep a copy of a server post.
+
 ## 5. Web app
 
 - **Settings, "My public booru"**: on/off, name, what is let out, with a preview
@@ -161,10 +190,14 @@ the preview; adding always takes a click, so a link cannot add a booru by itself
 
 Each stage is useful by itself and lands complete with its tests. The hosting rows
 marked "before opening to others" in the queues come before stage 1 is used on
-the open internet.
+the open internet. A to C concern one server only: they need none of the other
+stages, and the others need none of them.
 
 | Stage | What a person can do | Main work | Size |
 |---|---|---|---|
+| A | See whose post it is, filter by library, no buttons that cannot work | The sharing rows in the queues | Small |
+| B | Everyone on a server sees one common library | The server library, to look at (section 4.5) | Small |
+| C | Chosen people add to it | `added_by_id`, one rule for writing, choosing the library when uploading | Medium |
 | 0 | Nothing new | Move the home-network check to `core`; make the source list changeable at runtime | Small |
 | 1 | Publish part of a library; anyone can look at it in a browser | `publishing`, public API, public page, settings card | Large |
 | 2 | Add a booru by link; search, view and import from it in the web app | `saved_boorus`, relay, NekoBooru adapter, "My boorus" | Large |
@@ -185,6 +218,11 @@ room for the second.
 
 ### Tests that must exist
 
+Stages B and C: an account sees the server library without being named, and stops
+seeing it when it is switched off; someone who may not add is refused by upload,
+import, edit and delete; a contributor cannot change another's post, nor their own
+once they may no longer add; choosing the server library shows nobody any other
+library.
 Stage 1: an unpublished post cannot be reached by search, suggestion, id, file
 address or count; `OR`, `fav:` and `pool:` do not widen the result; no field
 beyond the list in 4.2 is sent; turning it off closes every address at once.
@@ -198,7 +236,7 @@ next request; a grant for the published part does not reach the rest.
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Is a booru one account's library, or may a server also have one for everybody? | One account's |
+| 1 | Is a booru one account's library, or may a server also have one for everybody? | **Answered 2026-12-22:** always one library; one of them can be the server library |
 | 2 | May an invite open the whole library, or only the published part? | The owner picks for each invite |
 | 3 | May visitors download originals? | Yes, if the owner ticks it |
 | 4 | Published originals: remove EXIF data, or offer only smaller copies? | Remove it |
