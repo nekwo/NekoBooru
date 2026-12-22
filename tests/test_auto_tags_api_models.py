@@ -392,6 +392,19 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         with patch.object(auto_tagger.local_models.downloads, "_download_job", stopping):
             self.assertEqual(self.client.delete("/api/auto-tags/models/ocr").status_code, 409)
 
+        # Or when a download starts while the delete waits for the GPU.
+        class FakeTagger:
+            providers = ()
+
+            def unload(self):
+                auto_tagger.local_models.downloads._download_job = stopping
+
+        with patch.object(auto_tagger.local_models.downloads, "_download_job", None), \
+             patch.object(auto_tagger.loading, "tagger_for_model", lambda mid: FakeTagger()), \
+             patch.object(auto_tagger.loading.shutil, "rmtree") as deleted:
+            self.assertEqual(self.client.delete("/api/auto-tags/models/ocr").status_code, 409)
+        deleted.assert_not_called()
+
     def test_a_model_can_be_loaded_and_unloaded(self):
         from app.ai import auto_tagger
 

@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from importlib.util import find_spec
 
 from ... import runtime_installer
@@ -132,9 +133,13 @@ def _active_model_id() -> str | None:
     return _download_context.get("model_id")
 
 
-def is_downloading() -> bool:
+@contextmanager
+def no_download_running():
+    """Keep downloads from starting inside the block; RuntimeError when one is running."""
     with _download_lock:
-        return bool(_download_job) and _download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES
+        if _download_job and _download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES:
+            raise RuntimeError("Wait for the active model download to finish before deleting model files")
+        yield
 
 
 def current_download_job() -> dict | None:

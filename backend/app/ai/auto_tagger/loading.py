@@ -15,10 +15,10 @@ from .core import AutoTagOptions, SUPPORTED_IMAGE_EXTS, SUPPORTED_VIDEO_EXTS
 from .local_models import (
     current_download_job,
     gpu_work_lock,
-    is_downloading,
     llama_cpp_importable,
     model_cache_paths,
     model_cache_status,
+    no_download_running,
     onnx_runtime_info,
     qwen_gguf_dir,
     repo_cache_path,
@@ -174,32 +174,34 @@ def unload_model(model_id: str) -> dict:
 def delete_model_cache(model_id: str) -> dict:
     if model_id not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model: {model_id}")
-    if is_downloading():
-        raise RuntimeError("Wait for the active model download to finish before deleting model files")
-
+    with no_download_running():
+        pass  # refuse at once, rather than after waiting for the GPU
     # As in unload_model: the weights may be in use.
     with gpu_work_lock:
         was_loaded = bool(tagger_for_model(model_id).unload())
+    # That wait can be long, and a download may have started meanwhile.
+    with no_download_running():
+        cache_path, deleted_paths = _delete_model_files(model_id)
+    return {
+        "modelId": model_id,
+        "model": MODEL_REGISTRY[model_id]["name"],
+        "deleted": bool(deleted_paths),
+        "unloaded": was_loaded,
+        "cachePath": cache_path,
+        "deletedPaths": deleted_paths,
+        "models": model_statuses(),
+    }
+
+
+def _delete_model_files(model_id: str) -> tuple[str, list[str]]:
+    """Where the model was kept, and what was deleted."""
     meta = MODEL_REGISTRY[model_id]
     if meta.get("storage") == "local_files":
-        cache_path = qwen_gguf_dir(model_id)
-        deleted_paths = []
-        if cache_path.exists():
-            shutil.rmtree(cache_path)
-            deleted_paths.append(str(cache_path))
-        return {
-            "modelId": model_id,
-            "model": meta["name"],
-            "deleted": bool(deleted_paths),
-            "unloaded": was_loaded,
-            "cachePath": str(cache_path),
-            "deletedPaths": deleted_paths,
-            "models": model_statuses(),
-        }
-
-    repo_id = str(meta["repoId"])
-    cache_paths = model_cache_paths(repo_id)
-
+        cache_paths = [qwen_gguf_dir(model_id)]
+        usual = str(cache_paths[0])
+    else:
+        cache_paths = model_cache_paths(str(meta["repoId"]))
+        usual = str(repo_cache_path(str(meta["repoId"])).resolve())
     deleted_paths = []
     for cache_path in cache_paths:
         if not cache_path.exists():
@@ -209,16 +211,7 @@ def delete_model_cache(model_id: str) -> dict:
         else:
             cache_path.unlink()
         deleted_paths.append(str(cache_path))
-
-    return {
-        "modelId": model_id,
-        "model": meta["name"],
-        "deleted": bool(deleted_paths),
-        "unloaded": was_loaded,
-        "cachePath": deleted_paths[0] if deleted_paths else str(repo_cache_path(repo_id).resolve()),
-        "deletedPaths": deleted_paths,
-        "models": model_statuses(),
-    }
+    return deleted_paths[0] if deleted_paths else usual, deleted_paths
 
 
 def _new_load_job(model_id: str, *, status: str, progress: int, message: str) -> dict:

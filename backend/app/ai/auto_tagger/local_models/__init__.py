@@ -11,7 +11,7 @@ from .downloads import (
     cancel_model_download,
     current_download_job,
     download_all_model_ids,
-    is_downloading,
+    no_download_running,
     start_model_download,
 )
 from .runtime import (
@@ -41,10 +41,10 @@ __all__ = [
     "gpu_work_lock",
     "hf_cache_dir",
     "is_cuda_context_fatal",
-    "is_downloading",
     "llama_cpp_importable",
     "model_cache_paths",
     "model_cache_status",
+    "no_download_running",
     "onnx_runtime_info",
     "prepare_llama_cpp_runtime",
     "qwen_device_map",
