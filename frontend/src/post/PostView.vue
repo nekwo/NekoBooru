@@ -47,10 +47,14 @@
           <button class="btn btn-secondary" @click="openPoolModal">
             Add to Pool
           </button>
+          <button v-if="canMove" class="btn btn-secondary" :disabled="moving" @click="movePost">
+            {{ moving ? 'Moving...' : 'Move to server library' }}
+          </button>
           <button class="btn btn-danger" @click="deletePost">
             Delete
           </button>
         </template>
+        <p v-if="moveResult" class="post-action-note" :role="moveResult.success ? 'status' : 'alert'">{{ moveResult.text }}</p>
       </div>
 
       <!-- Per-post tools, one tab each, below the post actions. -->
@@ -118,6 +122,7 @@ import {
 import PostToolsSection from './PostToolsSection.vue'
 import { PostOptimizeDialogs, usePostPageOptimize } from './optimize'
 import PostTagEditorModal from './PostTagEditorModal.vue'
+import { usePostMove } from './usePostMove.js'
 import { usePostNeighbors } from './usePostNeighbors.js'
 import { usePostPageLayout } from './usePostPageLayout.js'
 import { usePostPageSearch } from './usePostPageSearch.js'
@@ -163,6 +168,8 @@ const {
   stopAutoLoadPolling,
   stopAutoTagTimer,
 } = autoTag
+
+const { canMove, moving, moveResult, movePost } = usePostMove({ post, loadPost })
 
 const search = usePostPageSearch({ post, route, mediaType, mediaViewer })
 const { resetSearch, refreshExtensionAvailable } = search
@@ -408,6 +415,12 @@ function handleClose() {
 .edit-tags-btn {
   margin-top: 0.75rem;
   width: 100%;
+}
+
+.post-action-note {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
 }
 
 .pool-select {

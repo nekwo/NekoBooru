@@ -38,6 +38,8 @@
     <OrganizeCard
       :selected-count="changeableIds.length"
       :busy="busy"
+      :can-move="uploadLibrary.canMoveThere"
+      @move="edits.moveSelectedToServerLibrary"
       @add-to-pool="edits.openPoolModal"
       @delete="edits.deleteSelected"
     />
@@ -51,6 +53,7 @@
 <script setup>
 import { onMounted } from 'vue'
 import { mayDo } from '../account'
+import { useUploadLibraryStore } from '../posts'
 import { ImportCard } from './booru'
 import {
   AddToPoolModal,
@@ -97,6 +100,7 @@ const {
 } = props.selection
 const { busy, batchAutoJob, batchOperation, cancelBatchAutoTag } = props.operations
 
+const uploadLibrary = useUploadLibraryStore()
 const { batchDock, batchPanelStyle, setBatchDock, startBatchResize } = useBatchDock()
 
 const ai = useBatchAiTagging({ selection: librarySelection, operations: props.operations })

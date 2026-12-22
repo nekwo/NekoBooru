@@ -1,7 +1,8 @@
 import { ref, computed } from 'vue'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
-import { sameLibrary, usePostsStore } from '../../posts'
+import { useAuthStore } from '../../account'
+import { moveQuestion, moveToServerLibrary, sameLibrary, usePostsStore } from '../../posts'
 
 // Direct edits to the selected library posts: bulk tag/rating changes,
 // adding to a pool, and soft-delete.
@@ -200,6 +201,29 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     }
   }
 
+  // --- Move to the server library ---
+  async function moveSelectedToServerLibrary() {
+    if (!selectedIds.value.length || busy.value) return
+    const count = selectedIds.value.length
+    if (!confirm(moveQuestion(count) + leftOutNote())) return
+    busy.value = true
+    try {
+      beginBatchOperation('Moving posts to the server library', `Moving ${count} post(s).`, count)
+      const { movedIds, text } = await moveToServerLibrary([...selectedIds.value])
+      const server = useAuthStore().user?.serverLibrary?.name
+      for (const id of movedIds) updateLocalPost(id, { sharedBy: server, inServerLibrary: true, addedBy: useAuthStore().user.username })
+      if (movedIds.length) completeBatchOperation(text, movedIds.length)
+      else failBatchOperation(text)
+      showMessage(text, movedIds.length ? 'success' : 'error')
+      if (!selectMode.value) await fetchPosts()
+    } catch (e) {
+      failBatchOperation(e.message)
+      showMessage(`Not moved: ${e.message}`, 'error')
+    } finally {
+      busy.value = false
+    }
+  }
+
   // --- Delete ---
   async function deleteSelected() {
     if (!selectedIds.value.length || busy.value) return
@@ -241,6 +265,7 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     canConfirmPool,
     openPoolModal,
     confirmAddToPool,
+    moveSelectedToServerLibrary,
     deleteSelected,
   }
 }

@@ -223,6 +223,22 @@ describe('HomeView batch panel', () => {
     expect(wrapper.get('.batch-status').text()).toContain('Deleted 2 selected post(s). 1 shared post is left as it is.')
   })
 
+  it('moves your own posts to the server library, and says what stayed and why', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { api } = await import('../api')
+    api.movePostsToServerLibrary = vi.fn(async () => ({ moved: 2, skipped: [{ postId: 2, reason: 'already_there' }] }))
+    const wrapper = await mountHome({ serverLibrary: { name: 'gallery', mayAdd: true, mustAdd: false } })
+    await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
+    for (const card of wrapper.findAll('.post-card')) await card.trigger('click')
+    await wrapper.findAll('.batch-panel button').find((b) => b.text() === 'Move to server library').trigger('click')
+    await flushPromises()
+    expect(confirm.mock.lastCall[0]).toContain('Everyone on this server will see them')
+    expect(api.movePostsToServerLibrary).toHaveBeenCalledWith([1, 2, 3])
+    expect(wrapper.get('.batch-status').text()).toContain('2 posts moved to the server library. 1 post not moved: already there.')
+    expect(wrapper.findAll('.post-card').map((card) => card.text().includes('Server library'))).toEqual([true, false, true])
+  })
+
   it('deletes the selection from the header after confirming', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { api } = await import('../api')

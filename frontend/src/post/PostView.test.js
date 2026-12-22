@@ -134,6 +134,24 @@ describe('PostView', () => {
     expect(wrapper.find('.edit-tags-btn').exists()).toBe(true)
   })
 
+  it('moves your own post to the server library, for who may add to it', async () => {
+    const { api } = await import('../api')
+    const wrapper = await mountPost()
+    const move = () => wrapper.findAll('.actions button').find((b) => b.text() === 'Move to server library')
+    expect(move()).toBeUndefined()
+    useAuthStore().user = { id: 1, username: 'neko', serverLibrary: { name: 'gallery', mayAdd: true, mustAdd: false } }
+    await flushPromises()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    api.movePostsToServerLibrary = vi.fn(async () => ({ moved: 1, skipped: [] }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, sharedBy: 'gallery', canEdit: true, inServerLibrary: true, addedBy: 'neko' }))
+    await move().trigger('click')
+    await flushPromises()
+    expect(api.movePostsToServerLibrary).toHaveBeenCalledWith([7])
+    expect(wrapper.get('.post-info-owner').text()).toBe('Server library, added by you')
+    expect(wrapper.get('.actions [role="status"]').text()).toBe('1 post moved to the server library.')
+    expect(move()).toBeUndefined()
+  })
+
   it('offers no AI tagging to an account that may not use it', async () => {
     const wrapper = await mountPost()
     useAuthStore().user = { id: 1, username: 'neko', may: { useAi: false } }

@@ -30,6 +30,11 @@ export const useUploadLibraryStore = defineStore('uploadLibrary', () => {
       localStorage.setItem(REMEMBERED, wanted.value)
     },
   })
+  // Whether your own posts can be moved over there.
+  const canMoveThere = computed(() => {
+    const server = auth.user?.serverLibrary
+    return Boolean(server) && server.name !== auth.user.username && (server.mayAdd === true || server.mustAdd === true)
+  })
   const choices = [MINE, SERVER].map((value) => ({ value, label: LABELS[value] }))
 
   // The server refused something this page still offered: ask what holds now.
@@ -43,5 +48,5 @@ export const useUploadLibraryStore = defineStore('uploadLibrary', () => {
   }
   window.addEventListener('neko:rights-changed', askAgain)
 
-  return { offered, isPublic, library, choice, choices }
+  return { offered, isPublic, library, choice, choices, canMoveThere }
 })
