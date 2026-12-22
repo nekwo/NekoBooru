@@ -96,6 +96,19 @@ def remove_upload_token(token: str):
         _owner_file(token).unlink(missing_ok=True)
 
 
+def remove_uploads_of(owner_id: int) -> None:
+    """Delete what this account uploaded and did not make a post of."""
+    for record in Path(settings.uploads_dir).glob(f"*{_OWNER_SUFFIX}"):
+        try:
+            if record.read_text(encoding="ascii") != str(owner_id):
+                continue
+            upload_tokens.pop(record.stem, None)
+            for path in record.parent.glob(f"{record.stem}.*"):
+                path.unlink(missing_ok=True)
+        except (OSError, ValueError):  # being read; it goes with the abandoned ones
+            continue
+
+
 def remove_abandoned_uploads() -> int:
     """Delete uploads nobody turned into a post for ABANDONED_AFTER_SECONDS; returns how many went."""
     uploads_dir = Path(settings.uploads_dir)

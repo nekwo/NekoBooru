@@ -14,6 +14,7 @@ from .pending_uploads import (
     own_upload_path,
     remove_abandoned_uploads,
     remove_upload_token,
+    remove_uploads_of,
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
@@ -66,6 +67,7 @@ __all__ = [
     "preview_decodes",
     "remove_abandoned_uploads",
     "remove_upload_token",
+    "remove_uploads_of",
     "run_media_tool",
     "small_file_response",
     "stop_media_tools",

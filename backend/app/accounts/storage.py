@@ -9,6 +9,15 @@ from ..core import async_session
 from ..models import Post, User
 
 
+class AccountLeaving(HTTPException):
+    def __init__(self):
+        message = "This account is being deleted."
+        super().__init__(status_code=403, detail={"code": "not_allowed", "message": message})
+
+    def __str__(self) -> str:
+        return self.detail["message"]
+
+
 class StorageLimitReached(HTTPException):
     def __init__(self, limit: int):
         super().__init__(
@@ -49,9 +58,11 @@ async def require_storage(db: AsyncSession, user_id: int, needed: int = 0) -> No
 
     Asked early this only saves work. What counts is asking again once the post is
     written but not committed: nobody else can write then, so two uploads at once
-    cannot both take the last room.
+    cannot both take the last room. An account that is being deleted gets nothing new.
     """
-    limit = await db.scalar(select(User.storage_limit).where(User.id == user_id))
+    limit, leaving_at = (await db.execute(select(User.storage_limit, User.leaving_at).where(User.id == user_id))).one()
+    if leaving_at is not None:
+        raise AccountLeaving
     if limit is not None and await storage_used(db, user_id) + needed > limit:
         raise StorageLimitReached(limit)
 

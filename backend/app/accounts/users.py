@@ -23,15 +23,16 @@ from .passwords import hash_new_password
 from .usernames import UsernameTaken, clean_username, refuse_taken
 
 # Whose something is. Empty only in a database from before there were accounts.
-_OWNER_COLUMNS = (
-    Post.owner_id,
-    Pool.owner_id,
+# What names another of these comes before it, so that they can be deleted in this order.
+OWNER_COLUMNS = (
     UploadJob.owner_id,
     AutoTagJob.owner_id,
     Favorite.user_id,
+    Pool.owner_id,
+    Post.owner_id,
+    TagAlias.owner_id,
     Tag.owner_id,
     TagCategory.owner_id,
-    TagAlias.owner_id,
     SyncLog.user_id,
 )
 
@@ -46,7 +47,7 @@ async def add_first_admin(db: AsyncSession, username: str, password: str) -> Use
     db.add(admin)
     await db.flush()
     # Before the default categories, or the old ones would come as a second set.
-    for column in _OWNER_COLUMNS:
+    for column in OWNER_COLUMNS:
         await db.execute(update(column.class_).where(column.is_(None)).values({column: admin.id}))
     await ensure_default_categories(db, admin.id)
     return admin

@@ -16,6 +16,7 @@ from .auto_tagger import (
     options_for_request,
     promote_safety,
 )
+from .jobs import end_jobs_of
 from .post_tagging import apply_post, preview_post, tag_media_async
 from .runtime_installer import ai_venv_python, installed_receipt
 from .similar_tags import merge_similar_post_tags
@@ -27,6 +28,7 @@ __all__ = [
     "ai_venv_python",
     "apply_post",
     "delete_post_analysis",
+    "end_jobs_of",
     "installed_receipt",
     "list_post_analysis",
     "load_options",

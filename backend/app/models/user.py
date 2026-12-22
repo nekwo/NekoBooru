@@ -11,8 +11,7 @@ class User(Base):
     username = Column(String(64), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     is_admin = Column(Boolean, nullable=False, default=False)
-    # Deactivated rather than deleted so an account can be locked out without
-    # orphaning (or requiring reassignment of) the library it owns.
+    # Locked out, the library untouched.
     is_active = Column(Boolean, nullable=False, default=True)
     # What the account may do (accounts/permissions.py); an admin sets them.
     can_browse_boorus = Column(Boolean, nullable=False, default=True, server_default="1")
@@ -21,6 +20,8 @@ class User(Base):
     can_add_to_server_library = Column(Boolean, nullable=False, default=False, server_default="0")
     # Bytes the files of the posts it added may take; NULL: as much as there is.
     storage_limit = Column(BigInteger, nullable=True)
+    # Set once the account is being deleted; its row goes last (accounts/leaving.py).
+    leaving_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

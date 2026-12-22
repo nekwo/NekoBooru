@@ -190,7 +190,7 @@ def _for_admins(user: User, storage_used: int) -> dict:
 
 @router.get("/users")
 async def list_users(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).order_by(User.username))
+    result = await db.execute(select(User).where(User.leaving_at.is_(None)).order_by(User.username))
     used = await storage_used_by_all(db)
     return [_for_admins(user, used.get(user.id, 0)) for user in result.scalars().all()]
 
@@ -215,7 +215,7 @@ async def update_user(
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == user_id, User.leaving_at.is_(None)))
     user = result.scalars().first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")

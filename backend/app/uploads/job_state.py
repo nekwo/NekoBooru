@@ -316,6 +316,24 @@ async def delete_job(job_id: str) -> None:
     await _broadcast(job_id)
 
 
+async def end_jobs_of(owner_id: int) -> None:
+    """Stop an account's jobs and remove their files; the rows go with the account."""
+    async with async_session() as session:
+        job_ids = list((await session.execute(select(UploadJob.id).where(UploadJob.owner_id == owner_id))).scalars())
+    running = [_tasks[job_id] for job_id in job_ids if job_id in _tasks]
+    for job_id in job_ids:
+        if job_id in _cancel_events:
+            _cancel_events[job_id].set()
+    if running:
+        # Most see the event soon; one that waits for its turn or a slow site is not waited for.
+        _, slow = await asyncio.wait(running, timeout=10)
+        for task in slow:
+            task.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+    for job_id in job_ids:
+        await asyncio.to_thread(shutil.rmtree, settings.cache_dir / "upload-jobs" / job_id, ignore_errors=True)
+
+
 async def stop_active_jobs() -> None:
     """End the running jobs because the server is stopping.
 

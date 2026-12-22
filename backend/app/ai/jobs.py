@@ -468,6 +468,16 @@ async def cancel_job(job_id: int) -> dict:
         return job.to_dict()
 
 
+async def end_jobs_of(owner_id: int) -> None:
+    """Cancel the account's job, and wait until it has let go of the post it was at."""
+    cancelled = set()
+    while _has_unfinished_job(owner_id):
+        for job_id in {job.job_id for job in _live_jobs() if job.owner_id == owner_id} - cancelled:
+            await cancel_job(job_id)
+            cancelled.add(job_id)
+        await asyncio.sleep(0.1)
+
+
 async def job_suggestions(job_id: int, *, page: int, limit: int) -> list[dict]:
     async with async_session() as db:
         result = await db.execute(
