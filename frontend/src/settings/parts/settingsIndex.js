@@ -19,7 +19,7 @@ export const SETTINGS_GROUPS = [
   {
     id: 'account',
     title: 'Account',
-    hint: 'Sharing and access tokens',
+    hint: 'Password, sharing, access tokens',
     sections: [
       {
         id: 'sharing',
@@ -30,8 +30,14 @@ export const SETTINGS_GROUPS = [
           {
             id: 'signed-in',
             title: 'Signed in as',
-            description: 'Passwords are set by an admin on the Users page.',
-            words: 'password username login log in profile change reset user role admin',
+            description: 'If you forget your password, an admin can set a new one on the Users page.',
+            words: 'username login log in profile reset user role admin forgotten',
+          },
+          {
+            id: 'change-password',
+            title: 'Change password',
+            description: 'This signs you out everywhere else, also in the browser extension and the phone app. You stay signed in here.',
+            words: 'new current old secret security sign out log out devices sessions',
           },
           {
             id: 'share-library',

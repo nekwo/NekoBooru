@@ -29,6 +29,14 @@ export const authApi = {
     return request('/auth/me')
   },
 
+  // Signs the account out everywhere but here.
+  async changePassword(current, next) {
+    return request('/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ current, new: next }),
+    })
+  },
+
   async getUsers() {
     return request('/auth/users')
   },

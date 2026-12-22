@@ -8,6 +8,8 @@
       </p>
     </SettingItem>
 
+    <SettingsPassword :account="account" />
+
     <SettingItem id="share-library" kind="group">
       <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
       <p v-else-if="!directoryUsernames.length" class="settings-note">
@@ -76,6 +78,7 @@
 <script setup>
 import { computed } from 'vue'
 import { SettingItem, SettingsSaveRow, SettingsSection } from './parts'
+import SettingsPassword from './SettingsPassword.vue'
 import { useAuthStore } from '../account'
 
 const props = defineProps({

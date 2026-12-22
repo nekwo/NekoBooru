@@ -53,6 +53,10 @@ export function useSettingsAccount() {
     }
   }
 
+  async function loadApiTokens() {
+    apiTokens.value = await api.getApiTokens()
+  }
+
   async function createToken() {
     if (!newTokenLabel.value.trim()) return
     tokenCreating.value = true
@@ -61,7 +65,7 @@ export function useSettingsAccount() {
       const created = await api.createApiToken(newTokenLabel.value.trim())
       newRawToken.value = created.token
       newTokenLabel.value = ''
-      apiTokens.value = await api.getApiTokens()
+      await loadApiTokens()
     } catch (err) {
       tokenStatus.value = failed('Could not create the token', err)
     } finally {
@@ -74,7 +78,7 @@ export function useSettingsAccount() {
     tokenStatus.value = null
     try {
       await api.deleteApiToken(token.id)
-      apiTokens.value = await api.getApiTokens()
+      await loadApiTokens()
       tokenStatus.value = { show: true, success: true, message: `"${token.label}" revoked.` }
     } catch (err) {
       tokenStatus.value = failed('Could not revoke the token', err)
@@ -103,6 +107,7 @@ export function useSettingsAccount() {
     newRawToken,
     tokenCreating,
     loadAccountSharing,
+    loadApiTokens,
     saveShares,
     createToken,
     revokeToken,

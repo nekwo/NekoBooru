@@ -107,6 +107,38 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'share-library').text()).not.toContain('no other accounts')
   })
 
+  it('changes your own password, and says why when it is refused', async () => {
+    api.getAuthStatus = vi.fn(async () => ({ hasUsers: true, minPasswordLength: 10 }))
+    api.changePassword = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('Too many attempts.'), { status: 429, retryAfterMs: 30000 }))
+      .mockRejectedValueOnce(Object.assign(new Error('That is not your current password.'), { status: 403 }))
+      .mockResolvedValue({ ok: true })
+    const wrapper = await mountSettings({ isAdmin: false })
+    const row = setting(wrapper, 'change-password')
+    const change = async (current, next, again = next) => {
+      for (const [id, value] of [['current', current], ['new', next], ['repeated', again]]) await row.get(`#${id}-password`).setValue(value)
+      await row.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await change('old secret', 'too short')
+    expect(row.text()).toContain('Use at least 10 characters.')
+    await change('old secret', 'a longer one', 'a longer two')
+    expect(row.text()).toContain('The two new passwords are not the same.')
+    expect(api.changePassword).not.toHaveBeenCalled()
+
+    await change('old secret', 'a longer one')
+    expect(row.get('[role="alert"]').text()).toContain('Too many attempts. Try again in 30 seconds.')
+    await change('wrong', 'a longer one')
+    expect(row.get('[role="alert"]').text()).toContain('That is not your current password.')
+    api.getApiTokens.mockResolvedValueOnce([])
+    await change('old secret', 'a longer one')
+    expect(api.changePassword).toHaveBeenLastCalledWith('old secret', 'a longer one')
+    expect(row.get('[role="status"]').text()).toContain('Password changed. You are signed out everywhere else.')
+    expect(row.get('#current-password').element.value).toBe('')
+    // The tokens ended with the old password.
+    expect(setting(wrapper, 'api-tokens').text()).not.toContain('Browser Extension')
+  })
+
   it('leaves out what only an admin can change, but keeps tagging your own library', async () => {
     const { api } = await import('../api')
     api.updateAutoTagSettings = vi.fn()
