@@ -3,7 +3,7 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select, func, case
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,56 +21,9 @@ from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
 from .lookup import alias_named, category_named, tag_named
+from .search import autocomplete_match, name_contains
 
 router = APIRouter(prefix="/api", tags=["tags"])
-
-
-def _escape_like(value: str) -> str:
-    """Escape user text for SQL LIKE patterns that use backslash escaping."""
-    return (
-        str(value or "")
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-
-
-def _tag_name_search_condition(q: str):
-    normalized = normalize_tag(q)
-    if not normalized:
-        return None
-    pattern = _escape_like(normalized)
-    name = func.lower(Tag.name)
-    return name.like(f"%{pattern}%", escape="\\")
-
-
-def _tag_name_autocomplete_condition(q: str, name_parts: bool = False):
-    normalized = normalize_tag(q)
-    if not normalized:
-        return None, None
-
-    pattern = _escape_like(normalized)
-    name = func.lower(Tag.name)
-    # SQLite's LIKE already ignores ASCII case and its lower() only folds
-    # ASCII, so LIKE on the raw column matches exactly what lower(name) LIKE
-    # did - minus a lower() call per tag per pattern on every keystroke.
-    if name_parts:
-        match_condition = Tag.name.like(f"%{pattern}%", escape="\\")
-    else:
-        # Prefix match, or the term as a whole "_"-separated segment
-        # (equal / "_term" suffix / "_term_" infix) in one instr().
-        match_condition = Tag.name.like(f"{pattern}%", escape="\\") | (
-            func.instr("_" + name + "_", f"_{normalized}_") > 0
-        )
-    rank = case(
-        (name == normalized, 0),
-        (name.like(f"{pattern}\\_%", escape="\\"), 1),
-        (name.like(f"%\\_{pattern}", escape="\\"), 2),
-        (name.like(f"%\\_{pattern}\\_%", escape="\\"), 3),
-        (name.like(f"{pattern}%", escape="\\"), 4),
-        else_=5,
-    )
-    return match_condition, rank
 
 
 def _stored_name(raw: str) -> tuple[str, str | None]:
@@ -142,7 +95,7 @@ async def list_tags(
 
     # Apply search filter
     if q:
-        condition = _tag_name_search_condition(q)
+        condition = name_contains(q)
         if condition is not None:
             stmt = stmt.where(condition)
         else:
@@ -151,7 +104,7 @@ async def list_tags(
     # Get total count
     count_stmt = select(func.count(Tag.id)).where(Tag.owner_id.in_(owner_ids))
     if q:
-        condition = _tag_name_search_condition(q)
+        condition = name_contains(q)
         if condition is not None:
             count_stmt = count_stmt.where(condition)
         else:
@@ -205,7 +158,7 @@ async def autocomplete_tags(
     or with ``forceRemote``, for a field whose whole purpose is finding the
     booru's name for a tag (the Tags page's "Alias of...").
     """
-    match_condition, rank = _tag_name_autocomplete_condition(q, name_parts=name_parts)
+    match_condition, rank = autocomplete_match(q, name_parts=name_parts)
     if match_condition is None:
         return []
 
