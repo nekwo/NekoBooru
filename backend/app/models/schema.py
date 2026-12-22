@@ -52,6 +52,8 @@ def _migrate(conn) -> None:
     _add_column(conn, "posts", "phash", "VARCHAR(16)", index=True)
     # Booru-style file id; content_md5.backfill_md5s() fills existing rows.
     _add_column(conn, "posts", "md5", "VARCHAR(32)", index=True)
+    # Part of the thumbnail's address, so browsers fetch one that was made again.
+    _add_column(conn, "posts", "thumb_version", "INTEGER DEFAULT 0")
     _give_uuids(conn)
 
     # Multi-user: ownership columns. Nullable at the DB level - NULL means

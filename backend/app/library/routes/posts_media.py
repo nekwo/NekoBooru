@@ -21,11 +21,9 @@ from ..stored_files import gif_copy
 router = APIRouter()
 
 
-# A file's name is its own SHA-256, so what an address answers never changes.
-_ORIGINAL_CACHE = "private, max-age=31536000, immutable"
-# Its thumbnail can be made again (upright_sizes.py), so that one is checked again now and then:
-# a day without asking, then shown from the cache while the browser asks.
-_THUMBNAIL_CACHE = "private, max-age=86400, stale-while-revalidate=2592000"
+# What an address answers never changes: a file's name is its own SHA-256, and a
+# thumbnail made again gets a new address (Post.thumb_url).
+_KEEP_FOR_GOOD = "private, max-age=31536000, immutable"
 
 
 def _media_post(filename: str, current_user: User, db: Session) -> Post:
@@ -75,7 +73,7 @@ async def serve_post_media(
             raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
         return FileResponse(gif, media_type="image/gif", filename=gif.name)
 
-    headers = {"etag": f'"{post.sha256}"', "cache-control": _ORIGINAL_CACHE}
+    headers = {"etag": f'"{post.sha256}"', "cache-control": _KEEP_FOR_GOOD}
     if has_copy(request.headers.get("if-none-match"), headers["etag"]):
         return Response(status_code=304, headers=headers)
     return FileResponse(file_path, media_type=content_type(ext), headers=headers)
@@ -96,7 +94,7 @@ async def serve_thumbnail(
             response = small_file_response(
                 settings.thumbs_dir / post.thumb_path,
                 "image/jpeg",
-                _THUMBNAIL_CACHE,
+                _KEEP_FOR_GOOD,
                 request.headers.get("if-none-match"),
             )
         if response is None:

@@ -7,8 +7,11 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from sqlalchemy.orm.attributes import flag_modified
+
 from ..core import calculate_md5, calculate_sha256, settings
 from ..media import convert_video_to_gif, create_thumbnail, get_media_info, move_to_storage
+from ..models import Post
 from .similarity import phash_for_media
 
 logger = logging.getLogger(__name__)
@@ -56,6 +59,22 @@ def place_file(source: Path, thumb: Path, facts: FileFacts) -> None:
     move_to_storage(source, facts.sha256, facts.extension)
     if thumb.exists():
         thumb.replace(_thumb_path(facts.sha256))
+
+
+def replace_thumbnail(post: Post, thumb: Path) -> None:
+    """Put a thumbnail made again in place of the post's own; ``thumb`` is used up.
+
+    Browsers keep a thumbnail for good, so another picture needs another
+    address. The caller commits.
+    """
+    stored = settings.thumbs_dir / post.thumb_path
+    if stored.exists() and stored.read_bytes() == thumb.read_bytes():
+        thumb.unlink()
+        return
+    thumb.replace(stored)
+    post.thumb_version = (post.thumb_version or 0) + 1
+    # Sync clients hear of the new address, but nobody edited the post: keep its date.
+    flag_modified(post, "updated_at")
 
 
 async def gif_copy(video: Path, sha256: str) -> Path | None:

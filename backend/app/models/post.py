@@ -80,6 +80,8 @@ class Post(Base):
     # so a search result on one booru is matched to a copy imported from
     # another. Null = not yet computed; "" = file unreadable.
     md5 = Column(String(32), nullable=True, index=True)
+    # How often the thumbnail was made again (see stored_files.replace_thumbnail). Null = never.
+    thumb_version = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     # Soft-delete marker so deletions can propagate through sync (tombstone).
@@ -105,6 +107,12 @@ class Post(Base):
     def thumb_path(self):
         """Path to the thumbnail."""
         return f"{self.sha256[:2]}/{self.sha256}.jpg"
+
+    @property
+    def thumb_url(self):
+        """The thumbnail's address, a new one each time it is made again: browsers never ask twice."""
+        version = f"?v={self.thumb_version}" if self.thumb_version else ""
+        return f"/api/media/thumbs/{self.thumb_path}{version}"
 
     def to_dict(
         self,
@@ -144,5 +152,5 @@ class Post(Base):
             "tagDetails": tag_details,
             "isFavorited": is_favorited,
             "contentUrl": f"/api/media/posts/{self.content_path}",
-            "thumbUrl": f"/api/media/thumbs/{self.thumb_path}",
+            "thumbUrl": self.thumb_url,
         }

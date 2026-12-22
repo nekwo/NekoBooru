@@ -1,12 +1,18 @@
 """Reading a library over the API: who may see, count and change what."""
 import asyncio
+import contextlib
 import hashlib
+import io
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import auto_tag_support as support
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # regenerate_video_thumbnails.py
 
 
 class LibraryReadingTests(support.AutoTagApiTestCase):
@@ -282,14 +288,27 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self.assertEqual(self.client.get(climbing).status_code, 404, kind)
 
     def test_a_thumbnail_made_again_replaces_the_browsers_copy(self):
+        import regenerate_video_thumbnails as script
+
         from app.core import settings
 
-        url = self._upload_image_post()["thumbUrl"]
-        kept = {"If-None-Match": self.client.get(url).headers["etag"]}
-        thumbnail = settings.thumbs_dir / url.removeprefix("/api/media/thumbs/")
-        thumbnail.write_bytes(thumbnail.read_bytes() + b"made again")
-        again = self.client.get(url, headers=kept)
-        self.assertEqual((again.status_code, again.content), (200, thumbnail.read_bytes()))
+        post = self._upload_image_post()
+        picture = self.client.get(post["thumbUrl"]).content
+        # As an older version made it.
+        (settings.thumbs_dir / post["thumbUrl"].removeprefix("/api/media/thumbs/")).write_bytes(b"another picture")
+        before = self.client.get(post["thumbUrl"])
+        self.assertEqual((before.content, "immutable" in before.headers["cache-control"]), (b"another picture", True))
+        cursor = self.client.get("/api/sync/changes").json()["cursor"]
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            asyncio.run(script.regenerate_thumbnails(force=True, media_type="image"))
+        remade = self.client.get(f"/api/posts/{post['id']}").json()
+        self.assertNotEqual(remade["thumbUrl"], post["thumbUrl"])
+        self.assertEqual({**remade, "thumbUrl": None}, {**post, "thumbUrl": None})  # its date too
+        self.assertEqual(self.client.get(remade["thumbUrl"]).content, picture)
+        # Phones hear of it, and only of the post whose picture changed.
+        changes = self.client.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
+        self.assertEqual([change["data"]["thumbUrl"] for change in changes], [remade["thumbUrl"]])
 
     def test_a_request_is_answered_while_something_else_writes(self):
         import sqlite3

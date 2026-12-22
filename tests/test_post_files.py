@@ -215,8 +215,10 @@ class PostFileTests(support.AutoTagApiTestCase):
         Image.new("RGB", (300, 150), (0, 200, 0)).save(thumb)
         cursor = self.client.get("/api/sync/changes").json()["cursor"]
         asyncio.run(run_backfill())
-        self.assertEqual(now(), [photo, video])  # their dates too
-        self._assert_shown_upright(photo["thumbUrl"])
+        corrected, _ = now()
+        self.assertNotEqual(corrected["thumbUrl"], photo["thumbUrl"])  # or browsers would show their old copy
+        self.assertEqual(now(), [{**photo, "thumbUrl": corrected["thumbUrl"]}, video])  # their dates too
+        self._assert_shown_upright(corrected["thumbUrl"])
         changes = self.client.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
         self.assertEqual({change["key"] for change in changes}, {photo["sha256"], video["sha256"]})
 

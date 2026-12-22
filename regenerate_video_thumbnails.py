@@ -20,8 +20,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "backend"))
 
 from app.core import async_session, settings
+from app.library.stored_files import replace_thumbnail
 from app.models import Post
 from app.media import check_ffmpeg_available, create_thumbnail
+from app.startup import init_db
 from sqlalchemy import select
 
 VIDEO_EXTS = {".mp4", ".webm"}
@@ -38,6 +40,19 @@ def ext_set_for_type(media_type: str) -> set:
         return IMAGE_EXTS
     # "all"
     return VIDEO_EXTS | GIF_EXTS | IMAGE_EXTS
+
+
+async def store_thumbnail(post: Post, new_thumb: Path) -> bool:
+    async with async_session() as session:
+        current = await session.get(Post, post.id)
+        if current is None or current.sha256 != post.sha256:
+            return False  # deleted, or given another file meanwhile
+        try:
+            replace_thumbnail(current, new_thumb)
+        except OSError:  # e.g. the old thumbnail is being served, on Windows
+            return False
+        await session.commit()
+        return True
 
 
 async def regenerate_thumbnails(force: bool = False, media_type: str = "all"):
@@ -61,6 +76,8 @@ async def regenerate_thumbnails(force: bool = False, media_type: str = "all"):
     print(f"Force mode   : {'yes — overwriting existing thumbnails' if force else 'no — skipping existing thumbnails'}")
     print()
 
+    # The database may be older than this script, and sync clients must hear of new thumbnails.
+    await init_db()
     async with async_session() as session:
         result = await session.execute(
             select(Post).where(Post.extension.in_(target_exts))
@@ -89,7 +106,10 @@ async def regenerate_thumbnails(force: bool = False, media_type: str = "all"):
             skipped += 1
             continue
 
-        success = create_thumbnail(content_path, thumb_path, post.extension)
+        # Beside the old one until it is complete.
+        new_thumb = thumb_path.with_suffix(".again.jpg")
+        success = create_thumbnail(content_path, new_thumb, post.extension) and await store_thumbnail(post, new_thumb)
+        new_thumb.unlink(missing_ok=True)
 
         if success:
             print(f"  [{post.id}] OK    — {post.extension}  {content_path.name}")

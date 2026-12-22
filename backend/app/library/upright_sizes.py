@@ -19,6 +19,7 @@ from ..core import async_session, get_engine, settings
 from ..media import check_ffmpeg_available, create_thumbnail, get_media_info, photo_is_turned
 from ..models import SIZES_UPRIGHT, Post, data_repair_done, mark_data_repair_done
 from .similarity import phash_for_media
+from .stored_files import replace_thumbnail
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,7 @@ async def _apply(correction: Correction) -> bool:
                 return False  # deleted, or given another file meanwhile
             phash = post.phash
             if correction.thumb:
-                correction.thumb.replace(settings.thumbs_dir / post.thumb_path)
+                replace_thumbnail(post, correction.thumb)
                 phash = correction.phash
             if (post.width, post.height, post.phash) != (correction.width, correction.height, phash):
                 post.width, post.height, post.phash = correction.width, correction.height, phash
