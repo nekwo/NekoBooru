@@ -1,0 +1,100 @@
+/* The media picker (browse NekoBooru); loads after shared/base.css. */
+
+.btn-block {
+  width: 100%;
+}
+
+.picker-controls {
+  margin-bottom: 0.75rem;
+}
+
+.picker-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  margin-bottom: 0.6rem;
+}
+
+.tag-input-wrap {
+  position: relative;
+}
+
+.picker-search-row .btn {
+  min-height: 42px;
+  padding-inline: 0.9rem;
+}
+
+.picker-filters {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.picker-filters select {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.picker-intro {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
+}
+
+.picker-grid + .btn-block {
+  margin-top: 0.75rem;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.6rem;
+}
+
+.picker-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-secondary);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.picker-cell:hover {
+  border-color: var(--accent);
+}
+
+.picker-cell:active {
+  transform: translateY(1px);
+}
+
+.picker-cell img,
+.picker-cell video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* A thumbnail that failed to load: keep the tile, drop the broken-image icon. */
+.picker-cell img.picker-thumb-missing {
+  visibility: hidden;
+}
+
+.picker-badge {
+  position: absolute;
+  bottom: 0.35rem;
+  right: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.7rem;
+}
