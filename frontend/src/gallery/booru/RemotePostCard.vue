@@ -59,7 +59,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useThumbFrame, ThumbPreview } from '../../posts'
-import { adapterFor, imageReferrerPolicy, siteById } from '../../boorus'
+import { imageReferrerPolicy, loadAdapter, siteById } from '../../boorus'
 
 // One booru post in the home grid. Same hold/shift/pointer contract as
 // PostCard.vue, but every payload is the post's string key ('danbooru:123')
@@ -105,7 +105,8 @@ watch(() => props.post.key, () => { thumbRefreshed = false })
 
 async function onThumbError() {
   const post = props.post
-  const adapter = adapterFor(post.site)
+  const adapter = await loadAdapter(post.site).catch(() => null)
+  if (props.post !== post) return
   if (!thumbRefreshed && adapter?.thumbExpired?.(post) && typeof adapter.refreshThumb === 'function') {
     thumbRefreshed = true
     let fresh = null

@@ -31,6 +31,13 @@ function mountCard(props = {}) {
   })
 }
 
+// What to do about it is the booru adapter's to say, whose code may still have to load.
+async function failPicture(wrapper) {
+  await wrapper.get('img').trigger('error')
+  await vi.dynamicImportSettled()
+  await flushPromises()
+}
+
 describe('RemotePostCard', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -48,7 +55,7 @@ describe('RemotePostCard', () => {
 
   it('shows a placeholder with the site and id when the preview fails or is missing', async () => {
     const wrapper = mountCard()
-    await wrapper.get('img').trigger('error')
+    await failPicture(wrapper)
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.get('.thumb-placeholder').text()).toContain('Danbooru')
     expect(wrapper.get('.thumb-placeholder').text()).toContain('#123')
@@ -120,16 +127,14 @@ describe('RemotePostCard', () => {
     thumbHooks.thumbExpired.mockReturnValue(true)
     thumbHooks.refreshThumb.mockResolvedValue('https://s.sankakucomplex.com/fresh.jpg?expires=9999999999')
     const wrapper = mountCard({ post: sankaku })
-    await wrapper.get('img').trigger('error')
-    await flushPromises()
+    await failPicture(wrapper)
     expect(thumbHooks.refreshThumb).toHaveBeenCalledTimes(1)
     expect(thumbHooks.refreshThumb.mock.calls[0][0]).toBe(sankaku)
     expect(sankaku.thumbUrl).toBe('https://s.sankakucomplex.com/fresh.jpg?expires=9999999999')
     expect(wrapper.get('img').attributes('src')).toBe(sankaku.thumbUrl)
 
     // The fresh one failing too is final: no second refresh, the placeholder shows.
-    await wrapper.get('img').trigger('error')
-    await flushPromises()
+    await failPicture(wrapper)
     expect(thumbHooks.refreshThumb).toHaveBeenCalledTimes(1)
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.get('.thumb-placeholder').text()).toContain('#AbC')
@@ -140,16 +145,14 @@ describe('RemotePostCard', () => {
     thumbHooks.refreshThumb.mockClear()
     thumbHooks.thumbExpired.mockReturnValue(false)
     const live = mountCard({ post: sankaku() })
-    await live.get('img').trigger('error')
-    await flushPromises()
+    await failPicture(live)
     expect(thumbHooks.refreshThumb).not.toHaveBeenCalled()
     expect(live.find('.thumb-placeholder').exists()).toBe(true)
 
     thumbHooks.thumbExpired.mockReturnValue(true)
     thumbHooks.refreshThumb.mockResolvedValue(null)
     const refused = mountCard({ post: sankaku() })
-    await refused.get('img').trigger('error')
-    await flushPromises()
+    await failPicture(refused)
     expect(thumbHooks.refreshThumb).toHaveBeenCalledTimes(1)
     expect(refused.find('.thumb-placeholder').exists()).toBe(true)
   })

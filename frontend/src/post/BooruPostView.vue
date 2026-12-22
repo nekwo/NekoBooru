@@ -55,6 +55,7 @@
   <div v-else-if="loading" class="post-state post-loading">Loading...</div>
   <div v-else class="post-state booru-post-missing">
     <p>{{ errorText }}</p>
+    <button v-if="canRetry" type="button" class="btn" @click="loadPost">Try again</button>
     <router-link class="btn btn-secondary" to="/">Back to the search</router-link>
   </div>
 </template>
@@ -69,7 +70,7 @@ import PostInfoSection from './PostInfoSection.vue'
 import { useBooruPostImport } from './useBooruPostImport.js'
 import { usePostFrameLayout } from './usePostFrameLayout.js'
 import { booruSourceLinkFromPost, tweetIdFromPost } from './usePostPageFormat.js'
-import { adapterFor, imageReferrerPolicy, siteById, useBooruPostContextStore } from '../boorus'
+import { imageReferrerPolicy, loadAdapter, siteById, useBooruPostContextStore } from '../boorus'
 import { useAuthStore } from '../account'
 
 // One booru post on the post page (route /booru/:site/:id): the native
@@ -94,6 +95,7 @@ const context = useBooruPostContextStore()
 const post = ref(null)
 const loading = ref(true)
 const errorText = ref('')
+const canRetry = ref(false)
 const categoryColors = ref({})
 let loadAbort = null
 
@@ -167,6 +169,7 @@ async function loadPost() {
   loadAbort?.abort()
   const { site, id } = route.params
   errorText.value = ''
+  canRetry.value = false
   const known = context.postFor(site, id)
   if (known) {
     post.value = known
@@ -174,26 +177,26 @@ async function loadPost() {
     return
   }
   post.value = null
-  const adapter = adapterFor(site)
-  if (!adapter) {
-    errorText.value = `"${site}" is not a booru NekoBooru searches.`
-    loading.value = false
-    return
-  }
-  if (typeof adapter.getPost !== 'function') {
-    errorText.value = `${siteLabel.value} posts cannot be opened from a link. Open this one from the booru search on the home page.`
-    loading.value = false
-    return
-  }
   const controller = new AbortController()
   loadAbort = controller
   loading.value = true
   try {
+    const adapter = await loadAdapter(site)
+    if (controller.signal.aborted) return
+    if (!adapter) {
+      errorText.value = `"${site}" is not a booru NekoBooru searches.`
+      return
+    }
+    if (typeof adapter.getPost !== 'function') {
+      errorText.value = `${siteLabel.value} posts cannot be opened from a link. Open this one from the booru search on the home page.`
+      return
+    }
     const fetched = await adapter.getPost(id, { api, signal: controller.signal })
     if (!controller.signal.aborted) post.value = fetched
   } catch (error) {
     if (controller.signal.aborted) return
     errorText.value = `${siteLabel.value} post #${id} could not be loaded: ${error?.message || error}`
+    canRetry.value = true
   } finally {
     if (!controller.signal.aborted) loading.value = false
   }

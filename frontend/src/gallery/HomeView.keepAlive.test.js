@@ -106,6 +106,8 @@ async function mountApp(sources = ['danbooru']) {
   useAuthStore().user = { id: 1, username: 'neko', canBrowseBoorus: true }
   const wrapper = mount(KeptRouterView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   mounted = wrapper
+  await flushPromises()
+  await vi.dynamicImportSettled() // The boorus' code comes with the first search.
   await settle()
   return { wrapper, router }
 }

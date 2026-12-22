@@ -91,6 +91,10 @@ The other packages are small enough to stay flat.
 
 - **`boorus` is below `tags`.** The tag menu links to booru searches. The booru
   results and the Import card, which use tag inputs and post cards, are in `gallery`.
+- **The booru adapters are not in the first download.** The door hands out
+  `loadAdapters()` and `loadAdapter(site)`, which fetch `boorus/adapters/registry.js` when a
+  booru is first searched, imported from or opened. Importing an adapter any other way
+  puts all of them back into the home grid's download.
 - **`boorus` does not import the router.** `main.js` hands it over
   (`mirrorSourcesInto`), so the ticked sources can be kept in the address.
 - **The library search's address is in `posts`.** The grid in `gallery` uses it, and so

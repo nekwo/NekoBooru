@@ -1,6 +1,6 @@
 import { createBooruSpeller } from '../spelling'
 import { computed, markRaw, reactive, ref, shallowRef } from 'vue'
-import { ADAPTERS, createBudget } from '../adapters'
+import { createBudget, loadAdapters } from '../adapters'
 import { createInLibraryLookup } from './inLibrary.js'
 import {
   RemoteSearchError,
@@ -30,7 +30,7 @@ function normalizeOptions(options = {}) {
   return { safety, sort: options.sort || 'date', order: options.order === 'asc' ? 'asc' : 'desc' }
 }
 
-function newSection(site, limit, canJump) {
+function newSection(site, limit) {
   return {
     site,
     label: siteById(site)?.label || site,
@@ -44,7 +44,7 @@ function newSection(site, limit, canJump) {
     totalPages: null,        // null = unknown
     hasPrev: false,
     hasNext: false,
-    canJump,                 // the booru pages by number (any page), not by cursor only
+    canJump: false,          // the booru pages by number (any page), not by cursor only
     limit,                   // posts per request (effectiveLimit)
     ignoredTerms: [],
     note: null,
@@ -100,12 +100,14 @@ function updatePages(section, rt) {
 /**
  * useRemoteResults({ adapters, api, lookupInLibrary, budgets })
  *
- * `adapters` defaults to the registry; `lookupInLibrary` to a lookup over
- * `api` (pass the same one to useImportQueue as `inLibrary`, or use the
- * returned `lookup`); `budgets` may hold a ready budget per site (tests).
+ * `adapters` defaults to the registry, downloaded with the first search;
+ * `lookupInLibrary` to a lookup over `api` (pass the same one to
+ * useImportQueue as `inLibrary`, or use the returned `lookup`); `budgets` may
+ * hold a ready budget per site (tests).
  */
 export function useRemoteResults(config = {}) {
-  const { adapters = ADAPTERS, api = null, budgets: givenBudgets = {} } = config
+  const { api = null, budgets: givenBudgets = {} } = config
+  let adapters = config.adapters || null // Until the first search has fetched them.
   const ownsLookup = !config.lookupInLibrary
   const lookup = config.lookupInLibrary || createInLibraryLookup(api)
   const spell = createBooruSpeller(api)
@@ -188,6 +190,11 @@ export function useRemoteResults(config = {}) {
     const section = sections[site]
     if (!rt || !section) return
     clearTimers(rt)
+    if (!adapters) {
+      fetchAdapters(site, rt, cursor, page)
+      return
+    }
+    if (!rt.adapterKnown) applyAdapter(site)
     if (section.nothingLeft) {
       // It would answer with its newest posts, which nobody searched for.
       fail(site, rt, cursor, page, new RemoteSearchError({ site, kind: 'query', message: `${section.label} cannot search for this.` }))
@@ -203,14 +210,37 @@ export function useRemoteResults(config = {}) {
     run(site, rt, cursor, page)
   }
 
-  async function run(site, rt, cursor, page) {
-    const section = sections[site]
-    const context = { ...current, options: rt.options }
+  // A page is asked for now; a Retry repeats the one asked for last.
+  function begin(site, rt, cursor, page) {
     rt.lastCursor = cursor
     rt.lastRequestedPage = page
     rt.inFlight = true
-    section.loading = true
-    section.error = null
+    sections[site].loading = true
+    sections[site].error = null
+  }
+
+  // Then the request goes on; a failed download is the section's error.
+  async function fetchAdapters(site, rt, cursor, page) {
+    begin(site, rt, cursor, page)
+    let failure = null
+    try {
+      adapters = await loadAdapters()
+    } catch (error) {
+      failure = error
+    }
+    if (isStale(site, rt)) return
+    rt.inFlight = false
+    if (failure) {
+      fail(site, rt, cursor, page, failure)
+      return
+    }
+    request(site, cursor, page)
+  }
+
+  async function run(site, rt, cursor, page) {
+    const section = sections[site]
+    const context = { ...current, options: rt.options }
+    begin(site, rt, cursor, page)
     let result
     try {
       // Library tags go out in their booru spelling (yui_angel_beats ->
@@ -326,7 +356,7 @@ export function useRemoteResults(config = {}) {
     if (rt.pageCap !== null && page > rt.pageCap) return undefined
     if (page === 1) return null
     if (rt.cursors.has(page)) return rt.cursors.get(page)
-    const adapter = adapters[site]
+    const adapter = adapters?.[site]
     if (typeof adapter?.pageCursor !== 'function') return undefined
     // Numbered paging still stops at a known page count.
     const totalPages = sections[site]?.totalPages
@@ -381,9 +411,7 @@ export function useRemoteResults(config = {}) {
 
   function resetSection(site, options) {
     removeSection(site)
-    const adapter = adapters[site]
     const limit = effectiveLimit(site, current.limit)
-    const cap = Number(adapter.pageCap?.(limit))
     runtime.set(site, {
       controller: new AbortController(),
       timers: new Set(),
@@ -398,14 +426,27 @@ export function useRemoteResults(config = {}) {
       throttleRetries: 0,
       counted: false,
       countTimer: null,
-      pageCap: Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : null,
+      adapterKnown: false,     // applyAdapter() has run
+      pageCap: null,
       options,                 // the global options with this site's safety
       optionsKey: JSON.stringify(options.safety),
     })
-    const section = newSection(site, limit, typeof adapter.pageCursor === 'function')
-    // Show what the booru will not understand before its results arrive.
+    sections[site] = newSection(site, limit)
+    if (adapters) applyAdapter(site)
+  }
+
+  // What the site's adapter knows without asking: how far its pages go, and what
+  // the booru will not understand, shown before its results arrive.
+  function applyAdapter(site) {
+    const adapter = adapters[site]
+    const section = sections[site]
+    const rt = runtime.get(site)
+    rt.adapterKnown = true
+    const cap = Number(adapter.pageCap?.(section.limit))
+    rt.pageCap = Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : null
+    section.canJump = typeof adapter.pageCursor === 'function'
     try {
-      const translation = adapter.translate?.(current.query, options)
+      const translation = adapter.translate?.(current.query, rt.options)
       if (translation) {
         section.ignoredTerms = translation.ignored || []
         section.note = translation.note ?? null
@@ -414,7 +455,6 @@ export function useRemoteResults(config = {}) {
     } catch {
       // The search itself will report the problem.
     }
-    sections[site] = section
   }
 
   /**
@@ -431,7 +471,7 @@ export function useRemoteResults(config = {}) {
   function search({ query = '', options = {}, sites = [], hiddenKeys: hidden = null, limit = null, siteSafety = null } = {}) {
     cancelScheduledSearch()
     const ticked = new Set(sites || [])
-    const remote = SOURCE_IDS.filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && adapters[site])
+    const remote = SOURCE_IDS.filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && (!adapters || adapters[site]))
     libraryTicked.value = ticked.has(LIBRARY_SOURCE)
     hiddenKeys.value = new Set(hidden || [])
     const normalized = normalizeOptions(options)

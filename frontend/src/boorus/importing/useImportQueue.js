@@ -24,7 +24,7 @@ import { resolveDanbooruCategories } from './danbooruCategories.js'
 // The post body, merge, progress text, pacing and back-off are the
 // extension's own rules (browser-extension/shared/booru-import-rules.js, through
 // importRules.js). `api` and `adapters` are injected so the queue can be
-// tested with fakes.
+// tested with fakes; `adapters` is the map, or a function that fetches it.
 
 export { DOWNLOAD_GAP_MS, RETRY_DELAYS_MS, downloadProgressText } from '../sites'
 export const NEW_POOL = '__new__'
@@ -336,8 +336,13 @@ export function useImportQueue({
     }
   }
 
+  async function adapterFor(site) {
+    const known = typeof adapters === 'function' ? await adapters() : adapters
+    return known?.[site]
+  }
+
   async function refreshPost(post) {
-    const adapter = adapters?.[post.site]
+    const adapter = await adapterFor(post.site)
     if (typeof adapter?.refresh !== 'function') return post
     return adapter.refresh(post, { signal: new AbortController().signal, api })
   }
@@ -371,7 +376,7 @@ export function useImportQueue({
   // download the network refused outright (no HTTP status: CORS, offline)
   // falls back to the backend.
   async function downloadOriginal(item, fresh) {
-    const adapter = adapters?.[fresh.site]
+    const adapter = await adapterFor(fresh.site)
     if (typeof adapter?.download === 'function') {
       const started = Date.now()
       const onProgress = (data) => {

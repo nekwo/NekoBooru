@@ -6,7 +6,7 @@ import { safebooruAdapter } from './safebooru.js'
 import { sankakuAdapter } from './sankaku.js'
 
 // Every booru adapter by SITES id (section 3.5 of docs/booru-search-plan.md).
-// The results composable and the import queue take this map as their default.
+// loadAdapters.js downloads this file the first time a booru is asked for something.
 export const ADAPTERS = Object.freeze({
   danbooru: danbooruAdapter,
   e621: e621Adapter,

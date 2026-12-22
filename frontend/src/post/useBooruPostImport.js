@@ -1,6 +1,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { api as defaultApi } from '../api'
-import { ADAPTERS, createInLibraryLookup, useImportQueue } from '../boorus'
+import { loadAdapters, createInLibraryLookup, useImportQueue } from '../boorus'
 
 // The booru post page's "Import to NekoBooru" (section 4.4 of
 // docs/booru-search-plan.md). Opened from home, it imports through the home
@@ -16,7 +16,7 @@ const FINISHED = new Set(['done', 'skipped', 'failed', 'cancelled'])
  * `post` is a ref to the shown RemotePost, `context` the booruPostContext
  * store (optional). Returns { libraryPostId, importing, status, importPost }.
  */
-export function useBooruPostImport({ post, context = null, api = defaultApi, adapters = ADAPTERS }) {
+export function useBooruPostImport({ post, context = null, api = defaultApi, adapters = loadAdapters }) {
   const lookup = createInLibraryLookup(api)
   const libraryPostId = ref(null)
   const result = ref(null)

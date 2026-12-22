@@ -45,7 +45,7 @@ const hoisted = vi.hoisted(() => {
       ? { posts: ['AbC', 'XyZ'].map((id) => remotePost('sankaku', id)), nextCursor: 'n2', total: 40, totalIsEstimate: true }
       : { posts: [remotePost('sankaku', 'Q1')], nextCursor: null }),
   }
-  return { remotePost, adapters: { danbooru, sankaku } }
+  return { remotePost, adapters: { danbooru, sankaku }, download: { asked: 0, fails: false } }
 })
 
 vi.mock('../api', async () => {
@@ -61,10 +61,14 @@ vi.mock('../api', async () => {
   }
   return { api, default: api }
 })
-vi.mock('../boorus/adapters/registry.js', () => ({
-  ADAPTERS: hoisted.adapters,
-  adapterFor: (site) => hoisted.adapters[site] || null,
-}))
+vi.mock('../boorus/adapters/registry.js', () => {
+  hoisted.download.asked += 1
+  if (hoisted.download.fails) throw new Error('Failed to fetch dynamically imported module')
+  return {
+    ADAPTERS: hoisted.adapters,
+    adapterFor: (site) => hoisted.adapters[site] || null,
+  }
+})
 
 import { mirrorSourcesInto } from '../boorus/search/remoteSources.js'
 import HomeView from './HomeView.vue'
@@ -108,6 +112,8 @@ async function mountHome({ canBrowseBoorus = false, sources = null, layout = nul
   useAuthStore().user = { id: 1, username: 'neko', canBrowseBoorus }
   const wrapper = mount(HomeView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await flushPromises()
+  await vi.dynamicImportSettled() // The boorus' code comes with the first search.
+  await flushPromises()
   return { wrapper, router, pinia }
 }
 
@@ -145,6 +151,7 @@ describe('HomeView with booru search switched off', () => {
     expect(router.currentRoute.value.query).toEqual({})
     expect(globalThis.fetch.mock.calls[0][0]).toContain('&limit=42&')
     for (const search of searches) expect(search).not.toHaveBeenCalled()
+    expect(hoisted.download.asked).toBe(0)
   })
 })
 
@@ -163,6 +170,24 @@ describe('HomeView with booru search switched on', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     document.body.innerHTML = ''
+  })
+
+  // Before the others: once downloaded, the code stays.
+  it('shows a failed download of the booru code as the booru\'s error, and tries again', async () => {
+    hoisted.download.fails = true
+    const { wrapper } = await mountHome({ canBrowseBoorus: true, sources: ['nekobooru', 'danbooru', 'sankaku'] })
+    const errors = () => wrapper.findAll('.section-error')
+    expect(errors().map((error) => error.text())).toEqual(Array(2).fill(expect.stringContaining('could not be downloaded')))
+    expect(wrapper.findAll('.post-card')).toHaveLength(3)
+
+    hoisted.download.fails = false
+    for (const site of [0, 0]) {
+      await errors()[site].get('button').trigger('click')
+      await vi.dynamicImportSettled()
+      await flushPromises()
+    }
+    expect(errors()).toHaveLength(0)
+    expect(wrapper.findAll('.remote-section .section-pages').map((pages) => pages.text())).toEqual(['· page 1 of 2', '· page 1 of ~2'])
   })
 
   it('with only NekoBooru ticked renders no booru section and the same grid', async () => {

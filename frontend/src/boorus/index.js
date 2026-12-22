@@ -1,9 +1,6 @@
 // Outside boorus: searching them, spelling their tag names, fetching and importing from them.
 // This is the package's door: other packages import from here only.
-export {
-  adapterFor,
-  ADAPTERS,
-} from './adapters'
+export { loadAdapter, loadAdapters } from './adapters'
 export {
   NEW_POOL,
   RETRY_DELAYS_MS,

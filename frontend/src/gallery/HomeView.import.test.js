@@ -98,6 +98,8 @@ async function mountHome({ sources = ['nekobooru', 'danbooru'] } = {}) {
   useAuthStore().user = { id: 1, username: 'neko', canBrowseBoorus: true }
   const wrapper = mount(HomeView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await flushPromises()
+  await vi.dynamicImportSettled() // The boorus' code comes with the first search.
+  await flushPromises()
   return wrapper
 }
 

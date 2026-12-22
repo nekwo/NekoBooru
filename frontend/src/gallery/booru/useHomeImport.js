@@ -1,6 +1,6 @@
 import { onUnmounted, watch } from 'vue'
 import { api as defaultApi } from '../../api'
-import { ADAPTERS, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
+import { loadAdapters, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
 import { isAutoJobRunning } from '../batch'
 
 // The home view's booru import (section 4.4 of docs/booru-search-plan.md):
@@ -17,7 +17,7 @@ import { isAutoJobRunning } from '../batch'
  * object for ImportCard, whose enqueue swaps posts already in the library
  * instead of queueing them.
  */
-export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = ADAPTERS }) {
+export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = loadAdapters }) {
   let disposed = false
 
   const queue = useImportQueue({

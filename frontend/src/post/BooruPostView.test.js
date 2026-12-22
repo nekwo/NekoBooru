@@ -78,6 +78,8 @@ async function mountPage(path, { context = SECTION, canBrowseBoorus = true, impo
   await router.isReady()
   const wrapper = mount({ template: '<router-view />' }, { global: { plugins: [pinia, router] }, attachTo: document.body })
   await flushPromises()
+  await vi.dynamicImportSettled() // A post opened from its URL needs the boorus' code.
+  await flushPromises()
   return { wrapper, router }
 }
 
