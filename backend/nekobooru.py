@@ -21,8 +21,7 @@ link_ai_runtime()
 from app.core import settings
 from app.main import app
 from app.runtime_paths import runtime_paths
-from app.system_tray import start_windows_tray
-from app.services.app_restart import exit_when_server_stops, register_restart_handler
+from app.system import exit_when_server_stops, register_restart_handler, start_windows_tray
 
 _INSTANCE_LOCK_FILE = None
 _AI_WORKER_PROCESS = None

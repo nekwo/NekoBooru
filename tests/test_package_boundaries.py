@@ -23,19 +23,16 @@ PACKAGES = {
     "ai": "ai",
     "library": "library",
     "uploads": "uploads",
-    "sync": "services.sync routers.sync",
-    "system": (
-        "services.app_restart services.data_directory services.runtime_diagnostics services.update_service services.ytdlp_manager "
-        "system_tray routers.settings routers.runtime routers.updates"
-    ),
+    "sync": "sync",
+    "system": "system",
     "main": "main startup",
 }
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library", "uploads"}
+WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library", "uploads", "sync", "system"}
 # Folders that only hold modules of several packages.
-CONTAINERS = {"app", "app.routers", "app.services"}
+CONTAINERS = {"app"}
 
 
 def package_of(module: str) -> str | None:

@@ -5,12 +5,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 
-from ..core import settings, SettingsManager
-from ..accounts import get_current_admin, get_current_user
-from ..models import User
-from ..services.data_directory import migrate_data_directory
-from ..services import ytdlp_manager
-from ..ai import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
+from ...core import settings, SettingsManager
+from ...accounts import get_current_admin, get_current_user
+from ...models import User
+from ..data_directory import migrate_data_directory
+from .. import ytdlp_updates
+from ...ai import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -386,19 +386,19 @@ async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
 @router.get("/ytdlp")
 async def get_ytdlp_status(current_user: User = Depends(get_current_admin)):
     """Get yt-dlp version, import path, update policy, and update job state."""
-    return await asyncio.to_thread(ytdlp_manager.status)
+    return await asyncio.to_thread(ytdlp_updates.status)
 
 
 @router.put("/ytdlp")
 async def update_ytdlp_settings(request: YtdlpSettingsRequest, current_user: User = Depends(get_current_admin)):
     """Persist yt-dlp update policy."""
-    return ytdlp_manager.save_settings(request.model_dump())
+    return ytdlp_updates.save_settings(request.model_dump())
 
 
 @router.post("/ytdlp/update")
 async def update_ytdlp(request: YtdlpUpdateRequest, current_user: User = Depends(get_current_admin)):
     """Start a background yt-dlp pip update in the backend Python environment."""
     try:
-        return await ytdlp_manager.start_update(request.target)
+        return await ytdlp_updates.start_update(request.target)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

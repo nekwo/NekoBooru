@@ -116,7 +116,7 @@ from app.ai_runtime_link import link_ai_runtime
 link_ai_runtime()
 
 from app.core import settings
-from app.services.app_restart import exit_when_server_stops, register_restart_handler
+from app.system import exit_when_server_stops, register_restart_handler
 
 
 def _python_executable() -> str:

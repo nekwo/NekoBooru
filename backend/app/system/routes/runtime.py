@@ -5,10 +5,10 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..accounts import get_current_admin, get_current_user, hide_server_paths
-from ..models import User
-from ..services.app_restart import request_restart
-from ..services.runtime_diagnostics import runtime_status
+from ...accounts import get_current_admin, get_current_user, hide_server_paths
+from ...models import User
+from ..restart import request_restart
+from ..diagnostics import runtime_status
 
 
 router = APIRouter(prefix="/api/runtime", tags=["runtime"])

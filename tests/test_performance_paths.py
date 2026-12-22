@@ -74,18 +74,18 @@ class PerformancePathTests(unittest.TestCase):
         self.assertEqual(asyncio.run(collect()), [{"id": "j", "status": "completed"}])
 
     def test_ytdlp_startup_update_runs_at_most_daily(self):
-        from app.services import ytdlp_manager
+        from app.system import ytdlp_updates
 
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / "ytdlp-startup-update"
-            with patch.object(ytdlp_manager, "_startup_marker", return_value=marker):
-                self.assertTrue(ytdlp_manager._startup_update_due("latest"))
-                ytdlp_manager._record_startup_update("latest")
-                self.assertFalse(ytdlp_manager._startup_update_due("latest"))
+            with patch.object(ytdlp_updates, "_startup_marker", return_value=marker):
+                self.assertTrue(ytdlp_updates._startup_update_due("latest"))
+                ytdlp_updates._record_startup_update("latest")
+                self.assertFalse(ytdlp_updates._startup_update_due("latest"))
                 # A different pin is a reason to run again straight away.
-                self.assertTrue(ytdlp_manager._startup_update_due("2025.01.01"))
+                self.assertTrue(ytdlp_updates._startup_update_due("2025.01.01"))
                 marker.write_text(f"latest\n{time.time() - 25 * 3600}", encoding="utf-8")
-                self.assertTrue(ytdlp_manager._startup_update_due("latest"))
+                self.assertTrue(ytdlp_updates._startup_update_due("latest"))
 
 
 if __name__ == "__main__":

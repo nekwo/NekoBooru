@@ -24,7 +24,8 @@ from .boorus.routes import search as booru_search, site_imports
 from .library.routes import comments, notes, pools, posts, stats
 from .tags import router as tags_router
 from .uploads.routes import files as upload_files, jobs as upload_jobs
-from .routers import sync, runtime, updates, settings as settings_router
+from .sync import router as sync_router
+from .system.routes import runtime, settings as settings_router, updates
 from .startup import init_db
 
 # Configure logging
@@ -45,10 +46,10 @@ async def lifespan(app: FastAPI):
     prefer_unshimmed_media_tools()
     # Initialize database
     await init_db()
-    from .services import ytdlp_manager
+    from .system import maybe_update_on_startup
     from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 
-    await ytdlp_manager.maybe_update_on_startup()
+    await maybe_update_on_startup()
     await recover_and_cleanup()
     cleanup_task = asyncio.create_task(cleanup_loop())
     from .library import run_backfill
@@ -68,7 +69,7 @@ async def lifespan(app: FastAPI):
 
         await close_media_client()
         from .core import get_engine
-        from .services.app_restart import exit_if_restarting, restart_pending
+        from .system import exit_if_restarting, restart_pending
 
         if restart_pending():
             # Close the database cleanly; the process ends without the usual teardown.
@@ -130,7 +131,7 @@ app.include_router(tags_router.router)
 app.include_router(pools.router)
 app.include_router(notes.router)
 app.include_router(comments.router)
-app.include_router(sync.router)
+app.include_router(sync_router.router)
 app.include_router(auto_tags.router)
 app.include_router(runtime_install.router)
 app.include_router(runtime.router)

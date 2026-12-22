@@ -384,7 +384,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.post("/api/auto-tags/models/nope/load").status_code, 404)
 
     def test_runtime_restart_route_reports_unavailable_without_handler(self):
-        from app.services.app_restart import clear_restart_handler
+        from app.system.restart import clear_restart_handler
 
         clear_restart_handler()
         status = self.client.get("/api/runtime/status")
@@ -395,7 +395,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(response.status_code, 409)
 
     def test_runtime_restart_route_invokes_registered_handler(self):
-        from app.services.app_restart import clear_restart_handler, register_restart_handler
+        from app.system.restart import clear_restart_handler, register_restart_handler
 
         try:
             register_restart_handler(lambda: {"status": "restarting", "message": "ok"})

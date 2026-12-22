@@ -12,8 +12,8 @@ from pathlib import Path
 from ..core import APP_VERSION, settings
 from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
-from .app_restart import restart_status
-from . import ytdlp_manager
+from .restart import restart_status
+from . import ytdlp_updates
 
 
 def _version(package: str) -> str | None:
@@ -129,7 +129,7 @@ def runtime_status() -> dict:
         pass
     torch_version = _version("torch")
     onnx_version = _version("onnxruntime") or _version("onnxruntime-gpu")
-    ytdlp = ytdlp_manager.status()
+    ytdlp = ytdlp_updates.status()
 
     return {
         "app": {
