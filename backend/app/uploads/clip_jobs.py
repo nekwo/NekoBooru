@@ -17,6 +17,7 @@ from ..media import (
     preview_command,
     preview_decodes,
     run_media_tool,
+    transcode_slots,
 )
 from .clip_encode import (
     ORIGINAL_MAX_BYTES,
@@ -44,7 +45,6 @@ from .job_state import (
     set_progress,
     snapshot,
     start,
-    transcode_slots,
     update_job,
 )
 from .video_download import cached_source, download_section, keep_source_cache

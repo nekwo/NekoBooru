@@ -23,7 +23,7 @@ from .serving import CDN_PATH, has_copy
 from .object_storage import StorageUnavailable
 from .storage import StoredFile, files_are_here, original, storage_folders, thumbnail
 from .thumbnails import convert_video_to_gif, create_thumbnail
-from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool
+from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool, transcode_slots
 from .tools import (
     SINGLE_FILE_ONLY,
     check_ffmpeg_available,
@@ -79,6 +79,7 @@ __all__ = [
     "storage_folders",
     "subprocess_options",
     "thumbnail",
+    "transcode_slots",
     "upright",
     "validate_pixiv_ugoira_url",
     "write_without_metadata",

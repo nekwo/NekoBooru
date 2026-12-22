@@ -94,7 +94,7 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
         import asyncio
 
         import httpx
-        from app.uploads.turns import FairSlots
+        from app.core import FairSlots
 
         theirs, user_id = self._account("waits-for-a-slot")
         go_on, asked = threading.Event(), []

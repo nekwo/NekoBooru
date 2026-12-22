@@ -14,13 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Refusal, may_still
-from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings, watched
+from ..core import DiskFull, FairSlots, async_session, calculate_sha256, require_disk_room, settings, watched
 from ..library import destination_of
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
 from .remote_files import tick_for
-from .turns import FairSlots
 
 
 JOB_TTL = timedelta(hours=24)
@@ -32,7 +31,6 @@ _cancel_events: dict[str, threading.Event] = {}
 _subscribers: dict[str, set[asyncio.Queue]] = {}
 _task_lock = asyncio.Lock()
 network_slots = FairSlots(2)
-transcode_slots = FairSlots(1)
 
 
 class JobError(Exception):

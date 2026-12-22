@@ -573,7 +573,7 @@ class UploadJobApiTests(unittest.TestCase):
         import threading
 
         import httpx
-        from app.uploads.turns import FairSlots
+        from app.core import FairSlots
 
         everyone_waits, served = threading.Event(), []
 
