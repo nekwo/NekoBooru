@@ -59,7 +59,7 @@ describe('App theme root', () => {
 
 describe('App notices', () => {
   const disk = { freeBytes: 2 ** 30, totalBytes: 2 ** 40, warning: 'The disk is nearly full.' }
-  const answers = { '/api/admin/reports': [{ id: 1 }, { id: 2 }], '/api/runtime/status': { disk } }
+  const answers = { '/api/admin/notices': { openReports: 2, disk } }
 
   it('tells an admin, and nobody else, about open reports and a disk that is nearly full', async () => {
     globalThis.fetch = vi.fn(async (url) => new Response(JSON.stringify(answers[url])))
