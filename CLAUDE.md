@@ -201,7 +201,7 @@ The package's `__init__` re-exports every name, so `from app.ai.auto_tagger impo
 - `media_taggers` — OCR, Whisper, Qwen, Qwen GGUF taggers and singletons
 - `onnx_taggers` — WD, PixAI, Camie, CL taggers and singletons
 - `haruka_tagger` — Haruka Tagger (EVA02, 98k tags, ONNX) and its singleton; its own module because `onnx_taggers` is near the 800-line ceiling
-- `models` — `status`, `_tagger_for_model`, `runtime_available`, `_model_runtime_providers`, `_onnx_runtime_info`, the load queue, `_new_load_job`, unload/delete/download
+- `models` — `status`, `_tagger_for_model`, `runtime_available`, `_model_runtime_providers`, `_onnx_runtime_info`, the load queue, `_new_load_job`, `vocabulary_tags`, unload/delete/download
 - `dispatch` — `tag_media`, `_optional_image_results`, `_run_optional`, `_combine_results`, video
 
 **Core pieces:**
@@ -238,7 +238,7 @@ Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
 2. A tagger class + module-level singleton in `onnx_taggers.py` (ONNX) or `media_taggers.py` (others).
 3. `core.py`: `AutoTagOptions.<model>Enabled` field (defaults to `False`).
 4. `models.py`: `_tagger_for_model()` branch.
-5. `models.py`: `runtime_available()` branch, `_model_runtime_providers()` branch, and the `<model>Providers` key in `_onnx_runtime_info()` for ONNX models.
+5. `models.py`: `runtime_available()` branch, `_model_runtime_providers()` branch, and the `<model>Providers` key in `_onnx_runtime_info()` for ONNX models; the id in `ONNX_TAGGER_MODEL_IDS` (`runtime.py`) and a case in `vocabulary_tags()` for a tagger with its own vocabulary.
 6. `dispatch.py`: `_optional_image_results()` — run it when the flag is set; add to the `visual_enrichers` condition in `_tag_video_with_enrichers()` if it should also see sampled video frames.
 7. `models.py`: `_new_load_job()` load-time estimate.
 

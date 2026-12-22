@@ -98,9 +98,9 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
 | ai (done) | `auto_tagger/` (13 files), `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` | - |
-| library (moved; post creation still has three copies) | `lookup`, `search`, `similarity`, `content_md5`, `routes/` | - |
+| library (done) | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `routes/` | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
-| sync | `S/sync` [219], `R/sync` [525] | its copy of post creation to library |
+| sync | `S/sync` [219], `R/sync` [525] | - |
 | system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | dashboard and stats queries in `R/settings` to library (optional) |
 | web | the end of `main.py` | - |
 | top level | `main` [235], `startup` [31], `process_wait` [39], `ai_runtime_link` [80], `runtime_paths` [141] | `/api/stats` in `main` to library |
@@ -124,20 +124,19 @@ light import does not load every route.
 | boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `fetch_danbooru_aliases`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
 | ai | tagging: `tag_media`, `tag_media_async`, `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; vocabularies: `vocabulary_names` |
-| library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `phash_for_media`, `run_backfill` |
+| library | `create_post`, `NewPost`, `DuplicatePost`, `FileInAnotherLibrary`, `post_by_sha256`, `compute_dhash`, `image_size`, `run_backfill` |
 | uploads | `recover_and_cleanup`, `cleanup_loop`, `stop_active_jobs` |
 | sync | `register_sync_listeners`, `backfill_sync_log_if_empty` |
 | system | `maybe_update_on_startup`, `restart_pending`, `exit_if_restarting`, `register_restart_handler`, `exit_when_server_stops`, `start_windows_tray` |
 | web | `install_frontend` (new) |
 
 `auto_tagger` keeps its own `__init__`, which holds state its parts and the tests
-rely on. The `ai` door is a separate, explicit list. Only 8 `auto_tagger` names
-need to cross it.
+rely on. The `ai` door is a separate, explicit list. Only a few `auto_tagger`
+names need to cross it.
 
-Post creation needs more than a door. The same steps (hash, store, thumbnail,
-row, tags) are written three times, in `R/posts`, `R/sync` and
-`R/posts_optimize`, and have drifted apart. The upload jobs also call the HTTP
-handler as a function. One `library` service should own it.
+Every file enters a library through `library/posts.py`: `create_post` for a new post,
+`replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its
+exceptions into their own answers.
 
 ## Progress
 
@@ -151,7 +150,7 @@ How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 - [x] `boorus`
 - [x] `tags`
 - [x] `ai`
-- [ ] `library`, including one owner for post creation
+- [x] `library`, including one owner for post creation
 - [ ] `uploads`
 - [ ] `sync`
 - [ ] `system`
