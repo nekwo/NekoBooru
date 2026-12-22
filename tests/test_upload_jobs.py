@@ -111,9 +111,9 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(response.json()["detail"]["code"], "playlist_not_supported")
 
     def test_probe_job_is_durable_and_reports_completed_stages(self):
-        with patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
-             patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
-             patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"):
+        with patch("app.uploads.jobs._probe_source", return_value=self._metadata()), \
+             patch("app.uploads.jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.uploads.jobs.shutil.which", return_value="ffprobe"):
             response = self.client.post(
                 "/api/upload-jobs",
                 headers={"Idempotency-Key": "probe-test"},
@@ -142,10 +142,10 @@ class UploadJobApiTests(unittest.TestCase):
 
         for start, profile, expected_end in [(0, "x-standard", 140_000), (200_000, "x-standard", 300_000), (0, "original", 300_000)]:
             with self.subTest(start=start, profile=profile), \
-                 patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
-                 patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
-                 patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
-                 patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"):
+                 patch("app.uploads.jobs._probe_source", return_value=self._metadata()), \
+                 patch("app.uploads.jobs._run_sample", new=AsyncMock()) as run_sample, \
+                 patch("app.uploads.jobs.check_ffmpeg_available", return_value=True), \
+                 patch("app.uploads.jobs.shutil.which", return_value="ffprobe"):
                 response = self.client.post(
                     "/api/upload-jobs",
                     json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "selection": {"startMs": start}, "profile": profile},
@@ -161,7 +161,7 @@ class UploadJobApiTests(unittest.TestCase):
                 self.assertEqual(job["selection"], {"startMs": start, "endMs": expected_end})
 
     def test_reddit_links_are_a_clip_provider(self):
-        from app.services.upload_jobs import JobError, _provider_for_url, _resolve_reddit_link
+        from app.uploads.jobs import JobError, _provider_for_url, _resolve_reddit_link
 
         for url in [
             "https://www.reddit.com/r/videos/s/X3ukEB4k55",
@@ -184,15 +184,15 @@ class UploadJobApiTests(unittest.TestCase):
             def geturl(self):
                 return self.url
 
-        with patch("app.services.upload_jobs.urllib.request.urlopen", return_value=Redirected(permalink)):
+        with patch("app.uploads.jobs.urllib.request.urlopen", return_value=Redirected(permalink)):
             self.assertEqual(_resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55"), permalink)
-        with patch("app.services.upload_jobs.urllib.request.urlopen", return_value=Redirected("https://example.com/x")), \
+        with patch("app.uploads.jobs.urllib.request.urlopen", return_value=Redirected("https://example.com/x")), \
              self.assertRaises(JobError) as caught:
             _resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55")
         self.assertEqual(caught.exception.code, "unsupported_provider")
 
     def test_original_profile_keeps_source_size_and_frame_rate(self):
-        from app.services.upload_job_runners import RENDER_PROFILES, _render_commands
+        from app.uploads.job_runners import RENDER_PROFILES, _render_commands
 
         self.assertEqual(RENDER_PROFILES, {"x-standard", "original"})
         paths = (Path("in.mp4"), Path("x-pass"), Path("out.mp4"))
@@ -210,7 +210,7 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(standard[1][-1], "out.mp4")
 
     def test_original_render_reuses_the_preview_download(self):
-        from app.services.upload_job_runners import _cached_source, _keep_source_cache
+        from app.uploads.job_runners import _cached_source, _keep_source_cache
 
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -227,7 +227,7 @@ class UploadJobApiTests(unittest.TestCase):
     def test_preview_uses_the_real_length_of_a_download_that_reached_the_end(self):
         import asyncio
         from unittest.mock import AsyncMock
-        from app.services import upload_job_runners as runners
+        from app.uploads import job_runners as runners
 
         source = {"duration": 179.0, "durationMs": 179_000}
         with patch.object(runners, "get_video_info", return_value={"duration": 179.361}), \
@@ -247,7 +247,7 @@ class UploadJobApiTests(unittest.TestCase):
         update.assert_not_awaited()
 
     def test_only_an_untrimmed_original_clip_skips_the_encode(self):
-        from app.services.upload_job_runners import _is_untrimmed, _passthrough_command
+        from app.uploads.job_runners import _is_untrimmed, _passthrough_command
 
         self.assertTrue(_is_untrimmed("original", 0, 179_361, 179_361))
         self.assertFalse(_is_untrimmed("original", 1_000, 179_361, 179_361))
@@ -276,11 +276,11 @@ class UploadJobApiTests(unittest.TestCase):
 
         # The provider said 300s; the file is a little shorter.
         info = {"width": 3840, "height": 2160, "duration": 299.6, "frameRate": 30.0, "codec": "av1"}
-        runners = "app.services.upload_job_runners"
-        with patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
-             patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
-             patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
-             patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+        runners = "app.uploads.job_runners"
+        with patch("app.uploads.jobs._probe_source", return_value=self._metadata()), \
+             patch("app.uploads.jobs._run_sample", new=AsyncMock()) as run_sample, \
+             patch("app.uploads.jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.uploads.jobs.shutil.which", return_value="ffprobe"), \
              patch(f"{runners}._download_section", side_effect=download), \
              patch(f"{runners}._run_ffmpeg", side_effect=ffmpeg), \
              patch(f"{runners}.get_video_info", return_value=info), \
@@ -304,7 +304,7 @@ class UploadJobApiTests(unittest.TestCase):
     def test_whole_video_job_can_be_x_ready(self):
         from unittest.mock import AsyncMock
 
-        runners = "app.services.upload_job_runners"
+        runners = "app.uploads.job_runners"
         # (provider duration, real duration, expected end): corrected to the file, capped at the X limit.
         for reported, measured, expected_end in [(19.0, 19.021, 19_021), (140.0, 140.3, 140_000), (300.0, 143.0, 140_000)]:
             with self.subTest(reported=reported):
@@ -321,10 +321,10 @@ class UploadJobApiTests(unittest.TestCase):
                         Path(cmd[-1]).write_bytes(b"video")
 
                 metadata = {**self._metadata(), "duration": reported, "durationMs": round(reported * 1000)}
-                with patch("app.services.upload_jobs._probe_source", return_value=metadata), \
-                     patch("app.services.upload_jobs._run_sample", new=AsyncMock()) as run_sample, \
-                     patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
-                     patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+                with patch("app.uploads.jobs._probe_source", return_value=metadata), \
+                     patch("app.uploads.jobs._run_sample", new=AsyncMock()) as run_sample, \
+                     patch("app.uploads.jobs.check_ffmpeg_available", return_value=True), \
+                     patch("app.uploads.jobs.shutil.which", return_value="ffprobe"), \
                      patch(f"{runners}._download_section", side_effect=download), \
                      patch(f"{runners}._run_ffmpeg", side_effect=ffmpeg), \
                      patch(f"{runners}.get_video_info", return_value={"width": 1280, "height": 720, "duration": measured}), \
@@ -342,7 +342,7 @@ class UploadJobApiTests(unittest.TestCase):
                 run_sample.assert_not_awaited()
 
     def test_render_stages_match_the_profile(self):
-        from app.services.upload_job_runners import _render_stages
+        from app.uploads.job_runners import _render_stages
 
         self.assertIn("pass1", [stage["id"] for stage in _render_stages("x-standard")])
         original = _render_stages("original")
@@ -351,7 +351,7 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertTrue(all(stage["state"] == "completed" for stage in _render_stages("original", completed=True)))
 
     def test_range_size_estimate_scales_with_the_range(self):
-        from app.services.upload_job_runners import _estimated_range_bytes
+        from app.uploads.job_runners import _estimated_range_bytes
 
         info = {"duration": 100, "requested_formats": [{"filesize": 800}, {"filesize_approx": 200}]}
         self.assertEqual(_estimated_range_bytes(info, 25), 250)
@@ -359,7 +359,7 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(_estimated_range_bytes({"duration": 100}, 25), 0)
 
     def test_selection_validation_enforces_x_limits(self):
-        from app.services.upload_jobs import JobError, validate_selection
+        from app.uploads.jobs import JobError, validate_selection
 
         self.assertEqual(validate_selection(1_000, 2_000, 10), (1_000, 2_000))
         for start, end, duration, code in [
@@ -385,7 +385,7 @@ class UploadJobApiTests(unittest.TestCase):
 
     def test_artifact_paths_cannot_escape_cache(self):
         from app.models import UploadArtifact
-        from app.services.upload_jobs import JobError, artifact_path
+        from app.uploads.jobs import JobError, artifact_path
 
         artifact = UploadArtifact(relative_path="../outside.mp4", filename="outside.mp4", role="render", job_id="x")
         with self.assertRaises(JobError) as caught:
@@ -438,7 +438,7 @@ class UploadJobApiTests(unittest.TestCase):
     def _run_link_job(self, handler, kind="fediverse", url="https://social.test/@neko/123"):
         import httpx
 
-        with patch("app.services.public_fetch._test_transport", httpx.MockTransport(handler)):
+        with patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(handler)):
             response = self.client.post("/api/upload-jobs", json={"kind": kind, "sourceUrl": url})
             self.assertEqual(response.status_code, 202, response.text)
             return self._wait_for(response.json()["id"], {"content_ready", "failed"})
@@ -462,10 +462,10 @@ class UploadJobApiTests(unittest.TestCase):
             running[0].wait()
             raise RuntimeError("download stopped")
 
-        with patch("app.services.upload_jobs._probe_source", return_value=self._metadata()), \
-             patch("app.services.upload_job_runners._download_section", side_effect=download), \
-             patch("app.services.upload_jobs.check_ffmpeg_available", return_value=True), \
-             patch("app.services.upload_jobs.shutil.which", return_value="ffprobe"), \
+        with patch("app.uploads.jobs._probe_source", return_value=self._metadata()), \
+             patch("app.uploads.job_runners._download_section", side_effect=download), \
+             patch("app.uploads.jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.uploads.jobs.shutil.which", return_value="ffprobe"), \
              TestClient(app, cookies=self.client.cookies) as server:
             job = server.post(
                 "/api/upload-jobs",
@@ -539,7 +539,7 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(response.json()["detail"], "Invalid URL")
 
     def test_x_filter_prevents_upscale_and_enforces_aspect_limit(self):
-        from app.services.upload_job_runners import x_video_filter
+        from app.uploads.job_runners import x_video_filter
 
         landscape = x_video_filter(True)
         portrait = x_video_filter(False)

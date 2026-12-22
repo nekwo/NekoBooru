@@ -114,7 +114,7 @@ class UrlUploadTests(unittest.TestCase):
         import httpx
         from unittest.mock import patch
 
-        with patch("app.services.public_fetch._test_transport", httpx.MockTransport(handler)):
+        with patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(handler)):
             return self.client.post("/api/uploads/from-url", json={"url": url, **body})
 
     def test_each_media_host_is_asked_the_way_it_accepts(self):
@@ -199,7 +199,7 @@ class UrlUploadTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
-        from app.services import public_fetch
+        from app.uploads import public_fetch
 
         with tempfile.TemporaryDirectory() as raw:
             site, private = Path(raw) / "site", Path(raw) / "private"
@@ -293,7 +293,7 @@ class UrlUploadTests(unittest.TestCase):
 
         before = set(settings.uploads_dir.iterdir())
         with mock.patch("app.core.settings.max_direct_upload_size", 3000), \
-                mock.patch("app.services.public_fetch._test_transport", httpx.MockTransport(serve)):
+                mock.patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(serve)):
             answers = {
                 "file": self.client.post("/api/uploads", files={"content": ("a.png", b"x" * 5000)}),
                 "file without a length": self.client.post(
@@ -332,7 +332,7 @@ class UrlUploadTests(unittest.TestCase):
 
     def test_signed_sankaku_links_to_one_file_count_as_the_same_download(self):
         from urllib.parse import urlparse
-        from app.routers.uploads_fetch import _download_key
+        from app.uploads.routes.from_url import _download_key
 
         first = urlparse("https://v.sankakucomplex.com/data/ae/65/ae65.mp4?e=1&expires=1&m=a&token=x")
         second = urlparse("https://v.sankakucomplex.com/data/ae/65/ae65.mp4?e=2&expires=2&m=b&token=y")

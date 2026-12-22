@@ -1,7 +1,7 @@
 """Uploads fetched from a URL: direct downloads (/from-url, with progress) and yt-dlp,
 plus the per-host user-agent, referer and URL normalisation rules.
 
-Included into routers.uploads.router.
+Included into files.router.
 """
 
 import asyncio
@@ -17,11 +17,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..core import settings
-from ..accounts import get_current_user
-from ..models import User
-from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
-from ..services.public_fetch import public_client, public_youtube_dl
+from ...core import settings
+from ...accounts import get_current_user
+from ...models import User
+from ...media import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..public_fetch import public_client, public_youtube_dl
 
 logger = logging.getLogger(__name__)
 

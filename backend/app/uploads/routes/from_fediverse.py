@@ -1,11 +1,11 @@
-"""Uploads imported from a Fediverse post. Included into routers.uploads.router."""
+"""Uploads imported from a Fediverse post. Included into files.router."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..accounts import get_current_user
-from ..models import User
-from ..services.fediverse_import import FediverseImportError, import_fediverse_post
+from ...accounts import get_current_user
+from ...models import User
+from ..fediverse_import import FediverseImportError, import_fediverse_post
 
 router = APIRouter()
 

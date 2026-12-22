@@ -13,10 +13,10 @@ from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from ..core import settings
-from ..accounts import get_current_user
-from ..models import User
-from ..media import (
+from ...core import settings
+from ...accounts import get_current_user
+from ...models import User
+from ...media import (
     check_ffmpeg_available,
     convert_ugoira_zip_to_mp4,
     normalize_frames,
@@ -25,8 +25,8 @@ from ..media import (
     register_upload,
     validate_pixiv_ugoira_url,
 )
-from ..services.public_fetch import public_client
-from . import uploads_fediverse, uploads_fetch
+from ..public_fetch import public_client
+from . import from_fediverse, from_url
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +171,7 @@ async def auto_tags_for_upload(token: str, current_user: User = Depends(get_curr
     if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
-    from ..ai import tag_media_async
+    from ...ai import tag_media_async
 
     # Off the event loop: inference takes seconds, and several extension popups
     # previewing at once would otherwise freeze the whole server, not just this
@@ -189,14 +189,14 @@ async def auto_tags_for_upload(token: str, current_user: User = Depends(get_curr
 
 
 async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPreviewRequest, owner_id: int) -> dict:
-    from ..ai import (
+    from ...ai import (
         merge_similar_post_tags,
         merge_with_existing,
         options_for_request,
         promote_safety,
         tag_media_async,
     )
-    from ..library import compute_dhash, image_size
+    from ...library import compute_dhash, image_size
 
     opts = options_for_request(request.settings)
     result = await tag_media_async(temp_path, opts)
@@ -204,7 +204,7 @@ async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPrevi
     if opts.enabled and opts.inheritSimilarTags:
         phash = await asyncio.to_thread(compute_dhash, temp_path)
         if phash:
-            from ..core import async_session
+            from ...core import async_session
             async with async_session() as db:
                 size = await asyncio.to_thread(image_size, temp_path)
                 await merge_similar_post_tags(db, result, phash, None, opts, owner_id=owner_id, size=size)
@@ -309,7 +309,7 @@ async def get_preview_auto_tags_job(job_id: str, current_user: User = Depends(ge
 
 
 # Route order is part of matching; the parts' routes are included where they used to be.
-router.include_router(uploads_fetch.router)
+router.include_router(from_url.router)
 
 
 @router.post("/from-pixiv-ugoira")
@@ -374,4 +374,4 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
             output_path.unlink(missing_ok=True)
 
 
-router.include_router(uploads_fediverse.router)
+router.include_router(from_fediverse.router)

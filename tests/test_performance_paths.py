@@ -65,7 +65,7 @@ class PerformancePathTests(unittest.TestCase):
             lingering.wait()
 
     def test_progress_stream_ends_with_its_job(self):
-        from app.services import upload_jobs
+        from app.uploads import jobs as upload_jobs
 
         async def collect():
             with patch.object(upload_jobs, "snapshot", AsyncMock(return_value={"id": "j", "status": "completed"})):

@@ -23,7 +23,7 @@ from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
 from ..media import MIME_TO_EXT, check_ffmpeg_available, normalize_upload_extension
 from .public_fetch import public_youtube_dl
-from .upload_job_runners import (
+from .job_runners import (
     RENDER_PROFILES,
     _register_artifact,
     _run_direct,

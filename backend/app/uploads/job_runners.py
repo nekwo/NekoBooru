@@ -1,9 +1,9 @@
 """The upload-job stage runners: direct and fediverse fetches, yt-dlp section downloads,
 ffmpeg sample/render passes, artifact bookkeeping and output verification.
 
-Imported by upload_jobs, which re-exports the runners routers/upload_jobs.py calls.
-Everything this module needs from upload_jobs is looked up as ``jobs.<name>`` at call
-time, so a patch on ``app.services.upload_jobs.<name>`` still reaches these runners.
+Imported by jobs, which re-exports the runners routes/jobs.py calls.
+Everything this module needs from jobs is looked up as ``jobs.<name>`` at call
+time, so a patch on ``app.uploads.jobs.<name>`` still reaches these runners.
 """
 from __future__ import annotations
 
@@ -716,7 +716,7 @@ async def _run_render(job_id: str, cancel: threading.Event) -> None:
         await jobs._fail(job_id, exc)
 
 
-# Imported last, not first: services.upload_jobs imports this module while it is itself
+# Imported last, not first: uploads.jobs imports this module while it is itself
 # loading, and the names above are only read through it at call time. Either
 # module can then be imported first.
-from . import upload_jobs as jobs  # noqa: E402
+from . import jobs  # noqa: E402

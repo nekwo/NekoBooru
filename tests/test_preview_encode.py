@@ -14,7 +14,7 @@ class PreviewEncodeTests(unittest.TestCase):
     def setUpClass(cls):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
         from app.media import preview_encode
-        from app.services import upload_job_runners
+        from app.uploads import job_runners as upload_job_runners
 
         cls.preview = preview_encode
         cls.runners = upload_job_runners

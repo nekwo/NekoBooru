@@ -23,7 +23,8 @@ from .ai.routes import auto_tags, runtime_install
 from .boorus.routes import search as booru_search, site_imports
 from .library.routes import comments, notes, pools, posts, stats
 from .tags import router as tags_router
-from .routers import uploads, upload_jobs, sync, runtime, updates, settings as settings_router
+from .uploads.routes import files as upload_files, jobs as upload_jobs
+from .routers import sync, runtime, updates, settings as settings_router
 from .startup import init_db
 
 # Configure logging
@@ -45,11 +46,11 @@ async def lifespan(app: FastAPI):
     # Initialize database
     await init_db()
     from .services import ytdlp_manager
-    from .services import upload_jobs as upload_job_service
+    from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 
     await ytdlp_manager.maybe_update_on_startup()
-    await upload_job_service.recover_and_cleanup()
-    cleanup_task = asyncio.create_task(upload_job_service.cleanup_loop())
+    await recover_and_cleanup()
+    cleanup_task = asyncio.create_task(cleanup_loop())
     from .library import run_backfill
 
     md5_task = asyncio.create_task(run_backfill())
@@ -62,7 +63,7 @@ async def lifespan(app: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
-        await upload_job_service.stop_active_jobs()
+        await stop_active_jobs()
         from .boorus import close_media_client
 
         await close_media_client()
@@ -122,7 +123,7 @@ app.add_middleware(RefuseUnsafePagePaths)
 
 # Include routers (must be before static file serving)
 app.include_router(auth_router.router)
-app.include_router(uploads.router)
+app.include_router(upload_files.router)
 app.include_router(upload_jobs.router)
 app.include_router(posts.router)
 app.include_router(tags_router.router)

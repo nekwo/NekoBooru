@@ -13,11 +13,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core import async_session, calculate_sha256, get_db, settings
-from ..accounts import get_current_user, visible_owner_ids
-from ..models import UploadArtifact, UploadJob, User
-from ..services import upload_jobs as jobs
-from ..library import DuplicatePost, NewPost, create_post
+from ...core import async_session, calculate_sha256, get_db, settings
+from ...accounts import get_current_user, visible_owner_ids
+from ...models import UploadArtifact, UploadJob, User
+from .. import jobs
+from ...library import DuplicatePost, NewPost, create_post
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -282,7 +282,7 @@ async def _save_source_description(post_id: int, source: dict) -> None:
     description = source_description(source)
     if not description:
         return
-    from ..ai import set_manual_description
+    from ...ai import set_manual_description
 
     async with async_session() as session:
         await set_manual_description(session, post_id, description, profile="source", model_name=PROVIDER_LABELS.get(str(source.get("provider")), "Source"))

@@ -151,7 +151,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
                 Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.routers.uploads_fetch.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.uploads.routes.from_url.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},
@@ -194,7 +194,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
                 Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.routers.uploads_fetch.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.uploads.routes.from_url.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},

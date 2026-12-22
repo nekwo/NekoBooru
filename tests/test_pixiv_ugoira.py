@@ -82,7 +82,7 @@ class PixivUgoiraTests(unittest.TestCase):
             self.assertAlmostEqual(float(duration), 1.0, delta=0.1)
 
     def test_upload_endpoint_registers_converted_mp4(self):
-        from app.routers import uploads
+        from app.uploads.routes import files as uploads
         from app.media import pending_uploads
 
         class FakeResponse:
