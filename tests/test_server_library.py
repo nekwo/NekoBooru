@@ -1,9 +1,13 @@
 """The library everybody on the server sees: choosing it, seeing it, adding to it and changing it."""
+import hashlib
+import io
 import sqlite3
 import time
 import unittest
 from contextlib import closing
 from unittest.mock import patch
+
+from PIL import Image
 
 import auto_tag_support as support
 from media_files import picture
@@ -267,6 +271,36 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
             self.ann.post(f"{path}/publish", json={"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"]})
             job = self._wait_for_job(self.ann, path)
         self.assertEqual((job["status"], job["error"]["code"]), ("failed", "server_library_closed"))
+
+    def _photo(self, place):
+        """A photo that says where it was taken, and is to be turned."""
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        exif.get_ifd(0x8825)[29] = place
+        content = io.BytesIO()
+        Image.new("RGB", (40, 20), next(self.colors)).save(content, "JPEG", exif=exif)
+        return content.getvalue()
+
+    def test_a_photo_does_not_tell_everybody_where_it_was_taken(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        photo = self._photo("Anns garden")
+        own = self._added(self.ann, photo)
+        self.assertEqual(self.ann.get(own["contentUrl"]).content, photo)  # what is private is never touched
+
+        shown = self._added(self.ann, photo, library="server")
+        stored = self.ben.get(shown["contentUrl"]).content
+        self.assertNotIn(b"Anns garden", stored)
+        self.assertEqual((shown["sha256"], shown["fileSize"]), (hashlib.sha256(stored).hexdigest(), len(stored)))
+        self.assertEqual((shown["width"], shown["height"]), (20, 40))
+        for again in (photo, stored):
+            self.assertEqual(self._add(self.ann, again, library="server").json()["detail"]["postId"], shown["id"])
+
+        # An admin may want to keep it. The photo is known all the same.
+        self._choose("gallery", removeMetadata=False)
+        self.assertEqual(self._add(self.ann, photo, library="server").json()["detail"]["postId"], shown["id"])
+        kept = self._photo("The old mill")
+        self.assertEqual(self.ben.get(self._added(self.ann, kept, library="server")["contentUrl"]).content, kept)
 
     def test_a_file_already_there_is_told_only_of_the_library_it_was_meant_for(self):
         for person in (self.ann, self.ben):

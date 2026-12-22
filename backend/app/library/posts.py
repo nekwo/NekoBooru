@@ -25,9 +25,9 @@ from ..accounts import (
 )
 from ..models import Post, User
 from ..tags import process_tags_for_post
-from .lookup import post_by_sha256
+from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post
-from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_file
+from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_file, remove_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -81,30 +81,50 @@ class Destination:
 
     owner_id: int
     rights: Rights = field(compare=False)
+    removes_metadata: bool
 
 
 async def destination_of(db: AsyncSession, user_id: int, library: str | None) -> Destination:
     """Where a post this account adds goes, as things are now. Raises Refusal."""
     # Read again: a job may run long after its request was let in.
     user = await db.get(User, user_id, populate_existing=True)
-    return Destination(library_for_new_post(user, await find_server_library(db), library), await rights_of(db, user))
+    owner_id = library_for_new_post(user, await find_server_library(db), library)
+    return await destination_in(db, owner_id, await rights_of(db, user))
+
+
+async def destination_in(db: AsyncSession, owner_id: int, rights: Rights) -> Destination:
+    """This library, for a file of a post that is there already."""
+    server = await find_server_library(db)
+    return Destination(owner_id, rights, server is not None and server.owner_id == owner_id and server.remove_metadata)
 
 
 async def _destination(db: AsyncSession, new: NewPost) -> Destination:
     if new.owner_id is None:
         return await destination_of(db, new.added_by_id, new.library)
-    return Destination(new.owner_id, await rights_of(db, await db.get(User, new.added_by_id, populate_existing=True)))
+    user = await db.get(User, new.added_by_id, populate_existing=True)
+    return await destination_in(db, new.owner_id, await rights_of(db, user))
 
 
-async def refuse_known_file(db: AsyncSession, sha256: str, to: Destination) -> None:
+async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination) -> None:
     """Raise if this library has the file. That another one has it is nobody's business.
 
     Nor is it that somebody deleted it from the server library: who may not
     restore that post may add the file, which then takes its place.
     """
-    post = await post_by_sha256(db, sha256, to.owner_id)
+    post = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
     if post is not None and (post.deleted_at is None or to.rights.may_change(post)):
-        raise DuplicatePost(sha256, post, to.rights.may_change(post))
+        raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_change(post))
+
+
+async def _ready_for(db: AsyncSession, to: Destination, source: Path, facts: FileFacts) -> FileFacts:
+    """The file as this library keeps it; raises when it has it already, as it was sent or as it is kept."""
+    await refuse_known_file(db, facts, to)
+    await db.commit()  # frees the connection while the file is worked on
+    if to.removes_metadata:
+        facts = await asyncio.to_thread(remove_metadata, source, facts)
+        await refuse_known_file(db, facts, to)
+        await db.commit()
+    return facts
 
 
 async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = None) -> CreatedPost:
@@ -116,7 +136,7 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
     try:
         to = await _destination(db, new)
         facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
-        await refuse_known_file(db, facts.sha256, to)
+        facts = await _ready_for(db, to, new.source_file, facts)
         await require_storage(db, new.added_by_id, facts.file_size)
         await db.commit()  # frees the connection while the file is worked on
         return await _store_new_post(db, new, to, facts)
@@ -146,13 +166,14 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
             warning = tagged.error
 
     async def write_rows(phash: str | None) -> None:
-        deleted = await post_by_sha256(db, facts.sha256, to.owner_id)
+        deleted = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
         if deleted is not None and deleted.deleted_at is not None:
             await erase_post(db, deleted)
         post = Post(
             owner_id=to.owner_id,
             added_by_id=new.added_by_id,
             sha256=facts.sha256,
+            original_sha256=facts.original_sha256,
             filename=new.filename or new.source_file.name,
             extension=facts.extension,
             file_size=facts.file_size,
@@ -189,6 +210,8 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
 
 async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: FileFacts, rights: Rights) -> None:
     """Give a post another file, commit, and remove the old one unless another library has it too."""
+    to = await destination_in(db, post.owner_id, rights)
+    facts = await _ready_for(db, to, source, facts)
     old_sha256, old_extension, old_size = post.sha256, post.extension, post.file_size
 
     async def write_rows(phash: str | None) -> None:
@@ -196,6 +219,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
             post.filename = f"{Path(post.filename).stem}{facts.extension}"
             post.extension = facts.extension
         post.sha256 = facts.sha256
+        post.original_sha256 = facts.original_sha256
         post.md5 = facts.md5
         post.file_size = facts.file_size
         post.width = facts.width
@@ -207,7 +231,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
         if facts.file_size > old_size:  # a smaller file is welcome over the limit too
             await require_storage(db, post.owner_id)
 
-    await _store(db, source, facts, Destination(post.owner_id, rights), write_rows)
+    await _store(db, source, facts, to, write_rows)
     await _remove_unused_file(db, old_sha256, old_extension)
 
 
@@ -237,7 +261,7 @@ async def _store(
             await _remove_unused_file(db, facts.sha256, facts.extension)
         elif isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
             # Someone added the same file since the caller's check.
-            await refuse_known_file(db, facts.sha256, to)
+            await refuse_known_file(db, facts, to)
             raise DuplicatePost(facts.sha256, None) from exc
         raise
     finally:

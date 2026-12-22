@@ -71,6 +71,8 @@ class Post(Base):
     # from before this and once that account is deleted, is the owner.
     added_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     sha256 = Column(String(64), nullable=False)
+    # The hash of the file as it was sent, when its metadata was taken out before it was stored.
+    original_sha256 = Column(String(64), nullable=True, index=True)
     filename = Column(String(255), nullable=False)
     extension = Column(String(10), nullable=False)
     file_size = Column(Integer, nullable=False)

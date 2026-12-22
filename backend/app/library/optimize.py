@@ -17,7 +17,7 @@ from ..core import async_session, settings
 from ..media import VIDEO_EXTENSIONS, optimize_media_to_temp
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
-from .posts import Destination, DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
+from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
 from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
@@ -240,7 +240,7 @@ async def _use_output(
         return _failed(post.id, "reviewed preview bytes changed after inspection")
     if facts.sha256 == post.sha256:
         return _skipped(post, "optimized bytes matched original", compatibility=compatibility)
-    await refuse_known_file(db, facts.sha256, Destination(post.owner_id, rights))
+    await refuse_known_file(db, facts, await destination_in(db, post.owner_id, rights))
 
     if request.preview:
         preview_id, preview_url = store_preview(

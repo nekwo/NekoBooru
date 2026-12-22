@@ -104,7 +104,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
                     await db.flush()
                     await require_storage(db, owner_id)
                 await _merge_post_metadata(db, exc.post, ch, incoming_dt)
-            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
+            return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
                     "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
         except Refusal as exc:
             return {"clientId": ch.clientId, "type": "post", "status": "error", **exc.detail}

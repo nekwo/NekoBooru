@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -49,6 +49,17 @@ async def _adders(db: AsyncSession, posts: Sequence[Post]) -> dict[int, str]:
 async def post_by_sha256(db: AsyncSession, sha256: str, owner_id: int) -> Post | None:
     """This library's post of the file; other libraries may have one too."""
     result = await db.execute(select_posts().where(Post.sha256 == sha256, Post.owner_id == owner_id))
+    return result.scalars().first()
+
+
+async def post_of_file(db: AsyncSession, sha256: str, original_sha256: str | None, owner_id: int) -> Post | None:
+    """This library's post of the file, also when either had its metadata taken out before; a live one if there is one."""
+    hashes = [sha256, original_sha256] if original_sha256 else [sha256]
+    result = await db.execute(
+        select_posts()
+        .where(or_(Post.sha256.in_(hashes), Post.original_sha256.in_(hashes)), Post.owner_id == owner_id)
+        .order_by(Post.deleted_at.is_not(None), Post.id)
+    )
     return result.scalars().first()
 
 

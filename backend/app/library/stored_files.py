@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import select
@@ -12,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core import calculate_md5, calculate_sha256, settings
-from ..media import check_media, convert_video_to_gif, create_thumbnail, move_to_storage
+from ..media import check_media, convert_video_to_gif, create_thumbnail, move_to_storage, write_without_metadata
 from ..models import Post
 from .similarity import phash_for_media
 
@@ -32,6 +33,8 @@ class FileFacts:
     width: int | None
     height: int | None
     duration: float | None
+    # What the file was before its metadata was taken out; None when nothing was.
+    original_sha256: str | None = None
 
 
 def inspect_file(path: Path) -> FileFacts:
@@ -46,6 +49,22 @@ def inspect_file(path: Path) -> FileFacts:
         height=media.height,
         duration=media.duration,
     )
+
+
+def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:
+    """Take out of a file that is not stored yet what it says about itself; returns its facts from then on."""
+    # Named like any upload, so that one left by a crash is cleared away with those.
+    cleaned = settings.uploads_dir / f"{uuid.uuid4()}{facts.extension}"
+    cleaned.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        write_without_metadata(path, cleaned, facts.extension)
+        after = inspect_file(cleaned)
+        if after.sha256 == facts.sha256:
+            return facts
+        shutil.move(cleaned, path)
+        return replace(after, original_sha256=facts.sha256)
+    finally:
+        cleaned.unlink(missing_ok=True)
 
 
 def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:
