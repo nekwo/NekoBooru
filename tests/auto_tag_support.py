@@ -52,7 +52,8 @@ class AutoTagApiTestCase(unittest.TestCase):
         # created first, regardless of this class's own NEKO_DATA_DIR above.
         reset_engine_for_tests()
 
-        cls.client = TestClient(app)
+        # This machine, as a browser or a local worker's caller is.
+        cls.client = TestClient(app, client=("127.0.0.1", 50000))
         cls.client.__enter__()
 
         # Posts/uploads/etc. require an authenticated session; bootstrap once

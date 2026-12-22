@@ -142,18 +142,25 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(answers, [{"status": "idle"}])
 
     def test_worker_inference_needs_the_configured_token(self):
+        from fastapi.testclient import TestClient
+
         from app.ai.routes import auto_tags
 
-        def infer(**headers):
+        def infer(client=self.client, **headers):
             files = {"file": ("x.bin", b"x", "application/octet-stream")}
-            return self.client.post("/api/auto-tags/infer", files=files, headers=headers).status_code
+            return client.post("/api/auto-tags/infer", files=files, headers=headers).status_code
 
-        # A network-bound worker without a token refuses everyone; loopback does not need one.
+        # Without a token only this machine may call, and only a worker that no network reaches.
         with patch.object(auto_tags, "tagger_worker_token", return_value=None):
             with patch.object(auto_tags.settings, "host", "0.0.0.0"):
                 self.assertEqual(infer(), 403)
             with patch.object(auto_tags.settings, "host", "127.0.0.1"):
                 self.assertEqual(infer(), 200)
+                other_machine = TestClient(self.client.app, client=("192.168.1.20", 50000))
+                self.assertEqual(infer(other_machine), 403)
+                # A proxy on this machine is loopback too, but says whom it speaks for.
+                for header in ("X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP"):
+                    self.assertEqual(infer(**{header: "127.0.0.1"}), 403, header)
         with patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"):
             self.assertEqual(infer(), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)

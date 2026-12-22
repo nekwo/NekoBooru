@@ -1,11 +1,12 @@
 import asyncio
+import hmac
 import json
 import tempfile
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -65,21 +66,31 @@ class WorkerTokenBody(BaseModel):
     token: str
 
 
-def _require_worker_token(x_tagger_token: Optional[str]) -> None:
+# A proxy on this machine connects from loopback on behalf of anyone; these are how it says so.
+_FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip")
+
+
+def _require_worker_token(request: Request, x_tagger_token: Optional[str] = Header(None)) -> None:
     """Authenticate inbound worker calls.
 
-    Loopback-only development can omit a token, but any worker bound to a
-    network interface must configure NEKO_TAGGER_WORKER_TOKEN or the saved
-    worker token before accepting inference uploads.
+    Without a configured token (NEKO_TAGGER_WORKER_TOKEN or the saved one) only
+    this machine itself may call, and only while the server is bound to loopback.
     """
     expected = tagger_worker_token()
-    if not expected and not _host_is_loopback(settings.host):
-        raise HTTPException(
-            status_code=403,
-            detail="Remote tagger worker token is required when NEKO_HOST is not loopback",
-        )
-    if expected and x_tagger_token != expected:
+    if not expected:
+        if not (_host_is_loopback(settings.host) and _called_from_this_machine(request)):
+            raise HTTPException(
+                status_code=403,
+                detail="This tagger worker needs a worker token before it accepts calls from other machines",
+            )
+    elif not hmac.compare_digest((x_tagger_token or "").encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Invalid or missing tagger worker token")
+
+
+def _called_from_this_machine(request: Request) -> bool:
+    if any(header in request.headers for header in _FORWARDING_HEADERS):
+        return False
+    return request.client is not None and _host_is_loopback(request.client.host)
 
 
 def _host_is_loopback(host: str) -> bool:
@@ -233,11 +244,10 @@ async def delete_worker_token_endpoint(current_user: User = Depends(get_current_
     return tagger_status()
 
 
-@router.post("/infer")
+@router.post("/infer", dependencies=[Depends(_require_worker_token)])
 async def infer_media(
     file: UploadFile = File(...),
     options: str = Form("{}"),
-    x_tagger_token: Optional[str] = Header(None),
 ):
     """Stateless inference endpoint served by a GPU worker instance.
 
@@ -245,8 +255,6 @@ async def infer_media(
     this process, and returns the tag result. Used by another NekoBooru instance
     that has remote inference enabled.
     """
-    _require_worker_token(x_tagger_token)
-
     try:
         parsed = json.loads(options or "{}")
         if not isinstance(parsed, dict):
