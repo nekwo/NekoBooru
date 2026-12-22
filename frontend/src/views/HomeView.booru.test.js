@@ -45,7 +45,7 @@ const hoisted = vi.hoisted(() => {
       ? { posts: ['AbC', 'XyZ'].map((id) => remotePost('sankaku', id)), nextCursor: 'n2', total: 40, totalIsEstimate: true }
       : { posts: [remotePost('sankaku', 'Q1')], nextCursor: null }),
   }
-  return { remotePost, adapters: { danbooru, sankaku }, router: null }
+  return { remotePost, adapters: { danbooru, sankaku } }
 })
 
 vi.mock('../api/client', () => {
@@ -59,19 +59,12 @@ vi.mock('../api/client', () => {
   }
   return { api, default: api }
 })
-// The source store writes ?sources through the app router; point it at the
-// router of the mounted test.
-vi.mock('../router', () => ({
-  default: {
-    get currentRoute() { return hoisted.router.currentRoute },
-    replace: (to) => hoisted.router.replace(to),
-  },
-}))
 vi.mock('../remote/adapters/index.js', () => ({
   ADAPTERS: hoisted.adapters,
   adapterFor: (site) => hoisted.adapters[site] || null,
 }))
 
+import { mirrorSourcesInto } from '../stores/remoteSources'
 import HomeView from './HomeView.vue'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -105,7 +98,7 @@ async function mountHome({ canBrowseBoorus = false, sources = null, layout = nul
       { path: '/booru/:site/:id', name: 'booru-post', component: { template: '<div />' } },
     ],
   })
-  hoisted.router = router
+  mirrorSourcesInto(router)
   router.push('/')
   await router.isReady()
   const pinia = createPinia()

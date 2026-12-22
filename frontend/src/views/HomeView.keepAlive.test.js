@@ -36,7 +36,7 @@ const hoisted = vi.hoisted(() => {
     pageCursor: (page) => ({ page }),
     search: null,
   }
-  return { adapters: { danbooru }, router: null, remotePost }
+  return { adapters: { danbooru }, remotePost }
 })
 
 vi.mock('../api/client', () => {
@@ -58,17 +58,12 @@ vi.mock('../api/client', () => {
   }
   return { api, default: api }
 })
-vi.mock('../router', () => ({
-  default: {
-    get currentRoute() { return hoisted.router.currentRoute },
-    replace: (to) => hoisted.router.replace(to),
-  },
-}))
 vi.mock('../remote/adapters/index.js', () => ({
   ADAPTERS: hoisted.adapters,
   adapterFor: (site) => hoisted.adapters[site] || null,
 }))
 
+import { mirrorSourcesInto } from '../stores/remoteSources'
 import HomeView from './HomeView.vue'
 import KeptRouterView from '../components/KeptRouterView.vue'
 import { api } from '../api/client'
@@ -100,7 +95,7 @@ async function mountApp() {
     ],
   })
   installHomeKeepAlive(router)
-  hoisted.router = router
+  mirrorSourcesInto(router)
   router.push('/')
   await router.isReady()
   const pinia = createPinia()

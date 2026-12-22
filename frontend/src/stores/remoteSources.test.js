@@ -10,11 +10,10 @@ const fakeRouter = vi.hoisted(() => {
   return router
 })
 
-vi.mock('../router', () => ({ default: fakeRouter }))
-
-import { LAYOUT_STORAGE_KEY, RATINGS_STORAGE_KEY, SOURCES_STORAGE_KEY, useRemoteSourcesStore } from './remoteSources.js'
+import { LAYOUT_STORAGE_KEY, RATINGS_STORAGE_KEY, SOURCES_STORAGE_KEY, mirrorSourcesInto, useRemoteSourcesStore } from './remoteSources.js'
 
 function freshStore(query = {}) {
+  mirrorSourcesInto(fakeRouter)
   fakeRouter.currentRoute.value = { name: 'home', query }
   setActivePinia(createPinia())
   return useRemoteSourcesStore()

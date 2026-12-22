@@ -35,7 +35,7 @@ const hoisted = vi.hoisted(() => {
     translate: () => ({ ignored: [], note: null }),
     search: async () => ({ posts: [1, 2, 3].map((id) => remotePost('danbooru', id)), nextCursor: null, total: 3 }),
   }
-  return { adapters: { danbooru }, router: null }
+  return { adapters: { danbooru } }
 })
 
 vi.mock('../api/client', () => {
@@ -58,17 +58,12 @@ vi.mock('../api/client', () => {
   }
   return { api, default: api }
 })
-vi.mock('../router', () => ({
-  default: {
-    get currentRoute() { return hoisted.router.currentRoute },
-    replace: (to) => hoisted.router.replace(to),
-  },
-}))
 vi.mock('../remote/adapters/index.js', () => ({
   ADAPTERS: hoisted.adapters,
   adapterFor: (site) => hoisted.adapters[site] || null,
 }))
 
+import { mirrorSourcesInto } from '../stores/remoteSources'
 import HomeView from './HomeView.vue'
 import { api } from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -93,7 +88,7 @@ async function mountHome({ sources = ['nekobooru', 'danbooru'] } = {}) {
       { path: '/post/:id', name: 'post', component: { template: '<div />' } },
     ],
   })
-  hoisted.router = router
+  mirrorSourcesInto(router)
   router.push('/')
   await router.isReady()
   const pinia = createPinia()

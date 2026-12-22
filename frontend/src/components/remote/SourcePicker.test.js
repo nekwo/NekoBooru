@@ -15,12 +15,10 @@ vi.mock('../../api/client', () => {
   const api = { getBooruSearchStatus: vi.fn(async () => mocks.status) }
   return { api, default: api }
 })
-vi.mock('../../router', () => ({ default: mocks.router }))
-
 import SourcePicker from './SourcePicker.vue'
 import { api } from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
-import { useRemoteSourcesStore } from '../../stores/remoteSources'
+import { mirrorSourcesInto, useRemoteSourcesStore } from '../../stores/remoteSources'
 
 async function mountPicker({ canBrowseBoorus = true } = {}) {
   const pinia = createPinia()
@@ -43,6 +41,7 @@ describe('SourcePicker', () => {
   beforeEach(() => {
     localStorage.clear()
     mocks.status = { enabled: true, gelbooruConfigured: true, sources: [] }
+    mirrorSourcesInto(mocks.router)
     mocks.router.currentRoute.value = { name: 'home', query: {} }
     mocks.router.replace = vi.fn(async ({ query }) => {
       mocks.router.currentRoute.value = { ...mocks.router.currentRoute.value, query }

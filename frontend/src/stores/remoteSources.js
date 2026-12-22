@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import router from '../router'
 import { LIBRARY_SOURCE, SAFETY_ORDER, SITES, SOURCE_IDS } from '../remote/types.js'
 
 // Which sources the home search shows (the library and/or boorus), how
@@ -99,6 +98,13 @@ function save(key, value) {
   }
 }
 
+// The app's router, given by main.js: this store knows only the home route's name.
+let router = null
+
+export function mirrorSourcesInto(appRouter) {
+  router = appRouter
+}
+
 export const useRemoteSourcesStore = defineStore('remoteSources', () => {
   const sources = ref(loadSources())
   const layout = ref(loadLayout())
@@ -120,8 +126,8 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
   // pushing) the history entry. Other query keys are kept as they are. Only
   // the home route carries ?sources/?layout/?ratings; any other route is left alone.
   function syncRoute() {
-    const route = router.currentRoute.value
-    if (route.name !== HOME_ROUTE) return Promise.resolve()
+    const route = router?.currentRoute.value
+    if (route?.name !== HOME_ROUTE) return Promise.resolve()
     const query = { ...route.query }
     const wanted = toRouteQuery()
     let changed = false

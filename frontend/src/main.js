@@ -3,11 +3,13 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { useAuthStore } from './stores/auth'
+import { mirrorSourcesInto } from './stores/remoteSources'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
+mirrorSourcesInto(router)
 
 const authStore = useAuthStore()
 
