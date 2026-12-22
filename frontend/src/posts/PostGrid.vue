@@ -70,7 +70,7 @@ const visiblePosts = computed(() => props.posts.slice(0, visibleCount.value))
 watch(
   () => props.posts,
   async () => {
-    visibleCount.value = Math.min(INITIAL_RENDER_LIMIT, props.posts.length)
+    visibleCount.value = INITIAL_RENDER_LIMIT
     await nextTick()
     observeSentinel()
   },
@@ -85,7 +85,7 @@ watch(visibleCount, async () => {
 onBeforeUnmount(disconnectObserver)
 
 function showMorePosts() {
-  visibleCount.value = Math.min(visibleCount.value + RENDER_BATCH_SIZE, props.posts.length)
+  visibleCount.value += RENDER_BATCH_SIZE
 }
 
 function observeSentinel() {

@@ -69,6 +69,7 @@ import KeptRouterView from '../app/KeptRouterView.vue'
 import { api } from '../api'
 import { installHomeKeepAlive, keepHome } from '../app/homeKeepAlive.js'
 import { useAuthStore } from '../account/auth.js'
+import { usePostsStore } from '../posts/posts.js'
 import { useBooruPostContextStore } from '../boorus/search/booruPostContext.js'
 
 const POSTS = [5, 6].map((id) => ({ id, extension: '.png', width: 100, height: 100, fileSize: 2048, safety: 'safe', tags: ['cat'], thumbUrl: `/thumb/${id}.webp` }))
@@ -83,8 +84,8 @@ async function settle() {
 
 let mounted = null
 
-async function mountApp() {
-  localStorage.setItem('nekobooru.remoteSources', JSON.stringify(['danbooru']))
+async function mountApp(sources = ['danbooru']) {
+  localStorage.setItem('nekobooru.remoteSources', JSON.stringify(sources))
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -111,7 +112,7 @@ const section = (wrapper) => wrapper.get('.remote-section')
 const cardLabels = (wrapper) => section(wrapper).findAll('.remote-card').map((card) => card.attributes('aria-label'))
 const batchTitle = (wrapper) => wrapper.get('.batch-title').findAll('span').map((span) => span.text()).join(' ')
 
-describe('HomeView kept alive across the booru post page', () => {
+describe('HomeView kept alive across a post page', () => {
   let release
 
   beforeEach(() => {
@@ -121,7 +122,7 @@ describe('HomeView kept alive across the booru post page', () => {
       const page = cursor?.page || 1
       return { posts: [1, 2, 3].map((n) => hoisted.remotePost('danbooru', page * 10 + n)), nextCursor: { page: page + 1 }, total: 60 }
     })
-    globalThis.fetch = vi.fn(async () => ({ json: async () => ({ results: POSTS, total: POSTS.length, pages: 1 }) }))
+    globalThis.fetch = vi.fn(async () => ({ json: async () => ({ results: [...POSTS], total: POSTS.length, pages: 1 }) }))
     api.fetchFromUrl.mockReset()
     api.fetchFromUrl.mockImplementation(() => new Promise((resolve) => { release = resolve }))
     api.createPost.mockClear()
@@ -177,6 +178,29 @@ describe('HomeView kept alive across the booru post page', () => {
     const statuses = wrapper.findAll('.import-card [data-status]').map((item) => item.attributes('data-status'))
     expect(statuses[0]).toBe('done')
     expect(['queued', 'checking', 'downloading', 'waiting']).toContain(statuses[1])
+  })
+
+  it('comes back from a library post without the deleted one, then as the server has it', async () => {
+    const { wrapper, router } = await mountApp(['nekobooru'])
+    const thumbs = () => wrapper.findAll('.post-card .thumb-container > img').map((img) => img.attributes('src'))
+    expect(thumbs()).toEqual(['/thumb/5.webp', '/thumb/6.webp'])
+    Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
+    await router.push('/post/5')
+    await settle()
+    // What the post page does when its post is deleted.
+    usePostsStore().forgetPost(5)
+    let answer
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => { answer = resolve }))
+    router.back()
+    await settle()
+    expect(thumbs()).toEqual(['/thumb/6.webp'])
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'auto' })
+
+    const newer = { ...POSTS[1], id: 9, thumbUrl: '/thumb/9.webp' }
+    answer({ ok: true, json: async () => ({ results: [newer, POSTS[1]], total: 2, pages: 1 }) })
+    await settle()
+    expect(thumbs()).toEqual(['/thumb/9.webp', '/thumb/6.webp'])
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('drops the kept home view, cancelling its queue, when the user goes anywhere else', async () => {

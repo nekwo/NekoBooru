@@ -119,7 +119,8 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onActivated, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onActivated, onMounted, ref, toRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { PER_PAGE_DEFAULT, PostGrid } from '../posts'
 import { Pagination } from '../ui'
 import ThumbZoom from './ThumbZoom.vue'
@@ -190,13 +191,21 @@ watch(selectMode, (on) => { if (on) batchToolsWanted.value = true })
 // Booru imports from the Import card, section 4.4.
 const importer = useHomeImport({ booru, selection, operations })
 
-// Kept alive behind a booru post opened from here (KeptRouterView): come back
-// to the same scroll position.
+// Kept alive behind a post opened from here (KeptRouterView): come back to the
+// same scroll position. It is noted as the address changes, because the page is
+// already shorter once this view has left it.
+const route = useRoute()
+const ownRouteName = route.name
 let keptScrollTop = 0
-onDeactivated(() => {
-  keptScrollTop = window.scrollY
-})
+let libraryPostSeen = false
+watch(() => route.name, (name, previous) => {
+  if (previous === ownRouteName) keptScrollTop = window.scrollY
+  if (name === 'post') libraryPostSeen = true
+}, { flush: 'sync' })
 onActivated(async () => {
+  // Library posts are edited and deleted on their page; booru posts are not.
+  if (libraryPostSeen) browser.refreshKeptPosts()
+  libraryPostSeen = false
   if (!keptScrollTop) return
   await nextTick()
   window.scrollTo({ top: keptScrollTop, behavior: 'auto' })

@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, computed, onActivated, watch } from 'vue'
 import { api } from '../api'
 import { formatDurationMs } from '../ui'
 
@@ -88,6 +88,9 @@ export function usePostSemanticAnalysis(inspectedPost) {
     if (id == null) return null
     return cache.value[id] || null
   })
+
+  // Back from a post page, where a description can be edited.
+  onActivated(() => { cache.value = {} })
 
   async function load(postId) {
     if (!postId || Object.prototype.hasOwnProperty.call(cache.value, postId)) return

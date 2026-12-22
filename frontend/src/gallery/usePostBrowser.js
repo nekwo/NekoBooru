@@ -75,6 +75,16 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
   // never land on top of newer results.
   let postsAbort = null
 
+  function currentUrl() {
+    return libraryPageUrl({
+      query: queryWithSafety(postsStore.query, safetyFilter.value),
+      page: page.value,
+      limit: libraryLimit.value,
+      sort: sortBy.value,
+      order: sortOrder.value,
+    })
+  }
+
   async function fetchPosts() {
     postsAbort?.abort()
     const controller = new AbortController()
@@ -87,13 +97,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       // through this same filtered, sorted set.
       postsStore.setBrowseContext({ query, sort: sortBy.value, order: sortOrder.value })
 
-      const url = libraryPageUrl({
-        query,
-        page: page.value,
-        limit: libraryLimit.value,
-        sort: sortBy.value,
-        order: sortOrder.value,
-      })
+      const url = currentUrl()
       const result = await takeEarlyAnswer(url)
         || await fetch(url, { signal: controller.signal }).then(r => r.json())
       if (controller !== postsAbort) return
@@ -114,6 +118,35 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
         scrollToTop()
       }
     }
+  }
+
+  // The grid was kept while a post was open. What changed on post pages shows at
+  // once; the server is then asked for the same page without dimming the grid.
+  // The list is changed in place: it is still the same page, so the grid keeps
+  // its place and only redraws cards that differ.
+  async function refreshKeptPosts() {
+    replaceInPlace(postsStore.withChanges(posts.value))
+    if (loading.value) return // A new search is on its way already.
+    const controller = new AbortController()
+    postsAbort = controller
+    try {
+      const response = await fetch(currentUrl(), { signal: controller.signal })
+      if (controller !== postsAbort || !response.ok) return
+      const result = await response.json()
+      if (controller !== postsAbort) return
+      postsStore.rememberGrid(result.results)
+      replaceInPlace(result.results)
+      total.value = result.total
+      pages.value = result.pages
+    } catch {
+      // The kept grid stays; BackendStatus tells when the server is gone.
+    }
+  }
+
+  function replaceInPlace(fresh) {
+    const same = fresh.length === posts.value.length
+      && fresh.every((post, index) => JSON.stringify(post) === JSON.stringify(posts.value[index]))
+    if (!same) posts.value.splice(0, posts.value.length, ...fresh)
   }
 
   // Seed the search state from the initial route (called on mount).
@@ -226,6 +259,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     pages,
     loading,
     fetchPosts,
+    refreshKeptPosts,
     applyInitialRoute,
     onSafetyChange,
     onPerPageChange,
