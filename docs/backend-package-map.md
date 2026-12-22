@@ -67,12 +67,12 @@ stop reaching the sync log.
 |---|---|
 | core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `disk_room` (whether there is room for new files), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing), `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
-| accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing`, `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `refusals` (how a route says no), `server_paths`, `routes/` |
-| media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit), `upload_check` (what a file really is, and its limits), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
+| accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing` (whose libraries an account sees, and `Rights`: what in them it may change), `server_library` (which library everybody sees, who may add to it, where a new post goes), `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `refusals` (how a route says no), `server_paths`, `routes/` |
+| media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit), `upload_check` (what a file really is, and its limits), `metadata` (taking out what a file says about itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
 | boorus | `hosts` (which addresses are a booru's), `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `post_tagging`, `similar_tags`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
-| library | `posts` (creating a post, replacing its file), `editing`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
+| library | `posts` (creating a post, replacing its file), `moving` (own posts into the server library), `editing`, `removing` (a post and its file for good), `take_down` (by an admin), `blocked_files`, `reports`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`, `turns` (sharing the slots between accounts); `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `tray`, `routes/` |
@@ -96,8 +96,13 @@ and inside it `local_models` (what this machine can run and download) and `tagge
 is decided. The order of the parts is in `auto_tagger/__init__.py`.
 
 Every file enters a library through `library/posts.py`: `create_post` for a new post,
-`replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its
-exceptions into their own answers.
+`replace_post_file` for an optimized one; `moving.py` uses its parts to take a post from
+one library to another. That is where a blocked file is refused, metadata is removed for
+the server library, and `accounts.library_for_new_post` is asked whose library it is.
+Uploads, sync and upload jobs turn its exceptions into their own answers.
+
+Every write asks `accounts.rights_of`: its `posts` is a condition for queries, its
+`libraries` are those whose tags and pools the account may change too.
 
 Whether an account may do something is asked in `accounts/permissions.py`: `require_links` and
 `require_ai` on a route, `may_still` where work had to wait. Every new way to fetch a link
