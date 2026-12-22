@@ -5,6 +5,7 @@
 // render an id that is missing, so a new setting starts as a row in this file
 // and search finds it from then on.
 //
+//   hint       what a group holds; memberHint is what a regular account reads
 //   scope      who a section affects: 'account', 'browser' or 'server'
 //   saves      when a section's changes are kept: 'now', 'button' or 'bar'
 //   adminOnly  on a section or a setting; regular accounts never get it, not
@@ -66,6 +67,7 @@ export const SETTINGS_GROUPS = [
     id: 'search',
     title: 'Search and tags',
     hint: 'Search box, booru sites',
+    memberHint: 'Search box',
     sections: [
       {
         id: 'search-box',
@@ -131,6 +133,7 @@ export const SETTINGS_GROUPS = [
     id: 'uploads',
     title: 'Uploads',
     hint: 'Extension, video downloads',
+    memberHint: 'Browser extension',
     sections: [
       {
         id: 'extension',
@@ -222,6 +225,7 @@ export const SETTINGS_GROUPS = [
     id: 'ai',
     title: 'AI tagging',
     hint: 'Models, accuracy, bulk tagging',
+    memberHint: 'Bulk tagging, tagging styles',
     sections: [
       {
         id: 'ai-start',
@@ -535,6 +539,7 @@ export const SETTINGS_GROUPS = [
     id: 'server',
     title: 'Server',
     hint: 'Updates, storage, network',
+    memberHint: 'Version and folders',
     sections: [
       {
         id: 'updates',

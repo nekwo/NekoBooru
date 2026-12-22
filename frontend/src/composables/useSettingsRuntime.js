@@ -47,7 +47,7 @@ export function useSettingsRuntime({ autoTag }) {
     const ai = runtimeStatus.value.ai || {}
     if (ai.runtimeInstalled) return ai.profile || 'installed'
     const receiptError = ai.receipt?.error
-    return receiptError ? `receipt error: ${receiptError}` : 'Set up under AI tagging'
+    return receiptError ? `receipt error: ${receiptError}` : 'An admin can set it up under AI tagging.'
   })
 
   const runtimeToolSummary = computed(() => {

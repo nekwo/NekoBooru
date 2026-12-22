@@ -1,16 +1,17 @@
 <template>
   <section class="settings-section" :class="{ 'is-open': open }">
     <h3 class="section-heading">
-      <button
-        type="button"
+      <component
+        :is="fixed ? 'div' : 'button'"
         class="section-toggle"
-        :aria-expanded="open ? 'true' : 'false'"
-        @click="$emit('toggle')"
+        :type="fixed ? undefined : 'button'"
+        :aria-expanded="fixed ? undefined : open ? 'true' : 'false'"
+        @click="fixed || $emit('toggle')"
       >
-        <span class="section-chevron" aria-hidden="true"></span>
+        <span v-if="!fixed" class="section-chevron" aria-hidden="true"></span>
         <span class="section-title">{{ title }}</span>
         <slot name="aside" />
-      </button>
+      </component>
     </h3>
     <div v-show="open" class="section-body">
       <slot />
@@ -22,6 +23,8 @@
 defineProps({
   title: { type: String, required: true },
   open: { type: Boolean, default: false },
+  // Cannot be toggled for now, as while a search decides what is open.
+  fixed: { type: Boolean, default: false },
 })
 defineEmits(['toggle'])
 </script>
@@ -44,13 +47,12 @@ defineEmits(['toggle'])
   background: none;
   border: none;
   text-align: left;
-  cursor: pointer;
   color: inherit;
   font: inherit;
 }
 
-.section-toggle:hover .section-chevron,
-.section-toggle:hover .section-title {
+button.section-toggle:hover .section-chevron,
+button.section-toggle:hover .section-title {
   color: var(--accent);
 }
 

@@ -1,12 +1,14 @@
 <template>
   <CollapsibleSection
     v-if="allowed"
+    v-show="search.isSectionShown(section)"
     :title="section.title"
-    :open="layout.isSectionOpen(id)"
+    :open="search.searching.value || layout.isSectionOpen(id)"
+    :fixed="search.searching.value"
     @toggle="layout.toggleSection(id)"
   >
     <template v-if="section.scope" #aside>
-      <span class="section-scope">{{ SCOPE_LABELS[section.scope] }}</span>
+      <span class="section-scope" :class="{ indented: !search.searching.value }">{{ SCOPE_LABELS[section.scope] }}</span>
     </template>
     <p v-if="section.intro || section.saves" class="section-intro">
       {{ section.intro }}
@@ -21,6 +23,7 @@ import { computed, inject } from 'vue'
 import CollapsibleSection from '../CollapsibleSection.vue'
 import { SAVES_LABELS, SCOPE_LABELS, findSection } from './settingsIndex'
 import { settingsLayoutKey } from '../../composables/useSettingsLayout'
+import { settingsSearchKey } from '../../composables/useSettingsSearch'
 import { useAuthStore } from '../../stores/auth'
 
 const props = defineProps({
@@ -30,6 +33,7 @@ const props = defineProps({
 
 const authStore = useAuthStore()
 const layout = inject(settingsLayoutKey)
+const search = inject(settingsSearchKey)
 const section = findSection(props.id)
 // Not mounted at all for regular accounts, so it cannot load anything either.
 const allowed = computed(() => !section.adminOnly || authStore.isAdmin)
@@ -47,7 +51,7 @@ const allowed = computed(() => !section.adminOnly || authStore.isAdmin)
 }
 
 @media (max-width: 600px) {
-  .section-scope {
+  .section-scope.indented {
     margin-left: 1.25rem;
   }
 }

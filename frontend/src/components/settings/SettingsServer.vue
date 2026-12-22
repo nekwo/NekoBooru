@@ -2,7 +2,7 @@
   <SettingsSection id="storage">
     <SettingItem id="data-folder" kind="group" :status="migrationPrompt.show ? null : migrationStatus" v-slot="{ control }">
       <p class="settings-note">In use now: <code>{{ currentSettings.data_dir || 'Loading...' }}</code></p>
-      <input v-bind="control" v-model="dataDir" type="text" placeholder="Full path of the folder" spellcheck="false" />
+      <input v-bind="control" v-model="dataDir" type="text" placeholder="Full path of the folder" aria-label="Data folder" spellcheck="false" />
 
       <div v-if="migrationPrompt.show" class="settings-callout" role="alert">
         <p><strong>Copy your data to the new folder?</strong></p>
@@ -48,7 +48,7 @@
       <input v-bind="control" v-model.number="serverSettings.port" type="number" min="1" max="65535" />
     </SettingItem>
     <SettingItem id="cors" kind="group" v-slot="{ control }">
-      <textarea v-bind="control" v-model="serverSettings.cors_origins" rows="3" spellcheck="false"></textarea>
+      <textarea v-bind="control" v-model="serverSettings.cors_origins" aria-label="Other websites allowed to connect" rows="3" spellcheck="false"></textarea>
     </SettingItem>
     <SettingItem id="dev-port" kind="field" v-slot="{ control }">
       <input v-bind="control" v-model.number="serverSettings.frontend_port" type="number" min="1" max="65535" />

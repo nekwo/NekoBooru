@@ -4,7 +4,7 @@
       <input v-bind="control" type="checkbox" v-model="autoTagSettings.qwenEnabled" />
     </SettingItem>
 
-    <SettingItem v-if="semanticModels.length" id="qwen-model" kind="group" :status="modelStatusMessage">
+    <SettingItem id="qwen-model" kind="group" :status="modelStatusMessage">
       <ul class="model-list" role="radiogroup" aria-label="Qwen version">
         <SettingsModelRow
           v-for="model in semanticModels"

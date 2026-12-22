@@ -140,6 +140,50 @@ describe('SettingsView', () => {
     expect(button(wrapper, 'Save AI settings')).toBeUndefined()
   })
 
+  const shownSettings = (wrapper) => wrapper.findAll('[data-setting]')
+    .filter((row) => {
+      for (let el = row.element; el; el = el.parentElement) if (el.style.display === 'none') return false
+      return true
+    })
+    .map((row) => row.attributes('data-setting'))
+
+  it('finds one setting by an everyday word, opens it, and goes back when cleared', async () => {
+    const wrapper = await mountSettings()
+    const before = shownSettings(wrapper)
+    const search = wrapper.get('#settings-search')
+
+    // The folder's section starts closed, in a group that is not on screen.
+    await search.setValue('disk')
+    expect(shownSettings(wrapper)).toEqual(['data-folder'])
+    expect(wrapper.get('[role="search"] [role="status"]').text()).toBe('1 setting matches')
+
+    await search.setValue('zzzz')
+    expect(shownSettings(wrapper)).toEqual([])
+    expect(wrapper.text()).toContain('No setting matches “zzzz”')
+
+    await search.trigger('keydown', { key: 'Escape' })
+    expect(search.element.value).toBe('')
+    expect(shownSettings(wrapper)).toEqual(before)
+  })
+
+  it('points to the switch when the setting it finds is not on the page yet', async () => {
+    const { api } = await import('../api/client')
+    api.getAutoTagSettings.mockResolvedValueOnce({ enabled: false })
+    const wrapper = await mountSettings()
+    await wrapper.get('#settings-search').setValue('cuda device')
+    expect(shownSettings(wrapper)).toEqual(['ai-enabled'])
+    expect(setting(wrapper, 'ai-enabled').text()).toContain('Graphics card or processor')
+  })
+
+  it('does not find admin-only settings for a regular account', async () => {
+    const wrapper = await mountSettings({ isAdmin: false })
+    for (const word of ['port', 'restart', 'cookies', 'gpu', 'gelbooru', 'hugging face', 'threshold']) {
+      await wrapper.get('#settings-search').setValue(word)
+      expect(shownSettings(wrapper), word).toEqual([])
+      expect(wrapper.text()).toContain('No setting matches')
+    }
+  })
+
   it('saves the browser extension defaults', async () => {
     const { api } = await import('../api/client')
     const wrapper = await mountSettings()

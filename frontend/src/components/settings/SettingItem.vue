@@ -1,6 +1,7 @@
 <template>
   <div
     v-if="allowed"
+    v-show="!search || search.isShown(id)"
     class="setting"
     :class="`setting-${kind}`"
     :data-setting="id"
@@ -16,12 +17,16 @@
         :id="`${controlId}-title`"
         class="setting-title"
         :for="kind === 'group' ? undefined : controlId"
-      >{{ setting.title }}</component>
-      <p :id="`${controlId}-text`" class="setting-description">{{ setting.description }}</p>
-      <details v-if="setting.more" class="setting-more">
+      ><SettingsMark :text="setting.title" :terms="terms" /></component>
+      <p :id="`${controlId}-text`" class="setting-description">
+        <SettingsMark :text="setting.description" :terms="terms" />
+      </p>
+      <details v-if="setting.more" class="setting-more" :open="foundInMore">
         <summary>More detail</summary>
-        <p>{{ setting.more }}</p>
+        <p><SettingsMark :text="setting.more" :terms="terms" /></p>
       </details>
+      <p v-if="waiting.length" class="setting-found">Turn this on to see: {{ waiting.join(', ') }}.</p>
+      <p v-else-if="foundBySynonym" class="setting-found">Related to “{{ search.query.value.trim() }}”.</p>
     </div>
     <div v-if="kind !== 'toggle'" class="setting-control">
       <slot :control="control" />
@@ -34,9 +39,11 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import SettingsMark from './SettingsMark.vue'
 import SettingsStatus from './SettingsStatus.vue'
 import { findSetting } from './settingsIndex'
+import { settingsSearchKey, textMatches } from '../../composables/useSettingsSearch'
 import { useAuthStore } from '../../stores/auth'
 
 const props = defineProps({
@@ -54,6 +61,15 @@ const setting = findSetting(props.id)
 const controlId = `setting-${props.id}`
 const control = { id: controlId, 'aria-describedby': `${controlId}-text` }
 const allowed = computed(() => !setting.adminOnly || authStore.isAdmin)
+
+const search = inject(settingsSearchKey, null)
+const terms = computed(() => search?.terms.value || [])
+const waiting = computed(() => search?.results.value.waiting[props.id] || [])
+const isMatch = computed(() => terms.value.length > 0 && search.isShown(props.id))
+const foundOnTop = computed(() => textMatches(`${setting.title} ${setting.description}`, terms.value))
+const foundInMore = computed(() => isMatch.value && !foundOnTop.value
+  && textMatches(`${setting.title} ${setting.description} ${setting.more || ''}`, terms.value))
+const foundBySynonym = computed(() => isMatch.value && !foundOnTop.value && !foundInMore.value)
 </script>
 
 <style scoped>
@@ -105,6 +121,12 @@ const allowed = computed(() => !setting.adminOnly || authStore.isAdmin)
   width: fit-content;
   color: var(--settings-link);
   cursor: pointer;
+}
+
+.setting-found {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-style: italic;
 }
 
 .setting-group .setting-control {

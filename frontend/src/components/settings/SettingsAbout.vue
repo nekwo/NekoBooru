@@ -14,7 +14,7 @@
           <dt>AI software</dt>
           <dd>
             <span class="settings-state" :class="runtimeStatus.ai?.runtimeInstalled ? 'is-ok' : 'is-missing'">
-              {{ runtimeStatus.ai?.runtimeInstalled ? 'Installed' : 'Not installed' }}
+              {{ runtimeStatus.ai?.runtimeInstalled ? 'Installed' : 'Not installed by NekoBooru' }}
             </span>
             {{ runtimeAiSummary }}
           </dd>

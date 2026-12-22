@@ -29,8 +29,8 @@
       </template>
     </SettingItem>
 
-    <SettingItem v-if="sharedWithMe.length" id="shared-with-me" kind="group">
-      <p class="account-line">{{ sharedWithMe.join(', ') }}</p>
+    <SettingItem id="shared-with-me" kind="group">
+      <p class="account-line">{{ sharedWithMe.join(', ') || 'Nobody shares a library with you yet.' }}</p>
     </SettingItem>
   </SettingsSection>
 

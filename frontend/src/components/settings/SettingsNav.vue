@@ -4,22 +4,31 @@
       v-for="group in groups"
       :key="group.id"
       type="button"
-      :class="{ active: group.id === activeId }"
+      :class="{ active: group.id === activeId, 'no-match': counts && !counts[group.id] }"
       :aria-current="group.id === activeId ? 'true' : undefined"
       @click="$emit('select', group.id)"
     >
-      <span class="nav-title">{{ group.title }}</span>
-      <span class="nav-hint">{{ group.hint }}</span>
+      <span class="nav-title">
+        {{ group.title }}
+        <span v-if="counts?.[group.id]" class="nav-count">{{ counts[group.id] }}</span>
+      </span>
+      <span class="nav-hint">{{ authStore.isAdmin ? group.hint : group.memberHint || group.hint }}</span>
     </button>
   </nav>
 </template>
 
 <script setup>
+import { useAuthStore } from '../../stores/auth'
+
 defineProps({
   groups: { type: Array, required: true },
   activeId: { type: String, default: '' },
+  // Matches per group while searching.
+  counts: { type: Object, default: null },
 })
 defineEmits(['select'])
+
+const authStore = useAuthStore()
 </script>
 
 <style scoped>
@@ -46,9 +55,26 @@ defineEmits(['select'])
   background: var(--accent-soft);
 }
 
+.no-match {
+  opacity: 0.6;
+}
+
 .nav-title {
   font-size: 0.95rem;
   font-weight: 600;
+}
+
+.nav-count {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.nav-count::before {
+  content: '(';
+}
+
+.nav-count::after {
+  content: ')';
 }
 
 .active .nav-title {
