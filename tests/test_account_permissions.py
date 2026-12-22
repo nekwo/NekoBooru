@@ -1,0 +1,173 @@
+"""What an admin allows an account, and that the server refuses the rest."""
+from __future__ import annotations
+
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import auto_tag_support as support
+from media_files import picture
+
+
+class AccountPermissionTests(support.AutoTagApiTestCase):
+    def _account(self, name: str):
+        """Its client and its id."""
+        from fastapi.testclient import TestClient
+
+        login = {"username": name, "password": f"{name}-password"}
+        made = self.client.post("/api/auth/users", json=login)
+        self.assertEqual(made.status_code, 200, made.text)
+        token = self.client.post("/api/auth/token-login", json=login).json()["token"]
+        theirs = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        theirs.portal = self.client.portal  # one event loop for both, as on a server
+        return theirs, made.json()["id"]
+
+    def _allow(self, user_id: int, **may) -> dict:
+        changed = self.client.patch(f"/api/auth/users/{user_id}", json={"may": may})
+        self.assertEqual(changed.status_code, 200, changed.text)
+        return changed.json()["may"]
+
+    def _upload(self, client, color=(1, 2, 3)):
+        return client.post("/api/uploads", files={"content": ("a.png", picture(color), "image/png")}).json()["token"]
+
+    def _assert_refused(self, client, code: str, *requests):
+        for method, path, body in requests:
+            answer = client.request(method, path, json=body)
+            self.assertEqual(answer.status_code, 403, f"{path}: {answer.text}")
+            self.assertEqual(answer.json()["detail"]["code"], code, path)
+
+    def test_a_tick_is_the_admins_to_give_and_is_told_to_the_account(self):
+        theirs, user_id = self._account("ticked")
+        everything = {"browseBoorus": True, "downloadLinks": True, "useAi": True}
+        self.assertLessEqual(everything.items(), self._allow(user_id).items())
+        self.assertEqual(theirs.patch(f"/api/auth/users/{user_id}", json={"may": everything}).status_code, 403)
+
+        self.client.put("/api/settings/booru-search", json={"enabled": True})
+        self.addCleanup(self.client.put, "/api/settings/booru-search", json={"enabled": False})
+        self.assertLessEqual(everything.items(), theirs.get("/api/auth/me").json()["may"].items())
+        self._allow(user_id, browseBoorus=False)
+        me = theirs.get("/api/auth/me").json()
+        self.assertEqual((me["may"]["browseBoorus"], me["canBrowseBoorus"], me["may"]["useAi"]), (False, False, True))
+        entry = self.client.get("/api/admin/log").json()["entries"][0]
+        self.assertEqual((entry["action"], entry["about"]), ("account_may_changed", "ticked: browseBoorus not allowed"))
+
+    def test_without_the_booru_tick_no_booru_is_asked(self):
+        theirs, user_id = self._account("no-boorus")
+        self.client.put("/api/settings/booru-search", json={"enabled": True})
+        self.addCleanup(self.client.put, "/api/settings/booru-search", json={"enabled": False})
+        self._allow(user_id, browseBoorus=False)
+        self._assert_refused(
+            theirs, "booru_search_disabled",
+            ("GET", "/api/booru-search/safebooru", None),
+            ("GET", "/api/site-imports/gelbooru/1", None),
+            ("POST", "/api/site-imports/gelbooru-search", {}),
+            ("POST", "/api/site-imports/danbooru-names", {}),
+            ("POST", "/api/uploads/from-url", {"url": "https://cdn.donmai.us/original/a.png"}),
+            ("POST", "/api/uploads/from-ytdlp", {"url": "https://chan.sankakucomplex.com/posts/1"}),
+            ("POST", "/api/upload-jobs", {"kind": "direct_url", "sourceUrl": "https://img3.gelbooru.com/a.png"}),
+        )
+
+    def test_without_the_link_tick_the_server_fetches_boorus_only(self):
+        import httpx
+
+        theirs, user_id = self._account("no-links")
+        self._allow(user_id, downloadLinks=False)
+        self._assert_refused(
+            theirs, "not_allowed",
+            ("POST", "/api/uploads/from-url", {"url": "https://img.test/a.png"}),
+            ("POST", "/api/uploads/from-url", {"url": "https://cdn.donmai.us@img.test/a.png"}),
+            ("POST", "/api/uploads/from-ytdlp", {"url": "https://youtu.be/a"}),
+            ("POST", "/api/uploads/from-pixiv-ugoira", {"url": "https://i.pximg.net/a.zip", "frames": []}),
+            ("POST", "/api/uploads/from-fediverse", {"url": "https://social.test/1"}),
+            ("POST", "/api/upload-jobs", {"kind": "direct_url", "sourceUrl": "https://img.test/a.png"}),
+            ("POST", "/api/upload-jobs", {"kind": "fediverse", "sourceUrl": "https://social.test/1"}),
+            ("POST", "/api/upload-jobs", {"kind": "remote_clip", "sourceUrl": "https://youtu.be/a"}),
+        )
+        site = httpx.MockTransport(lambda _: httpx.Response(200, content=picture(), headers={"content-type": "image/png"}))
+        with patch("app.uploads.public_fetch._test_transport", site):
+            imported = theirs.post("/api/uploads/from-url", json={"url": "https://cdn.donmai.us/original/a.png"})
+        self.assertEqual(imported.status_code, 200, imported.text)
+        self.assertEqual(theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).status_code, 202)
+
+    def test_a_download_still_waiting_when_the_tick_goes_does_not_start(self):
+        import asyncio
+
+        import httpx
+        from app.uploads.turns import FairSlots
+
+        theirs, user_id = self._account("waits-for-a-slot")
+        go_on, asked = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        async def site(request):
+            asked.append(request.url.path)
+            await asyncio.to_thread(go_on.wait, 10)
+            return httpx.Response(200, content=picture(), headers={"content-type": "image/png"})
+
+        with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
+                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)):
+            jobs = []
+            for name in ("first", "second"):
+                job = theirs.post("/api/upload-jobs", json={"kind": "direct_url", "sourceUrl": f"https://a.test/{name}.png"})
+                jobs.append(job.json()["id"])
+                self._until(lambda: asked)
+            self._allow(user_id, downloadLinks=False)
+            go_on.set()
+            ended = self._until(lambda: (job := theirs.get(f"/api/upload-jobs/{jobs[1]}").json())["status"] == "failed" and job)
+            self.assertEqual(ended["error"]["code"], "not_allowed")
+        self.assertEqual(asked, ["/first.png"])
+
+    def _until(self, found):
+        for _ in range(250):
+            if answer := found():
+                return answer
+            time.sleep(0.02)
+        self.fail("it did not happen")
+
+    def test_without_the_ai_tick_no_model_runs(self):
+        self._enable_auto_tags()
+        theirs, user_id = self._account("no-ai")
+        token = self._upload(theirs)
+        post = theirs.post("/api/posts", json={"contentToken": self._upload(theirs, (9, 9, 9))}).json()
+        self._allow(user_id, useAi=False)
+        with patch("app.ai.post_tagging.tag_media", side_effect=AssertionError("a model ran")):
+            self._assert_refused(
+                theirs, "not_allowed",
+                ("GET", f"/api/uploads/{token}/auto-tags", None),
+                ("POST", f"/api/uploads/{token}/auto-tags/preview", {}),
+                ("POST", f"/api/uploads/{token}/auto-tags/preview/start", {}),
+                ("POST", f"/api/posts/{post['id']}/auto-tags/preview", {}),
+                ("POST", f"/api/posts/{post['id']}/auto-tags/apply", {}),
+                ("POST", "/api/auto-tags/jobs", {"mode": "all"}),
+            )
+            made = theirs.post("/api/posts", json={"contentToken": token, "tags": ["mine"], "autoTag": True})
+        self.assertEqual((made.status_code, made.json()["tags"]), (200, ["mine"]), made.text)
+        self.assertIn("not allowed", made.json()["autoTagWarning"])
+
+    def test_a_tagging_job_still_waiting_when_the_tick_goes_does_not_start(self):
+        self._enable_auto_tags()
+        theirs, user_id = self._account("waits-for-the-ai")
+        mine = self._upload_image_post()
+        waiting = theirs.post("/api/posts", json={"contentToken": self._upload(theirs, (7, 7, 7))}).json()
+        go_on, tagged = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        def tag(path, _opts):
+            tagged.append(path.stem)
+            go_on.wait(10)
+            return self._fake_result()
+
+        with patch("app.ai.post_tagging.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
+            for client, post in ((self.client, mine), (theirs, waiting)):
+                job = client.post("/api/auto-tags/jobs", json={"mode": "selected", "postIds": [post["id"]]})
+                self.assertEqual(job.status_code, 200, job.text)
+                self._until(lambda: tagged)
+            self._allow(user_id, useAi=False)
+            go_on.set()
+            ended = self._until(lambda: (row := theirs.get(f"/api/auto-tags/jobs/{job.json()['id']}").json())["finishedAt"] and row)
+        self.assertEqual((ended["status"], tagged), ("failed", [mine["sha256"]]))
+
+
+if __name__ == "__main__":
+    unittest.main()

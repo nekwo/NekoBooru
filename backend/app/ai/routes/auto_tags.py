@@ -4,7 +4,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from ...accounts import get_current_admin, get_current_user, hide_server_paths
+from ...accounts import get_current_admin, get_current_user, hide_server_paths, require_ai
 from ...models import AutoTagJob, User
 from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
 from .. import jobs
@@ -226,7 +226,7 @@ async def estimate_auto_tag_job(mode: str = Query("lightly_tagged"), current_use
 
 
 @router.post("/jobs")
-async def create_auto_tag_job(body: JobCreateBody, current_user: User = Depends(get_current_user)):
+async def create_auto_tag_job(body: JobCreateBody, current_user: User = Depends(require_ai)):
     try:
         job = await jobs.create_job(
             mode=body.mode,

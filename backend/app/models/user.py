@@ -14,6 +14,10 @@ class User(Base):
     # Deactivated rather than deleted so an account can be locked out without
     # orphaning (or requiring reassignment of) the library it owns.
     is_active = Column(Boolean, nullable=False, default=True)
+    # What the account may do (accounts/permissions.py); an admin sets them.
+    can_browse_boorus = Column(Boolean, nullable=False, default=True, server_default="1")
+    can_download_links = Column(Boolean, nullable=False, default=True, server_default="1")
+    can_use_ai = Column(Boolean, nullable=False, default=True, server_default="1")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ...accounts import get_current_user
+from ...accounts import require_booru_imports
 from ...models import User
 from ..gelbooru import gelbooru_post_for_import, gelbooru_search_for_import
 from ..tag_names import danbooru_names
@@ -21,7 +21,7 @@ class DanbooruNamesRequest(BaseModel):
 
 
 @router.get("/gelbooru/{post_id}")
-async def get_gelbooru_import(post_id: int, current_user: User = Depends(get_current_user)):
+async def get_gelbooru_import(post_id: int, current_user: User = Depends(require_booru_imports)):
     """Resolve a Gelbooru post to its original file and source tag metadata."""
     try:
         return await gelbooru_post_for_import(post_id)
@@ -36,7 +36,7 @@ async def get_gelbooru_import(post_id: int, current_user: User = Depends(get_cur
 
 
 @router.post("/gelbooru-search")
-async def get_gelbooru_search_import(request: GelbooruSearchRequest, current_user: User = Depends(get_current_user)):
+async def get_gelbooru_search_import(request: GelbooruSearchRequest, current_user: User = Depends(require_booru_imports)):
     """Resolve the posts on one Gelbooru search page to their originals and tags."""
     try:
         return await gelbooru_search_for_import(request.tags, request.offset, request.ids)
@@ -49,7 +49,7 @@ async def get_gelbooru_search_import(request: GelbooruSearchRequest, current_use
 
 
 @router.post("/danbooru-names")
-async def get_danbooru_names(request: DanbooruNamesRequest, current_user: User = Depends(get_current_user)):
+async def get_danbooru_names(request: DanbooruNamesRequest, current_user: User = Depends(require_booru_imports)):
     """Danbooru's spelling for imported character/copyright tags that differ.
 
     Sankaku writes honoka_(dead_or_alive) where Danbooru, Gelbooru, and

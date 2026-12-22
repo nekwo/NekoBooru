@@ -113,6 +113,9 @@ class SchemaUpgradeTests(unittest.TestCase):
                     extension VARCHAR(10) NOT NULL, file_size INTEGER NOT NULL, width INTEGER, height INTEGER, duration FLOAT,
                     safety VARCHAR(10), source TEXT, created_at DATETIME, updated_at DATETIME);
                 CREATE UNIQUE INDEX ix_posts_sha256 ON posts(sha256);
+                CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL,
+                    is_admin BOOLEAN NOT NULL, is_active BOOLEAN NOT NULL, created_at DATETIME, updated_at DATETIME);
+                INSERT INTO users (id, username, password_hash, is_admin, is_active) VALUES (1, 'a', '', 1, 1), (2, 'b', '', 0, 1);
                 INSERT INTO posts (id, sha256, filename, extension, file_size) VALUES (1, 'aa', 'a.png', '.png', 1);
             """)
         engine = create_async_engine(f"sqlite+aiosqlite:///{file}")
@@ -124,10 +127,10 @@ class SchemaUpgradeTests(unittest.TestCase):
             await engine.dispose()
         add = "INSERT INTO posts (sha256, owner_id, filename, extension, file_size) VALUES ('aa', ?, 'a.png', '.png', 1)"
         with closing(sqlite3.connect(file)) as upgraded:
-            upgraded.executescript("""
-                INSERT INTO users (id, username, password_hash, is_admin, is_active) VALUES (1, 'a', '', 1, 1), (2, 'b', '', 0, 1);
-                UPDATE posts SET owner_id = 1;
-            """)
+            upgraded.execute("UPDATE posts SET owner_id = 1")
+            # Whoever was here before may do what they always could.
+            may = "can_browse_boorus, can_download_links, can_use_ai"
+            self.assertEqual(upgraded.execute(f"SELECT {may} FROM users").fetchall(), [(1, 1, 1)] * 2)
             upgraded.execute(add, (2,))
             with self.assertRaises(sqlite3.IntegrityError):
                 upgraded.execute(add, (1,))

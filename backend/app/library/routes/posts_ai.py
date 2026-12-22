@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import async_session, get_db
-from ...accounts import get_current_user
+from ...accounts import USE_AI, check_may, get_current_user, require_ai
 from ...ai import (
     apply_post,
     delete_post_analysis,
@@ -133,7 +133,7 @@ async def _check_own_post(post_id: int, current_user: User) -> None:
 async def preview_auto_tags(
     post_id: int,
     body: dict | None = None,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_ai),
 ):
     """Preview AI tag suggestions for a single post without applying."""
     await _check_own_post(post_id, current_user)
@@ -153,6 +153,8 @@ async def apply_auto_tags(
     """Apply AI tag suggestions, or edited suggestions, to a single post."""
     await _check_own_post(post_id, current_user)
     body = body or {}
+    if body.get("tags") is None:  # then the models are asked first
+        check_may(current_user, USE_AI)
     try:
         return await apply_post(
             post_id,

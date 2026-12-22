@@ -9,13 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
-from ...accounts import get_current_user
+from ...accounts import check_may, get_current_user
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
 from ..file_jobs import create_ingest_job, store_local_content
 from ..job_retry import retry
 from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
 from ..publish import PublishRequest, start_publishing
+from ..remote_files import tick_for
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -84,6 +85,8 @@ async def create_upload_job(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
 ):
+    if request.kind != "local":
+        check_may(current_user, tick_for(request.sourceUrl))
     try:
         if request.kind == "remote_clip":
             if not request.sourceUrl:

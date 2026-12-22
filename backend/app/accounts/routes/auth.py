@@ -16,9 +16,9 @@ from ..auth import (
     generate_api_token,
     revoke_session,
 )
-from ..booru_access import booru_search_allowed
 from ..current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
 from ..passwords import MIN_PASSWORD_LENGTH
+from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
 from ..setup_code import check_setup_code, setup_code_needed
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
@@ -54,10 +54,17 @@ class CreateUserRequest(BaseModel):
     isAdmin: bool = False
 
 
+class TicksRequest(BaseModel):
+    browseBoorus: bool | None = None
+    downloadLinks: bool | None = None
+    useAi: bool | None = None
+
+
 class UpdateUserRequest(BaseModel):
     isActive: bool | None = None
     isAdmin: bool | None = None
     password: str | None = None
+    may: TicksRequest | None = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -166,10 +173,12 @@ async def list_directory(current_user: User = Depends(get_current_user), db: Asy
 @router.get("/me")
 async def me(request: Request):
     def describe(db: DbSession, user: User) -> dict:
+        may = what_it_may(user)
         return {
             **user.to_dict(),
             "sharedWithMe": shared_with_me(db, user),
-            "canBrowseBoorus": booru_search_allowed(user),
+            "may": may,
+            "canBrowseBoorus": may[BROWSE_BOORUS],  # for clients from before "may"
             "managed": settings.managed,
         }
 
@@ -180,10 +189,14 @@ async def me(request: Request):
 # Admin: user management
 # ---------------------------------------------------------------------------
 
+def _for_admins(user: User) -> dict:
+    return {**user.to_dict(), "may": ticks(user)}
+
+
 @router.get("/users")
 async def list_users(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).order_by(User.username))
-    return [u.to_dict() for u in result.scalars().all()]
+    return [_for_admins(user) for user in result.scalars().all()]
 
 
 @router.post("/users")
@@ -202,7 +215,7 @@ async def create_user(
     user = await add_user(db, username, payload.password, is_admin=payload.isAdmin)
     record_admin_action(db, admin, "account_created", user.username)
     await db.commit()
-    return user.to_dict()
+    return _for_admins(user)
 
 
 @router.patch("/users/{user_id}")
@@ -240,9 +253,13 @@ async def update_user(
             keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None,
         )
         record_admin_action(db, admin, "password_set", user.username)
+    if payload.may is not None:
+        for tick in set_ticks(user, payload.may.model_dump(exclude_none=True)):
+            allowed = "allowed" if ticks(user)[tick] else "not allowed"
+            record_admin_action(db, admin, "account_may_changed", f"{user.username}: {tick} {allowed}")
 
     await db.commit()
-    return user.to_dict()
+    return _for_admins(user)
 
 
 # ---------------------------------------------------------------------------

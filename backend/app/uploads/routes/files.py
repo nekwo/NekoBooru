@@ -11,7 +11,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ...core import DiskFull, require_disk_room, settings
-from ...accounts import get_current_user
+from ...accounts import get_current_user, require_ai
 from ...models import User
 from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
@@ -143,14 +143,14 @@ async def get_upload_content(path: Path = Depends(_own_upload)):
 
 
 @router.get("/{token}/auto-tags")
-async def auto_tags_for_upload(path: Path = Depends(_own_upload)):
+async def auto_tags_for_upload(path: Path = Depends(_own_upload), current_user: User = Depends(require_ai)):
     """Preview optional model tags for an uploaded token."""
     return await model_tags(path)
 
 
 @router.post("/{token}/auto-tags/preview")
 async def preview_auto_tags_for_upload(
-    request: UploadAutoTagPreviewRequest, path: Path = Depends(_own_upload), current_user: User = Depends(get_current_user)
+    request: UploadAutoTagPreviewRequest, path: Path = Depends(_own_upload), current_user: User = Depends(require_ai)
 ):
     """Preview AI tag suggestions for a temporary upload token without creating a post.
 
@@ -164,7 +164,7 @@ async def preview_auto_tags_for_upload(
 
 @router.post("/{token}/auto-tags/preview/start")
 async def start_preview_auto_tags_for_upload(
-    request: UploadAutoTagPreviewRequest, path: Path = Depends(_own_upload), current_user: User = Depends(get_current_user)
+    request: UploadAutoTagPreviewRequest, path: Path = Depends(_own_upload), current_user: User = Depends(require_ai)
 ):
     """Kick off an AI tag preview in the background and return a job id to poll."""
     job_id = start_preview(path, request.tags, request.safety, request.settings, current_user.id)

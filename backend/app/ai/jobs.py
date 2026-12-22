@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
+from ..accounts import USE_AI, may_still
 from ..core import async_session, create_backup, settings
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
 from ..tags import replace_tags_for_post
@@ -327,6 +328,12 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
     async with async_session() as db:
         job = await db.get(AutoTagJob, job_id)
         if not job:
+            return
+        if not await may_still(job.owner_id, USE_AI):
+            job.status = "failed"
+            job.error = "An admin no longer allows this account to use the AI."
+            job.finished_at = datetime.utcnow()
+            await db.commit()
             return
         job.status = "running"
         job.started_at = datetime.utcnow()

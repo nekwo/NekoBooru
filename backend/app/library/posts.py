@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..accounts import USE_AI, may_still
 from ..models import Post
 from ..tags import process_tags_for_post
 from .lookup import post_by_sha256
@@ -86,7 +87,11 @@ async def _store_new_post(db: AsyncSession, new: NewPost, facts: FileFacts) -> C
     tags, safety = list(new.tags), new.safety
     categories, display_names, warning, tagged = {}, {}, None, None
     opts = load_options()
-    if opts.tagNewUploads if new.auto_tag is None else new.auto_tag:
+    wants_tags = opts.tagNewUploads if new.auto_tag is None else new.auto_tag
+    if wants_tags and not await may_still(new.owner_id, USE_AI):
+        # The post is still created; who asked for tags is told, who only has the setting is not.
+        warning = "Not tagged: an admin has not allowed this account to use the AI." if new.auto_tag else None
+    elif wants_tags:
         tagged = await tag_media_async(new.source_file, opts)
         tags, categories = merge_with_existing(tags, tagged, opts)
         display_names = dict(tagged.display_names)

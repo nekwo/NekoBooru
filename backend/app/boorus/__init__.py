@@ -3,6 +3,7 @@ from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
+from .hosts import is_booru_address
 from .outbound import gelbooru_credentials
 from .suggest import booru_suggest_enabled, suggest_tags
 from .tag_names import (
@@ -23,6 +24,7 @@ __all__ = [
     "fetch_danbooru_aliases",
     "find_exact_online_matches",
     "gelbooru_credentials",
+    "is_booru_address",
     "lookup_e621_name",
     "lookup_sankaku_name",
     "MAX_NAME_LOOKUPS",

@@ -7,6 +7,8 @@ from urllib.parse import ParseResult, urlparse
 import aiofiles
 import httpx
 
+from ..accounts import BROWSE_BOORUS, DOWNLOAD_LINKS
+from ..boorus import is_booru_address
 from ..core import DiskFull, require_disk_room, settings
 from ..media import MIME_TO_EXT, normalize_upload_extension
 
@@ -36,6 +38,11 @@ def parse_web_url(url: str) -> ParseResult:
     if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ImportFailed(400, "Invalid URL")
     return parsed
+
+
+def tick_for(url: str | None) -> str:
+    """What an account must be allowed for the server to fetch this address for it."""
+    return BROWSE_BOORUS if is_booru_address(url or "") else DOWNLOAD_LINKS
 
 
 def media_extension(content_type: str | None, path: str | None) -> str | None:

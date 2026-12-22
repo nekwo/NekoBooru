@@ -40,6 +40,7 @@ from .job_state import (
     register_artifact,
     remove_artifacts,
     require_job,
+    require_tick,
     set_progress,
     snapshot,
     start,
@@ -120,6 +121,7 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
             raise JobError("media_tools_missing", "FFmpeg and FFprobe are required.", remediation="Install FFmpeg and restart NekoBooru.")
         await set_progress(job_id, "probe", "metadata", 25, "Reading source metadata")
         async with network_slots.turn(job.owner_id):
+            await require_tick(job)
             metadata = await asyncio.to_thread(probe_source, job.source_url or "", provider)
         whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
         if whole_video:
@@ -245,6 +247,7 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
         await set_progress(job_id, "sample", "resolve", 5, "Resolving preview formats")
         await set_progress(job_id, "sample", "download", 10, "Downloading preview range")
         async with network_slots.turn(job.owner_id):
+            await require_tick(job)
             downloaded = await asyncio.to_thread(
                 download_section,
                 source.get("canonicalUrl") or job.source_url or "",
@@ -330,6 +333,7 @@ async def run_render(job_id: str, cancel: threading.Event) -> None:
             await set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
             await set_progress(job_id, "render", "download", 5, "Downloading video" if untrimmed else "Downloading render range")
         async with network_slots.turn(job.owner_id):
+            await require_tick(job)
             downloaded = downloaded if cached else await asyncio.to_thread(
                 download_section,
                 source.get("canonicalUrl") or job.source_url or "",

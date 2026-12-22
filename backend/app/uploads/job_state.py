@@ -14,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings
+from ..accounts import may_still
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
+from .remote_files import tick_for
 from .turns import FairSlots
 
 
@@ -93,6 +95,12 @@ def require_room(needed: int = 0) -> None:
         require_disk_room(needed)
     except DiskFull as exc:
         raise JobError("disk_full", str(exc), retryable=True) from exc
+
+
+async def require_tick(job: UploadJob) -> None:
+    """Fail a job that had to wait when its account may no longer have the server fetch its link."""
+    if not await may_still(job.owner_id, tick_for(job.source_url)):
+        raise JobError("not_allowed", "An admin no longer allows this account to have the server fetch this link.")
 
 
 async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tuple[str, bool]:
