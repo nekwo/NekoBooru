@@ -22,12 +22,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import calculate_md5, calculate_sha256, get_db, settings
+from ..core import get_db
 from ..accounts import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
-from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
-from ..library import phash_for_media
-from ..tags import process_tags_for_post, replace_tags_for_post
+from ..media import get_upload_path, remove_upload_token
+from ..library import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, post_by_sha256
+from ..tags import replace_tags_for_post
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
@@ -49,18 +49,6 @@ def _parse_dt(value: Optional[str]) -> Optional[datetime]:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
     except (ValueError, AttributeError):
         return None
-
-
-async def _post_by_sha(db: AsyncSession, sha256: str, owner_id: Optional[int] = None) -> Optional[Post]:
-    stmt = (
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.sha256 == sha256)
-    )
-    if owner_id is not None:
-        stmt = stmt.where(Post.owner_id == owner_id)
-    result = await db.execute(stmt)
-    return result.scalars().first()
 
 
 async def _serialize_pool(db: AsyncSession, pool: Pool) -> dict:
@@ -151,7 +139,7 @@ async def get_changes(
 
         # op == "upsert": resolve the current entity, else emit a tombstone.
         if etype == "post":
-            post = await _post_by_sha(db, key, owner_id=current_user.id)
+            post = await post_by_sha256(db, key, owner_ids=[current_user.id])
             if post is None:
                 changes.append({"type": "post", "op": "delete", "key": key})
             else:
@@ -271,7 +259,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # Delete (soft) by sha.
     if ch.op == "delete":
-        post = await _post_by_sha(db, ch.sha256, owner_id=owner_id) if ch.sha256 else None
+        post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
         if post and post.deleted_at is None:
             post.deleted_at = datetime.utcnow()
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
@@ -283,61 +271,36 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
         if not temp_path or not temp_path.exists():
             return {"clientId": ch.clientId, "type": "post", "status": "error",
                     "message": "Invalid or expired content token"}
-        sha256 = calculate_sha256(temp_path)
-        md5 = calculate_md5(temp_path)
-        existing = await _post_by_sha(db, sha256, owner_id=owner_id)
-        if existing:
-            # Dedup: same content already present in *this user's* library.
-            # Merge metadata (LWW) and undelete.
-            remove_upload_token(ch.contentToken)
-            temp_path.unlink(missing_ok=True)
-            if existing.deleted_at is not None:
-                existing.deleted_at = None
-            await _merge_post_metadata(db, existing, ch, incoming_dt)
-            return {"clientId": ch.clientId, "type": "post", "sha256": sha256,
-                    "serverId": existing.id, "status": "deduped"}
-
-        # sha256 is globally unique across all libraries: if some other user
-        # already has this exact file, materializing it here would collide on
-        # the DB constraint. Fail the item rather than leaking whose it is.
-        foreign = await _post_by_sha(db, sha256)
-        if foreign is not None:
-            remove_upload_token(ch.contentToken)
-            temp_path.unlink(missing_ok=True)
-            return {"clientId": ch.clientId, "type": "post", "sha256": sha256,
-                    "status": "error",
-                    "message": "This exact file already exists in another user's library."}
-
-        extension = temp_path.suffix.lower()
-        file_size = temp_path.stat().st_size
-        media_info = get_media_info(temp_path, extension)
-        final_path = move_to_storage(temp_path, sha256, extension)
-        thumb_path = settings.thumbs_dir / sha256[:2] / f"{sha256}.jpg"
-        create_thumbnail(final_path, thumb_path, extension)
-
-        post = Post(
+        new = NewPost(
             owner_id=owner_id,
-            sha256=sha256,
-            filename=temp_path.name,
-            extension=extension,
-            file_size=file_size,
-            width=media_info.get("width"),
-            height=media_info.get("height"),
-            duration=media_info.get("duration"),
+            source_file=temp_path,
             safety=ch.safety or "safe",
             source=ch.source,
-            phash=phash_for_media(final_path, thumb_path, extension),
-            md5=md5,
+            tags=ch.tags or [],
         )
-        db.add(post)
-        await db.flush()
-        await process_tags_for_post(db, post.id, ch.tags or [], owner_id=owner_id)
-        remove_upload_token(ch.contentToken)
-        return {"clientId": ch.clientId, "type": "post", "sha256": sha256,
+        try:
+            post = (await create_post(db, new, [owner_id])).post
+        except DuplicatePost as exc:
+            if exc.post is None:
+                raise
+            # Dedup: same content already present in *this user's* library.
+            # Merge metadata (LWW) and undelete.
+            if exc.post.deleted_at is not None:
+                exc.post.deleted_at = None
+            await _merge_post_metadata(db, exc.post, ch, incoming_dt)
+            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
+                    "serverId": exc.post.id, "status": "deduped"}
+        except FileInAnotherLibrary as exc:
+            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
+                    "status": "error",
+                    "message": "This exact file already exists in another user's library."}
+        finally:
+            remove_upload_token(ch.contentToken)
+        return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
                 "serverId": post.id, "status": "created"}
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
-    post = await _post_by_sha(db, ch.sha256, owner_id=owner_id) if ch.sha256 else None
+    post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
     if post is None:
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "status": "error", "message": "Post not found and no content token"}
