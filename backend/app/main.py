@@ -26,7 +26,7 @@ from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import INSTANCE, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import runtime, settings as settings_router, updates
-from .web import install_frontend
+from .web import CompressJson, install_frontend
 from .startup import init_db
 
 # Configure logging
@@ -86,6 +86,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(CompressJson)
 
 
 # install_frontend comes after all of these: its routes answer whatever is left.

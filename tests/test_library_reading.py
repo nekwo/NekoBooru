@@ -323,6 +323,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self.assertIn("immutable", answer.headers["cache-control"])
             self.assertIn("javascript", answer.headers["content-type"])
 
+    def test_another_computer_gets_lists_compressed(self):
+        from fastapi.testclient import TestClient
+
+        post = self._upload_image_post(tags=[f"compressed_{number}" for number in range(40)])
+        distant = TestClient(self.client.app, client=("192.168.1.20", 50000), cookies=dict(self.client.cookies))
+        answer = distant.get("/api/posts")
+        self.assertEqual(answer.headers["content-encoding"], "gzip")
+        self.assertEqual(answer.json(), self.client.get("/api/posts").json())
+        self.assertNotIn("content-encoding", distant.get(post["contentUrl"]).headers)
+
     def test_converting_a_video_to_gif_leaves_the_server_answering(self):
         video = b"not really a video"
         sha256 = hashlib.sha256(video).hexdigest()
