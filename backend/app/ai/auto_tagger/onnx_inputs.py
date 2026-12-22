@@ -91,6 +91,9 @@ class _TagVocabulary:
             dtype=np.int32,
         )
 
+    def category(self, idx: int) -> str:
+        return self.category_names[self.codes[idx]]
+
     def passing(self, scores, limit_for) -> list[int]:
         """Indexes whose score reaches ``limit_for(category)``; a None limit never passes."""
         import numpy as np  # type: ignore

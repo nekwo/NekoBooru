@@ -60,11 +60,11 @@ def _onnx_runtime_info() -> dict:
         "available": find_spec("onnxruntime") is not None,
         "availableProviders": [],
         "preferredProviders": [],
-        "wdProviders": list(_wd_tagger._providers),
-        "pixaiProviders": list(_pixai_tagger._providers),
-        "camieProviders": list(_camie_tagger._providers),
-        "clProviders": list(_cl_tagger._providers),
-        "harukaProviders": list(_haruka_tagger._providers),
+        "wdProviders": list(_wd_tagger.providers),
+        "pixaiProviders": list(_pixai_tagger.providers),
+        "camieProviders": list(_camie_tagger.providers),
+        "clProviders": list(_cl_tagger.providers),
+        "harukaProviders": list(_haruka_tagger.providers),
     }
     if not info["available"]:
         return info
@@ -381,15 +381,15 @@ def model_statuses() -> list[dict]:
 
 def _model_runtime_providers(model_id: str) -> list[str]:
     if model_id == "wd":
-        return list(_wd_tagger._providers)
+        return list(_wd_tagger.providers)
     if model_id == "pixai":
-        return list(_pixai_tagger._providers)
+        return list(_pixai_tagger.providers)
     if model_id == "camie":
-        return list(_camie_tagger._providers)
+        return list(_camie_tagger.providers)
     if model_id == "cl":
-        return list(_cl_tagger._providers)
+        return list(_cl_tagger.providers)
     if model_id == "haruka":
-        return list(_haruka_tagger._providers)
+        return list(_haruka_tagger.providers)
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and _llama_cpp_importable():
         return ["llama.cpp"]
     return []

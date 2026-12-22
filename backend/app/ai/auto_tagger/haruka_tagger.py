@@ -1,9 +1,7 @@
 """Haruka Tagger: EVA02-B/14 at 448 px with a 98,782-tag Danbooru vocabulary (ONNX)."""
 from __future__ import annotations
 
-import gc
 import json
-import threading
 from pathlib import Path
 
 from .cache import model_cache_status
@@ -13,7 +11,6 @@ from .core import (
     HARUKA_IMAGE_SIZE,
     HARUKA_METADATA_FILE,
     HARUKA_ONNX_FILE,
-    safety_from_rating,
 )
 from .onnx_inputs import (
     _cached_file,
@@ -21,9 +18,8 @@ from .onnx_inputs import (
     _letterbox,
     _onnx_input_image_size,
     _source_rgb,
-    _TagVocabulary,
 )
-from .runtime import _create_onnx_session
+from .onnx_taggers import OnnxTagger
 
 # rating_g / rating_s / rating_q / rating_e in Haruka's vocabulary.
 HARUKA_RATING_NAMES = {"g": "general", "s": "sensitive", "q": "questionable", "e": "explicit"}
@@ -56,42 +52,14 @@ def _read_haruka_metadata(path: Path) -> tuple[list[str], list[str], int]:
     return names, categories, int(meta.get("img_size") or HARUKA_IMAGE_SIZE)
 
 
-class HarukaTagger:
+class HarukaTagger(OnnxTagger):
     name = "haruka-tagger"
 
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._loaded = False
-        self._session = None
+    def _reset(self) -> None:
         self._input_name = "images"
         self._names: list[str] = []
         self._categories: list[str] = []
-        self._vocab: _TagVocabulary | None = None
         self._image_size = HARUKA_IMAGE_SIZE
-        self._providers: list[str] = []
-
-    def is_loaded(self) -> bool:
-        return self._loaded
-
-    def unload(self) -> bool:
-        with self._lock:
-            was_loaded = self._loaded
-            self._session = None
-            self._names = []
-            self._categories = []
-            self._vocab = None
-            self._providers = []
-            self._loaded = False
-            gc.collect()
-            return was_loaded
-
-    def ensure_loaded(self, progress=None) -> bool:
-        with self._lock:
-            if self._loaded:
-                return True
-            self._load(progress=progress)
-            self._loaded = True
-            return True
 
     def _load(self, progress=None) -> None:
         import onnxruntime as ort  # type: ignore
@@ -107,17 +75,18 @@ class HarukaTagger:
         self._names, self._categories, image_size = _read_haruka_metadata(Path(metadata_path))
         if not any(self._names):
             raise RuntimeError("Haruka Tagger metadata did not contain any tags")
-        self._vocab = _TagVocabulary(
-            [name or None for name in self._names],
-            [category if name else None for name, category in zip(self._names, self._categories)],
-        )
         if progress:
             progress("load_weights", 40, "Loading Haruka Tagger ONNX weights into memory")
-        self._session = _create_onnx_session(ort, model_path)
-        self._providers = list(self._session.get_providers())
+        self._open_session(ort, model_path)
         inputs = self._session.get_inputs()
         self._input_name = inputs[0].name if inputs else "images"
         self._image_size = _onnx_input_image_size(self._session, default=image_size)
+
+    def _vocabulary_rows(self) -> tuple[list[str | None], list[str | None]]:
+        return (
+            [name or None for name in self._names],
+            [category if name else None for name, category in zip(self._names, self._categories)],
+        )
 
     def tag_image(self, path: Path, opts: AutoTagOptions) -> AutoTagResult:
         self.ensure_loaded()
@@ -128,61 +97,23 @@ class HarukaTagger:
         logits = _flatten_onnx_scores(outputs, np).astype(np.float64)
         probs = 1.0 / (1.0 + np.exp(-logits))
 
-        thresholds = {
-            "general": float(opts.generalThreshold),
-            "character": float(opts.characterThreshold),
-            "copyright": float(opts.characterThreshold),
-            "artist": min(float(opts.characterThreshold), HARUKA_ARTIST_THRESHOLD),
-            "rating": 0.01,
-        }
-        vocab = self._vocab
-        display_names: dict[str, str] = {}
-        by_category: dict[str, list[tuple[str, float]]] = {key: [] for key in thresholds}
         # "year" (era_2023_2025 ...) has no limit, so it never passes.
-        for idx in vocab.passing(probs, thresholds.get):
-            tag = vocab.tags[idx]
-            if not tag:
-                continue
-            category = self._categories[idx]
-            if vocab.qualified[idx]:
-                display_names[tag] = vocab.qualified[idx]
-            by_category[category].append((tag, float(probs[idx])))
-
-        for items in by_category.values():
-            items.sort(key=lambda item: item[1], reverse=True)
-
-        max_tags = max(1, int(opts.maxTags))
+        by_category, display_names = self._tags_by_category(probs, {
+            "general": opts.generalThreshold,
+            "character": opts.characterThreshold,
+            "copyright": opts.characterThreshold,
+            "artist": min(opts.characterThreshold, HARUKA_ARTIST_THRESHOLD),
+            "rating": 0.01,
+        })
         rating = {
-            HARUKA_RATING_NAMES.get(tag.removeprefix("rating_"), tag): score
-            for tag, score in by_category["rating"]
+            HARUKA_RATING_NAMES.get(tag.removeprefix("rating_"), tag): score for tag, score in by_category["rating"]
         }
-        tags = [tag for tag, _ in by_category["general"][:max_tags]]
-        character_tags = [tag for tag, _ in by_category["character"][:max_tags]]
-        copyright_tags = [tag for tag, _ in by_category["copyright"][:max_tags]]
-        artist_tags = [tag for tag, _ in by_category["artist"][:max_tags]]
-        categories = {tag: "general" for tag in tags}
-        categories.update({tag: "character" for tag in character_tags})
-        categories.update({tag: "copyright" for tag in copyright_tags})
-        categories.update({tag: "artist" for tag in artist_tags})
-
-        return AutoTagResult(
-            tags=tags,
-            character_tags=character_tags,
-            copyright_tags=copyright_tags,
-            rating=rating,
-            safety=safety_from_rating(rating, opts) if rating else None,
-            categories=categories,
-            display_names={tag: raw for tag, raw in display_names.items() if tag in categories},
-            evidence={
-                "kind": "haruka",
-                "topTags": [{"tag": n, "confidence": c} for n, c in by_category["general"][:10]],
-                "topCharacters": [{"tag": n, "confidence": c} for n, c in by_category["character"][:10]],
-                "topCopyrights": [{"tag": n, "confidence": c} for n, c in by_category["copyright"][:10]],
-                "topArtists": [{"tag": n, "confidence": c} for n, c in by_category["artist"][:10]],
-                "rating": rating,
-            },
-            model=self.name,
-            enabled=True,
+        return self._result(
+            "haruka", by_category, display_names, rating, opts,
+            evidence=(
+                ("topTags", "general"), ("topCharacters", "character"), ("topCopyrights", "copyright"),
+                ("topArtists", "artist"),
+            ),
         )
 
 
