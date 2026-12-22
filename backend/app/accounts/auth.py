@@ -6,7 +6,7 @@ import os
 import secrets
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import settings
@@ -75,6 +75,12 @@ async def revoke_session(db: AsyncSession, session_id: str) -> None:
     session = result.scalars().first()
     if session is not None:
         await db.delete(session)
+
+
+async def sign_out_everywhere(db: AsyncSession, user_id: int, keep_session: str | None = None) -> None:
+    """End every session and API token of an account, except the one given."""
+    await db.execute(delete(Session).where(Session.user_id == user_id, Session.id != (keep_session or "")))
+    await db.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
 
 
 def _hash_token(raw_token: str) -> str:

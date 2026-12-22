@@ -26,6 +26,7 @@ from .auth import (
     generate_api_token,
     hash_password,
     revoke_session,
+    sign_out_everywhere,
     verify_password,
 )
 from .booru_access import booru_search_allowed
@@ -247,6 +248,7 @@ async def create_user(
 async def update_user(
     user_id: int,
     payload: UpdateUserRequest,
+    request: Request,
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -265,6 +267,10 @@ async def update_user(
         user.is_admin = payload.isAdmin
     if payload.password:
         user.password_hash = hash_password(payload.password)
+        # Whoever had the old password may still be signed in with it.
+        await sign_out_everywhere(
+            db, user.id, keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None
+        )
 
     await db.commit()
     return user.to_dict()

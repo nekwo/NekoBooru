@@ -274,6 +274,21 @@ class AuthApiTests(unittest.TestCase):
         for (name, path), shown in seen.items():
             self.assertEqual(shown, name == "admin", (name, path))
 
+    def test_09_a_new_password_signs_the_account_out_everywhere(self):
+        token = self.client.post(
+            "/api/auth/token-login", json={"username": "bob", "password": "hunter2222"}
+        ).json()["token"]
+        self.client.cookies.clear()
+        bearer = {"Authorization": f"Bearer {token}"}
+        bob = self.client.get("/api/auth/me", headers=bearer)
+        self.assertEqual(bob.status_code, 200, bob.text)
+        self.client.post("/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"})
+        changed = self.client.patch(f"/api/auth/users/{bob.json()['id']}", json={"password": "hunter2222"})
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.client.post("/api/auth/logout")
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get("/api/auth/me", headers=bearer).status_code, 401)
+
     def test_10_deactivated_user_cannot_log_in(self):
         login = self.client.post(
             "/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"}
