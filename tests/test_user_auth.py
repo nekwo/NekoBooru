@@ -265,8 +265,11 @@ class AuthApiTests(unittest.TestCase):
             self.client.post("/api/auth/login", json={"username": name, "password": password})
             with patch("app.ai.routes.auto_tags.model_statuses", return_value=models), patch(
                 "app.ai.routes.auto_tags.tagger_status", return_value={"models": models}
+            ), patch(
+                "app.ai.routes.auto_tags.current_model_load_job",
+                return_value={"error": f"Load model from {Path(self.tmp.name) / 'm.onnx'} failed, see https://example.com/help/me"},
             ):
-                for path in ("/api/runtime/status", "/api/auto-tags/status", "/api/auto-tags/models"):
+                for path in ("/api/runtime/status", "/api/auto-tags/status", "/api/auto-tags/models", "/api/auto-tags/models/load-job"):
                     answer = self.client.get(path)
                     self.assertEqual(answer.status_code, 200, answer.text)
                     seen[name, path] = Path(self.tmp.name).name in answer.text

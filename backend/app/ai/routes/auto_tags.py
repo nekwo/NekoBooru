@@ -145,7 +145,7 @@ async def download_all_auto_tag_models(current_user: User = Depends(get_current_
 
 @router.get("/models/download-job")
 async def get_auto_tag_download_job(current_user: User = Depends(get_current_user)):
-    return current_download_job()
+    return hide_server_paths(current_download_job(), current_user)
 
 
 @router.post("/models/download-job/cancel")
@@ -167,7 +167,7 @@ async def load_one_auto_tag_model(model_id: str, current_user: User = Depends(ge
 
 @router.get("/models/load-job")
 async def get_auto_tag_load_job(current_user: User = Depends(get_current_user)):
-    return current_model_load_job()
+    return hide_server_paths(current_model_load_job(), current_user)
 
 
 @router.post("/models/{model_id}/unload")

@@ -1,9 +1,14 @@
 """Where the server keeps its files is for admins to know."""
 from __future__ import annotations
 
+import re
 from pathlib import PurePosixPath, PureWindowsPath
 
 from ..models import User
+
+
+# A path inside a sentence, as error messages carry them. A web address is not one.
+_PATH_IN_TEXT = re.compile(r"""(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|(?<![\w/:.])/(?=[\w.-]+/))[^"'\r\n]*""")
 
 
 def hide_server_paths(answer, user: User):
@@ -19,4 +24,6 @@ def _without_paths(value):
     if isinstance(value, str) and (PureWindowsPath(value).drive or PurePosixPath(value).is_absolute()):
         # A drive is one letter or a network share; "https:" is neither.
         return None
+    if isinstance(value, str):
+        return _PATH_IN_TEXT.sub("(server path)", value)
     return value
