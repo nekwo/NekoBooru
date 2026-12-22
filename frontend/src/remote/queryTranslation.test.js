@@ -81,6 +81,32 @@ describe('translateQuery: terms', () => {
     expect(translateQuery('gelbooru', 'cat OR dog solo', { safety: ALL }).ignored).toEqual(['cat', 'dog'])
   })
 
+  it('joins filters with OR where the site can, and drops the whole group where it cannot', () => {
+    const md5 = '1afe4a4b32b9460b7ec9fe9b77390513'
+    const cases = [
+      // [query, site, terms, ignored]
+      ['cat OR width:>=1000 solo', 'danbooru', ['solo', '~cat'], ['~width:>=1000']],
+      ['cat OR width:>=1000 solo', 'e621', ['solo', '~cat', '~width:>=1000'], []],
+      ['cat OR width:>=1000 solo', 'gelbooru', ['solo'], ['cat', 'width:>=1000']],
+      ['cat OR width:>=1000 solo', 'sankaku', ['solo'], ['cat', 'width:>=1000']],
+      ['rating:unsafe OR cat', 'danbooru', ['~rating:e', '~cat'], []],
+      ['cat OR rating:sketchy OR score:>9', 'e621', ['~cat', '~rating:q', '~score:>9'], []],
+      [`cat OR ${md5}`, 'danbooru', ['~cat', `~md5:${md5}`], []],
+      [`cat OR ${md5}`, 'e621', [], ['cat', md5]],
+      ['cat OR pool:3 solo', 'e621', ['solo'], ['cat', 'pool:3']],
+      ['-dog OR cat', 'e621', [], ['-dog', 'cat']],
+      // Ratings alone fold into the rating term, on every site.
+      ['rating:safe OR rating:sketchy', 'gelbooru', ['-rating:explicit'], []],
+      // As in the library: a negated term stands alone, and sort: joins nothing.
+      ['cat OR -dog', 'gelbooru', ['cat', '-dog'], []],
+      ['cat OR sort:date dog', 'e621', ['~cat', '~dog'], ['sort:date']],
+    ]
+    for (const [q, site, expected, ignored] of cases) {
+      const result = translateQuery(site, q, { safety: ALL })
+      expect([result.terms, result.ignored], `${site}: ${q}`).toEqual([expected, ignored])
+    }
+  })
+
   it('folds safety: and rating: into the rating term', () => {
     // NekoBooru values.
     expect(terms('danbooru', 'safety:safe')).toEqual(['rating:g'])

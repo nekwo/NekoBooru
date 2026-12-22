@@ -54,7 +54,13 @@ const SORT_TERMS = {
   sankaku: { asc: null, sizeDesc: null, sizeAsc: null },
 }
 
-const OR_SITES = new Set(['danbooru', 'e621'])
+// The metatags each site's `~` takes. Danbooru's covers every condition;
+// e621's skips the few its search does not read with a prefix. `order` is not
+// a condition, and the other sites have no `~`.
+const OR_META = {
+  danbooru: new Set(DANBOORU_META.filter((key) => key !== 'order')),
+  e621: new Set(DANBOORU_META.filter((key) => !['order', 'md5', 'child', 'status'].includes(key))),
+}
 export const DANBOORU_TERM_LIMIT = 2
 // Sankaku answers more than four terms from an anonymous caller with HTTP 429
 // code snackbar__anonymous_tags-limit (verified 2026-10-13).
@@ -86,21 +92,23 @@ function parseMeta(body) {
  *
  * `meta` is `key:value` for a key some side understands, with `op` one of
  * '' '>' '>=' '<' '<=' and `negated` for `-key:value`. A bare 32/64-digit hex
- * string is a `hash` meta, as in the library search. `or` is `~tag`; the
- * library's `a OR b` keyword is read the same way (both operands become `or`
- * tokens and the keyword itself is dropped), which on a booru is a superset of
- * the library's grouping.
+ * string is a `hash` meta, as in the library search. `or` is `~tag`, or a tag
+ * joined by the library's `a OR b` keyword; the keyword itself is dropped.
+ *
+ * Every term an OR joins, filters included, carries the same `group` number.
+ * As in the library, a negated term never joins the one before it, and `sort:`
+ * filters nothing, so OR reaches past it.
  */
 export function parseQuery(q) {
   const parts = String(q ?? '').split(/\s+/).filter(Boolean)
   const tokens = []
-  let joinNext = false
+  let last = null
+  let joining = false
+  let groups = 0
   for (let i = 0; i < parts.length; i += 1) {
     const raw = parts[i]
-    if (raw.toUpperCase() === 'OR' && tokens.length && i < parts.length - 1) {
-      const previous = tokens[tokens.length - 1]
-      if (previous.kind === 'tag') Object.assign(previous, { kind: 'or' })
-      joinNext = true
+    if (raw.toUpperCase() === 'OR' && i > 0 && i < parts.length - 1) {
+      joining = Boolean(last)
       continue
     }
     let token
@@ -115,9 +123,15 @@ export function parseQuery(q) {
       const meta = parseMeta(raw)
       token = meta ? { kind: 'meta', ...meta, negated: false, raw } : { kind: 'tag', value: raw, raw }
     }
-    if (joinNext && token.kind === 'tag') token.kind = 'or'
-    joinNext = false
     tokens.push(token)
+    if (token.key === 'sort') continue
+    if (joining && token.kind !== 'neg' && !token.negated) {
+      if (!last.group) last.group = groups += 1
+      token.group = last.group
+      for (const member of [last, token]) if (member.kind === 'tag') member.kind = 'or'
+    }
+    last = token
+    joining = false
   }
   return tokens
 }
@@ -175,6 +189,43 @@ function metaTerm(token) {
   return `${token.negated ? '-' : ''}${token.key}:${token.op}${token.value}`
 }
 
+function hashTerm(token) {
+  if (!MD5.test(token.value) || token.op) return null
+  return `${token.negated ? '-' : ''}md5:${token.value.toLowerCase()}`
+}
+
+// One member of an OR group in the site's words, without the `~`; null when
+// the site cannot say it inside an OR.
+function orMember(site, token) {
+  if (token.kind === 'or') return [token.value]
+  if (token.kind === 'neg' || token.negated) return null
+  if (token.key === 'safety' || token.key === 'rating') {
+    const named = token.op ? null : safetiesFor(site, token.value)
+    return named && SAFETY_ORDER.filter((safety) => named.has(safety))
+      .flatMap((safety) => RATING_VALUES[site][safety].map((value) => `rating:${value}`))
+  }
+  const hash = token.key === 'md5' || token.key === 'hash'
+  if (NEKOBOORU_ONLY.has(token.key) || !OR_META[site].has(hash ? 'md5' : token.key)) return null
+  const term = hash ? hashTerm(token) : metaTerm(token)
+  return term && [term]
+}
+
+// The `~` terms for one OR group, or null when the site cannot express all of
+// it: sending only some members would hide posts the others match.
+function orGroupTerms(site, members) {
+  if (!OR_META[site]) return null
+  const terms = members.map((token) => orMember(site, token))
+  return terms.includes(null) ? null : terms.flat().map((term) => `~${term}`)
+}
+
+// The safeties an OR group of ratings alone allows, which every site can say
+// through its rating terms; null for any other group.
+function orGroupSafeties(site, members) {
+  const named = members.map((token) => (
+    (token.key === 'safety' || token.key === 'rating') && !token.op && !token.negated ? safetiesFor(site, token.value) : null))
+  return named.includes(null) ? null : new Set(named.flatMap((safeties) => [...safeties]))
+}
+
 /**
  * translateQuery(site, q, options)
  *   -> { tags: string, terms: string[], ignored: string[], clientSafetyFilter: boolean, note: string|null }
@@ -194,11 +245,22 @@ export function translateQuery(site, q, options = {}) {
   const ors = []
   const others = []
 
-  for (const token of parseQuery(q)) {
-    if (token.kind === 'tag') plain.push(token.raw)
+  const tokens = parseQuery(q)
+  const groupsDone = new Set()
+  for (const token of tokens) {
+    if (token.group) {
+      if (groupsDone.has(token.group)) continue
+      groupsDone.add(token.group)
+      const members = tokens.filter((member) => member.group === token.group)
+      const safeties = orGroupSafeties(site, members)
+      const groupTerms = safeties ? [] : orGroupTerms(site, members)
+      if (safeties) for (const safety of SAFETY_ORDER) if (!safeties.has(safety)) allowed.delete(safety)
+      if (groupTerms) ors.push(...groupTerms)
+      else ignored.push(...members.map((member) => member.raw))
+    } else if (token.kind === 'tag') plain.push(token.raw)
     else if (token.kind === 'neg') negations.push(token.raw)
     else if (token.kind === 'or') {
-      if (OR_SITES.has(site)) ors.push(`~${token.value}`)
+      if (OR_META[site]) ors.push(`~${token.value}`)
       else ignored.push(token.raw)
     } else if (token.key === 'safety' || token.key === 'rating') {
       const named = safetiesFor(site, token.value)
@@ -207,7 +269,8 @@ export function translateQuery(site, q, options = {}) {
         if (token.negated ? named.has(safety) : !named.has(safety)) allowed.delete(safety)
       }
     } else if (token.key === 'md5' || token.key === 'hash') {
-      if (MD5.test(token.value) && !token.op) others.push(`${token.negated ? '-' : ''}md5:${token.value.toLowerCase()}`)
+      const term = hashTerm(token)
+      if (term) others.push(term)
       else ignored.push(token.raw)
     } else if (token.key === 'width' || token.key === 'height') {
       others.push(metaTerm(token))
