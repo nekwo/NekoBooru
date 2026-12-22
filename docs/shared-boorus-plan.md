@@ -156,6 +156,25 @@ thing with two additions: everyone has it, and some may add to it.
 The same file must be allowed in two libraries first (row in
 `queues/uploads-and-imports.md`), or nobody could keep a copy of a server post.
 
+**"Everyone shares their uploads"** (owner, 2026-12-22) is a server setting, off by
+default, for the admin. While it is on, whatever a standard account adds goes into the
+server library, so every account sees it.
+
+- It needs a server library to be chosen, and says so when there is none.
+- **It is enforced on the server**, in the one function that creates posts, so it holds
+  for uploads, links, booru imports, the extension and the phone alike. A request
+  for "My library" is refused, not quietly changed.
+- Standard accounts may then all add to the server library, without being allowed one by
+  one, and may edit and delete what they added themselves. Admins still choose.
+- **What was uploaded before stays private.** Turning it on never opens an existing
+  library. An owner may move posts over by hand.
+- **People are told**: a notice when it is turned on, and "Everyone on this server will
+  see this" in every upload and import screen, the extension's and the phone's included.
+- Turning it off gives back the choice for new uploads. What was shared stays in the
+  server library.
+- The phone shows only its own library today, so a picture sent from it would seem to
+  vanish. It must at least show what its account added there before this is offered.
+
 ## 5. Web app
 
 - **Settings, "My public booru"**: on/off, name, what is let out, with a preview
@@ -190,7 +209,7 @@ the preview; adding always takes a click, so a link cannot add a booru by itself
 
 Each stage is useful by itself and lands complete with its tests. The hosting rows
 marked "before opening to others" in the queues come before stage 1 is used on
-the open internet. A to C concern one server only: they need none of the other
+the open internet. A to D concern one server only: they need none of the other
 stages, and the others need none of them.
 
 | Stage | What a person can do | Main work | Size |
@@ -198,6 +217,7 @@ stages, and the others need none of them.
 | A | See whose post it is, filter by library, no buttons that cannot work | The sharing rows in the queues | Small |
 | B | Everyone on a server sees one common library | The server library, to look at (section 4.5) | Small |
 | C | Chosen people add to it | `added_by_id`, one rule for writing, choosing the library when uploading | Medium |
+| D | The admin makes every standard account share what it uploads | The setting, the check where posts are created, the notices, the phone showing its own additions | Medium |
 | 0 | Nothing new | Move the home-network check to `core`; make the source list changeable at runtime | Small |
 | 1 | Publish part of a library; anyone can look at it in a browser | `publishing`, public API, public page, settings card | Large |
 | 2 | Add a booru by link; search, view and import from it in the web app | `saved_boorus`, relay, NekoBooru adapter, "My boorus" | Large |
@@ -223,6 +243,9 @@ seeing it when it is switched off; someone who may not add is refused by upload,
 import, edit and delete; a contributor cannot change another's post, nor their own
 once they may no longer add; choosing the server library shows nobody any other
 library.
+Stage D: with the setting on, every way of adding a post puts a standard account's in
+the server library, and asking for the private one is refused; posts from before stay
+invisible to others; only an admin can change the setting.
 Stage 1: an unpublished post cannot be reached by search, suggestion, id, file
 address or count; `OR`, `fav:` and `pool:` do not widen the result; no field
 beyond the list in 4.2 is sent; turning it off closes every address at once.
