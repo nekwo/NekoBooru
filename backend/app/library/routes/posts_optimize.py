@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
 from ...accounts import get_current_user
+from ...media import content_type
 from ...models import User
-from ..file_types import content_type
 from ..optimize import OptimizeRequest, get_job, optimize_posts, start_job
 from ..optimize_previews import owned_preview
 

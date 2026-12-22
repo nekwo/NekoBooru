@@ -1,10 +1,15 @@
 """Media files: probing, previews, smaller copies, storage, and uploads waiting to become posts."""
+from .file_types import (
+    EXTENSIONS_BY_TYPE,
+    MIME_TO_EXT,
+    VIDEO_EXTENSIONS,
+    content_type,
+    normalize_upload_extension,
+)
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
     get_upload_path,
-    MIME_TO_EXT,
-    normalize_upload_extension,
     own_upload_path,
     register_upload,
     remove_abandoned_uploads,
@@ -26,9 +31,12 @@ from .tools import (
 from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
 
 __all__ = [
+    "EXTENSIONS_BY_TYPE",
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
+    "VIDEO_EXTENSIONS",
     "check_ffmpeg_available",
+    "content_type",
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",
     "create_thumbnail",

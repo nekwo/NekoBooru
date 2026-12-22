@@ -13,9 +13,8 @@ from sqlalchemy.orm import Session
 
 from ...core import settings
 from ...accounts import for_signed_in_user, visible_to
-from ...media import has_copy, small_file_response
+from ...media import VIDEO_EXTENSIONS, content_type, has_copy, small_file_response
 from ...models import Post, User
-from ..file_types import VIDEO_EXTENSIONS, content_type
 from ..stored_files import gif_copy
 
 router = APIRouter()

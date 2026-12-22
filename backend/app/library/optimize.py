@@ -13,9 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import async_session, settings
-from ..media import optimize_media_to_temp
+from ..media import VIDEO_EXTENSIONS, optimize_media_to_temp
 from ..models import Post
-from .file_types import VIDEO_EXTENSIONS
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
 from .stored_files import inspect_file

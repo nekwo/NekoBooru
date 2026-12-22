@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import visible_owner_ids
 from ..core import settings
+from ..media import EXTENSIONS_BY_TYPE
 from ..models import Comment, Favorite, Note, Pool, Post, PostTag, Tag, TagCategory, User
-from .file_types import EXTENSIONS_BY_TYPE
 from .similarity import shared_hashes
 
 

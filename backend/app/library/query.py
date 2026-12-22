@@ -8,8 +8,8 @@ from typing import Optional
 from sqlalchemy import and_, false, func, not_, or_, select, union
 
 from ..core import normalize_tag
+from ..media import EXTENSIONS_BY_TYPE
 from ..models import Favorite, PoolPost, Post, PostTag, Tag
-from .file_types import EXTENSIONS_BY_TYPE
 from .lookup import among
 
 

@@ -68,11 +68,11 @@ stop reaching the sync log.
 | core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing), `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `setup_code`, `admin_log` (what admins did), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `routes/` |
-| media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
+| media | `file_types`, `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
 | boorus | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `post_tagging`, `similar_tags`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
-| library | `posts` (creating a post, replacing its file), `editing`, `file_types`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`; `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
+| library | `posts` (creating a post, replacing its file), `editing`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`; `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `tray`, `routes/` |

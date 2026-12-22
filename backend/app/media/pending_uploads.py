@@ -1,4 +1,4 @@
-"""Uploaded files waiting to become posts: the token store and file-type naming."""
+"""Uploaded files waiting to become posts: the token store."""
 
 from __future__ import annotations
 
@@ -7,17 +7,6 @@ import uuid
 from pathlib import Path
 
 from ..core import settings
-
-# Mapping of content-type to extension
-MIME_TO_EXT = {
-    'image/jpeg': '.jpg',
-    'image/jfif': '.jpg',
-    'image/png': '.png',
-    'image/gif': '.gif',
-    'image/webp': '.webp',
-    'video/webm': '.webm',
-    'video/mp4': '.mp4',
-}
 
 # In-memory store for upload tokens (maps token -> temp file path)
 # In production, you might want to use Redis or a database table
@@ -29,14 +18,6 @@ _OWNER_SUFFIX = ".owner"
 
 # Long enough for an upload page left open over a holiday week.
 ABANDONED_AFTER_SECONDS = 7 * 24 * 3600
-
-
-def normalize_upload_extension(extension: str) -> str:
-    """Map browser/OS JPEG variants to the app's canonical stored extension."""
-    ext = (extension or "").lower()
-    if ext == ".jfif":
-        return ".jpg"
-    return ext
 
 
 def _owner_file(token: str) -> Path:

@@ -19,10 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Libraries
 from ..core import async_session, settings
-from ..media import get_image_dimensions, upright
+from ..media import EXTENSIONS_BY_TYPE, get_image_dimensions, upright
 from ..models import Post
 from .backfill import fill_missing
-from .file_types import EXTENSIONS_BY_TYPE
 from .lookup import post_page_dicts
 
 logger = logging.getLogger(__name__)

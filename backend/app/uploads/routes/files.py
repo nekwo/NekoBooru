@@ -12,7 +12,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from ...core import settings
 from ...accounts import get_current_user
 from ...models import User
-from ...media import normalize_upload_extension, own_upload_path, register_upload
+from ...media import content_type, normalize_upload_extension, own_upload_path, register_upload
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
 from . import imports
 
@@ -114,19 +114,6 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
     return {"token": token}
 
 
-UPLOAD_MEDIA_TYPES = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".webm": "video/webm",
-    ".mp4": "video/mp4",
-    ".mov": "video/quicktime",
-    ".mkv": "video/x-matroska",
-}
-
-
 def _own_upload(token: str, current_user: User = Depends(get_current_user)) -> Path:
     path = own_upload_path(token, current_user.id)
     if not path:
@@ -144,7 +131,7 @@ async def get_upload_content(path: Path = Depends(_own_upload)):
     hand it back, which also gives the popup something to scrub for frame
     selection. FileResponse answers Range requests, so seeking works.
     """
-    return FileResponse(path, media_type=UPLOAD_MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"))
+    return FileResponse(path, media_type=content_type(path.suffix))
 
 
 @router.get("/{token}/auto-tags")
