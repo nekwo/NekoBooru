@@ -86,7 +86,7 @@ async function runAiTag(event) {
   } catch (e) {
     const message = await friendlyBackendError(e)
     setStatus('AI tag failed: ' + message, 'error')
-    notify('NekoBooru AI tag failed', message)
+    NekoBooruNotify.notify('NekoBooru AI tag failed', message)
   } finally {
     setAiProfileButtonsDisabled(false)
     els.submit.disabled = false

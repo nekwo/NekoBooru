@@ -229,10 +229,10 @@ async function importAll(job) {
   }
   if (failed) {
     setStatus(`Finished with ${results.length} imported/already present and ${failed} failed.`, 'error')
-    notify('NekoBooru site import finished', `${results.length} succeeded, ${failed} failed.`)
+    NekoBooruNotify.notify('NekoBooru site import finished', `${results.length} succeeded, ${failed} failed.`)
   } else {
     setStatus(`Finished: ${results.length} original file${results.length === 1 ? '' : 's'} imported or already present.`, 'success')
-    notify('NekoBooru site import complete', `${results.length} original file${results.length === 1 ? '' : 's'} processed.`)
+    NekoBooruNotify.notify('NekoBooru site import complete', `${results.length} original file${results.length === 1 ? '' : 's'} processed.`)
   }
 }
 
@@ -545,10 +545,4 @@ function setItem(index, state, text) {
 function setStatus(message, kind) {
   els.status.textContent = message
   els.status.className = kind || ''
-}
-
-function notify(title, message) {
-  try {
-    chrome.notifications.create({ type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon48.png'), title, message })
-  } catch { /* progress window is still authoritative */ }
 }

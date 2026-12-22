@@ -5,7 +5,7 @@
 // Shared with the popup: booru site detection, the injected DOM scraper, and
 // the JSON parsers. The fetching itself happens here so it runs with the
 // extension's host permissions rather than a page's origin.
-importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js', '/shared/media-urls.js')
+importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js', '/shared/media-urls.js', '/shared/media-files.js', '/shared/notify.js')
 
 const MENU_ID = 'nekobooru-upload'
 // Same title as MENU_ID so the two read as a single "Download to NekoBooru"
@@ -265,9 +265,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const response = await NekoAuth.authFetch(msg.url)
         if (!response.ok) throw new Error(`Could not fetch media (HTTP ${response.status}).`)
         const blob = await response.blob()
-        const filename = msg.filename || filenameFromUrl(msg.url, response.headers.get('content-type') || '')
+        const filename = msg.filename || NekoBooruMediaFiles.filenameFromUrl(msg.url, response.headers.get('content-type') || '')
         const mime = msg.mime || blob.type || response.headers.get('content-type') || mediaMimeFromFilename(filename)
-        const dataUrl = await blobToDataUrl(blob)
+        const dataUrl = await NekoBooruMediaFiles.blobToDataUrl(blob)
         const result = await sendPasteMediaMessage(tabId, Number.isInteger(msg.frameId) ? msg.frameId : 0, {
           type: 'nekobooru-paste-media-file',
           filename,
@@ -340,17 +340,6 @@ function isMissingContentScriptError(message = '') {
   return lower.includes('receiving end does not exist') || lower.includes('could not establish connection')
 }
 
-function filenameFromUrl(raw, mime = '') {
-  try {
-    const name = decodeURIComponent(new URL(raw).pathname.split('/').pop() || '')
-    if (name) return name
-  } catch {
-    // Fall through to a generic media filename.
-  }
-  const ext = mime.includes('mp4') ? '.mp4' : mime.includes('webm') ? '.webm' : mime.includes('gif') ? '.gif' : ''
-  return `nekobooru-media${ext}`
-}
-
 function mediaMimeFromFilename(filename = '') {
   const lower = filename.toLowerCase()
   if (lower.endsWith('.mp4')) return 'video/mp4'
@@ -359,15 +348,6 @@ function mediaMimeFromFilename(filename = '') {
   if (lower.endsWith('.png')) return 'image/png'
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
   return 'application/octet-stream'
-}
-
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(reader.error || new Error('Could not encode media file.'))
-    reader.readAsDataURL(blob)
-  })
 }
 
 function createMenu() {
@@ -502,16 +482,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 function notifyUploadOpenFailure(error) {
   console.error('NekoBooru upload failed to open', error)
-  try {
-    chrome.notifications.create({
-      type: 'basic',
-      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
-      title: 'NekoBooru upload failed to open',
-      message: String(error?.message || error).slice(0, 300),
-    })
-  } catch {
-    // notifications are best-effort
-  }
+  NekoBooruNotify.notify('NekoBooru upload failed to open', String(error?.message || error).slice(0, 300))
 }
 
 async function handleContextMenuClick(info, tab) {

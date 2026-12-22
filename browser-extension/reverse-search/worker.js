@@ -128,7 +128,7 @@ async function openTraceMoeUpload(tab, info, active = true) {
     return
   }
   try {
-    const dataUrl = await blobToDataUrl(blob)
+    const dataUrl = await NekoBooruMediaFiles.blobToDataUrl(blob)
     const created = await createReverseSearchTab('https://trace.moe/', tab, active)
     await waitForTabComplete(created.id)
     const [result] = await chrome.scripting.executeScript({
@@ -145,7 +145,7 @@ async function openTraceMoeUpload(tab, info, active = true) {
 async function openTinEyeUpload(tab, info, active = true) {
   try {
     const blob = await blobForReverseSearch(tab, info)
-    const dataUrl = await blobToDataUrl(blob)
+    const dataUrl = await NekoBooruMediaFiles.blobToDataUrl(blob)
     const created = await createReverseSearchTab('https://tineye.com/', tab, active)
     await waitForTabComplete(created.id, 'TinEye')
     const [result] = await chrome.scripting.executeScript({
@@ -200,7 +200,7 @@ function waitForTabComplete(tabId, serviceName = 'reverse-search site') {
 async function openGoogleLensUpload(tab, info, active = true) {
   try {
     const blob = await blobForReverseSearch(tab, info)
-    const dataUrl = await blobToDataUrl(blob)
+    const dataUrl = await NekoBooruMediaFiles.blobToDataUrl(blob)
     const created = await createReverseSearchTab('https://www.google.com/webhp', tab, active)
     await waitForTabComplete(created.id, 'Google')
     const [result] = await chrome.scripting.executeScript({
@@ -300,7 +300,7 @@ async function injectTraceMoeUpload(dataUrl, filename) {
 function reverseUploadFilename(info) {
   if (info.dataUrl && info.filename) return info.filename
   const raw = info.srcUrl || lastMediaUrl || ''
-  const base = filenameFromUrl(raw || 'nekobooru-search.png')
+  const base = NekoBooruMediaFiles.filenameFromUrl(raw || 'nekobooru-search.png')
   if (shouldCaptureFrameForUpload(info, raw)) return base.replace(/\.[^.]+$/, '') + '-frame.png'
   if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(base)) return base
   return base.replace(/\.[^.]+$/, '') + '.png'
@@ -417,16 +417,11 @@ async function saveReverseUpload(key, payload) {
 }
 
 function notifyReverseSearch(message) {
-  chrome.notifications.create({
-    type: 'basic',
-    iconUrl: chrome.runtime.getURL('icons/icon48.png'),
-    title: 'NekoBooru reverse image search',
-    message,
-  })
+  NekoBooruNotify.notify('NekoBooru reverse image search', message)
 }
 
 function frameFallbackFilename(raw) {
-  const name = filenameFromUrl(raw)
+  const name = NekoBooruMediaFiles.filenameFromUrl(raw)
   if (/\.[a-z0-9]{2,5}$/i.test(name)) return name.replace(/(\.[a-z0-9]{2,5})$/i, '-frame$1')
   return `${name}-frame`
 }

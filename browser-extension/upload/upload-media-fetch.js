@@ -236,7 +236,7 @@ async function uploadMediaUrlFromBrowser(url, typeHint = '', options = {}) {
   const blob = await mediaRes.blob()
 
   const formData = new FormData()
-  formData.append('content', blob, filenameFromUrl(url, blob.type || typeHint))
+  formData.append('content', blob, NekoBooruMediaFiles.filenameFromUrl(url, blob.type || typeHint, 'upload'))
 
   const upRes = await NekoAuth.authFetch(`${instanceUrl}/api/uploads`, {
     method: 'POST',
@@ -450,7 +450,7 @@ async function getContentToken() {
   const blob = await mediaRes.blob()
 
   const formData = new FormData()
-  formData.append('content', blob, filenameFromUrl(srcUrl, blob.type))
+  formData.append('content', blob, NekoBooruMediaFiles.filenameFromUrl(srcUrl, blob.type, 'upload'))
 
   const upRes = await NekoAuth.authFetch(`${instanceUrl}/api/uploads`, {
     method: 'POST',
@@ -466,21 +466,6 @@ async function getContentToken() {
   return contentToken
 }
 
-function filenameFromUrl(url, mime) {
-  let name = 'upload'
-  try {
-    const path = new URL(url).pathname
-    name = decodeURIComponent(path.split('/').pop()) || name
-  } catch {
-    /* keep default */
-  }
-  if (!/\.[a-z0-9]+$/i.test(name)) {
-    const ext = (mime || '').split('/')[1]
-    if (ext) name += '.' + ext.replace('jpeg', 'jpg')
-  }
-  return name
-}
-
 function formatBackendError(detail) {
   if (!detail || typeof detail === 'string') return detail || ''
   const parts = []
@@ -491,17 +476,4 @@ function formatBackendError(detail) {
   if (detail.hint) parts.push(detail.hint)
   if (!parts.length) return JSON.stringify(detail)
   return parts.join(' · ')
-}
-
-function notify(title, message) {
-  try {
-    chrome.notifications.create({
-      type: 'basic',
-      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
-      title,
-      message,
-    })
-  } catch {
-    /* notifications are best-effort */
-  }
 }

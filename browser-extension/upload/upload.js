@@ -433,7 +433,7 @@ async function doUpload() {
     await chrome.storage.sync.set({ lastSafety: els.safety.value })
 
     setStatus('Uploaded to NekoBooru.', 'success')
-    notify('Uploaded to NekoBooru', 'Your post was added successfully.')
+    NekoBooruNotify.notify('Uploaded to NekoBooru', 'Your post was added successfully.')
     // Upload succeeded: close the popup so it doesn't linger. It only stays
     // open on failure (or a duplicate needing a decision, handled below). The
     // short delay lets the success notification register before closing.
@@ -444,7 +444,7 @@ async function doUpload() {
       if (e.deleted) post.deleted = true
       createdPost = e.deleted ? null : post
       setDuplicateStatus(post, { deleted: e.deleted })
-      notify('Same post detected', e.message)
+      NekoBooruNotify.notify('Same post detected', e.message)
       if (post.id && !e.deleted) {
         convertUploadButtonToPostLink(post, { duplicate: true })
       } else {
@@ -455,7 +455,7 @@ async function doUpload() {
     }
     const message = await friendlyBackendError(e)
     setStatus('Upload failed: ' + message, 'error')
-    notify('NekoBooru upload failed', message)
+    NekoBooruNotify.notify('NekoBooru upload failed', message)
     els.submit.disabled = false
     setAiProfileButtonsDisabled(false)
   }
@@ -617,12 +617,12 @@ async function restoreDuplicatePost() {
     createdPost = post
     setDuplicateStatus(post)
     convertUploadButtonToPostLink(post, { duplicate: true })
-    notify('NekoBooru post restored', `Post #${post.id} is visible again.`)
+    NekoBooruNotify.notify('NekoBooru post restored', `Post #${post.id} is visible again.`)
     return post
   } catch (e) {
     const message = await friendlyBackendError(e)
     setStatus('Restore failed: ' + message, 'error')
-    notify('NekoBooru restore failed', message)
+    NekoBooruNotify.notify('NekoBooru restore failed', message)
     els.submit.disabled = false
     setAiProfileButtonsDisabled(false)
     return null
@@ -655,12 +655,12 @@ async function overwriteDuplicateTags() {
     duplicatePost = post
     await chrome.storage.sync.set({ lastSafety: els.safety.value })
     setDuplicateStatus(post, { updated: true })
-    notify('NekoBooru post updated', `Tags were overwritten on post #${post.id}.`)
+    NekoBooruNotify.notify('NekoBooru post updated', `Tags were overwritten on post #${post.id}.`)
     convertUploadButtonToPostLink(post, { duplicate: true })
   } catch (e) {
     const message = await friendlyBackendError(e)
     setStatus('Overwrite failed: ' + message, 'error')
-    notify('NekoBooru overwrite failed', message)
+    NekoBooruNotify.notify('NekoBooru overwrite failed', message)
     els.submit.disabled = false
     setAiProfileButtonsDisabled(false)
   }
