@@ -2,12 +2,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App.vue'
 import { useAuthStore } from '../account/auth.js'
 
-async function mountApp() {
+async function mountApp(user = null) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/', name: 'home', component: { template: '<div class="page">page</div>' } }],
@@ -15,6 +15,7 @@ async function mountApp() {
   router.push('/')
   await router.isReady()
   const pinia = createPinia()
+  useAuthStore(pinia).user = user
   const wrapper = mount(App, {
     attachTo: document.body,
     global: {
@@ -52,6 +53,24 @@ describe('App theme root', () => {
     localStorage.setItem('darkMode', 'false')
     const wrapper = await mountApp()
     expect(document.documentElement.classList.contains('dark-mode')).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('App notices', () => {
+  const disk = { freeBytes: 2 ** 30, totalBytes: 2 ** 40, warning: 'The disk is nearly full.' }
+  const answers = { '/api/admin/reports': [{ id: 1 }, { id: 2 }], '/api/runtime/status': { disk } }
+
+  it('tells an admin, and nobody else, about open reports and a disk that is nearly full', async () => {
+    globalThis.fetch = vi.fn(async (url) => new Response(JSON.stringify(answers[url])))
+    const other = await mountApp({ id: 2, username: 'alice', isAdmin: false })
+    expect(fetch).not.toHaveBeenCalled()
+    other.unmount()
+
+    const wrapper = await mountApp({ id: 1, username: 'neko', isAdmin: true })
+    await vi.waitFor(() => expect(wrapper.get('.admin-notices').text()).toContain('The disk is nearly full.'))
+    expect(wrapper.get('.admin-notices').text()).toContain('2 reported posts wait for an admin.')
+    expect(wrapper.get('.admin-notices a').attributes('href')).toBe('/admin/reports')
     wrapper.unmount()
   })
 })

@@ -214,7 +214,7 @@ describe('SettingsView', () => {
     const search = wrapper.get('#settings-search')
 
     // The folder's section starts closed, in a group that is not on screen.
-    await search.setValue('disk')
+    await search.setValue('migrate')
     expect(shownSettings(wrapper)).toEqual(['data-folder'])
     expect(wrapper.get('[role="search"] [role="status"]').text()).toBe('1 setting matches')
 
@@ -251,6 +251,17 @@ describe('SettingsView', () => {
     expect(setting(await mountSettings(), 'background-failures').text()).toContain('3 failed in the last 7 days.')
     api.getRuntimeStatus.mockResolvedValueOnce({ backgroundFailures: [] })
     expect(setting(await mountSettings(), 'background-failures').text()).toContain('Nothing failed')
+  })
+
+  it('shows the admin how full the disk is, and what to do once it is nearly full', async () => {
+    const GB = 1024 ** 3
+    const disk = { freeBytes: 3 * GB, totalBytes: 500 * GB, minFreeBytes: GB, warning: null }
+    api.getRuntimeStatus.mockResolvedValueOnce({ disk })
+    const roomy = setting(await mountSettings(), 'disk-room')
+    expect(roomy.text()).toContain('3.00 GB of 500.0 GB are free.')
+    expect(roomy.text()).not.toContain('To make room')
+    api.getRuntimeStatus.mockResolvedValueOnce({ disk: { ...disk, warning: 'The disk is nearly full.' } })
+    expect(setting(await mountSettings(), 'disk-room').text()).toMatch(/The disk is nearly full. To make room/)
   })
 
   it('offers no update, restart, install or folder change on a server run by a container', async () => {

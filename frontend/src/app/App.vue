@@ -2,6 +2,7 @@
   <div id="app">
     <AppHeader v-if="!route.meta.public" :dark="isDarkMode" @toggle-theme="toggleDarkMode" />
     <BackendStatus v-if="!route.meta.public" />
+    <AdminNotices v-if="!route.meta.public && authStore.isAdmin" />
     <main class="app-main">
       <KeptRouterView />
     </main>
@@ -13,12 +14,14 @@
 
 <script setup>
 import { useRoute } from 'vue-router'
+import { AdminNotices, useAuthStore } from '../account'
 import AppHeader from './AppHeader.vue'
 import BackendStatus from './BackendStatus.vue'
 import KeptRouterView from './KeptRouterView.vue'
 import { useTheme } from './useTheme.js'
 
 const route = useRoute()
+const authStore = useAuthStore()
 const { isDarkMode, toggleDarkMode } = useTheme()
 </script>
 

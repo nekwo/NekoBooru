@@ -151,6 +151,13 @@ export const server = {
           words: 'terms of use rules conditions legal agreement policy',
         },
         {
+          id: 'disk-room',
+          adminOnly: true,
+          title: 'Room on the disk',
+          description: 'How much the disk with the library can still take.',
+          words: 'free space full storage drive size gb capacity left',
+        },
+        {
           id: 'background-failures',
           adminOnly: true,
           title: 'Failed in the background',

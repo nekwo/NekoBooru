@@ -39,7 +39,15 @@
       <router-link v-else to="/terms">Read the terms of use</router-link>
     </SettingItem>
 
-    <!-- An older server does not say. -->
+    <!-- An older server does not say these two. -->
+    <SettingItem v-if="runtimeStatus.disk" id="disk-room" kind="group">
+      <p class="settings-note">
+        {{ diskRoomText(runtimeStatus.disk) }}
+        New uploads and downloads are refused below {{ formatBytes(runtimeStatus.disk.minFreeBytes) }}.
+      </p>
+      <p v-if="runtimeStatus.disk.warning" class="settings-warning"><strong>{{ runtimeStatus.disk.warning }}</strong> {{ HOW_TO_MAKE_ROOM }}</p>
+    </SettingItem>
+
     <SettingItem v-if="runtimeStatus.backgroundFailures" id="background-failures" kind="group">
       <p v-if="!runtimeStatus.backgroundFailures.length" class="settings-state is-ok">Nothing failed</p>
       <dl v-else class="settings-facts">
@@ -66,9 +74,9 @@
 
 <script setup>
 import { computed } from 'vue'
-import { serverTime } from '../ui'
+import { formatBytes, serverTime } from '../ui'
 import { SettingItem, SettingsSection } from './parts'
-import { useAuthStore } from '../account'
+import { HOW_TO_MAKE_ROOM, diskRoomText, useAuthStore } from '../account'
 
 const props = defineProps({
   // The object returned by useSettingsRuntime().
