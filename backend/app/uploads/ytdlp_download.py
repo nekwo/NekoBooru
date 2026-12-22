@@ -10,9 +10,10 @@ from urllib.parse import urlparse
 
 from ..core import settings
 from ..media import MIME_TO_EXT, register_upload
-from .public_fetch import cookie_file, public_client, public_youtube_dl
+from .public_fetch import public_client
 from .remote_files import ImportFailed, parse_web_url
 from .url_download import download_url
+from .ytdlp import cookie_file, public_youtube_dl
 
 logger = logging.getLogger(__name__)
 

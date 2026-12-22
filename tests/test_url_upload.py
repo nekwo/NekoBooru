@@ -199,7 +199,7 @@ class UrlUploadTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
-        from app.uploads import public_fetch
+        from app.uploads import public_addresses, ytdlp
 
         with tempfile.TemporaryDirectory() as raw:
             site, private = Path(raw) / "site", Path(raw) / "private"
@@ -257,7 +257,7 @@ class UrlUploadTests(unittest.TestCase):
                     "force_keyframes_at_cuts": True, "download_ranges": lambda *_: [{"start_time": 0.5, "end_time": 2.5}],
                 }
                 try:
-                    with public_fetch.public_youtube_dl(options) as ydl:
+                    with ytdlp.public_youtube_dl(options) as ydl:
                         ydl.download([f"http://127.0.0.1:{outside.server_address[1]}/{name}.m3u8"])
                 except Exception:  # noqa: BLE001 - a refused part may also just leave a hole
                     pass
@@ -265,7 +265,7 @@ class UrlUploadTests(unittest.TestCase):
 
             # 127.0.0.1 stands in for a public site, 127.0.0.2 for the server's own network.
             with mock.patch("app.core.settings.allow_private_fetch", False), \
-                    mock.patch.object(public_fetch, "_is_public", lambda address: address == "127.0.0.1"), \
+                    mock.patch.object(public_addresses, "_is_public", lambda address: address == "127.0.0.1"), \
                     mock.patch.dict(os.environ, {"no_proxy": "127.0.0.2"}):
                 self.assertTrue(clip("clean"), "a clip of a public stream was not saved")
                 for name in ("entry", "redirect"):

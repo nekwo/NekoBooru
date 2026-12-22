@@ -7,7 +7,7 @@ import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 from .job_state import JobError
-from .public_fetch import cookie_file, public_youtube_dl
+from .ytdlp import cookie_file, public_youtube_dl
 
 
 SUPPORTED_HOSTS = {

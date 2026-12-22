@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from .public_fetch import PrivateAddressError, check_public_url, proxy_for, refuse_private
+from .public_addresses import PrivateAddressError, check_public_url, proxy_for, refuse_private
 
 CONNECT_TIMEOUT_SECONDS = 30
 

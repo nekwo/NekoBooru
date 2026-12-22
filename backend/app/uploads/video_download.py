@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..media import get_video_info
 from .job_state import JobCancelled, JobError
-from .public_fetch import cookie_file, public_youtube_dl
+from .ytdlp import cookie_file, public_youtube_dl
 
 
 def download_section(
