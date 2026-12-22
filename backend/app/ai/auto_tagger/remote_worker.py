@@ -34,7 +34,8 @@ def remote_worker_status(opts: AutoTagOptions) -> dict:
         response = httpx.get(
             f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/worker-status",
             headers=headers,
-            timeout=min(60.0, max(5.0, float(opts.remoteTimeoutSeconds))),
+            # Pages wait for this answer, and a computer that is off never sends one.
+            timeout=httpx.Timeout(10.0, connect=2.0),
         )
         if response.status_code == 200:
             worker = response.json()
