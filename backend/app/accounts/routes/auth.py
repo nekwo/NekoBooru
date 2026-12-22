@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ...core import came_over_https, get_db, settings
+from ...core import get_db, settings
 from ...models import ApiToken, User
 from ..admin_log import record_admin_action
 from ..auth import (
@@ -19,6 +19,7 @@ from ..auth import (
 from ..current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
 from ..passwords import MIN_PASSWORD_LENGTH
 from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
+from ..session_cookie import clear_session_cookie, set_session_cookie
 from ..setup_code import check_setup_code, setup_code_needed
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
@@ -27,7 +28,6 @@ from ..users import add_first_admin, has_any_user, new_user, save_new_user, set_
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-_COOKIE_MAX_AGE = settings.session_ttl_days * 24 * 60 * 60
 # Two people opening a new server at once: only one becomes its admin.
 _first_account = asyncio.Lock()
 
@@ -84,16 +84,6 @@ class CreateTokenRequest(BaseModel):
     label: str = "Extension"
 
 
-def _set_session_cookie(request: Request, response: Response, session_id: str) -> None:
-    response.set_cookie(SESSION_COOKIE_NAME, session_id, max_age=_COOKIE_MAX_AGE, **_cookie_rules(request))
-
-
-def _cookie_rules(request: Request) -> dict:
-    """The same for setting and clearing it: browsers keep a Secure cookie that a plain one would replace."""
-    secure = settings.session_cookie_secure or came_over_https(request)
-    return {"httponly": True, "samesite": "lax", "secure": secure, "path": "/"}
-
-
 @router.get("/status")
 async def auth_status(request: Request, db: AsyncSession = Depends(get_db)):
     has_users = await has_any_user(db)
@@ -116,7 +106,7 @@ async def bootstrap_admin(
         admin = await add_first_admin(db, payload.username, payload.password)
         session_id = await create_session(db, admin.id)
         await db.commit()
-    _set_session_cookie(request, response, session_id)
+    set_session_cookie(request, response, session_id)
     return admin.to_dict()
 
 
@@ -125,7 +115,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     user = await check_sign_in(request, payload.username, payload.password)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
-    _set_session_cookie(request, response, session_id)
+    set_session_cookie(request, response, session_id)
     return user.to_dict()
 
 
@@ -154,7 +144,7 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
     if session_id:
         await revoke_session(db, session_id)
         await db.commit()
-    response.delete_cookie(SESSION_COOKIE_NAME, **_cookie_rules(request))
+    clear_session_cookie(request, response)
     return {"ok": True}
 
 
