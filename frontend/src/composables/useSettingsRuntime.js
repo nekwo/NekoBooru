@@ -218,12 +218,13 @@ export function useSettingsRuntime({ autoTag, isAdmin }) {
         if (!aiRuntimeBusy.value) {
           clearInterval(aiRuntimePollTimer)
           aiRuntimePollTimer = null
-          const ok = aiRuntimeJob.value?.status === 'completed'
+          const status = aiRuntimeJob.value?.status
+          const ok = status === 'completed' || status === 'cancelled'
           aiRuntimeMessage.value = {
             show: true,
             success: ok,
             message: ok
-              ? 'AI runtime install completed.'
+              ? `AI runtime install ${status}.`
               : `AI runtime install failed: ${aiRuntimeJob.value?.error || 'open installer output for details'}`,
           }
           await Promise.all([loadRuntimeStatus(), refreshAutoTagStatus()])
