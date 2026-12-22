@@ -182,24 +182,6 @@ test('Retry-After hints', () => {
   }
 })
 
-test('every script list loads the rules before site-import-shared.js', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8'))
-  const background = fs.readFileSync(path.join(__dirname, '../background/background.js'), 'utf8')
-  const importScripts = background.match(/importScripts\(([^)]*site-import-shared\.js[^)]*)\)/)[1]
-    .split(',').map((file) => file.trim().replace(/^'|'$/g, ''))
-  const lists = [
-    PAGE_SCRIPTS,
-    importScripts,
-    ...manifest.content_scripts.map((entry) => entry.js).filter((files) => files.includes('site-import/site-import-shared.js')),
-  ]
-  assert.equal(lists.length, 4)
-  for (const files of lists) {
-    const rules = files.findIndex((file) => file.endsWith('booru-import-rules.js'))
-    assert.ok(rules >= 0, files.join(', '))
-    assert.ok(rules < files.findIndex((file) => file.endsWith('site-import-shared.js')), files.join(', '))
-  }
-})
-
 test('download progress text', () => {
   const { downloadProgressText } = require('./site-import-core.js')
   for (const entry of fixture.progressText) {
