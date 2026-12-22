@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .ai_runtime_link import link_ai_runtime
 from .core import get_bundle_dir, settings
@@ -94,6 +94,31 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+
+class RefuseUnsafePagePaths:
+    """Answers 404 to a web app address that could name a file outside its folder.
+
+    These routes need no login, and on Windows merely looking up a path such as
+    \\\\host\\share contacts that host, so the check comes before any file access.
+    API paths pass: a tag name may hold these characters.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and not path.startswith("/api/") and (
+            any(char in path for char in "\\:\0") or "//" in path or ".." in path.split("/")
+        ):
+            await JSONResponse({"detail": "Not found"}, status_code=404)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(RefuseUnsafePagePaths)
 
 # Include routers (must be before static file serving)
 app.include_router(auth_router.router)

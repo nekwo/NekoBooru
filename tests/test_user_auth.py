@@ -167,12 +167,16 @@ class AuthApiTests(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_04_the_web_app_route_serves_nothing_outside_its_folder(self):
-        # It needs no login, so a path climbing out would hand anyone the database.
+        # It needs no login, so a path climbing out would hand anyone the database,
+        # and on Windows one naming another computer would make the server contact it.
         self.client.cookies.clear()
-        page = self.client.get("/")
-        for path in ("/..%2f..%2fCLAUDE.md", "/%2e%2e/%2e%2e/CLAUDE.md", "/..%5c..%5cCLAUDE.md"):
+        for path in (
+            "/..%2f..%2fCLAUDE.md", "/%2e%2e/%2e%2e/CLAUDE.md", "/..%5c..%5cCLAUDE.md",
+            "/%5C%5C127.0.0.1%5Cshare%5Cx", "/%2F127.0.0.1/share/x", "/C:/x", "/assets/C:/x", "/x%00y",
+        ):
             with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).content, page.content)
+                self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get("/posts/1").status_code, 200)
 
     def test_05_login_rejects_wrong_password(self):
         resp = self.client.post("/api/auth/login", json={"username": "admin", "password": "nope"})
