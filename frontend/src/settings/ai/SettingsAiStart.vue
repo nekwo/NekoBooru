@@ -82,8 +82,7 @@
 </template>
 
 <script setup>
-import SettingItem from './SettingItem.vue'
-import SettingsSection from './SettingsSection.vue'
+import { SettingItem, SettingsSection } from '../parts'
 
 const props = defineProps({
   // The object returned by useSettingsRuntime().

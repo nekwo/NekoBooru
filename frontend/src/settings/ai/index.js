@@ -1,0 +1,15 @@
+// The AI tagging settings: models, profiles, descriptions, where tagging runs, and tagging the whole library.
+// This folder's door: the rest of the screen imports from here only.
+export { default as SettingsAiCompute } from './SettingsAiCompute.vue'
+export { default as SettingsAiDescriptions } from './SettingsAiDescriptions.vue'
+export { default as SettingsAiModels } from './SettingsAiModels.vue'
+export { default as SettingsAiProfiles } from './SettingsAiProfiles.vue'
+export { default as SettingsAiStart } from './SettingsAiStart.vue'
+export { default as SettingsAiTuning } from './SettingsAiTuning.vue'
+export { default as SettingsBulkJob } from './SettingsBulkJob.vue'
+export { default as SettingsPreviewModal } from './SettingsPreviewModal.vue'
+export { default as SettingsSaveBar } from './SettingsSaveBar.vue'
+export { useSettingsAiModels } from './useSettingsAiModels.js'
+export { useSettingsAutoTag } from './useSettingsAutoTag.js'
+export { useSettingsBulkJob } from './useSettingsBulkJob.js'
+export { useSettingsModels } from './useSettingsModels.js'

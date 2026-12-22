@@ -1,8 +1,8 @@
 // The Model Registry: download / load / unload / delete per model, the
 // download queue and its progress, and which models the saved defaults use.
 import { computed, onUnmounted, ref } from 'vue'
-import api from '../api'
-import { formatBytes } from '../ui'
+import api from '../../api'
+import { formatBytes } from '../../ui'
 import { isSemanticModel, modelSettingKey } from './useSettingsAiModels.js'
 
 export function useSettingsModels({ autoTag, runtime }) {

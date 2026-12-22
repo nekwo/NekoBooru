@@ -6,7 +6,7 @@ import { defineComponent, h, ref } from 'vue'
 import PostSemanticDescription from './PostSemanticDescription.vue'
 import { usePostPageAiAnalysis } from './usePostPageAiAnalysis.js'
 
-vi.mock('../api', () => ({
+vi.mock('../../api', () => ({
   default: {
     addManualPostAiAnalysis: vi.fn(),
   },
@@ -14,7 +14,7 @@ vi.mock('../api', () => ({
 
 describe('adding a semantic description', () => {
   it('lets a post without one get a hand-written description', async () => {
-    const api = (await import('../api')).default
+    const api = (await import('../../api')).default
     api.addManualPostAiAnalysis.mockResolvedValue({
       results: [{ id: 1, modelId: 'manual', modelName: 'Manual', profile: 'manual', rationale: 'A cat asleep', summary: 'A cat asleep' }],
     })

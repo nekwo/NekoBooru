@@ -1,7 +1,7 @@
 // The Bulk Library Job: estimate, preview / apply / direct-write jobs,
 // polling, and the preview-suggestions dialog state.
 import { computed, onUnmounted, ref } from 'vue'
-import api from '../api'
+import api from '../../api'
 
 export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
   const { autoTagSettings, saveAutoTagSettings } = autoTag

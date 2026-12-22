@@ -20,11 +20,11 @@
 
 <script setup>
 import { computed, inject } from 'vue'
-import { CollapsibleSection } from '../ui'
+import { CollapsibleSection } from '../../ui'
 import { SAVES_LABELS, SCOPE_LABELS, findSection } from './settingsIndex.js'
 import { settingsLayoutKey } from './useSettingsLayout.js'
 import { settingsSearchKey } from './useSettingsSearch.js'
-import { useAuthStore } from '../account'
+import { useAuthStore } from '../../account'
 
 const props = defineProps({
   // A section in settingsIndex.js.

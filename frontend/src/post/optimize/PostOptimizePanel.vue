@@ -181,8 +181,8 @@
 </template>
 
 <script setup>
-import { MediaOptimizeProfiles } from '../media'
-import { formatFileSize } from '../ui'
+import { MediaOptimizeProfiles } from '../../media'
+import { formatFileSize } from '../../ui'
 
 const props = defineProps({
   post: {

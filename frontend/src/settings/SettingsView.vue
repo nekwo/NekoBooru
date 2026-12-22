@@ -69,33 +69,39 @@ import { storeToRefs } from 'pinia'
 import api from '../api'
 import SettingsAbout from './SettingsAbout.vue'
 import SettingsAccountSharing from './SettingsAccountSharing.vue'
-import SettingsAiCompute from './SettingsAiCompute.vue'
-import SettingsAiDescriptions from './SettingsAiDescriptions.vue'
-import SettingsAiModels from './SettingsAiModels.vue'
-import SettingsAiProfiles from './SettingsAiProfiles.vue'
-import SettingsAiStart from './SettingsAiStart.vue'
-import SettingsAiTuning from './SettingsAiTuning.vue'
-import SettingsBulkJob from './SettingsBulkJob.vue'
+import {
+  SettingsAiCompute,
+  SettingsAiDescriptions,
+  SettingsAiModels,
+  SettingsAiProfiles,
+  SettingsAiStart,
+  SettingsAiTuning,
+  SettingsBulkJob,
+  SettingsPreviewModal,
+  SettingsSaveBar,
+  useSettingsAiModels,
+  useSettingsAutoTag,
+  useSettingsBulkJob,
+  useSettingsModels,
+} from './ai'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsNav from './SettingsNav.vue'
-import SettingsPreviewModal from './SettingsPreviewModal.vue'
-import SettingsSaveBar from './SettingsSaveBar.vue'
 import SettingsSearch from './SettingsSearch.vue'
-import SettingsSearchBox from './SettingsSearchBox.vue'
+import {
+  SettingsSearchBox,
+  SettingsStatus,
+  groupsFor,
+  settingsLayoutKey,
+  settingsSearchKey,
+  useSettingsLayout,
+  useSettingsSearch,
+} from './parts'
 import SettingsServer from './SettingsServer.vue'
-import SettingsStatus from './SettingsStatus.vue'
 import SettingsUpdates from './SettingsUpdates.vue'
 import SettingsVideoDownloads from './SettingsVideoDownloads.vue'
-import { groupsFor } from './settingsIndex.js'
 import { useSettingsAccount } from './useSettingsAccount.js'
-import { useSettingsAiModels } from './useSettingsAiModels.js'
-import { useSettingsAutoTag } from './useSettingsAutoTag.js'
-import { useSettingsBulkJob } from './useSettingsBulkJob.js'
-import { settingsLayoutKey, useSettingsLayout } from './useSettingsLayout.js'
-import { useSettingsModels } from './useSettingsModels.js'
 import { useSettingsPreferences } from './useSettingsPreferences.js'
 import { useSettingsRuntime } from './useSettingsRuntime.js'
-import { settingsSearchKey, useSettingsSearch } from './useSettingsSearch.js'
 import { useSettingsServer } from './useSettingsServer.js'
 import { useSettingsYtdlp } from './useSettingsYtdlp.js'
 import { useAuthStore } from '../account'
@@ -186,7 +192,7 @@ async function loadAutoTags() {
 }
 </script>
 
-<style src="./settingsForms.css"></style>
+<style src="./parts/settingsForms.css"></style>
 
 <style scoped>
 .settings-view {

@@ -1,8 +1,8 @@
 // Per-post AI tagging: the model picker, preview profiles, the load /
 // analyse progress modal, and applying the reviewed suggestion.
 import { ref, computed } from 'vue'
-import api from '../api'
-import { formatDurationMs } from '../ui'
+import api from '../../api'
+import { formatDurationMs } from '../../ui'
 import {
   autoTagProfiles,
   autoTagProfileSettings,
@@ -13,8 +13,8 @@ import {
   normalizeAiModelDefaults,
   normalizeAiProfileDefaults,
 } from './usePostPageAiModels.js'
-import { useAuthStore } from '../account'
-import { loadAiModelRegistry } from '../ai'
+import { useAuthStore } from '../../account'
+import { loadAiModelRegistry } from '../../ai'
 import { semanticParsedEvidence } from './usePostPageAiAnalysis.js'
 
 export const safetyOptions = [

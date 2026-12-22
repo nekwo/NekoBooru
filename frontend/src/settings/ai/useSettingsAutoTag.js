@@ -2,8 +2,8 @@
 // pipeline / compute status, and the Hugging Face, Gelbooru and remote
 // worker credentials. Also holds the model catalog the other AI pieces read.
 import { computed, ref } from 'vue'
-import api from '../api'
-import { loadAiModelRegistry } from '../ai'
+import api from '../../api'
+import { loadAiModelRegistry } from '../../ai'
 
 // A worker that answers but does not do the job needs something else from the
 // person than one that does not answer at all.

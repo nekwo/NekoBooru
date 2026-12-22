@@ -50,9 +50,8 @@
 </template>
 
 <script setup>
-import SettingItem from './SettingItem.vue'
+import { SettingItem, SettingsSection } from '../parts'
 import SettingsModelRow from './SettingsModelRow.vue'
-import SettingsSection from './SettingsSection.vue'
 import { semanticBackendDescription } from './useSettingsAiModels.js'
 
 const props = defineProps({

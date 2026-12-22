@@ -81,9 +81,7 @@
 </template>
 
 <script setup>
-import SettingItem from './SettingItem.vue'
-import SettingsSaveRow from './SettingsSaveRow.vue'
-import SettingsSection from './SettingsSection.vue'
+import { SettingItem, SettingsSaveRow, SettingsSection } from './parts'
 
 const props = defineProps({
   // The object returned by useSettingsYtdlp().

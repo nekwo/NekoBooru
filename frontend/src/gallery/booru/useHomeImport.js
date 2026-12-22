@@ -1,7 +1,7 @@
 import { onUnmounted, watch } from 'vue'
 import { api as defaultApi } from '../../api'
 import { ADAPTERS, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
-import { isAutoJobRunning } from '../batch/useBatchOperations.js'
+import { isAutoJobRunning } from '../batch'
 
 // The home view's booru import (section 4.4 of docs/booru-search-plan.md):
 // one useImportQueue for the Import card. Each imported

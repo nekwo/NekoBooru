@@ -1,8 +1,8 @@
 // Saved semantic analyses for the post (the sidebar description and its
 // editor), plus the helpers that read model evidence and semantic output.
 import { ref, computed } from 'vue'
-import api from '../api'
-import { formatDurationMs } from '../ui'
+import api from '../../api'
+import { formatDurationMs } from '../../ui'
 
 export function evidenceRows(model) {
   const evidence = model.evidence || {}

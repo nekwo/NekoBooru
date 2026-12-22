@@ -101,7 +101,7 @@
 
 <script setup>
 import { postModelInfoTitle } from './usePostPageAiModels.js'
-import { useAuthStore } from '../account'
+import { useAuthStore } from '../../account'
 
 const props = defineProps({
   // The object returned by usePostPageAutoTag().

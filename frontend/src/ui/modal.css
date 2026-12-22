@@ -1,4 +1,4 @@
-/* Modal frame shared by the post page dialogs (pool, tag editor, AI tag, optimize). */
+/* Modal frame for the post page's dialogs, included with <style scoped src>. */
 .modal-overlay {
   position: fixed;
   top: 0;

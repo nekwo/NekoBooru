@@ -75,9 +75,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import SettingItem from './SettingItem.vue'
-import SettingsSaveRow from './SettingsSaveRow.vue'
-import SettingsSection from './SettingsSection.vue'
+import { SettingItem, SettingsSaveRow, SettingsSection } from './parts'
 import { useAuthStore } from '../account'
 
 const props = defineProps({

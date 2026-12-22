@@ -3,11 +3,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../api', () => ({
+vi.mock('../../api', () => ({
   default: { applyAutoTags: vi.fn(), getAutoTagStatus: vi.fn(), loadAutoTagModelById: vi.fn(), previewAutoTags: vi.fn() },
 }))
 
-import api from '../api'
+import api from '../../api'
 import { usePostPageAutoTag } from './usePostPageAutoTag.js'
 
 describe('usePostPageAutoTag', () => {

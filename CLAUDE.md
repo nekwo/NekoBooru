@@ -194,7 +194,7 @@ The web app follows the same rule: every file under `frontend/src/` is in a pack
 
 The extension's folders follow it too, with global objects as doors: [docs/extension-package-map.md](docs/extension-package-map.md), enforced by [extensionBoundaries.test.js](frontend/src/extensionBoundaries.test.js) in the frontend suite.
 
-Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/settings/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
+Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/settings/parts/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
 
 Booru plumbing has single owners; change the rule there, not in a client:
 
@@ -261,7 +261,7 @@ Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
 The model registry (one owner, served at `GET /api/auto-tags/registry` by `model_registry_payload()`):
 8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/ai/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload/upload-ai-models.js) fetches the registry.
 9. Regenerate the two copies the clients ship, which `test_model_registry_is_served_once_for_every_surface` compares with the server: [aiModelRegistry.fixture.json](frontend/src/ai/aiModelRegistry.fixture.json) (the web tests' mock) and the `/* registry:start */ ... /* registry:end */` fallback in `upload-ai-models.js` (used when the server is unreachable). Both are `json.dumps(model_registry_payload(), indent=2)`.
-10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/settings/useSettingsAiModels.js).
+10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/settings/ai/useSettingsAiModels.js).
 11. Rebuild `frontend/dist`.
 
 Tests (`tests/test_auto_tags_*.py`, split by area; the API classes share `AutoTagApiTestCase` from [tests/auto_tag_support.py](tests/auto_tag_support.py)):

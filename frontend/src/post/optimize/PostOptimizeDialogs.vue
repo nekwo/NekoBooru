@@ -87,8 +87,8 @@
 </template>
 
 <script setup>
-import { MediaViewer } from '../media'
-import { formatFileSize } from '../ui'
+import { MediaViewer } from '../../media'
+import { formatFileSize } from '../../ui'
 
 const props = defineProps({
   post: {
@@ -324,4 +324,4 @@ const {
 </style>
 
 <!-- After the dialog rules on purpose: on the post page .modal came later and won. -->
-<style scoped src="./postModal.css"></style>
+<style scoped src="../../ui/modal.css"></style>

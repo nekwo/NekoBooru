@@ -1,15 +1,15 @@
 // The post page's Media Optimizer: profile and preset controls, the
 // review-first preview, and replacing or copying the post from it.
 import { ref, computed, watch } from 'vue'
-import api from '../api'
+import api from '../../api'
 import {
   MEDIA_OPTIMIZE_PROFILES,
   MEDIA_OPTIMIZE_STORAGE_KEY,
   mediaOptimizeProfileLabel,
   mediaOptimizeProfileSettings,
   mediaOptimizeSavings,
-} from '../media'
-import { formatFileSize } from '../ui'
+} from '../../media'
+import { formatFileSize } from '../../ui'
 
 export function usePostPageOptimize({ post, router, loadPost }) {
   const BATCH_MEDIA_OPTIMIZE_KEY = MEDIA_OPTIMIZE_STORAGE_KEY

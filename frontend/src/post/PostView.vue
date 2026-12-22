@@ -100,15 +100,16 @@ import { TagSidebar } from '../tags'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
 import PostInfoSection from './PostInfoSection.vue'
-import PostSemanticDescription from './PostSemanticDescription.vue'
+import {
+  PostAutoTagModals,
+  PostSemanticDescription,
+  usePostPageAiAnalysis,
+  usePostPageAutoTag,
+} from './ai-tags'
 import PostToolsSection from './PostToolsSection.vue'
-import PostOptimizeDialogs from './PostOptimizeDialogs.vue'
+import { PostOptimizeDialogs, usePostPageOptimize } from './optimize'
 import PostTagEditorModal from './PostTagEditorModal.vue'
-import PostAutoTagModals from './PostAutoTagModals.vue'
-import { usePostPageAiAnalysis } from './usePostPageAiAnalysis.js'
-import { usePostPageAutoTag } from './usePostPageAutoTag.js'
 import { usePostPageLayout } from './usePostPageLayout.js'
-import { usePostPageOptimize } from './usePostPageOptimize.js'
 import { usePostPageSearch } from './usePostPageSearch.js'
 import { usePostPageTagEditor } from './usePostPageTagEditor.js'
 
@@ -346,4 +347,4 @@ function handleClose() {
 }
 </style>
 <style scoped src="./postSidebar.css"></style>
-<style scoped src="./postModal.css"></style>
+<style scoped src="../ui/modal.css"></style>

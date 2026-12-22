@@ -159,25 +159,24 @@ import { computed, nextTick, onActivated, onDeactivated, onMounted, toRef } from
 import { PostGrid } from '../posts'
 import { Pagination } from '../ui'
 import ThumbZoom from './ThumbZoom.vue'
-import BooruResults from './booru/BooruResults.vue'
-import ImportCard from './booru/ImportCard.vue'
-import BatchPanel from './batch/BatchPanel.vue'
-import AiTagCard from './batch/AiTagCard.vue'
-import PostInspectorCard from './batch/PostInspectorCard.vue'
-import BulkTagCard from './batch/BulkTagCard.vue'
-import MediaOptimizeCard from './batch/MediaOptimizeCard.vue'
-import OrganizeCard from './batch/OrganizeCard.vue'
-import AddToPoolModal from './batch/AddToPoolModal.vue'
-import MediaOptimizeDialogs from './batch/MediaOptimizeDialogs.vue'
+import { BooruResults, ImportCard, useHomeBooruSearch, useHomeImport } from './booru'
+import {
+  AddToPoolModal,
+  AiTagCard,
+  BatchPanel,
+  BulkTagCard,
+  MediaOptimizeCard,
+  MediaOptimizeDialogs,
+  OrganizeCard,
+  PostInspectorCard,
+  useBatchAiTagging,
+  useBatchDock,
+  useBatchMediaOptimize,
+  useBatchOperations,
+  useBatchPostEdits,
+} from './batch'
 import { PER_PAGE_DEFAULT, usePostBrowser } from './usePostBrowser.js'
 import { useMixedSelection } from './useMixedSelection.js'
-import { useHomeBooruSearch } from './booru/useHomeBooruSearch.js'
-import { useHomeImport } from './booru/useHomeImport.js'
-import { useBatchDock } from './batch/useBatchDock.js'
-import { useBatchOperations } from './batch/useBatchOperations.js'
-import { useBatchAiTagging } from './batch/useBatchAiTagging.js'
-import { useBatchPostEdits } from './batch/useBatchPostEdits.js'
-import { useBatchMediaOptimize } from './batch/useBatchMediaOptimize.js'
 import { usePostSemanticAnalysis } from './usePostSemanticAnalysis.js'
 import { useThumbZoom } from './useThumbZoom.js'
 import { useAuthStore } from '../account'

@@ -4,7 +4,7 @@ import { createPinia } from 'pinia'
 import { markRaw, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 
-vi.mock('../api', () => {
+vi.mock('../../api', () => {
   const api = {
     updateAutoTagSettings: vi.fn(async (value) => value),
     getAutoTagStatus: vi.fn(),
@@ -13,12 +13,12 @@ vi.mock('../api', () => {
   return { api, default: api }
 })
 
-import api from '../api'
+import api from '../../api'
 import SettingsAiCompute from './SettingsAiCompute.vue'
-import { useAuthStore } from '../account/auth.js'
+import { useAuthStore } from '../../account/auth.js'
 import { useSettingsAutoTag } from './useSettingsAutoTag.js'
-import { settingsLayoutKey } from './useSettingsLayout.js'
-import { settingsSearchKey, useSettingsSearch } from './useSettingsSearch.js'
+import { settingsLayoutKey } from '../parts/useSettingsLayout.js'
+import { settingsSearchKey, useSettingsSearch } from '../parts/useSettingsSearch.js'
 
 it('says what to do about a worker that answers but does not work, apart from one that is not there', async () => {
   const pinia = createPinia()

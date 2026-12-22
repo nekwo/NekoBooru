@@ -44,7 +44,7 @@ import SettingsMark from './SettingsMark.vue'
 import SettingsStatus from './SettingsStatus.vue'
 import { findSetting } from './settingsIndex.js'
 import { settingsSearchKey, textMatches } from './useSettingsSearch.js'
-import { useAuthStore } from '../account'
+import { useAuthStore } from '../../account'
 
 const props = defineProps({
   // A row in settingsIndex.js, which holds the title and the texts.

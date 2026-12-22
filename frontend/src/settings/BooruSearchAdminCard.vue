@@ -13,7 +13,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import api from '../api'
-import SettingItem from './SettingItem.vue'
+import { SettingItem } from './parts'
 import { useAuthStore } from '../account'
 
 const authStore = useAuthStore()

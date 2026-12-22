@@ -130,7 +130,7 @@
 
 <script setup>
 import { useRouter } from 'vue-router'
-import { TagInput } from '../tags'
+import { TagInput } from '../../tags'
 import { evidenceRows } from './usePostPageAiAnalysis.js'
 
 const props = defineProps({
@@ -169,7 +169,7 @@ const {
 } = props.autoTag
 </script>
 
-<style scoped src="./postModal.css"></style>
+<style scoped src="../../ui/modal.css"></style>
 
 <style scoped>
 .save-analysis-toggle {

@@ -155,7 +155,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, unref, watch } from 'vue'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
-import BatchCard from '../batch/BatchCard.vue'
+import { BatchCard } from '../batch'
 import { TagInput } from '../../tags'
 import { NEW_POOL, RETRY_DELAYS_MS, LIBRARY_SOURCE, siteById } from '../../boorus'
 

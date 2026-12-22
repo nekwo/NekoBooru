@@ -3,8 +3,8 @@
 // model list, flag keys, per-model labels and the Anime / Realistic stacks come
 // from the shared registry (useAiModelRegistry.js).
 import { computed, ref } from 'vue'
-import api from '../api'
-import { useSavedCopy } from '../ui'
+import api from '../../api'
+import { useSavedCopy } from '../../ui'
 import {
   aiModelRegistry,
   aiProfileIds,
@@ -16,7 +16,7 @@ import {
   modelPipelineDescription,
   modelSettingKey,
   normalizeAiModelDefaults,
-} from '../ai'
+} from '../../ai'
 
 export { isSemanticModel, modelPipelineDescription, modelSettingKey }
 

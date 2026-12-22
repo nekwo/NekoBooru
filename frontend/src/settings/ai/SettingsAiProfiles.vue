@@ -30,9 +30,7 @@
 </template>
 
 <script setup>
-import SettingItem from './SettingItem.vue'
-import SettingsSaveRow from './SettingsSaveRow.vue'
-import SettingsSection from './SettingsSection.vue'
+import { SettingItem, SettingsSaveRow, SettingsSection } from '../parts'
 import { profileModelDescription } from './useSettingsAiModels.js'
 
 const props = defineProps({

@@ -16,7 +16,7 @@
 
 <script setup>
 import { computed, onUnmounted, watch } from 'vue'
-import SettingsStatus from './SettingsStatus.vue'
+import { SettingsStatus } from '../parts'
 
 const props = defineProps({
   // The object returned by useSettingsAutoTag().

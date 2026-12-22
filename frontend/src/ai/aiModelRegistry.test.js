@@ -31,7 +31,7 @@ vi.mock('../api', () => {
 import { api } from '../api'
 import { useUploadAiProfiles } from '../upload/useUploadAiProfiles.js'
 import { useBatchAiTagging } from '../gallery/batch/useBatchAiTagging.js'
-import { autoTagProfileSettings, normalizeAiProfileDefaults } from '../post/usePostPageAiModels.js'
+import { autoTagProfileSettings, normalizeAiProfileDefaults } from '../post/ai-tags/usePostPageAiModels.js'
 import { loadAiModelRegistry } from './useAiModelRegistry.js'
 
 const IMAGE_UPLOAD = { file: { type: 'image/png', name: 'a.png' }, tags: [], safety: 'safe' }

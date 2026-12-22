@@ -99,7 +99,7 @@ const {
 } = props.editor
 </script>
 
-<style scoped src="./postModal.css"></style>
+<style scoped src="../ui/modal.css"></style>
 
 <style scoped>
 .tag-editor-toolbar {

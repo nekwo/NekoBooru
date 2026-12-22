@@ -11,7 +11,7 @@ import {
   normalizeAiModelDefaults,
   normalizeAiProfileDefaults,
   profileRunSettings,
-} from '../ai'
+} from '../../ai'
 
 export {
   dependenciesForModel,

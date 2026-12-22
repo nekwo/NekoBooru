@@ -58,9 +58,9 @@
 </template>
 
 <script setup>
-import PostAiTagPanel from './PostAiTagPanel.vue'
+import { PostAiTagPanel } from './ai-tags'
 import PostOnlineSearchPanel from './PostOnlineSearchPanel.vue'
-import PostOptimizePanel from './PostOptimizePanel.vue'
+import { PostOptimizePanel } from './optimize'
 
 const props = defineProps({
   post: {
