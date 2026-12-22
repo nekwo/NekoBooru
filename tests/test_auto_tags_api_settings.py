@@ -1,6 +1,5 @@
 import os
 import unittest
-import types
 from pathlib import Path
 from unittest.mock import patch
 
@@ -114,7 +113,6 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         from app.media import get_upload_path, remove_upload_token
 
         captured = {}
-        real_import = __import__
 
         class FakeYoutubeDL:
             def __init__(self, opts):
@@ -133,13 +131,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             def download(self, urls):
                 Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
 
-        def fake_import(name, *args, **kwargs):
-            if name == "yt_dlp":
-                return types.SimpleNamespace(YoutubeDL=FakeYoutubeDL, version=types.SimpleNamespace(__version__="test"))
-            return real_import(name, *args, **kwargs)
-
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("builtins.__import__", side_effect=fake_import), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.routers.uploads_fetch.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},
@@ -158,7 +151,6 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         from app.media import get_upload_path, remove_upload_token
 
         attempts = []
-        real_import = __import__
 
         class FakeYoutubeDL:
             def __init__(self, opts):
@@ -182,13 +174,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             def download(self, urls):
                 Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
 
-        def fake_import(name, *args, **kwargs):
-            if name == "yt_dlp":
-                return types.SimpleNamespace(YoutubeDL=FakeYoutubeDL, version=types.SimpleNamespace(__version__="test"))
-            return real_import(name, *args, **kwargs)
-
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("builtins.__import__", side_effect=fake_import), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.routers.uploads_fetch.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},
