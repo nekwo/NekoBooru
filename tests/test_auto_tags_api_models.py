@@ -306,7 +306,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         # The copies the clients ship (the web tests' fixture, the extension's
         # offline fallback) must be exactly what the server serves.
         root = Path(__file__).resolve().parents[1]
-        fixture = root / "frontend" / "src" / "composables" / "aiModelRegistry.fixture.json"
+        fixture = root / "frontend" / "src" / "ai" / "aiModelRegistry.fixture.json"
         self.assertEqual(json.loads(fixture.read_text(encoding="utf-8")), registry)
         extension = (root / "browser-extension" / "upload-ai-models.js").read_text(encoding="utf-8")
         start = extension.index("/* registry:start */") + len("/* registry:start */")

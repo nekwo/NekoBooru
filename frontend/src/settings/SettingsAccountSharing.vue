@@ -1,0 +1,160 @@
+<template>
+  <SettingsSection id="sharing">
+    <SettingItem id="signed-in" kind="group">
+      <p class="account-line">
+        <strong>{{ authStore.user?.username }}</strong>
+        ({{ authStore.isAdmin ? 'admin' : 'regular account' }})
+        <router-link v-if="authStore.isAdmin" to="/admin/users">Manage users</router-link>
+      </p>
+    </SettingItem>
+
+    <SettingItem id="share-library" kind="group">
+      <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
+      <p v-else-if="!directoryUsernames.length" class="settings-note">
+        There are no other accounts yet. {{ authStore.isAdmin ? 'Add one on the Users page.' : 'Ask an admin to add one.' }}
+      </p>
+      <template v-else>
+        <div class="share-list">
+          <label v-for="name in directoryUsernames" :key="name">
+            <input type="checkbox" :value="name" v-model="shareSelection" />
+            {{ name }}
+          </label>
+        </div>
+        <SettingsSaveRow
+          label="Save sharing"
+          :busy="sharesSaving"
+          :dirty="sharesDirty"
+          :status="sharesStatus"
+          @save="saveShares"
+        />
+      </template>
+    </SettingItem>
+
+    <SettingItem id="shared-with-me" kind="group">
+      <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
+      <p v-else class="account-line">{{ sharedWithMe.join(', ') || 'Nobody shares a library with you yet.' }}</p>
+    </SettingItem>
+  </SettingsSection>
+
+  <SettingsSection id="api-tokens">
+    <SettingItem id="api-tokens" kind="group" :status="tokenStatus" v-slot="{ control }">
+      <div v-if="newRawToken" class="settings-callout">
+        <label for="new-api-token"><strong>Copy this token now.</strong> It is not shown again.</label>
+        <div class="settings-inline">
+          <input id="new-api-token" :value="newRawToken" readonly @focus="$event.target.select()" />
+          <button type="button" class="btn btn-secondary" @click="newRawToken = ''">I copied it</button>
+        </div>
+      </div>
+      <ul v-if="apiTokens.length" class="token-list">
+        <li v-for="token in apiTokens" :key="token.id">
+          <span>
+            <strong>{{ token.label }}</strong>
+            <small>
+              Created {{ formatDate(token.createdAt) }},
+              {{ token.lastUsedAt ? `last used ${formatDate(token.lastUsedAt)}` : 'never used' }}
+            </small>
+          </span>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            :aria-label="`Revoke ${token.label}`"
+            @click="revokeToken(token)"
+          >Revoke</button>
+        </li>
+      </ul>
+      <label class="settings-sublabel" :for="control.id">Name for a new token</label>
+      <div class="settings-inline">
+        <input v-bind="control" v-model="newTokenLabel" type="text" placeholder="Browser extension" @keydown.enter.prevent="createToken" />
+        <button type="button" class="btn btn-secondary" :disabled="tokenCreating || !newTokenLabel.trim()" @click="createToken">
+          {{ tokenCreating ? 'Creating...' : 'Create token' }}
+        </button>
+      </div>
+    </SettingItem>
+  </SettingsSection>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import SettingItem from './SettingItem.vue'
+import SettingsSaveRow from './SettingsSaveRow.vue'
+import SettingsSection from './SettingsSection.vue'
+import { useAuthStore } from '../account'
+
+const props = defineProps({
+  // The object returned by useSettingsAccount().
+  account: {
+    type: Object,
+    required: true,
+  },
+})
+
+const authStore = useAuthStore()
+
+const {
+  accountState,
+  directoryUsernames,
+  shareSelection,
+  sharedWithMe,
+  sharesSaving,
+  sharesDirty,
+  sharesStatus,
+  tokenStatus,
+  apiTokens,
+  newTokenLabel,
+  newRawToken,
+  tokenCreating,
+  saveShares,
+  createToken,
+  revokeToken,
+  formatDate,
+} = props.account
+
+const notLoaded = computed(() => (accountState.value === 'failed' ? 'Could not load this. Reload the page to try again.' : 'Loading...'))
+</script>
+
+<style scoped>
+.account-line {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.account-line a {
+  margin-left: 0.5rem;
+}
+
+.share-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.share-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.token-list {
+  margin-bottom: 1rem;
+  list-style: none;
+}
+
+.token-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.token-list strong,
+.token-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.token-list small {
+  color: var(--text-secondary);
+}
+</style>

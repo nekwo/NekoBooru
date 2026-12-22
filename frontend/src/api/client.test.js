@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import api from './client'
+import api from './index.js'
 import { ApiError } from './request.js'
 
 afterEach(() => {

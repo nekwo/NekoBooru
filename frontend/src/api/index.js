@@ -1,0 +1,21 @@
+import { postsApi } from './posts.js'
+import { uploadsApi } from './uploads.js'
+import { autoTagsApi } from './autoTags.js'
+import { tagsApi } from './tags.js'
+import { settingsApi } from './settings.js'
+import { authApi } from './auth.js'
+import { booruSearchApi } from './booruSearch.js'
+
+// Every call to our own server, as one object over the per-area files. This is
+// the package's door: other packages import from here only.
+export const api = {
+  ...postsApi,
+  ...uploadsApi,
+  ...autoTagsApi,
+  ...tagsApi,
+  ...settingsApi,
+  ...authApi,
+  ...booruSearchApi,
+}
+
+export default api
