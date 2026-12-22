@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ..core import settings, SettingsManager
+from ..core import APP_VERSION, settings, SettingsManager
 
 DEFAULT_OWNER = "m0nnnna"
 DEFAULT_REPO = "NekoBooru"
@@ -20,14 +20,6 @@ _last_check: dict | None = None
 def _version_tuple(value: str) -> tuple[int, ...]:
     parts = re.findall(r"\d+", str(value or ""))
     return tuple(int(part) for part in parts[:4]) if parts else (0,)
-
-
-def current_version() -> str:
-    try:
-        from importlib.metadata import version
-        return version("nekobooru")
-    except Exception:
-        return "4.1.0"
 
 
 def load_settings() -> dict:
@@ -135,7 +127,7 @@ def check_now() -> dict:
 
     try:
         release = _pick_release(_fetch_releases(cfg), cfg)
-        local = current_version()
+        local = APP_VERSION
         if not release:
             result = {
                 "checkedAt": now,
@@ -193,6 +185,6 @@ def status(auto_check: bool = False) -> dict:
             return check_now()
     return {
         "settings": cfg,
-        "currentVersion": current_version(),
+        "currentVersion": APP_VERSION,
         "lastCheck": _last_check,
     }

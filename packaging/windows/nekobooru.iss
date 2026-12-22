@@ -4,7 +4,7 @@
 #define MyAppName "NekoBooru"
 #define MyAppVersion GetEnv("NEKOBOORU_VERSION")
 #if MyAppVersion == ""
-#define MyAppVersion "4.1.0"
+#error Build with build-installer.ps1, which passes the version in NEKOBOORU_VERSION
 #endif
 #define MyAppPublisher "NekoBooru"
 #define MyAppExeName "nekobooru.exe"

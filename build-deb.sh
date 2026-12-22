@@ -6,7 +6,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$(dirname "$0")/backend/app/core/version.py")}"
 PACKAGE_NAME="nekobooru"
 DEB_DIR="dist/${PACKAGE_NAME}_${VERSION}"
 INSTALL_DIR="$DEB_DIR/opt/nekobooru"

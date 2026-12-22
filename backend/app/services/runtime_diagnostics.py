@@ -9,14 +9,11 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from ..core import settings
+from ..core import APP_VERSION, settings
 from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
 from .app_restart import restart_status
 from . import ytdlp_manager
-
-
-APP_VERSION = "4.1.0"
 
 
 def _version(package: str) -> str | None:

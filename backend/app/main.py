@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 
 from .ai_runtime_link import link_ai_runtime
-from .core import get_bundle_dir, settings
+from .core import APP_VERSION, get_bundle_dir, settings
 
 # Every launcher imports this module, including run.py's reload worker and a
 # bare `uvicorn app.main:app`, which never pass through run_prod.py or
@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     description="A lightweight, local booru-style image/video gallery",
-    version="4.0.0",
+    version=APP_VERSION,
     lifespan=lifespan,
 )
 
@@ -151,7 +151,7 @@ async def get_info():
     """Get server information."""
     return {
         "name": settings.app_name,
-        "version": "4.0.0",
+        "version": APP_VERSION,
     }
 
 

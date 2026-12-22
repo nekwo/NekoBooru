@@ -3,7 +3,7 @@
 
 set -e
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$(dirname "$0")/backend/app/core/version.py")}"
 
 echo "========================================"
 echo "  NekoBooru Build All Platforms"

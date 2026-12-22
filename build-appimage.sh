@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-4.1.0}"
+VERSION="${1:-$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$(dirname "$0")/backend/app/core/version.py")}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPDIR="$ROOT/dist/appimage/NekoBooru.AppDir"
 

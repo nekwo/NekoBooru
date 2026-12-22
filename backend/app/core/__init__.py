@@ -5,8 +5,10 @@ from .database import Base, async_session, get_db, get_engine
 from .hashing import calculate_md5, calculate_sha256
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
+from .version import APP_VERSION
 
 __all__ = [
+    "APP_VERSION",
     "Base",
     "SettingsManager",
     "async_session",

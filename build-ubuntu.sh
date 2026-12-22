@@ -9,7 +9,7 @@ cd "$SCRIPT_DIR"
 BUILD_DIR="dist/nekobooru-ubuntu"
 BUILD_FRONTEND="$BUILD_DIR/frontend"
 BUILD_BACKEND="$BUILD_DIR/backend"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$(dirname "$0")/backend/app/core/version.py")}"
 
 echo "========================================"
 echo "  NekoBooru Ubuntu Build Script"

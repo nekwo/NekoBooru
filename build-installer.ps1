@@ -46,9 +46,11 @@ if (-not $Iscc) {
   throw "Inno Setup compiler was not found. Install Inno Setup 6, then rerun .\build-installer.ps1. Expected ISCC.exe on PATH or under Program Files."
 }
 
-if ($Version) {
-  $env:NEKOBOORU_VERSION = $Version
+if (-not $Version) {
+  $VersionFile = Join-Path $Root "backend\app\core\version.py"
+  $Version = [regex]::Match((Get-Content -Raw -LiteralPath $VersionFile), 'APP_VERSION = "([^"]+)"').Groups[1].Value
 }
+$env:NEKOBOORU_VERSION = $Version
 
 Write-Host "Building NekoBooru installer with $Iscc..."
 & $Iscc $InnoScript
