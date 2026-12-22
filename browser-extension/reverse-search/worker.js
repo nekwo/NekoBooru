@@ -11,15 +11,6 @@ function reversePageMenuItemId(serviceId) {
   return `${REVERSE_PAGE_MENU_ID}-${serviceId}`
 }
 
-function reverseSearchTargetUrl(info, tab) {
-  const srcUrl = normalizeUploadSrcUrl(info.srcUrl || '')
-  if (srcUrl) return srcUrl
-  if (lastMediaUrl) return normalizeUploadSrcUrl(lastMediaUrl)
-  const linked = info.linkUrl && isVideoPlatformUrl(info.linkUrl) ? info.linkUrl : ''
-  const contextualPost = lastPostUrl && isVideoPlatformUrl(lastPostUrl) ? lastPostUrl : ''
-  return linked || contextualPost || info.pageUrl || tab?.url || ''
-}
-
 function handleReverseSearchClick(info, tab) {
   const id = String(info.menuItemId || '')
   const isFrame = id === REVERSE_FRAME_ID || id === REVERSE_PAGE_FRAME_ID
@@ -34,26 +25,15 @@ function handleReverseSearchClick(info, tab) {
     return true
   }
 
-  const target = reverseSearchTargetUrl(info, tab)
-  if (!target) {
+  if (!(info.srcUrl || lastMediaUrl || info.pageUrl || tab?.url)) {
     notifyReverseSearch('No media URL found for this right-click.')
     return true
   }
   if (isOpenAll) {
-    for (const item of REVERSE_SEARCH_SERVICES) {
-      if (item.upload) {
-        openReverseUpload(item, tab, info, false)
-      } else {
-        openReverseSearchTab(item.url(target), tab, false)
-      }
-    }
+    for (const item of REVERSE_SEARCH_SERVICES) openReverseUpload(item, tab, info, false)
     return true
   }
-  if (service.upload) {
-    openReverseUpload(service, tab, info, true)
-    return true
-  }
-  openReverseSearchTab(service.url(target), tab, true)
+  openReverseUpload(service, tab, info, true)
   return true
 }
 
@@ -123,18 +103,12 @@ async function openReverseUpload(service, tab, info, active = true) {
       filename: reverseUploadFilename(info),
       savedAt: Date.now(),
     })
-    const page = reverseUploadPage(service.upload)
     const params = new URLSearchParams({ key, service: service.upload })
-    const url = chrome.runtime.getURL(`${page}?${params.toString()}`)
+    const url = `${chrome.runtime.getURL('reverse-search/reverse-form-upload.html')}?${params.toString()}`
     openReverseSearchTab(url, tab, active)
   } catch (e) {
     notifyReverseSearch(e.message || `${service.title} upload failed.`)
   }
-}
-
-function reverseUploadPage(uploadType) {
-  if (uploadType === 'google') return 'reverse-search/google-lens-upload.html'
-  return 'reverse-search/reverse-form-upload.html'
 }
 
 async function openTraceMoeUpload(tab, info, active = true) {
