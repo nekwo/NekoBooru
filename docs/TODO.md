@@ -16,7 +16,11 @@ claiming and landing rows are in [CLAUDE.md](../CLAUDE.md) ("Work tracking").
 
 ## Active programs
 
-None. Follow-ups from finished programs live in the queues above.
+| Program | Plan | State |
+|---|---|---|
+| Shared boorus: publish part of a library, add others' boorus, invites, a browse page | [shared-boorus-plan.md](shared-boorus-plan.md) | Draft; waiting for the owner's answers (section 8) |
+
+Follow-ups from finished programs live in the queues above.
 
 ## Shipped programs (plans kept for reference)
 
