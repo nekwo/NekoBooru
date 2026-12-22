@@ -87,6 +87,8 @@ class ServerLibraryTests(ServerLibraryTestCase):
             seen += [found for found in person.get("/api/posts?library=server").json()["results"] if found["id"] == post["id"]]
             self.assertEqual([(p["sharedBy"], p["canEdit"], p["inServerLibrary"]) for p in seen], [whose] * 2)
         self.assertEqual(self._changed(self.client, post), everything)
+        deleted = self.client.get("/api/admin/log").json()["entries"][0]
+        self.assertEqual((deleted["action"], deleted["about"]), ("server_posts_deleted", f"#{post['id']}"))
         self.assertEqual(self.gallery.get("/api/tags/changed_word").json()["usageCount"], 1)
 
         private = self._added(self.ben)

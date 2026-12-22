@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import rights_of
+from ..accounts import record_admin_action, rights_of
 from ..core import normalize_tag
 from ..models import Post, User
 from ..tags import replace_tags_for_post
@@ -30,6 +30,9 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
     now = datetime.utcnow()
     for post in posts:
         post.deleted_at = now
+    of_others = [f"#{post.id}" for post in posts if user.id not in (post.owner_id, post.added_by_id)]
+    if of_others:  # only an admin can, in the server library
+        record_admin_action(db, user, "server_posts_deleted", ", ".join(of_others))
     await db.commit()
     return len(posts)
 
