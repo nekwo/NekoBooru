@@ -14,6 +14,9 @@ Pairs with ``batch_import.py --twitter``. Run with the project venv:
 
     venv\\Scripts\\python.exe backfill_dates.py "C:/Users/beast/Downloads/twitter_media_harvest"
 
+With more than one account, --user says whose posts to change: another library may
+have a post of the same file, which keeps its date.
+
 Use --dry-run first to preview. Stored datetimes are naive UTC in
 SQLAlchemy's SQLite format ("%Y-%m-%d %H:%M:%S.%f") so the app reads them back.
 """
@@ -65,6 +68,14 @@ def sqlite_dt(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
+def owner_id(con: sqlite3.Connection, username: str | None) -> int | None:
+    """Whose posts to change; None when that is not clear."""
+    users = dict(con.execute("SELECT username, id FROM users"))
+    if username is None and len(users) == 1:
+        return next(iter(users.values()))
+    return users.get(username)
+
+
 def iter_media(roots):
     for root in roots:
         root = Path(root)
@@ -83,6 +94,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Backfill post created_at from tweet id / mtime.")
     ap.add_argument("folders", nargs="+", help="Imported folder(s) to read dates from.")
     ap.add_argument("--db", default=None, help="Path to nekobooru.db (default: from backend config).")
+    ap.add_argument("--user", default=None, help="Whose posts to change (needed when there are several accounts).")
     ap.add_argument("--dry-run", action="store_true", help="Preview counts; change nothing.")
     args = ap.parse_args(argv)
 
@@ -111,13 +123,17 @@ def main(argv=None) -> int:
     con.execute("PRAGMA busy_timeout=30000")
     updated = tweet_n = mtime_n = missing = 0
     try:
+        owner = owner_id(con, args.user)
+        if owner is None:
+            print("ERROR: say whose posts to change with --user and the name of an account.")
+            return 1
         for sha, (dt, kind) in plan.items():
-            row = con.execute("SELECT id FROM posts WHERE sha256=?", (sha,)).fetchone()
+            row = con.execute("SELECT id FROM posts WHERE sha256=? AND owner_id=?", (sha, owner)).fetchone()
             if not row:
                 missing += 1
                 continue
             if not args.dry_run:
-                con.execute("UPDATE posts SET created_at=? WHERE sha256=?", (sqlite_dt(dt), sha))
+                con.execute("UPDATE posts SET created_at=? WHERE id=?", (sqlite_dt(dt), row[0]))
             updated += 1
             if kind == "tweet":
                 tweet_n += 1
