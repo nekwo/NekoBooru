@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -7,13 +9,17 @@ from sqlalchemy.orm import selectinload
 
 from ...core import get_db, normalize_tag, settings
 from ...accounts import get_current_user, visible_owner_ids
+from ...ai import load_options
+from ...boorus import find_exact_online_matches
 from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
 from ...media import own_upload_path, remove_upload_token
+from ..lookup import post_by_id
 from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
-from ..search import search_posts
+from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from ...tags import replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
+from .access import visible_post
 
 router = APIRouter(prefix="/api", tags=["posts"])
 
@@ -161,8 +167,6 @@ async def list_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """List posts with search and pagination."""
-    from ...ai import load_options
-
     owner_ids = await visible_owner_ids(db, current_user)
     posts, total = await search_posts(
         db, q, page, limit, sort, order,
@@ -233,10 +237,6 @@ async def post_neighbors(
     Powers arrow-key and on-screen navigation between posts that obeys the
     current search and sort. Returns ``{"prev": id|null, "next": id|null}``.
     """
-    from ..search import get_post_neighbors
-
-    from ...ai import load_options
-
     owner_ids = await visible_owner_ids(db, current_user)
     return await get_post_neighbors(
         db, post_id, q, sort, order,
@@ -249,17 +249,7 @@ async def post_neighbors(
 @router.get("/posts/{post_id}")
 async def get_post(post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Get a single post by ID."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.id == post_id, Post.owner_id.in_(owner_ids))
-    )
-    post = result.scalars().first()
-
-    if not post or post.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Post not found")
-
+    post = await visible_post(db, current_user, post_id)
     return post.to_dict(current_user.id)
 
 
@@ -268,19 +258,10 @@ async def get_post_online_matches(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Look for byte-exact copies without uploading the post anywhere."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(
-        select(Post).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids))
-    )
-    post = result.scalars().first()
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
-
+    post = await visible_post(db, current_user, post_id)
     file_path = settings.posts_dir / post.content_path
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Post file not found")
-
-    from ...boorus import find_exact_online_matches
 
     return await find_exact_online_matches(file_path)
 
@@ -321,18 +302,12 @@ async def update_post(
 
     # Touch updated_at so the change is recorded even when only tags changed
     # (tag associations are written via Core inserts that don't fire ORM events).
-    from datetime import datetime
     post.updated_at = datetime.utcnow()
 
     await db.commit()
 
     # Reload for response
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.id == post_id)
-    )
-    post = result.scalars().first()
+    post = await post_by_id(db, post_id, [current_user.id])
     return post.to_dict(current_user.id)
 
 
@@ -341,27 +316,13 @@ async def restore_post(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Restore a soft-deleted post so duplicate uploads can recover it."""
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.id == post_id, Post.owner_id == current_user.id)
-    )
-    post = result.scalars().first()
-
+    post = await post_by_id(db, post_id, [current_user.id])
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
-    from datetime import datetime
     post.deleted_at = None
     post.updated_at = datetime.utcnow()
     await db.commit()
-
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-        .where(Post.id == post_id)
-    )
-    post = result.scalars().first()
     return post.to_dict(current_user.id)
 
 
@@ -375,7 +336,6 @@ async def delete_post(
     can propagate as a tombstone through the sync change log. A separate purge
     step can reclaim disk space later. Soft-deleted posts are hidden from search.
     """
-    from datetime import datetime
 
     result = await db.execute(
         select(Post).where(Post.id == post_id, Post.owner_id == current_user.id)
@@ -402,7 +362,6 @@ async def bulk_delete_posts(
     Mirrors :func:`delete_post`: each row is marked with ``deleted_at`` (kept for
     sync tombstones), committed together so the change log captures every one.
     """
-    from datetime import datetime
 
     if not request.postIds:
         return {"deleted": 0}
@@ -434,7 +393,6 @@ async def bulk_update_posts(
     - replace: replace the full tag set with the listed tags
     - clear: remove every tag
     """
-    from datetime import datetime
 
     if not request.postIds:
         return {"updated": 0}

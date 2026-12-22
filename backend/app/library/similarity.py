@@ -16,12 +16,12 @@ from pathlib import Path
 from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from ..core import async_session, settings
-from ..models import Post, Tag
+from ..models import Post
 from .backfill import fill_missing
 from .file_types import EXTENSIONS_BY_TYPE
+from .lookup import select_posts
 
 logger = logging.getLogger(__name__)
 
@@ -115,9 +115,7 @@ async def find_similar(
     ids = [pid for pid, _ in scored]
     posts = (
         await session.execute(
-            select(Post)
-            .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-            .where(Post.id.in_(ids))
+            select_posts().where(Post.id.in_(ids))
         )
     ).scalars().all()
     by_id = {p.id: p for p in posts}
@@ -142,8 +140,7 @@ async def duplicate_groups(session: AsyncSession, owner_ids: list[int], current_
     """The posts that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
     rows = (
         await session.execute(
-            select(Post)
-            .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
+            select_posts()
             .where(
                 Post.phash.in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
             )

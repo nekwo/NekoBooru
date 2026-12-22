@@ -5,6 +5,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import visible_owner_ids
 from ...models import Post, User
+from ..lookup import post_by_id
+
+
+async def visible_post(db: AsyncSession, user: User, post_id: int) -> Post:
+    """The post, from this user's library or one shared with them; 404 otherwise, or once it is deleted."""
+    post = await post_by_id(db, post_id, await visible_owner_ids(db, user))
+    if not post or post.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post
 
 
 async def require_visible_post(db: AsyncSession, user: User, post_id: int) -> None:
