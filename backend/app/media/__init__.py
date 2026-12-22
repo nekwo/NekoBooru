@@ -6,6 +6,7 @@ from .file_types import (
     content_type,
     normalize_upload_extension,
 )
+from .metadata import write_without_metadata
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
@@ -74,4 +75,5 @@ __all__ = [
     "subprocess_options",
     "upright",
     "validate_pixiv_ugoira_url",
+    "write_without_metadata",
 ]
