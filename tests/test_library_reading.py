@@ -1,5 +1,9 @@
 """Reading a library over the API: who may see, count and change what."""
+import asyncio
+import hashlib
+import threading
 import unittest
+from unittest import mock
 
 import auto_tag_support as support
 
@@ -32,6 +36,45 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         for kind in ("posts", "thumbs"):
             climbing = f"/api/media/{kind}/{subdir}/{post['sha256']}%5c..%5c..%5c..%5cnekobooru.db"
             self.assertEqual(self.client.get(climbing).status_code, 404, kind)
+
+    def test_converting_a_video_to_gif_leaves_the_server_answering(self):
+        video = b"not really a video"
+        sha256 = hashlib.sha256(video).hexdigest()
+
+        async def add_video():
+            from app.core import async_session, settings
+            from app.models import Post
+
+            path = settings.posts_dir / sha256[:2] / f"{sha256}.mp4"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(video)
+            async with async_session() as session:
+                session.add(
+                    Post(owner_id=self.admin_id, sha256=sha256, filename="v.mp4", extension=".mp4", file_size=len(video))
+                )
+                await session.commit()
+
+        asyncio.run(add_video())
+        started, answered, seen = threading.Event(), threading.Event(), []
+
+        def slow_conversion(_source, dest):
+            started.set()
+            seen.append(answered.wait(5))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"GIF89a")
+            return True
+
+        url = f"/api/media/posts/{sha256[:2]}/{sha256}.mp4"
+        gifs = []
+        with mock.patch("app.library.routes.posts_media.convert_video_to_gif", side_effect=slow_conversion):
+            download = threading.Thread(target=lambda: gifs.append(self.client.get(url, params={"format": "gif"})))
+            download.start()
+            self.assertTrue(started.wait(5))
+            self.assertEqual(self.client.get("/api/health").status_code, 200)
+            answered.set()
+            download.join(10)
+        self.assertEqual(seen, [True], "the health check waited for the conversion")
+        self.assertEqual((gifs[0].status_code, gifs[0].content), (200, b"GIF89a"))
 
 
 if __name__ == "__main__":

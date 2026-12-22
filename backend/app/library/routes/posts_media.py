@@ -3,6 +3,8 @@
 Included into posts.router.
 """
 
+import asyncio
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -18,6 +20,22 @@ from ...models import Favorite, Post, User
 from ...media import convert_video_to_gif
 
 router = APIRouter()
+
+# One conversion at a time: FFmpeg uses every core, and two requests for the
+# same post would otherwise both make its GIF.
+_gif_lock = asyncio.Lock()
+
+
+async def _make_gif(video: Path, gif: Path) -> bool:
+    """Convert ``video`` into ``gif``, which appears only once it is complete."""
+    async with _gif_lock:
+        if gif.exists():
+            return True
+        partial = gif.with_name(f"{gif.stem}.{uuid.uuid4().hex}.gif")
+        if not await asyncio.to_thread(convert_video_to_gif, video, partial):
+            return False
+        partial.replace(gif)
+        return True
 
 
 @router.post("/posts/{post_id}/favorite")
@@ -94,9 +112,8 @@ async def serve_post_media(
     # On-demand video -> GIF conversion (cached by sha/filename).
     if format == "gif" and ext in (".mp4", ".webm"):
         gif_path = settings.cache_dir / subdir / f"{Path(filename).stem}.gif"
-        if not gif_path.exists():
-            if not convert_video_to_gif(file_path, gif_path):
-                raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
+        if not gif_path.exists() and not await _make_gif(file_path, gif_path):
+            raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
         return FileResponse(
             gif_path,
             media_type="image/gif",
