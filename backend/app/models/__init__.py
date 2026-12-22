@@ -10,7 +10,8 @@ from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis
 from .upload_job import UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, LibraryShare
-from .schema import create_schema, ensure_default_categories
+from .default_categories import ensure_default_categories
+from .schema import create_schema
 
 __all__ = [
     "ApiToken",
