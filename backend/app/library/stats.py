@@ -11,6 +11,7 @@ from ..accounts import visible_owner_ids
 from ..core import settings
 from ..models import Comment, Favorite, Note, Pool, Post, PostTag, Tag, TagCategory, User
 from .file_types import EXTENSIONS_BY_TYPE
+from .similarity import shared_hashes
 
 
 def format_size(size_bytes: int) -> str:
@@ -130,14 +131,7 @@ async def dashboard(db: AsyncSession, user: User) -> dict:
 
     # Near-duplicate groups (identical perceptual hash).
     duplicate_groups = await _scalar(
-        db,
-        select(func.count()).select_from(
-            select(Post.phash)
-            .where(*live, Post.phash.is_not(None), Post.phash != "")
-            .group_by(Post.phash)
-            .having(func.count(Post.id) > 1)
-            .subquery()
-        ),
+        db, select(func.count()).select_from(shared_hashes(owner_ids).subquery())
     )
 
     average_size = totals.size // totals.posts if totals.posts else 0

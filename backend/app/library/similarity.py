@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from itertools import groupby
 from pathlib import Path
 
 from PIL import Image
@@ -124,6 +125,34 @@ async def find_similar(
         {"post": by_id[pid].to_dict(current_user_id), "distance": dist}
         for pid, dist in scored
         if pid in by_id
+    ]
+
+
+def shared_hashes(owner_ids: list[int]):
+    """The statement for the hashes that more than one live post of these libraries has."""
+    return (
+        select(Post.phash)
+        .where(Post.phash.is_not(None), Post.phash != "", Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids))
+        .group_by(Post.phash)
+        .having(func.count(Post.id) > 1)
+    )
+
+
+async def duplicate_groups(session: AsyncSession, owner_ids: list[int], current_user_id: int) -> list[dict]:
+    """The posts that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
+    rows = (
+        await session.execute(
+            select(Post)
+            .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
+            .where(
+                Post.phash.in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
+            )
+            .order_by(Post.phash, Post.id)
+        )
+    ).scalars().all()
+    return [
+        {"phash": phash, "posts": [post.to_dict(current_user_id) for post in posts]}
+        for phash, posts in groupby(rows, key=lambda post: post.phash)
     ]
 
 

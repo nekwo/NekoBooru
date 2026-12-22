@@ -11,6 +11,7 @@ from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detai
 from ...media import own_upload_path, remove_upload_token
 from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import search_posts
+from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from ...tags import replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
 
@@ -182,8 +183,6 @@ async def list_posts(
 @router.get("/posts/similarity/backfill")
 async def get_similarity_backfill(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """This user's perceptual-hash backfill, and how many posts they can see still need one."""
-    from ..similarity import backfill_status, count_missing
-
     owner_ids = await visible_owner_ids(db, current_user)
     return {"job": backfill_status(current_user.id), "missing": await count_missing(db, owner_ids)}
 
@@ -193,47 +192,13 @@ async def start_similarity_backfill(
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Compute perceptual hashes for the posts this user can see that miss one (older uploads)."""
-    from ..similarity import start_backfill
-
     return start_backfill(current_user.id, await visible_owner_ids(db, current_user))
 
 
 @router.get("/posts/duplicates")
 async def list_duplicate_groups(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Groups of posts that share an identical perceptual hash (likely dupes)."""
-    from sqlalchemy import func
-
-    owner_ids = await visible_owner_ids(db, current_user)
-
-    dup_hashes = (
-        await db.execute(
-            select(Post.phash)
-            .where(
-                Post.phash.is_not(None), Post.phash != "", Post.deleted_at.is_(None),
-                Post.owner_id.in_(owner_ids),
-            )
-            .group_by(Post.phash)
-            .having(func.count(Post.id) > 1)
-        )
-    ).scalars().all()
-    if not dup_hashes:
-        return {"groups": []}
-
-    rows = (
-        await db.execute(
-            select(Post)
-            .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-            .where(
-                Post.phash.in_(dup_hashes), Post.deleted_at.is_(None),
-                Post.owner_id.in_(owner_ids),
-            )
-            .order_by(Post.phash, Post.id)
-        )
-    ).scalars().all()
-    groups: dict[str, list] = {}
-    for post in rows:
-        groups.setdefault(post.phash, []).append(post.to_dict(current_user.id))
-    return {"groups": [{"phash": h, "posts": p} for h, p in groups.items() if len(p) > 1]}
+    return {"groups": await duplicate_groups(db, await visible_owner_ids(db, current_user), current_user.id)}
 
 
 @router.get("/posts/{post_id}/similar")
@@ -245,8 +210,6 @@ async def similar_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """Posts visually similar to this one (perceptual-hash nearest neighbours)."""
-    from ..similarity import find_similar
-
     owner_ids = await visible_owner_ids(db, current_user)
     return {
         "results": await find_similar(
