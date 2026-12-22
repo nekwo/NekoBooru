@@ -6,9 +6,10 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
+from starlette.datastructures import FormData, UploadFile
 
 from ...core import async_session, settings
 from ...accounts import get_current_admin, get_current_user, hide_server_paths
@@ -244,22 +245,50 @@ async def delete_worker_token_endpoint(current_user: User = Depends(get_current_
     return tagger_status()
 
 
+# Room beside the file for the options and the form's own framing.
+_INFER_FORM_OVERHEAD = 2 * 1024 * 1024
+
+
+async def _read_infer_form(request: Request) -> FormData:
+    """The uploaded form, given up on as soon as it is larger than an upload may be."""
+    too_large = HTTPException(status_code=413, detail="The file exceeds this worker's upload limit")
+    received = 0
+
+    async def receive():
+        nonlocal received
+        message = await request.receive()
+        received += len(message.get("body") or b"")
+        if received > settings.max_upload_size + _INFER_FORM_OVERHEAD:
+            raise too_large
+        return message
+
+    form = await Request(request.scope, receive).form()
+    file = form.get("file")
+    if not isinstance(file, UploadFile):
+        raise HTTPException(status_code=422, detail="file is required")
+    if (file.size or 0) > settings.max_upload_size:
+        await form.close()
+        raise too_large
+    return form
+
+
+# The form is read in the handler, not declared as parameters: FastAPI would
+# store the whole body before it checked the token.
 @router.post("/infer", dependencies=[Depends(_require_worker_token)])
-async def infer_media(
-    file: UploadFile = File(...),
-    options: str = Form("{}"),
-):
+async def infer_media(request: Request):
     """Stateless inference endpoint served by a GPU worker instance.
 
-    Accepts a media file plus JSON options, runs the model pipeline locally in
-    this process, and returns the tag result. Used by another NekoBooru instance
-    that has remote inference enabled.
+    Accepts a form with a media ``file`` plus JSON ``options``, runs the model
+    pipeline locally in this process, and returns the tag result. Used by another
+    NekoBooru instance that has remote inference enabled.
     """
+    form = await _read_infer_form(request)
+    file = form["file"]
     try:
-        parsed = json.loads(options or "{}")
+        parsed = json.loads(form.get("options") or "{}")
         if not isinstance(parsed, dict):
             parsed = {}
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
         raise HTTPException(status_code=400, detail="options must be valid JSON")
 
     # Force local inference so a misconfigured worker can't bounce the request on.
@@ -282,6 +311,7 @@ async def infer_media(
         result = await asyncio.to_thread(infer_local, tmp_path, opts)
         return json.loads(result_to_json(result))
     finally:
+        await form.close()
         tmp_path.unlink(missing_ok=True)
 
 

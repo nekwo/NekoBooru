@@ -166,6 +166,30 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "worker-secret"}), 200)
 
+    def test_worker_inference_refuses_a_file_over_the_upload_limit(self):
+        from app.ai.routes import auto_tags
+
+        self._enable_auto_tags()
+        limit = 1024
+        head = b'--x\r\nContent-Disposition: form-data; name="file"; filename="x.png"\r\n\r\n'
+
+        def chunks():
+            # Never says how long it is, and never ends the file.
+            yield head
+            for _ in range(8):
+                yield b"x" * 1024 * 1024
+
+        with patch.object(auto_tags.settings, "max_upload_size", limit), \
+             patch.object(auto_tags, "infer_local", return_value=self._fake_result()) as infer:
+            for size, expected in ((limit, 200), (limit + 1, 413)):
+                sent = self.client.post("/api/auto-tags/infer", files={"file": ("x.png", b"x" * size, "image/png")})
+                self.assertEqual(sent.status_code, expected, sent.text)
+            endless = self.client.post(
+                "/api/auto-tags/infer", content=chunks(), headers={"Content-Type": "multipart/form-data; boundary=x"}
+            )
+            self.assertEqual(endless.status_code, 413, endless.text)
+        self.assertEqual(infer.call_count, 1)
+
     def test_model_catalog_lists_downloadable_models(self):
         response = self.client.get("/api/auto-tags/models")
 
