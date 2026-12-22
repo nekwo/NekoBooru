@@ -14,8 +14,6 @@ async def latest_cursor(db: AsyncSession) -> int:
 
 
 async def _serialize_pool(db: AsyncSession, pool: Pool) -> dict:
-    # Build directly (don't call pool.to_dict(): it touches the lazy ``posts``
-    # relationship, which would trigger async IO from a sync context).
     rows = await db.execute(
         select(Post.sha256)
         .join(PoolPost, PoolPost.post_id == Post.id)
@@ -23,16 +21,7 @@ async def _serialize_pool(db: AsyncSession, pool: Pool) -> dict:
         .order_by(PoolPost.order)
     )
     shas = [r[0] for r in rows.all()]
-    return {
-        "id": pool.id,
-        "uuid": pool.uuid,
-        "name": pool.name,
-        "description": pool.description,
-        "postCount": len(shas),
-        "createdAt": pool.created_at.isoformat() if pool.created_at else None,
-        "updatedAt": pool.updated_at.isoformat() if pool.updated_at else None,
-        "postSha256s": shas,
-    }
+    return {**pool.to_dict(len(shas)), "postSha256s": shas}
 
 
 async def _serialize_note(db: AsyncSession, note: Note) -> dict:

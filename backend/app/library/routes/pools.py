@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ...core import get_db
-from ...accounts import get_current_user, visible_libraries, visible_owner_ids
+from ...accounts import Libraries, get_current_user, rights_of, visible_libraries
 from ...models import Pool, PoolPost, Post, User
 from ..lookup import post_page_dicts
 
@@ -32,15 +32,25 @@ class ReorderRequest(BaseModel):
     postIds: list[int]  # New order of post IDs
 
 
-async def _own_pool(db: AsyncSession, user: User, pool_id: int) -> Pool:
-    """This user's own pool with its entries: a shared library's pools are read-only."""
+async def _changeable_pool(db: AsyncSession, user: User, pool_id: int) -> Pool:
+    """The pool with its entries, if this user may change it: a shared library's pools are read-only."""
+    libraries = (await rights_of(db, user)).libraries
     result = await db.execute(
-        select(Pool).options(selectinload(Pool.posts)).where(Pool.id == pool_id, Pool.owner_id == user.id)
+        select(Pool).options(selectinload(Pool.posts)).where(Pool.id == pool_id, Pool.owner_id.in_(libraries))
     )
     pool = result.scalars().first()
     if not pool:
         raise HTTPException(status_code=404, detail="Pool not found")
     return pool
+
+
+def _pool_dict(pool: Pool, post_count: int, libraries: Libraries) -> dict:
+    return pool.to_dict(
+        post_count,
+        shared_by=libraries.get(pool.owner_id),
+        can_edit=pool.owner_id in libraries.rights.libraries,
+        in_server_library=libraries.is_server_library(pool.owner_id),
+    )
 
 
 async def _post_counts(db: AsyncSession, pool_ids: list[int]) -> dict[int, int]:
@@ -64,7 +74,8 @@ async def list_pools(
     db: AsyncSession = Depends(get_db),
 ):
     """List pools with search and pagination."""
-    conditions = [Pool.owner_id.in_(await visible_owner_ids(db, current_user))]
+    libraries = await visible_libraries(db, current_user)
+    conditions = [Pool.owner_id.in_(libraries)]
     if q:
         conditions.append(Pool.name.ilike(f"%{q}%"))
 
@@ -80,7 +91,7 @@ async def list_pools(
     counts = await _post_counts(db, [pool.id for pool in pools])
 
     return {
-        "results": [pool.to_dict(counts.get(pool.id, 0)) for pool in pools],
+        "results": [_pool_dict(pool, counts.get(pool.id, 0), libraries) for pool in pools],
         "total": total,
         "page": page,
         "limit": limit,
@@ -106,7 +117,7 @@ async def get_pool(
         .order_by(PoolPost.order, PoolPost.id)
     )
     posts = await post_page_dicts(db, pooled.scalars().all(), current_user.id, libraries)
-    return JSONResponse({**pool.to_dict(len(posts)), "posts": posts})
+    return JSONResponse({**_pool_dict(pool, len(posts), libraries), "posts": posts})
 
 
 @router.post("")
@@ -130,7 +141,7 @@ async def update_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a pool."""
-    pool = await _own_pool(db, current_user, pool_id)
+    pool = await _changeable_pool(db, current_user, pool_id)
 
     if request.name is not None:
         pool.name = request.name
@@ -138,7 +149,8 @@ async def update_pool(
         pool.description = request.description
 
     await db.commit()
-    return pool.to_dict((await _post_counts(db, [pool.id])).get(pool.id, 0))
+    count = (await _post_counts(db, [pool.id])).get(pool.id, 0)
+    return _pool_dict(pool, count, await visible_libraries(db, current_user))
 
 
 @router.delete("/{pool_id}")
@@ -146,7 +158,7 @@ async def delete_pool(
     pool_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a pool."""
-    pool = await _own_pool(db, current_user, pool_id)
+    pool = await _changeable_pool(db, current_user, pool_id)
 
     await db.delete(pool)
     await db.commit()
@@ -161,14 +173,14 @@ async def add_posts_to_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Add posts to a pool."""
-    pool = await _own_pool(db, current_user, pool_id)
+    pool = await _changeable_pool(db, current_user, pool_id)
 
     # Get current max order
     max_order = max((pp.order for pp in pool.posts), default=-1)
 
-    # Add new posts (only ones this user actually owns - a pool can't curate
+    # Add new posts (only ones of the pool's own library - a pool can't curate
     # someone else's private content, shared-visible or not).
-    result = await db.execute(select(Post.id).where(Post.id.in_(request.postIds), Post.owner_id == current_user.id))
+    result = await db.execute(select(Post.id).where(Post.id.in_(request.postIds), Post.owner_id == pool.owner_id))
     addable = set(result.scalars()) - {pp.post_id for pp in pool.posts}
     for post_id in dict.fromkeys(request.postIds):
         if post_id in addable:
@@ -187,10 +199,11 @@ async def remove_post_from_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Remove a post from a pool."""
+    libraries = (await rights_of(db, current_user)).libraries
     result = await db.execute(
         select(PoolPost)
         .join(Pool, Pool.id == PoolPost.pool_id)
-        .where(PoolPost.pool_id == pool_id, PoolPost.post_id == post_id, Pool.owner_id == current_user.id)
+        .where(PoolPost.pool_id == pool_id, PoolPost.post_id == post_id, Pool.owner_id.in_(libraries))
     )
     pool_post = result.scalars().first()
 
@@ -210,7 +223,7 @@ async def reorder_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Reorder posts in a pool."""
-    pool = await _own_pool(db, current_user, pool_id)
+    pool = await _changeable_pool(db, current_user, pool_id)
 
     # Create mapping of post_id to PoolPost
     pool_posts = {pp.post_id: pp for pp in pool.posts}

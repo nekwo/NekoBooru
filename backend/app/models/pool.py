@@ -26,13 +26,19 @@ class Pool(Base):
 
     posts = relationship("PoolPost", back_populates="pool", cascade="all, delete-orphan", order_by="PoolPost.order")
 
-    def to_dict(self, post_count: int):
+    def to_dict(
+        self, post_count: int, *, shared_by: str | None = None, can_edit: bool = True, in_server_library: bool = False
+    ):
+        """As in Post.to_dict()."""
         return {
             "id": self.id,
             "uuid": self.uuid,
             "name": self.name,
             "description": self.description,
             "postCount": post_count,
+            "sharedBy": shared_by,
+            "canEdit": can_edit,
+            "inServerLibrary": in_server_library,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,
         }

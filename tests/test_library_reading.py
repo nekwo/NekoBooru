@@ -157,6 +157,10 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self.assertEqual((post["sharedBy"], post["canEdit"]), ("test-admin", False))
         synced = [change["data"] for change in get("/api/sync/changes")["changes"] if change["type"] == "post"]
         self.assertEqual({(post["sharedBy"], post["canEdit"]) for post in synced}, {(None, True)})
+        own_pool = self.client.post("/api/pools", json={"name": "whose too"}).json()
+        pools = {found["id"]: (found["sharedBy"], found["canEdit"]) for found in get("/api/pools", limit=100)["results"]}
+        self.assertEqual((pools[own_pool["id"]], pools[pool["id"]]), ((None, True), ("test-admin", False)))
+        self.assertEqual(get(f"/api/pools/{pool['id']}")["canEdit"], False)
 
         def suggested(library):
             return [tag["name"] for tag in get("/api/tags/autocomplete", q="whose_", library=library)]
