@@ -133,16 +133,15 @@ async def auto_tags_for_upload(token: str, current_user: User = Depends(get_curr
 
 async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPreviewRequest, owner_id: int) -> dict:
     from ..ai import (
-        load_options,
         merge_similar_post_tags,
         merge_with_existing,
+        options_for_request,
         promote_safety,
         tag_media_async,
-        validate_options,
     )
     from ..library import compute_dhash, image_size
 
-    opts = validate_options({**load_options().__dict__, **(request.settings or {})})
+    opts = options_for_request(request.settings)
     result = await tag_media_async(temp_path, opts)
 
     if opts.enabled and opts.inheritSimilarTags:

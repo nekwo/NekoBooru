@@ -16,7 +16,7 @@ from .auto_tagger import (
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,
     AutoTagOptions,
-    load_options,
+    options_for_request,
     merge_with_existing,
     model_cache_status,
     promote_safety,
@@ -326,9 +326,7 @@ async def create_job(
 async def _prepare_job(
     *, mode: str, dry_run: bool, post_ids: list[int] | None, overrides: dict | None, owner_id: int
 ) -> tuple[AutoTagJob, list[int]]:
-    base = load_options()
-    raw = {**base.__dict__, **(overrides or {})}
-    opts = validate_options(raw)
+    opts = options_for_request(overrides)
     if mode == EVERYTHING_MODE:
         opts = validate_options({**opts.__dict__, **everything_overrides(opts)})
     problem = preflight_error(opts)
@@ -390,7 +388,7 @@ async def candidate_post_ids(
 
 
 async def estimate(mode: str, owner_id: int, overrides: dict | None = None) -> dict:
-    opts = validate_options({**load_options().__dict__, **(overrides or {})})
+    opts = options_for_request(overrides)
     counts: dict = {"total": 0, "images": 0, "videos": 0, "gifs": 0}
     if mode == EVERYTHING_MODE:
         # Name what "every model" means on this install before the job starts.
@@ -537,7 +535,7 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
 
 
 async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
-    opts = validate_options({**load_options().__dict__, **(overrides or {})})
+    opts = options_for_request(overrides)
     async with async_session() as db:
         post = (
             await db.execute(
@@ -579,7 +577,7 @@ async def apply_post(
     save_analysis: bool = False,
     profile: str | None = None,
 ) -> dict:
-    opts = validate_options({**load_options().__dict__, **(overrides or {})})
+    opts = options_for_request(overrides)
     async with async_session() as db:
         post = (
             await db.execute(

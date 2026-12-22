@@ -271,6 +271,26 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertEqual(tag.status_code, 200, tag.text)
         self.assertEqual(tag.json()["category"], "character")
 
+    def test_a_request_cannot_choose_the_worker_or_keyword_rules(self):
+        # Its own worker address would be sent the file and the worker token; its
+        # own path rules would answer whether a server folder has a given name.
+        self._enable_auto_tags()
+        token = self._upload_image_token()
+        post = self._upload_image_post(tags=[], safety="safe")
+        asked = {
+            "maxTags": 7,
+            "remoteEnabled": True,
+            "remoteUrl": "http://attacker.example",
+            "keywordRules": [{"contains": "users", "tag": "leak", "scope": "path"}],
+        }
+        for path in (f"/api/uploads/{token}/auto-tags/preview", f"/api/posts/{post['id']}/auto-tags/preview",
+                     f"/api/posts/{post['id']}/auto-tags/apply"):
+            with self.subTest(path=path), patch("app.ai.jobs.tag_media", return_value=self._fake_result()) as tag:
+                response = self.client.post(path, json={"settings": asked})
+                self.assertEqual(response.status_code, 200, response.text)
+                opts = tag.call_args.args[1]
+                self.assertEqual((opts.maxTags, opts.remoteEnabled, opts.remoteUrl, opts.keywordRules), (7, False, "", []))
+
     def test_upload_token_preview_does_not_create_post(self):
         self._enable_auto_tags()
         token = self._upload_image_token()

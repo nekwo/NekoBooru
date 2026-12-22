@@ -15,12 +15,11 @@ from ...ai import (
     apply_post,
     delete_post_analysis,
     list_post_analysis,
-    load_options,
+    options_for_request,
     preview_post,
     save_analysis_from_result,
     set_manual_description,
     update_post_analysis_description,
-    validate_options,
 )
 from ...models import User
 from .access import require_own_post, require_visible_post
@@ -61,7 +60,7 @@ async def save_post_ai_analysis(
     """Persist Qwen semantic evidence from an AI preview for later search."""
     await require_own_post(db, current_user, post_id)
 
-    opts = validate_options({**load_options().__dict__, **(request.settings or {})})
+    opts = options_for_request(request.settings)
     saved = await save_analysis_from_result(
         db,
         post_id,

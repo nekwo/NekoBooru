@@ -110,6 +110,18 @@ def validate_options(raw: dict) -> AutoTagOptions:
     return AutoTagOptions(**data)
 
 
+# Only an admin sets these, by saving them. A request naming its own worker
+# would send the file and the worker token there, and its own keyword rules
+# could spell out the server's folder names.
+_SAVED_ONLY = {"remoteEnabled", "remoteUrl", "remoteTimeoutSeconds", "torchDevice", "keywordRules"}
+
+
+def options_for_request(overrides: dict | None) -> AutoTagOptions:
+    """The saved options with one request's own choices on top."""
+    chosen = {key: value for key, value in (overrides or {}).items() if key not in _SAVED_ONLY}
+    return validate_options({**asdict(load_options()), **chosen})
+
+
 def semantic_model_id(opts: AutoTagOptions) -> str:
     model_id = str(opts.semanticModelId or "qwen")
     return model_id if model_id in QWEN_SEMANTIC_MODEL_IDS else "qwen"
