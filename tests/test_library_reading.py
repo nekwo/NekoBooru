@@ -162,6 +162,10 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.client.post(f"/api/posts/{deleted['id']}/restore")
         self.assertEqual(shown(), ([kept["id"], deleted["id"]], {2}))
 
+    def test_an_edit_answers_with_the_new_tags(self):
+        post = self._upload_image_post(tags=["before"])
+        self.assertEqual(self.client.put(f"/api/posts/{post['id']}", json={"tags": ["after"]}).json()["tags"], ["after"])
+
     def test_a_deleted_post_is_not_found(self):
         post = self._upload_image_post()
         self.client.delete(f"/api/posts/{post['id']}")

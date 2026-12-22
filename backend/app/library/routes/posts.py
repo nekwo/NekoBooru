@@ -334,11 +334,8 @@ async def update_post(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a post."""
-    result = await db.execute(
-        select(Post)
-        .options(selectinload(Post.tags).selectinload(Tag.category))
-        .where(Post.id == post_id, Post.owner_id == current_user.id)
-    )
+    # Without its tags: once loaded here, the reload below would keep the old ones.
+    result = await db.execute(select(Post).where(Post.id == post_id, Post.owner_id == current_user.id))
     post = result.scalars().first()
 
     if not post:
