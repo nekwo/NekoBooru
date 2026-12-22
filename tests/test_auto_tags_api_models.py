@@ -177,24 +177,24 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(answers, [{"status": "idle"}])
 
     def test_worker_inference_needs_the_configured_token(self):
-        from app.ai.routes import auto_tags
+        from app.ai.routes import worker as worker_routes
 
         def infer(client=self.client, **headers):
             files = {"file": ("x.bin", b"x", "application/octet-stream")}
             return client.post("/api/auto-tags/infer", files=files, headers=headers).status_code
 
         # Without a token only this machine may call, and only a worker that no network reaches.
-        with patch.object(auto_tags, "tagger_worker_token", return_value=None):
-            with patch.object(auto_tags.settings, "host", "0.0.0.0"):
+        with patch.object(worker_routes, "tagger_worker_token", return_value=None):
+            with patch.object(worker_routes.settings, "host", "0.0.0.0"):
                 self.assertEqual(infer(), 403)
-            with patch.object(auto_tags.settings, "host", "127.0.0.1"):
+            with patch.object(worker_routes.settings, "host", "127.0.0.1"):
                 self.assertEqual(infer(), 200)
                 other_machine = TestClient(self.client.app, client=("192.168.1.20", 50000))
                 self.assertEqual(infer(other_machine), 403)
                 # A proxy on this machine is loopback too, but says whom it speaks for.
                 for header in ("X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP"):
                     self.assertEqual(infer(**{header: "127.0.0.1"}), 403, header)
-        with patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"):
+        with patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"):
             self.assertEqual(infer(), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "worker-secret"}), 200)
@@ -202,7 +202,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
     def test_the_main_server_reads_its_workers_status_with_the_worker_token(self):
         import httpx
 
-        from app.ai.routes import auto_tags
+        from app.ai.routes import worker as worker_routes
 
         self._set_auto_tag_settings(remoteEnabled=True, remoteUrl="http://worker.test")
         # The worker is this same app; only the token gets a caller in, not a login.
@@ -214,12 +214,12 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 return answer or worker.get(httpx.URL(url).path, headers=headers)
 
             with patch("httpx.get", fake_get), \
-                 patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"), \
+                 patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"), \
                  patch("app.ai.auto_tagger.models.tagger_worker_token", return_value=sent_token), \
                  patch("app.ai.auto_tagger.models._torch_runtime_info", return_value=torch):
                 return self.client.get("/api/auto-tags/status").json()["remote"]
 
-        with patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"):
+        with patch.object(worker_routes, "tagger_worker_token", return_value="worker-secret"):
             self.assertEqual(worker.get("/api/auto-tags/worker-status").status_code, 401)
 
         working = remote()
@@ -235,7 +235,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual((older["reachable"], older["worker"], older["error"]), (False, None, "worker_error_404"))
 
     def test_worker_inference_refuses_a_file_over_the_upload_limit(self):
-        from app.ai.routes import auto_tags
+        from app.ai.routes import worker as worker_routes
 
         self._enable_auto_tags()
         limit = 1024
@@ -247,8 +247,8 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             for _ in range(8):
                 yield b"x" * 1024 * 1024
 
-        with patch.object(auto_tags.settings, "max_direct_upload_size", limit), \
-             patch.object(auto_tags, "infer_local", return_value=self._fake_result()) as infer:
+        with patch.object(worker_routes.settings, "max_direct_upload_size", limit), \
+             patch.object(worker_routes, "infer_local", return_value=self._fake_result()) as infer:
             for size, expected in ((limit, 200), (limit + 1, 413)):
                 sent = self.client.post("/api/auto-tags/infer", files={"file": ("x.png", b"x" * size, "image/png")})
                 self.assertEqual(sent.status_code, expected, sent.text)
