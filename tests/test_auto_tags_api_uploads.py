@@ -344,6 +344,10 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertEqual(unchanged["tags"], [])
         self.assertEqual(unchanged["safety"], "safe")
 
+        with patch("app.ai.jobs.create_backup", side_effect=OSError("disk full")):
+            refused = self.client.post(f"/api/auto-tags/jobs/{job_id}/apply")
+        self.assertEqual((refused.status_code, "disk full" in refused.text), (409, True), refused.text)
+
         apply_response = self.client.post(f"/api/auto-tags/jobs/{job_id}/apply")
         self.assertEqual(apply_response.status_code, 200, apply_response.text)
         self.assertEqual(apply_response.json()["applied"], 1)

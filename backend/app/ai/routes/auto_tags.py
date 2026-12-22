@@ -406,3 +406,5 @@ async def apply_auto_tag_job_suggestions(job_id: int, current_user: User = Depen
         return await jobs.apply_job_suggestions(job_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Job not found")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
