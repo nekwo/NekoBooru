@@ -65,7 +65,7 @@ stop reaching the sync log.
 
 | Package | Modules |
 |---|---|
-| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `hashing`, `tag_names` |
+| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (passwords, sessions, tokens), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `router` |
 | media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
@@ -75,7 +75,7 @@ stop reaching the sync log.
 | library | `posts` (creating a post, replacing its file), `editing`, `file_types`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`; `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
-| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `readiness`, `tray`, `routes/` |
+| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN) |
 | top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
 

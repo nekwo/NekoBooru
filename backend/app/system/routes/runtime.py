@@ -4,10 +4,12 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import get_current_admin, get_current_user, hide_server_paths
-from ...core import refuse_when_managed
+from ...core import get_db, refuse_when_managed
 from ...models import User
+from ..background_failures import background_failures
 from ..restart import request_restart
 from ..diagnostics import runtime_status
 
@@ -16,9 +18,12 @@ router = APIRouter(prefix="/api/runtime", tags=["runtime"])
 
 
 @router.get("/status")
-async def get_runtime_status(current_user: User = Depends(get_current_user)):
+async def get_runtime_status(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     # Spawns ffmpeg/ffprobe and probes the AI runtimes: keep it off the event loop.
-    return hide_server_paths(await asyncio.to_thread(runtime_status), current_user)
+    status = await asyncio.to_thread(runtime_status)
+    if current_user.is_admin:
+        status["backgroundFailures"] = await background_failures(db)
+    return hide_server_paths(status, current_user)
 
 
 @router.post("/restart")

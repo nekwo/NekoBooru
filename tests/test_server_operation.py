@@ -69,6 +69,35 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertEqual(ytdlp["job"]["status"], "idle")
         self.assertFalse(moved.exists())
 
+    def test_the_admin_sees_what_failed_in_the_background(self):
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import Session
+
+        from app.core import settings
+        from app.models import UploadJob
+
+        async def broken_clean_up():
+            raise OSError("disk I/O error")
+
+        database = create_engine(f"sqlite:///{settings.database_path}")
+        with Session(database) as db:
+            db.add(UploadJob(kind="remote", status="failed", message="https://example.com/private"))
+            db.commit()
+        database.dispose()
+        with patch("app.main.cleanup_loop", broken_clean_up), type(self.client)(self.client.app) as started:
+            started.get("/api/health")
+        seen = self.client.get("/api/runtime/status").json()["backgroundFailures"]
+        self.assertLessEqual({"Clearing out old uploads", "Uploads"}, {failure["what"] for failure in seen})
+        self.assertNotIn("example.com", str(seen))
+
+        made = self.client.post("/api/auth/users", json={"username": "somebody", "password": "a-long-password"})
+        self.assertEqual(made.status_code, 200, made.text)
+        somebody = type(self.client)(self.client.app)
+        somebody.post("/api/auth/login", json={"username": "somebody", "password": "a-long-password"})
+        status = somebody.get("/api/runtime/status")
+        self.assertEqual(status.status_code, 200)
+        self.assertNotIn("backgroundFailures", status.json())
+
 
 if __name__ == "__main__":
     unittest.main()

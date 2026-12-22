@@ -1,4 +1,5 @@
 """What every other package stands on: settings, the database, and text and file basics."""
+from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
 from .database import Base, async_session, get_db, get_engine
@@ -23,6 +24,9 @@ __all__ = [
     "get_engine",
     "normalize_tag",
     "qualified_display_name",
+    "record_failure",
+    "recorded_failures",
     "refuse_when_managed",
     "settings",
+    "watched",
 ]

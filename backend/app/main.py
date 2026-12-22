@@ -6,7 +6,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_runtime_link import link_ai_runtime
-from .core import APP_VERSION, get_engine, settings
+from .core import APP_VERSION, get_engine, settings, watched
 
 # Every launcher imports this module, including run.py's reload worker and a
 # bare `uvicorn app.main:app`, which never pass through run_prod.py or
@@ -49,8 +49,8 @@ async def lifespan(app: FastAPI):
 
     await update_ytdlp_if_due()
     await recover_and_cleanup()
-    cleanup_task = asyncio.create_task(cleanup_loop())
-    md5_task = asyncio.create_task(run_backfill())
+    cleanup_task = asyncio.create_task(watched("Clearing out old uploads", cleanup_loop()))
+    md5_task = asyncio.create_task(watched("Bringing older posts up to date", run_backfill()))
     # What is loaded by now stays until the app ends. Leaving it out of later garbage
     # collections saves each full one some 150 ms, during which no request is answered.
     gc.collect()

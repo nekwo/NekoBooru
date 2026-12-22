@@ -117,6 +117,13 @@ def status() -> dict:
     }
 
 
+def failed_update() -> dict | None:
+    """The last update, if it failed; one that came with a start fails without anyone watching."""
+    if _job.status != "failed":
+        return None
+    return {"what": "yt-dlp update", "message": _job.error or "", "at": _job.finished_at, "count": 1}
+
+
 def _startup_marker() -> Path:
     return settings.cache_dir / "ytdlp-startup-update"
 
