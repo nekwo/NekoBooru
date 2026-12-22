@@ -33,8 +33,8 @@ Wave 1 landed 2026-12-22 (`24ae18f`), wave 2 the same day (`4a8099a`).
 |---|---|---|
 | 1 | accounts, serving, files, web | Password limit, setup code, secure cookie, password rules, visitor's address / cache rule, browser protections, closed API pages, origin secret, readiness, managed switch, backup before an upgrade, disk room / same picture in two libraries, checked uploads, fair turns, whose post it is (server) / comments, whose post it is and what may be changed (screens), screens for lane "accounts" |
 | 2 | accounts, library, web for admins, web for uploading (with the extension) | Server library (B, C), shared uploads (D), ticks, storage limit, booru access per account, sign-up, terms, leaving / remove and block, reports |
-| 3 | publishing, files, packaging, web | Stage 0 and 1 of shared boorus / image CDN, clearing it, storage door / container image, hosting guide |
-| 4 | boorus, uploads, web, extension and phone | Stages 2 to 6 / uploads in pieces, tagging after saving |
+| 3 | publishing, files, packaging, web | Stage 0 and 1 of shared boorus / image CDN, clearing it, storage door / container image, hosting guide, fair turns, known holes / the screens of both, tags and pools of the server library |
+| 4 | boorus, uploads, web, extension and phone | Stages 2 to 6, the booru tick / uploads in pieces, tagging after saving, deleted posts' files, file names |
 | 5 | - | Load test, security review, final sweep by someone who built none of it |
 
 The phone rows, and the phone's half of wave 2 and 4, need the app to build; they go when it does.
@@ -119,3 +119,39 @@ Refusals keep the shape `detail: { code, message }`. Everything under `/api/admi
 - `POST /api/admin/posts/{id}/remove` `{ block, everywhere }` for a post the admin can see or that is reported ->
   `{ removed, otherCopies }`. `GET /api/admin/blocked-files`, `DELETE /api/admin/blocked-files/{sha256}`.
   Adding a blocked file: 403 `file_blocked`.
+
+## Answers fixed for wave 3
+
+**Publishing** (lane publishing: package `publishing`, above `library`, below `web`)
+
+- `GET/PUT /api/admin/publishing` `{ enabled }`: whether accounts here may publish at all. Off by default; turning it off
+  closes every booru at once. `GET /api/auth/me` has `mayPublish`.
+- `GET /api/publishing/booru?library=mine|server` -> the booru or `null`; `PUT` the same address saves it, `DELETE` removes it.
+  `server` is for admins. A booru is `{ name, title, description, contact, ratings: [], requiredTags: [], excludedTags: [],
+  everything, keepMetadata, showSources, listed, searchEngines, enabled, address }`. `name`: 3 to 40 of a-z, 0-9 and `-`; taken: 409
+  `name_taken`. Neither a tag nor `everything`: 422 `nothing_chosen`. Publishing off: 403 `publishing_off`.
+- `POST /api/publishing/booru/preview?library=` with a booru that need not be saved, and `page` -> `{ posts, total, page, pages }` in the
+  public shape, with the addresses of our own API. One function decides, for the preview and for visitors.
+- Public, without sign-in, no cookie read: `GET /api/public/v1/server`, `/boorus/{name}`, `/boorus/{name}/posts?q=&page=&limit=&sort=&order=`,
+  `/boorus/{name}/posts/{id}`, `/boorus/{name}/tags?q=`, `/boorus/{name}/media/{thumbs|posts}/{file}`; `GET /api/public/v1/boorus` for those
+  that are `listed`.
+  - booru: `{ apiVersion: 1, name, title, description, contact, posts, adult, updatedAt }`
+  - posts: `{ posts, total, page, pages }`; a post is `{ id, sha256, md5, extension, fileSize, width, height, duration, rating, tags:
+    [{ name, displayName, category, color }], createdAt, source, fileUrl, thumbUrl, fileChanged }`. `fileChanged`: the file sent is not the
+    one the hashes are of, because its metadata was taken out. Addresses begin with `/api/public/`.
+  - 404 for unknown, unpublished and switched off alike; 429 with `Retry-After`; 400 for `fav:` and `pool:` in `q`.
+- `/b/<name>` answers the web app's page with the booru's title, `<meta name="nekobooru-booru" content="<name>">`, and keeps search engines
+  out unless `searchEngines`; 404 (with the page) when there is no such booru.
+
+**Pictures through a CDN** (lane files)
+
+- `GET/PUT /api/admin/image-cdn` `{ enabled, address, linkHours, cloudflareZone, cloudflareToken }`; the token is write-only, the answer has
+  `cloudflareTokenSet`. `POST /api/admin/image-cdn/new-key` ends every link given out. `POST /api/admin/image-cdn/test` -> `{ ok, message }`.
+  The server makes the signing key itself.
+- While it is on, `contentUrl` and `thumbUrl` of posts are full CDN addresses, the time and signature in the path, the same for everyone
+  in the same window. Off: exactly as today. Sync, exports and the public API keep our own addresses.
+- `/api/media/posts/...` and `/api/media/thumbs/...` keep working with a sign-in. A download as GIF or anything that must be saved, copied or
+  read by a script may use them: `/api/media/posts/<first two of sha256>/<sha256><extension>`.
+
+**Where files are** (lane files): `media` has one door for stored pictures and thumbnails; nothing else reads `posts_dir` or `thumbs_dir`.
+The local folder is the default; `NEKO_S3_*` choose object storage.
