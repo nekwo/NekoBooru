@@ -7,7 +7,7 @@ from typing import Any
 
 from ...core import normalize_tag
 from .core import AutoTagOptions, AutoTagResult
-from .sensitivity import higher_safety, safety_from_rating
+from .sensitivity import safety_from_frames, safety_from_models
 
 
 MEDIA_TYPE_TAGS = {
@@ -144,7 +144,6 @@ def combine_results(results: list[AutoTagResult]) -> AutoTagResult:
         combined.categories.update(result.categories)
         combined.display_names.update(result.display_names)
         combined.rating.update(result.rating)
-        combined.safety = higher_safety(combined.safety, result.safety)
         evidence_models.append({
             "model": result.model,
             "error": result.error,
@@ -153,6 +152,7 @@ def combine_results(results: list[AutoTagResult]) -> AutoTagResult:
         })
         if result.error:
             errors.append(f"{result.model}: {result.error}")
+    combined.safety = safety_from_models([result.safety for result in results if result])
     combined.tags = dedupe_tags(combined.tags)
     combined.character_tags = dedupe_tags(combined.character_tags)
     combined.copyright_tags = dedupe_tags(combined.copyright_tags)
@@ -210,7 +210,7 @@ def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: 
     ][: opts.maxTags]
     if "video" not in tags:
         tags.insert(0, "video")
-    safety = safety_from_rating(rating_max, opts)
+    safety = safety_from_frames([result.safety for _, result in frame_results])
     categories = {tag: "general" for tag in tags}
     categories.update({tag: "character" for tag in chars})
     return AutoTagResult(

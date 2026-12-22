@@ -73,8 +73,8 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(result.categories["code_geass"], "copyright")
         self.assertEqual(result.categories["c.c."], "character")
         self.assertEqual(result.display_names["miyu_blue_archive"], "miyu (blue archive)")
-        # The strictest rating any model gave.
-        self.assertEqual(result.safety, "unsafe")
+        # One model says unsafe and the other safe: neither wins alone.
+        self.assertEqual(result.safety, "sketchy")
         self.assertIsNone(result.error)
 
         # An unreachable booru leaves the models' own output.
@@ -96,11 +96,25 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(safety_from_rating({"sensitive": 0.70, "general": 0.30}, opts), "sketchy")
         # Safe needs the model to call it general, since safe also loosens a post.
         self.assertEqual(safety_from_rating({"general": 0.90, "sensitive": 0.08}, opts), "safe")
+        # Camie on an ordinary picture: every rating scored on its own, general clearly strongest.
+        ordinary = {"general": 0.98, "sensitive": 0.35, "questionable": 0.32, "explicit": 0.26}
+        self.assertEqual(safety_from_rating(ordinary, opts), "safe")
         # Weak or split scores are no verdict, which leaves the post alone.
         self.assertIsNone(safety_from_rating({"questionable": 0.50}, opts))
         self.assertIsNone(safety_from_rating({"sensitive": 0.60}, opts))
         self.assertIsNone(safety_from_rating({"general": 0.45, "sensitive": 0.30, "questionable": 0.20}, opts))
         self.assertIsNone(safety_from_rating({}, opts))
+
+    def test_one_model_or_one_video_frame_does_not_decide_the_rating_alone(self):
+        from app.ai.auto_tagger.sensitivity import safety_from_frames, safety_from_models
+
+        self.assertEqual(safety_from_models(["safe", "unsafe", "safe", None]), "safe")
+        self.assertEqual(safety_from_models(["unsafe", "safe", "unsafe"]), "unsafe")
+        self.assertEqual(safety_from_models(["unsafe"]), "unsafe")
+        self.assertIsNone(safety_from_models([None]))
+        self.assertEqual(safety_from_frames(["unsafe", "safe", "unsafe", "safe"]), "unsafe")
+        # One odd frame leaves the post's rating alone rather than calling the video safe.
+        self.assertIsNone(safety_from_frames(["safe", "unsafe", "safe", "safe"]))
 
     def test_a_model_verdict_corrects_the_rating_in_both_directions(self):
         from app.ai.auto_tagger import AutoTagOptions, promote_safety

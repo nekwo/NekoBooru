@@ -7,23 +7,62 @@ from ...core import normalize_tag
 from .core import AutoTagOptions
 
 
+# Mildest first.
+_LABELS = ("safe", "sketchy", "unsafe")
+
+
 def safety_from_rating(rating: dict[str, float], opts: AutoTagOptions) -> str | None:
-    # Booru ratings: explicit is sex, questionable is nudity, sensitive is
-    # suggestive, general is safe. Nudity or sex makes a post unsafe. The
-    # verdict also loosens a post (promote_safety), so "safe" needs the model to
-    # actually call the image general; anything in between is no verdict.
-    explicit = max(rating.get("explicit", 0.0), rating.get("rating_explicit", 0.0))
-    questionable = max(rating.get("questionable", 0.0), rating.get("rating_questionable", 0.0))
-    sensitive = max(rating.get("sensitive", 0.0), rating.get("rating_sensitive", 0.0), rating.get("sensitive_content", 0.0))
-    general = max(rating.get("general", 0.0), rating.get("rating_general", 0.0))
+    """One model's verdict on one picture, or None when it is unsure.
+
+    Booru ratings: explicit is sex, questionable is nudity, sensitive is
+    suggestive, general is safe. Nudity or sex makes a post unsafe.
+
+    The model's strongest score decides which verdicts are possible, because some
+    models (Camie, CL) score each rating on its own: an ordinary picture gets
+    general 0.98 and still 0.2 to 0.3 on the other three, which add up. The verdict
+    also loosens a post (promote_safety), so "safe" needs general to be the
+    strongest and at least 0.5.
+    """
+    def score(name: str) -> float:
+        return max(rating.get(name, 0.0), rating.get(f"rating_{name}", 0.0))
+
+    explicit, questionable, general = score("explicit"), score("questionable"), score("general")
+    sensitive = max(score("sensitive"), rating.get("sensitive_content", 0.0))
     nsfw = explicit + questionable
-    if nsfw >= opts.unsafeThreshold:
+    strongest = max(explicit, questionable, sensitive, general)
+    if strongest == general:
+        return "safe" if general >= 0.5 else None
+    if strongest > sensitive and nsfw >= opts.unsafeThreshold:
         return "unsafe"
     if nsfw + sensitive >= max(opts.sketchyThreshold, 0.65):
         return "sketchy"
-    if general >= 0.5:
-        return "safe"
     return None
+
+
+def safety_from_models(verdicts: list[str | None]) -> str | None:
+    """The middle verdict, so no single model decides against the others.
+
+    Models without a verdict do not count. Between two, the milder one, except
+    that safe against unsafe is sketchy.
+    """
+    ranks = sorted(_LABELS.index(verdict) for verdict in verdicts if verdict)
+    if not ranks:
+        return None
+    middle = len(ranks) // 2
+    return _LABELS[ranks[middle] if len(ranks) % 2 else (ranks[middle - 1] + ranks[middle]) // 2]
+
+
+def safety_from_frames(verdicts: list[str | None]) -> str | None:
+    """A video's verdict: the strictest that two frames reach, as its tags need two frames.
+
+    A single stricter frame does not mark the video, but it does stop it from being called safe.
+    """
+    if len(verdicts) == 1:
+        return verdicts[0]
+    ranks = sorted((_LABELS.index(verdict) for verdict in verdicts if verdict), reverse=True)
+    if len(ranks) < 2 or (ranks[1] == 0 and ranks[0] > 0):
+        return None
+    return _LABELS[ranks[1]]
 
 
 def promote_safety(current: str, suggested: str | None, opts: AutoTagOptions) -> str:
@@ -70,12 +109,3 @@ def normalize_safety_label(value: Any) -> str | None:
     }:
         return "unsafe"
     return None
-
-
-def higher_safety(left: str | None, right: str | None) -> str | None:
-    rank = {"safe": 0, "sketchy": 1, "unsafe": 2}
-    if not left:
-        return right
-    if not right:
-        return left
-    return right if rank.get(right, 0) > rank.get(left, 0) else left
