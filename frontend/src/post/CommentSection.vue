@@ -1,6 +1,6 @@
 <template>
   <div class="comment-section">
-    <h3>Comments ({{ comments.length }})</h3>
+    <h3>Comments<template v-if="state === 'ready'"> ({{ comments.length }})</template></h3>
 
     <form @submit.prevent="addComment" class="comment-form">
       <textarea
@@ -29,8 +29,12 @@
           </div>
         </div>
       </div>
-      <div v-if="comments.length === 0" class="no-comments">
-        No comments yet
+      <div v-if="state === 'failed'" class="no-comments" role="alert">
+        <p>The comments could not be loaded.</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="loadComments">Try again</button>
+      </div>
+      <div v-else-if="comments.length === 0" class="no-comments">
+        {{ state === 'loading' ? 'Loading comments...' : 'No comments yet' }}
       </div>
     </div>
   </div>
@@ -54,6 +58,7 @@ const props = defineProps({
 })
 
 const comments = ref([])
+const state = ref('loading') // 'loading', 'ready' or 'failed'
 const drafts = useCommentDraftsStore()
 const newComment = computed({
   get: () => drafts.draftFor(props.postId),
@@ -68,6 +73,7 @@ watch([() => props.postId, () => props.waiting], loadComments, { immediate: true
 async function loadComments() {
   const postId = props.postId
   comments.value = []
+  state.value = 'loading'
   if (props.waiting) return
   try {
     const found = await api.getComments(postId)
@@ -75,8 +81,10 @@ async function loadComments() {
     // One saved here in the meantime may be missing from this answer.
     const saved = comments.value.filter((comment) => !includes(found, comment))
     comments.value = [...found, ...saved]
+    state.value = 'ready'
   } catch (e) {
     console.error('Failed to load comments:', e)
+    if (postId === props.postId) state.value = 'failed'
   }
 }
 
@@ -175,6 +183,10 @@ function formatDate(dateStr) {
 
 .delete-btn:hover {
   text-decoration: underline;
+}
+
+.no-comments p {
+  margin-bottom: 0.75rem;
 }
 
 .no-comments {

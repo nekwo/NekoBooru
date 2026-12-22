@@ -169,7 +169,7 @@ describe('PostView', () => {
       for (const id of [8, 9, 10]) {
         await next()
         expect(wrapper.get('.post-info-id').text()).toContain(`#${id}`)
-        expect(wrapper.text()).toContain('No comments yet')
+        expect(wrapper.text()).toContain('Loading comments...')
       }
       await rest()
       expect(wrapper.text()).toContain('about 10')
@@ -296,6 +296,19 @@ describe('PostView', () => {
     listed[8]([comment(2, 'one')])
     await flushPromises()
     expect(shown()).toEqual(['one', 'two'])
+  })
+
+  it('says when the comments could not be loaded, and tries again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { api } = await import('../api')
+    api.getComments.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountPost()
+    const comments = wrapper.get('.comments-list')
+    expect(comments.text()).toContain('The comments could not be loaded.')
+    expect(comments.text()).not.toContain('No comments yet')
+    await comments.get('button').trigger('click')
+    await flushPromises()
+    expect(comments.text()).toBe('No comments yet')
   })
 
   it('keeps an unsent comment for its own post, and only until sign-out', async () => {
