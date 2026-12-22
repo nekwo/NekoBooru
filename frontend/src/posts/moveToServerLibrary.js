@@ -3,16 +3,18 @@ import { api } from '../api'
 // Why the server left a post where it was.
 const REASONS = {
   already_there: 'already there',
-  not_yours: 'not yours',
-  not_found: 'no longer there',
+  not_found: 'not yours, or deleted',
   file_blocked: 'blocked by an admin',
+  file_refused: 'the file could not be prepared',
+  server_library_closed: 'you may not add there any more',
+  failed: 'something went wrong',
 }
 
 const posts = (count) => `${count} post${count === 1 ? '' : 's'}`
 
 export function moveQuestion(count) {
   const [these, they] = count === 1 ? ['this post', 'it leaves'] : [`${count} posts`, 'they leave']
-  return `Move ${these} to the server library? Everyone on this server will see ${count === 1 ? 'it' : 'them'}, and ${they} your own library.`
+  return `Move ${these} to the server library? Everyone on this server will see ${count === 1 ? 'it' : 'them'}, and ${they} your own library and its pools.`
 }
 
 // Moves your own posts to the server library. Returns the ids that went, and what
