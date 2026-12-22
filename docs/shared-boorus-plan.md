@@ -193,7 +193,7 @@ server library, so every account sees it.
 ### 4.6 Terms
 
 A text the admin can write and turn on at any time. It is shown where an account is made
-and linked from the sign-in page: **having an account is agreeing to it**. Nothing is
+(the sign-up page has its own row in the queues) and linked from the sign-in page: **having an account is agreeing to it**. Nothing is
 locked, asked again or recorded.
 
 A starting text is offered. It says that what goes into the server library is seen by
