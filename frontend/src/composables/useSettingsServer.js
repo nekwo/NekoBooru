@@ -1,12 +1,13 @@
 // Data storage (data directory and migration) and the server bind settings.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 
 export function useSettingsServer() {
   const currentSettings = ref({})
+  const loadStatus = ref(null)
   const dataDir = ref('')
   const saving = ref(false)
-  const isWindows = ref(navigator.platform.toLowerCase().includes('win'))
   const serverSettings = ref({
     host: '127.0.0.1',
     port: 8772,
@@ -19,12 +20,9 @@ export function useSettingsServer() {
     success: false,
     message: '',
   })
-  const serverHelp = {
-    host: '127.0.0.1 keeps NekoBooru available only on this PC. Use 0.0.0.0 only if you intentionally want LAN devices to reach it; NekoBooru has no built-in user login.',
-    port: 'The TCP port for the backend and packaged web UI. Change it if another app already uses 8772. Restart required.',
-    frontendPort: 'Dev/source mode only. Packaged installs serve the frontend from the backend port. Restart the Vite frontend dev server after changing this.',
-    cors: 'Comma-separated browser origins allowed to call the API. Keep localhost/127.0.0.1 entries for the active port. Only add LAN origins you trust.',
-  }
+  const { dirty: serverDirty, markSaved: markServerSaved } = useSavedCopy(() => serverSettings.value)
+  const dataDirDirty = computed(() => dataDir.value !== (currentSettings.value.data_dir || ''))
+  const openToNetwork = computed(() => !['127.0.0.1', 'localhost', '::1', ''].includes(String(serverSettings.value.host || '').trim()))
 
   const migrationPrompt = ref({
     show: false,
@@ -49,8 +47,9 @@ export function useSettingsServer() {
         frontend_port: currentSettings.value.frontend_port || 5173,
         cors_origins: currentSettings.value.cors_origins || '',
       }
+      markServerSaved()
     } catch (e) {
-      alert('Failed to load settings: ' + e.message)
+      loadStatus.value = { show: true, success: false, message: 'Could not load the settings: ' + e.message + '. Reload the page to try again.' }
     }
   }
 
@@ -68,15 +67,15 @@ export function useSettingsServer() {
         show: true,
         success: true,
         message: result.restartRequired
-          ? 'Server settings saved. Restart NekoBooru and the dev frontend to use new ports.'
-          : 'Server settings saved.',
+          ? 'Network address saved. Restart NekoBooru to use it.'
+          : 'Network address saved.',
       }
       await loadSettings()
     } catch (e) {
       serverStatus.value = {
         show: true,
         success: false,
-        message: 'Failed to save server settings: ' + e.message,
+        message: 'Could not save the network address: ' + e.message,
       }
     } finally {
       savingServer.value = false
@@ -85,7 +84,6 @@ export function useSettingsServer() {
 
   async function saveSettings() {
     if (!dataDir.value.trim()) {
-      alert('Please enter a data directory path')
       return
     }
 
@@ -106,10 +104,10 @@ export function useSettingsServer() {
       } else {
         // Successfully updated
         await loadSettings()
-        alert('Settings saved successfully!')
+        migrationStatus.value = { show: true, success: true, message: 'Data folder saved.' }
       }
     } catch (e) {
-      alert('Failed to save settings: ' + e.message)
+      migrationStatus.value = { show: true, success: false, message: 'Could not change the data folder: ' + e.message }
     } finally {
       saving.value = false
     }
@@ -161,20 +159,17 @@ export function useSettingsServer() {
     migrationStatus.value.show = false
   }
 
-  function browseDirectory() {
-    // Note: Browser security prevents direct file system access
-    // This would need a native file picker or Electron integration
-    alert('Directory browsing requires a native file picker. Please enter the path manually.')
-  }
   return {
     currentSettings,
+    loadStatus,
     dataDir,
+    dataDirDirty,
     saving,
-    isWindows,
     serverSettings,
     savingServer,
     serverStatus,
-    serverHelp,
+    serverDirty,
+    openToNetwork,
     migrationPrompt,
     migrationStatus,
     loadSettings,
@@ -183,6 +178,5 @@ export function useSettingsServer() {
     performMigration,
     cancelMigration,
     resetForm,
-    browseDirectory,
   }
 }

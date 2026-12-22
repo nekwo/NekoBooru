@@ -1,32 +1,10 @@
-// Settings page preferences kept in this browser (which sections are open,
-// search-as-you-type options) and the browser extension upload defaults.
-import { computed, ref } from 'vue'
+// Search box options kept in this browser, and the browser extension's shared
+// upload defaults.
+import { ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 
-// Sections that only change the server itself, so only admins get them.
-const ADMIN_SECTION_IDS = ['data-storage', 'server', 'video-downloads-yt-dlp', 'app-updates', 'restart']
-
-export function useSettingsPreferences({ isAdmin }) {
-  const SETTINGS_SECTIONS_KEY = 'nekobooru.settingsSectionsOpen'
-  // Order matches the sections rendered in the template above.
-  const allSectionIds = [
-    'data-storage',
-    'search',
-    'ai-model-defaults',
-    'browser-extension',
-    'server',
-    'video-downloads-yt-dlp',
-    'directory-information',
-    'runtime-packaging',
-    'app-updates',
-    'auto-tagging',
-    'restart',
-    'account-sharing',
-  ]
-  const settingsSectionIds = computed(() => (
-    isAdmin.value ? allSectionIds : allSectionIds.filter((id) => !ADMIN_SECTION_IDS.includes(id))
-  ))
-  const openSections = ref({})
+export function useSettingsPreferences() {
   const SEARCH_PREDICTION_KEY = 'nekobooru.searchPredictionEnabled'
   const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
   const searchPredictionEnabled = ref(false)
@@ -45,43 +23,9 @@ export function useSettingsPreferences({ isAdmin }) {
     message: '',
   })
 
-  const openSectionCount = computed(() => settingsSectionIds.value.filter((id) => openSections.value[id] === true).length)
-
-  function isSectionOpen(id) {
-    return openSections.value[id] === true
-  }
-
-  function toggleSection(id) {
-    openSections.value = { ...openSections.value, [id]: !isSectionOpen(id) }
-    persistSectionState()
-  }
-
-  function setAllSections(open) {
-    openSections.value = settingsSectionIds.value.reduce((memo, id) => {
-      memo[id] = open
-      return memo
-    }, { ...openSections.value })
-    persistSectionState()
-  }
-
-  function loadSectionState() {
-    // Sections start collapsed; the page is long enough that everything expanded
-    // buries the section you actually came for.
-    let saved = {}
-    try {
-      saved = JSON.parse(localStorage.getItem(SETTINGS_SECTIONS_KEY) || '{}')
-    } catch {
-      saved = {}
-    }
-    openSections.value = allSectionIds.reduce((memo, id) => {
-      memo[id] = saved?.[id] === true
-      return memo
-    }, {})
-  }
-
-  function persistSectionState() {
-    localStorage.setItem(SETTINGS_SECTIONS_KEY, JSON.stringify(openSections.value))
-  }
+  const { dirty: extensionDirty, markSaved: markExtensionSaved } = useSavedCopy(() => extensionSettings.value)
+  const searchPredictionStatus = ref(null)
+  const namePartStatus = ref(null)
 
   function loadSearchPredictionSetting() {
     searchPredictionEnabled.value = localStorage.getItem(SEARCH_PREDICTION_KEY) === 'true'
@@ -90,10 +34,12 @@ export function useSettingsPreferences({ isAdmin }) {
 
   function saveSearchPredictionSetting() {
     localStorage.setItem(SEARCH_PREDICTION_KEY, searchPredictionEnabled.value ? 'true' : 'false')
+    searchPredictionStatus.value = { show: true, success: true, message: 'Saved in this browser.' }
   }
 
   function saveNamePartAutocompleteSetting() {
     localStorage.setItem(NAME_PART_AUTOCOMPLETE_KEY, namePartAutocompleteEnabled.value ? 'true' : 'false')
+    namePartStatus.value = { show: true, success: true, message: 'Saved in this browser.' }
   }
 
   async function loadExtensionSettings() {
@@ -106,6 +52,7 @@ export function useSettingsPreferences({ isAdmin }) {
         saveMediaUrl: result.saveMediaUrl === true,
         saveSemanticAnalysis: result.saveSemanticAnalysis === true,
       }
+      markExtensionSaved()
     } catch (e) {
       console.error('Failed to load extension defaults:', e)
     }
@@ -122,6 +69,7 @@ export function useSettingsPreferences({ isAdmin }) {
         saveMediaUrl: extensionSettings.value.saveMediaUrl === true,
         saveSemanticAnalysis: extensionSettings.value.saveSemanticAnalysis === true,
       })
+      markExtensionSaved()
       extensionStatus.value = {
         show: true,
         success: true,
@@ -137,20 +85,17 @@ export function useSettingsPreferences({ isAdmin }) {
       savingExtension.value = false
     }
   }
+
   return {
-    settingsSectionIds,
-    openSections,
-    openSectionCount,
-    isSectionOpen,
-    toggleSection,
-    setAllSections,
-    loadSectionState,
     searchPredictionEnabled,
     namePartAutocompleteEnabled,
+    searchPredictionStatus,
+    namePartStatus,
     loadSearchPredictionSetting,
     saveSearchPredictionSetting,
     saveNamePartAutocompleteSetting,
     extensionSettings,
+    extensionDirty,
     savingExtension,
     extensionStatus,
     loadExtensionSettings,

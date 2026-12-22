@@ -4,6 +4,7 @@
 // from the shared registry (useAiModelRegistry.js).
 import { computed, ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 import {
   aiModelRegistry,
   aiProfileIds,
@@ -12,16 +13,12 @@ import {
   isSemanticModel,
   loadAiModelRegistry,
   modelFlags,
-  modelInfoTitle as registryModelInfoTitle,
-  modelPipelineDescription as registryModelPipelineDescription,
-  modelPipelineLabel,
+  modelPipelineDescription,
   modelSettingKey,
   normalizeAiModelDefaults,
 } from './useAiModelRegistry'
 
-export { isSemanticModel, modelPipelineLabel, modelSettingKey }
-
-const SETTINGS_PIPELINE_FALLBACK = 'Use this model in the saved default auto-tagging pipeline.'
+export { isSemanticModel, modelPipelineDescription, modelSettingKey }
 
 // Saved stacks as stored: Custom falls back to `fallback`, the others to nothing.
 function savedProfileStacks(raw = {}, fallback = {}) {
@@ -40,30 +37,17 @@ export function profileModelDescription(profileId, model) {
   return model.description
 }
 
-export function modelPipelineDescription(id) {
-  return registryModelPipelineDescription(id, SETTINGS_PIPELINE_FALLBACK)
-}
-
-export function modelPipelineConfigurable(model) {
-  if (!isSemanticModel(model)) return true
-  return model.id === 'qwen'
-}
-
 export function semanticBackendDescription(model) {
   if (model.id === 'qwen') {
-    return 'Current Transformers backend. Highest integration stability, largest download and VRAM footprint.'
+    return 'The most dependable version, but the largest download and the most graphics memory.'
   }
   if (model.id === 'qwen_gguf_q4') {
-    return 'Qwen3-VL 8B Q4_K_M. Best speed and memory profile for local previews.'
+    return 'The fastest version, and the lightest on graphics memory.'
   }
   if (model.id === 'qwen_gguf_q8') {
-    return 'Qwen3-VL 8B Q8_0. Better quality than Q4 with a larger download and VRAM footprint.'
+    return 'More accurate than Q4, with a larger download and more graphics memory.'
   }
-  return 'Semantic backend used whenever Qwen semantic tags are enabled.'
-}
-
-export function modelInfoTitle(model) {
-  return registryModelInfoTitle(model, SETTINGS_PIPELINE_FALLBACK)
+  return ''
 }
 
 export function useSettingsAiModels({ autoTag, models }) {
@@ -77,6 +61,7 @@ export function useSettingsAiModels({ autoTag, models }) {
     realistic: {},
   })
   const aiModelDefaultsPersisted = ref(false)
+  const { dirty: aiModelDefaultsDirty, markSaved: markAiModelDefaultsSaved } = useSavedCopy(() => aiModelProfileDefaults.value)
   const savingAiModelDefaults = ref(false)
   const aiModelDefaultsStatus = ref({
     show: false,
@@ -97,6 +82,7 @@ export function useSettingsAiModels({ autoTag, models }) {
       console.error('Failed to load AI model defaults:', e)
       hydrateAiModelDefaults()
     }
+    markAiModelDefaultsSaved()
   }
 
   async function saveAiModelDefaults() {
@@ -109,16 +95,17 @@ export function useSettingsAiModels({ autoTag, models }) {
       aiModelProfileDefaults.value = savedProfileStacks(result.modelDefaults?.profileDefaults, aiModelDefaults.value)
       aiModelDefaultsPersisted.value = true
       hydrateAiModelDefaults()
+      markAiModelDefaultsSaved()
       aiModelDefaultsStatus.value = {
         show: true,
         success: true,
-        message: 'AI model defaults saved.',
+        message: 'Tagging styles saved.',
       }
     } catch (e) {
       aiModelDefaultsStatus.value = {
         show: true,
         success: false,
-        message: 'Failed to save AI model defaults: ' + e.message,
+        message: 'Could not save the tagging styles: ' + e.message,
       }
     } finally {
       savingAiModelDefaults.value = false
@@ -186,30 +173,31 @@ export function useSettingsAiModels({ autoTag, models }) {
   const aiDefaultProfiles = computed(() => [
     {
       id: 'custom',
-      name: 'Custom profile',
-      description: 'Used by Custom AI Tag buttons, imports, and bulk jobs.',
+      name: 'Custom',
+      description: 'Ticked when you choose Custom.',
     },
     {
       id: 'anime',
-      name: 'Anime / Booru profile',
-      description: 'Used when you click Anime / Booru on posts, uploads, or the extension.',
+      name: 'Anime / Booru',
+      description: 'For drawings and anime screenshots.',
     },
     {
       id: 'realistic',
-      name: 'Realistic profile',
-      description: 'Used when you click Realistic on posts, uploads, or the extension.',
+      name: 'Realistic',
+      description: 'For photos and realistic edits.',
     },
   ])
 
   function aiDefaultModelSummary(profileId = 'custom') {
     const defaults = aiModelProfileDefaults.value?.[profileId] || {}
     const count = modelFlags().filter((flag) => defaults[flag.key] === true).length
-    return `${count} model${count === 1 ? '' : 's'} enabled`
+    return `${count} model${count === 1 ? '' : 's'} ticked`
   }
   return {
     aiModelDefaults,
     aiModelProfileDefaults,
     aiModelDefaultsPersisted,
+    aiModelDefaultsDirty,
     savingAiModelDefaults,
     aiModelDefaultsStatus,
     loadAiModelDefaults,

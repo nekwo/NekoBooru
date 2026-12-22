@@ -1,6 +1,7 @@
 // Video downloads: the yt-dlp cookies file and the yt-dlp runtime updater.
 import { computed, onUnmounted, ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 
 export function useSettingsYtdlp({ server }) {
   const { loadSettings } = server
@@ -17,6 +18,7 @@ export function useSettingsYtdlp({ server }) {
     updatePolicy: 'manual',
     pinnedVersion: '',
   })
+  const { dirty: ytdlpDirty, markSaved: markYtdlpSaved } = useSavedCopy(() => ytdlpSettings.value)
   const ytdlpBusy = ref(false)
   const ytdlpMessage = ref({
     show: false,
@@ -43,13 +45,13 @@ export function useSettingsYtdlp({ server }) {
     if (job.status === 'failed') {
       return job.error || (job.output ? 'Open pip output for details' : 'Previous update failed before details were captured')
     }
-    return ytdlpStatus.value.installed ? 'Manual updates are available below' : 'Install yt-dlp to enable page-based video downloads'
+    return ytdlpStatus.value.installed ? 'You can update it below' : 'Install yt-dlp to enable page-based video downloads'
   })
 
   const ytdlpJobClass = computed(() => {
     const status = ytdlpStatus.value.job?.status || 'idle'
-    if (status === 'completed') return 'model-ok'
-    if (status === 'failed') return 'model-missing'
+    if (status === 'completed') return 'is-ok'
+    if (status === 'failed') return 'is-bad'
     return ''
   })
 
@@ -116,6 +118,7 @@ export function useSettingsYtdlp({ server }) {
         updatePolicy: result.updatePolicy || 'manual',
         pinnedVersion: result.pinnedVersion || '',
       }
+      markYtdlpSaved()
       ytdlpBusy.value = ['queued', 'running'].includes(result.job?.status)
       if (ytdlpBusy.value) startYtdlpPolling()
     } catch (e) {
@@ -131,6 +134,7 @@ export function useSettingsYtdlp({ server }) {
     ytdlpMessage.value.show = false
     try {
       ytdlpSettings.value = await api.updateYtdlpSettings(ytdlpSettings.value)
+      markYtdlpSaved()
       ytdlpMessage.value = {
         show: true,
         success: true,
@@ -209,6 +213,7 @@ export function useSettingsYtdlp({ server }) {
     cookiesStatus,
     ytdlpStatus,
     ytdlpSettings,
+    ytdlpDirty,
     ytdlpBusy,
     ytdlpMessage,
     ytdlpJobLabel,

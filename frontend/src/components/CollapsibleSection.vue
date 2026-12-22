@@ -1,14 +1,17 @@
 <template>
   <section class="settings-section" :class="{ 'is-open': open }">
-    <button
-      type="button"
-      class="section-toggle"
-      :aria-expanded="open ? 'true' : 'false'"
-      @click="$emit('toggle')"
-    >
-      <span class="section-chevron" aria-hidden="true"></span>
-      <h2>{{ title }}</h2>
-    </button>
+    <h3 class="section-heading">
+      <button
+        type="button"
+        class="section-toggle"
+        :aria-expanded="open ? 'true' : 'false'"
+        @click="$emit('toggle')"
+      >
+        <span class="section-chevron" aria-hidden="true"></span>
+        <span class="section-title">{{ title }}</span>
+        <slot name="aside" />
+      </button>
+    </h3>
     <div v-show="open" class="section-body">
       <slot />
     </div>
@@ -37,7 +40,7 @@ defineEmits(['toggle'])
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 1.1rem 1.5rem;
+  padding: 1rem 1.5rem;
   background: none;
   border: none;
   text-align: left;
@@ -47,19 +50,20 @@ defineEmits(['toggle'])
 }
 
 .section-toggle:hover .section-chevron,
-.section-toggle:hover h2 {
-  color: var(--text-primary);
+.section-toggle:hover .section-title {
+  color: var(--accent);
 }
 
 .section-toggle:focus-visible {
-  outline: 2px solid var(--primary, #6c8cff);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.section-toggle h2 {
-  margin: 0;
+.section-title {
+  flex: 1;
   color: var(--text-primary);
-  font-size: 1.15rem;
+  font-size: 1.1rem;
+  font-weight: 600;
 }
 
 /* CSS-only chevron so the component stays dependency-free. */
@@ -83,7 +87,14 @@ defineEmits(['toggle'])
 
 @media (max-width: 600px) {
   .section-toggle {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
     padding: 1rem;
+  }
+
+  /* Leaves the slot beside the title to its own line. */
+  .section-title {
+    flex-basis: calc(100% - 1.25rem);
   }
 
   .section-body {

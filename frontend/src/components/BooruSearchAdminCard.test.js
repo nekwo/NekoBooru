@@ -83,7 +83,7 @@ describe('BooruSearchAdminCard', () => {
     expect(mocks.updateBooruSearchSettings).toHaveBeenCalledWith(true)
     expect(authStore.user.canBrowseBoorus).toBe(true)
     expect(checkbox.element.checked).toBe(true)
-    expect(wrapper.get('.cookies-status').classes()).toContain('success')
+    expect(wrapper.get('.settings-status').classes()).toContain('success')
   })
 
   it('shows the error and reverts the checkbox on a 403', async () => {
@@ -96,7 +96,7 @@ describe('BooruSearchAdminCard', () => {
 
     expect(authStore.user.canBrowseBoorus).toBeFalsy()
     expect(checkbox.element.checked).toBe(false)
-    const status = wrapper.get('.cookies-status')
+    const status = wrapper.get('.settings-status')
     expect(status.classes()).toContain('error')
     expect(status.text()).toContain('Admin only')
   })
@@ -110,7 +110,7 @@ describe('SettingsView booru search card', () => {
 
   async function mountSettings(user) {
     const { pinia } = setUser(user)
-    const wrapper = mount(SettingsView, { global: { plugins: [pinia] } })
+    const wrapper = mount(SettingsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
     await flushPromises()
     return wrapper
   }

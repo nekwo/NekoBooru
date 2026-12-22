@@ -40,25 +40,14 @@ import { useAuthStore } from '../stores/auth'
 async function mountSettings({ isAdmin = true } = {}) {
   const pinia = createPinia()
   useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin }
-  const wrapper = mount(SettingsView, { global: { plugins: [pinia] } })
+  const wrapper = mount(SettingsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
   await flushPromises()
   return wrapper
 }
 
-const SECTION_TITLES = [
-  'Data Storage',
-  'Search',
-  'AI Model Defaults',
-  'Browser Extension',
-  'Server',
-  'Video Downloads (yt-dlp)',
-  'Directory Information',
-  'Runtime & Packaging',
-  'App Updates',
-  'Auto Tagging',
-  'Restart',
-  'Account & Sharing',
-]
+const setting = (wrapper, id) => wrapper.get(`[data-setting="${id}"]`)
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
+const sectionTitles = (wrapper) => wrapper.findAll('.section-title').map((title) => title.text())
 
 describe('SettingsView', () => {
   beforeEach(() => {
@@ -69,26 +58,44 @@ describe('SettingsView', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders every section with its loaded content', async () => {
+  it('shows every section with its loaded content, one group at a time', async () => {
     const wrapper = await mountSettings()
-    expect(wrapper.findAll('.settings-section h2').map((h) => h.text())).toEqual(SECTION_TITLES)
-    expect(wrapper.get('.settings-header-count').text()).toBe('0 of 12 open')
-
-    await wrapper.findAll('.settings-header-actions button').find((b) => b.text() === 'Expand all').trigger('click')
-    expect(wrapper.get('.settings-header-count').text()).toBe('12 of 12 open')
-    expect(JSON.parse(localStorage.getItem('nekobooru.settingsSectionsOpen'))['account-sharing']).toBe(true)
-
-    expect(wrapper.get('.path-input').element.value).toBe('/srv/neko')
-    expect(wrapper.text()).toContain('Packaged URL: http://127.0.0.1:8000')
-    expect(wrapper.findAll('.profile-default-card')).toHaveLength(3)
-    expect(wrapper.get('.ytdlp-status-grid').text()).toContain('Ready')
-    expect(wrapper.get('.info-grid').text()).toContain('/srv/neko/db.sqlite')
-    expect(wrapper.get('.pipeline-grid').text()).toContain('1 / 2')
-    expect(wrapper.findAll('.compact-model-row').map((row) => row.get('.model-title strong').text())).toEqual(['WD Tagger'])
-    expect(wrapper.get('.semantic-model-card').text()).toContain('Qwen2.5-VL')
-    expect(wrapper.get('.bulk-defaults-note').text()).toContain('WD Tagger')
-    expect(wrapper.get('.users-table').text()).toContain('Browser Extension')
+    expect(sectionTitles(wrapper)).toEqual([
+      'Account and sharing',
+      'Access tokens',
+      'Search box',
+      'Smart search and booru sites',
+      'Browser extension uploads',
+      'Videos that need a login',
+      'Video downloader (yt-dlp)',
+      'AI features',
+      'Tag your existing library',
+      'Models',
+      'What AI may tag',
+      'Accuracy and limits',
+      'Descriptions and context (Qwen)',
+      'Where AI runs',
+      'Models for each tagging style',
+      'Updates and restart',
+      'Storage folder',
+      'Network address',
+      'About this server',
+    ])
+    expect(setting(wrapper, 'api-tokens').text()).toContain('Browser Extension')
+    expect(setting(wrapper, 'ytdlp-status').text()).toContain('Ready, version 2026.01.01')
+    expect(setting(wrapper, 'ai-status').text()).toContain('1 of 2 models')
+    expect(setting(wrapper, 'ai-model-list').text()).toContain('WD Tagger')
+    expect(setting(wrapper, 'qwen-model').text()).toContain('Qwen2.5-VL')
+    expect(setting(wrapper, 'ai-bulk').text()).toContain('Runs WD Tagger')
+    expect(wrapper.findAll('.profile')).toHaveLength(3)
+    expect(setting(wrapper, 'data-folder').get('input').element.value).toBe('/srv/neko')
+    expect(wrapper.text()).toContain('http://127.0.0.1:8000')
+    expect(setting(wrapper, 'about-folders').text()).toContain('/srv/neko/db.sqlite')
     expect(wrapper.find('.preview-modal').exists()).toBe(false)
+
+    expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('none')
+    await wrapper.findAll('.settings-nav button').find((b) => b.text().startsWith('Server')).trigger('click')
+    expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('')
   })
 
   it('leaves out what only an admin can change, but keeps tagging your own library', async () => {
@@ -96,31 +103,47 @@ describe('SettingsView', () => {
     api.updateAutoTagSettings = vi.fn()
     api.createAutoTagJob = vi.fn(async () => ({ id: 7, status: 'completed', dryRun: true, processed: 0, total: 0 }))
     const wrapper = await mountSettings({ isAdmin: false })
-    expect(wrapper.findAll('.settings-section h2').map((h) => h.text())).toEqual([
-      'Search',
-      'AI Model Defaults',
-      'Browser Extension',
-      'Directory Information',
-      'Runtime & Packaging',
-      'Auto Tagging',
-      'Account & Sharing',
+    expect(sectionTitles(wrapper)).toEqual([
+      'Account and sharing',
+      'Access tokens',
+      'Search box',
+      'Browser extension uploads',
+      'Tag your existing library',
+      'Models for each tagging style',
+      'About this server',
     ])
-    expect(wrapper.get('.settings-header-count').text()).toBe('0 of 7 open')
-    for (const adminOnly of ['Enable AI features', 'Semantic search', 'Hugging Face token', 'Model Registry', 'Save Settings']) {
+    for (const adminOnly of ['Enable AI features', 'Hugging Face token', 'Tagging models', 'Save AI settings', 'Restart', 'Port']) {
       expect(wrapper.text()).not.toContain(adminOnly)
     }
 
-    await wrapper.findAll('button').find((b) => b.text() === 'Preview Job').trigger('click')
+    await button(wrapper, 'Preview tags').trigger('click')
     await flushPromises()
     expect(api.createAutoTagJob).toHaveBeenCalled()
     expect(api.updateAutoTagSettings).not.toHaveBeenCalled()
   })
 
+  it('keeps AI edits until they are saved, and a switch does not save them along', async () => {
+    const { api } = await import('../api/client')
+    api.updateAutoTagSettings = vi.fn(async (value) => value)
+    const wrapper = await mountSettings()
+    expect(button(wrapper, 'Save AI settings')).toBeUndefined()
+
+    await setting(wrapper, 'ai-max-tags').get('input').setValue(12)
+    await setting(wrapper, 'booru-suggest').get('input').setValue(true)
+    await flushPromises()
+    expect(api.updateAutoTagSettings.mock.lastCall[0]).toMatchObject({ booruSuggestEnabled: true })
+    expect(api.updateAutoTagSettings.mock.lastCall[0].maxTags).not.toBe(12)
+
+    await button(wrapper, 'Save AI settings').trigger('click')
+    await flushPromises()
+    expect(api.updateAutoTagSettings.mock.lastCall[0]).toMatchObject({ booruSuggestEnabled: true, maxTags: 12 })
+    expect(button(wrapper, 'Save AI settings')).toBeUndefined()
+  })
+
   it('saves the browser extension defaults', async () => {
     const { api } = await import('../api/client')
     const wrapper = await mountSettings()
-    const save = wrapper.findAll('button').find((b) => b.text() === 'Save Extension Defaults')
-    await save.trigger('click')
+    await button(wrapper, 'Save extension defaults').trigger('click')
     await flushPromises()
     expect(api.updateExtensionSettings).toHaveBeenCalledWith({
       saveTweetTag: true,
@@ -136,7 +159,7 @@ describe('SettingsView', () => {
     const { api } = await import('../api/client')
     api.getCurrentAutoTagJob.mockResolvedValueOnce({ id: 4, status: 'completed', dryRun: true, processed: 1, total: 1 })
     const wrapper = await mountSettings()
-    await wrapper.findAll('button').find((b) => b.text() === 'View Preview').trigger('click')
+    await button(wrapper, 'Review suggestions').trigger('click')
     await flushPromises()
     expect(api.getAutoTagJobSuggestions).toHaveBeenCalledWith(4, { page: 1, limit: 100 })
     expect(wrapper.findAll('.preview-modal')).toHaveLength(1)
@@ -145,13 +168,14 @@ describe('SettingsView', () => {
 
   it('hides the migration prompt on Cancel', async () => {
     const wrapper = await mountSettings()
-    await wrapper.get('.path-input').setValue('/mnt/neko')
-    await wrapper.findAll('button').find((b) => b.text() === 'Save Settings').trigger('click')
+    const folder = setting(wrapper, 'data-folder')
+    await folder.get('input').setValue('/mnt/neko')
+    await button(folder, 'Change folder').trigger('click')
     await flushPromises()
-    expect(wrapper.find('.migration-prompt').text()).toContain('/mnt/neko')
+    expect(folder.get('[role="alert"]').text()).toContain('/mnt/neko')
 
-    await wrapper.findAll('.migration-actions button').find((b) => b.text() === 'Cancel').trigger('click')
-    expect(wrapper.find('.migration-prompt').exists()).toBe(false)
-    expect(wrapper.get('.path-input').element.value).toBe('/srv/neko')
+    await button(folder, 'Cancel').trigger('click')
+    expect(folder.find('[role="alert"]').exists()).toBe(false)
+    expect(folder.get('input').element.value).toBe('/srv/neko')
   })
 })

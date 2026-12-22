@@ -3,20 +3,20 @@
     <div class="preview-modal">
       <div class="modal-head">
         <div>
-          <h2>Preview Suggestions</h2>
+          <h2>Suggested tags</h2>
           <p>{{ previewSuggestions.length }} suggestion{{ previewSuggestions.length === 1 ? '' : 's' }} from job #{{ autoTagJob?.id }}</p>
         </div>
         <button class="btn btn-secondary" @click="showPreviewModal = false">Close</button>
       </div>
-      <div v-if="previewLoading" class="stats-loading">Loading suggestions...</div>
+      <div v-if="previewLoading" class="empty-preview">Loading suggestions...</div>
       <div v-else-if="!previewSuggestions.length" class="empty-preview">
-        No saved suggestions found for this preview job.
+        This preview found nothing to suggest.
       </div>
       <div v-else class="preview-list">
         <div v-for="suggestion in previewSuggestions" :key="suggestion.id" class="preview-row">
           <div class="preview-row-head">
             <strong>Post #{{ suggestion.postId }}</strong>
-            <span :class="suggestion.error ? 'model-missing' : 'model-ok'">{{ suggestion.error ? 'error' : suggestion.status }}</span>
+            <span :class="suggestion.error ? 'is-bad' : 'is-ok'">{{ suggestion.error ? 'error' : suggestion.status }}</span>
           </div>
           <div class="preview-tags">
             <span v-for="tag in suggestion.suggestedTags.slice(0, 18)" :key="tag">{{ tag }}</span>

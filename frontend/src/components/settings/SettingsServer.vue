@@ -1,56 +1,74 @@
 <template>
-  <p class="section-description">
-    Configure the local address NekoBooru binds to. Host and port changes take effect after restart.
-  </p>
+  <SettingsSection id="storage">
+    <SettingItem id="data-folder" kind="group" :status="migrationPrompt.show ? null : migrationStatus" v-slot="{ control }">
+      <p class="settings-note">In use now: <code>{{ currentSettings.data_dir || 'Loading...' }}</code></p>
+      <input v-bind="control" v-model="dataDir" type="text" placeholder="Full path of the folder" spellcheck="false" />
 
-  <div class="numeric-grid">
-    <label class="field-row">
-      <span class="label-with-help">
-        Host
-        <button type="button" class="info-icon" :data-tooltip="serverHelp.host" :aria-label="serverHelp.host">?</button>
-      </span>
-      <input v-model="serverSettings.host" type="text" placeholder="127.0.0.1" />
-    </label>
-    <label class="field-row">
-      <span class="label-with-help">
-        Port
-        <button type="button" class="info-icon" :data-tooltip="serverHelp.port" :aria-label="serverHelp.port">?</button>
-      </span>
-      <input v-model.number="serverSettings.port" type="number" min="1" max="65535" />
-    </label>
-    <label class="field-row">
-      <span class="label-with-help">
-        Dev frontend/CORS port
-        <button type="button" class="info-icon" :data-tooltip="serverHelp.frontendPort" :aria-label="serverHelp.frontendPort">?</button>
-      </span>
-      <input v-model.number="serverSettings.frontend_port" type="number" min="1" max="65535" />
-    </label>
-  </div>
+      <div v-if="migrationPrompt.show" class="settings-callout" role="alert">
+        <p><strong>Copy your data to the new folder?</strong></p>
+        <dl class="settings-facts">
+          <div><dt>From</dt><dd><code>{{ migrationPrompt.old_path }}</code></dd></div>
+          <div><dt>To</dt><dd><code>{{ migrationPrompt.new_path }}</code></dd></div>
+        </dl>
+        <p>A large library can take a long time. Keep NekoBooru running until it is done.</p>
+        <div class="settings-inline">
+          <button type="button" class="btn" @click="performMigration">Copy and switch</button>
+          <button type="button" class="btn btn-secondary" @click="cancelMigration">Cancel</button>
+        </div>
+      </div>
+      <p v-if="migrationStatus.show && migrationStatus.files_copied !== undefined" class="settings-note">
+        Copied {{ migrationStatus.directories_copied }} folders and {{ migrationStatus.files_copied }} single files.
+      </p>
 
-  <label class="field-row cors-field">
-    <span class="label-with-help">
-      Allowed browser origins
-      <button type="button" class="info-icon" :data-tooltip="serverHelp.cors" :aria-label="serverHelp.cors">?</button>
-    </span>
-    <textarea v-model="serverSettings.cors_origins" rows="3" spellcheck="false"></textarea>
-  </label>
+      <SettingsSaveRow
+        v-if="!migrationPrompt.show"
+        label="Change folder"
+        :busy="saving"
+        :dirty="dataDirDirty"
+        :disabled="!dataDir.trim() || !dataDirDirty"
+        @save="saveSettings"
+      >
+        <button v-if="dataDirDirty" type="button" class="btn btn-secondary" @click="resetForm">Undo</button>
+      </SettingsSaveRow>
+    </SettingItem>
+  </SettingsSection>
 
-  <p v-if="serverStatus.show" class="cookies-status" :class="serverStatus.success ? 'success' : 'error'">
-    <strong>{{ serverStatus.message }}</strong>
-  </p>
-
-  <div class="form-actions">
-    <button class="btn" @click="saveServerSettings" :disabled="savingServer">
-      {{ savingServer ? 'Saving...' : 'Save Server Settings' }}
-    </button>
-    <span class="status-note">
-      Packaged URL: http://{{ currentSettings.host || '127.0.0.1' }}:{{ currentSettings.port || 8772 }} ·
-      Dev/CORS port: http://127.0.0.1:{{ currentSettings.frontend_port || 5173 }}
-    </span>
-  </div>
+  <SettingsSection id="network">
+    <SettingItem id="host" kind="field">
+      <template #default="{ control }">
+        <input v-bind="control" v-model="serverSettings.host" type="text" placeholder="127.0.0.1" spellcheck="false" />
+      </template>
+      <template v-if="openToNetwork" #after>
+        <p class="settings-warning">
+          Other devices on your network can open the login page with this value. Use it only on a network you trust.
+        </p>
+      </template>
+    </SettingItem>
+    <SettingItem id="port" kind="field" v-slot="{ control }">
+      <input v-bind="control" v-model.number="serverSettings.port" type="number" min="1" max="65535" />
+    </SettingItem>
+    <SettingItem id="cors" kind="group" v-slot="{ control }">
+      <textarea v-bind="control" v-model="serverSettings.cors_origins" rows="3" spellcheck="false"></textarea>
+    </SettingItem>
+    <SettingItem id="dev-port" kind="field" v-slot="{ control }">
+      <input v-bind="control" v-model.number="serverSettings.frontend_port" type="number" min="1" max="65535" />
+    </SettingItem>
+    <SettingsSaveRow
+      label="Save network address"
+      :busy="savingServer"
+      :dirty="serverDirty"
+      :status="serverStatus"
+      @save="saveServerSettings"
+    />
+    <p class="settings-note network-now">Address in use now: http://{{ currentSettings.host || '127.0.0.1' }}:{{ currentSettings.port || 8772 }}</p>
+  </SettingsSection>
 </template>
 
 <script setup>
+import SettingItem from './SettingItem.vue'
+import SettingsSaveRow from './SettingsSaveRow.vue'
+import SettingsSection from './SettingsSection.vue'
+
 const props = defineProps({
   // The object returned by useSettingsServer().
   server: {
@@ -61,22 +79,26 @@ const props = defineProps({
 
 const {
   currentSettings,
+  dataDir,
+  dataDirDirty,
+  saving,
+  migrationPrompt,
+  migrationStatus,
+  saveSettings,
+  performMigration,
+  cancelMigration,
+  resetForm,
   serverSettings,
+  serverDirty,
+  openToNetwork,
   savingServer,
   serverStatus,
-  serverHelp,
   saveServerSettings,
 } = props.server
 </script>
-<style scoped>
-.cors-field {
-  margin-top: 0.75rem;
-}
 
-.cors-field textarea {
-  min-height: 76px;
-  resize: vertical;
-  font-family: 'Courier New', monospace;
-  font-size: 0.84rem;
+<style scoped>
+.network-now {
+  margin-top: 0.75rem;
 }
 </style>

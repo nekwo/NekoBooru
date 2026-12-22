@@ -1,0 +1,82 @@
+<template>
+  <SettingsSection id="about">
+    <SettingItem id="about-status" kind="group">
+      <dl class="settings-facts">
+        <div>
+          <dt>NekoBooru</dt>
+          <dd>{{ runtimeStatus.app?.version || 'unknown version' }}, {{ runtimeStatus.app?.packaged ? 'installed app' : 'run from source code' }}</dd>
+        </div>
+        <div>
+          <dt>Video tools</dt>
+          <dd>{{ runtimeToolSummary }} (ffmpeg, ffprobe, yt-dlp)</dd>
+        </div>
+        <div>
+          <dt>AI software</dt>
+          <dd>
+            <span class="settings-state" :class="runtimeStatus.ai?.runtimeInstalled ? 'is-ok' : 'is-missing'">
+              {{ runtimeStatus.ai?.runtimeInstalled ? 'Installed' : 'Not installed' }}
+            </span>
+            {{ runtimeAiSummary }}
+          </dd>
+        </div>
+        <div>
+          <dt>Extension helper</dt>
+          <dd>
+            <span class="settings-state" :class="runtimeStatus.nativeHost?.installed ? 'is-ok' : 'is-missing'">
+              {{ runtimeStatus.nativeHost?.installed ? 'Set up' : 'Not set up' }}
+            </span>
+            Lets the extension in Chrome or Brave start NekoBooru
+          </dd>
+        </div>
+      </dl>
+      <button type="button" class="btn btn-secondary btn-sm" @click="loadRuntimeStatus">Check again</button>
+    </SettingItem>
+
+    <SettingItem id="about-folders" kind="group">
+      <dl class="settings-facts">
+        <div v-for="[name, path] in folders" :key="name">
+          <dt>{{ name }}</dt>
+          <dd><code>{{ path || 'unknown' }}</code></dd>
+        </div>
+      </dl>
+    </SettingItem>
+  </SettingsSection>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import SettingItem from './SettingItem.vue'
+import SettingsSection from './SettingsSection.vue'
+
+const props = defineProps({
+  // The object returned by useSettingsRuntime().
+  runtime: {
+    type: Object,
+    required: true,
+  },
+  // The object returned by useSettingsServer().
+  server: {
+    type: Object,
+    required: true,
+  },
+})
+
+const { runtimeStatus, runtimeAiSummary, runtimeToolSummary, loadRuntimeStatus } = props.runtime
+const { currentSettings } = props.server
+
+const folders = computed(() => {
+  const paths = runtimeStatus.value.paths || {}
+  return [
+    ['Data', paths.dataDir],
+    ['Database', currentSettings.value.database_path],
+    ['Posts', currentSettings.value.posts_dir],
+    ['Thumbnails', currentSettings.value.thumbs_dir],
+    ['Uploads', currentSettings.value.uploads_dir],
+    ['Settings', paths.configDir],
+    ['AI models', paths.modelsDir],
+    ['AI software', paths.aiVenv],
+    ['Logs', paths.logsDir],
+    ['Program', runtimeStatus.value.app?.appDir],
+  ]
+})
+</script>

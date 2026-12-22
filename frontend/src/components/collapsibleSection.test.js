@@ -13,7 +13,7 @@ describe('CollapsibleSection', () => {
 
     const toggle = wrapper.get('.section-toggle')
     expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('h2').text()).toBe('Auto Tagging')
+    expect(wrapper.get('h3').text()).toBe('Auto Tagging')
     // v-show, not v-if: polling timers and form state inside a section must survive collapsing.
     const body = wrapper.get('.section-body')
     expect(wrapper.find('.probe').exists()).toBe(true)

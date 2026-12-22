@@ -2,6 +2,7 @@
 // update checks, and restarting the packaged app.
 import { computed, onUnmounted, ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 
 export function useSettingsRuntime({ autoTag }) {
   const { refreshAutoTagStatus } = autoTag
@@ -16,6 +17,7 @@ export function useSettingsRuntime({ autoTag }) {
     autoDownload: false,
     includePrereleases: false,
   })
+  const { dirty: updateDirty, markSaved: markUpdateSaved } = useSavedCopy(() => updateSettings.value)
   const updateBusy = ref(false)
   const updateMessage = ref({
     show: false,
@@ -45,7 +47,7 @@ export function useSettingsRuntime({ autoTag }) {
     const ai = runtimeStatus.value.ai || {}
     if (ai.runtimeInstalled) return ai.profile || 'installed'
     const receiptError = ai.receipt?.error
-    return receiptError ? `receipt error: ${receiptError}` : 'Install from Auto Tagging setup'
+    return receiptError ? `receipt error: ${receiptError}` : 'Set up under AI tagging'
   })
 
   const runtimeToolSummary = computed(() => {
@@ -74,7 +76,7 @@ export function useSettingsRuntime({ autoTag }) {
       cpu: 'nekobooru --install-ai --profile cpu',
       'gpu-cu128': 'nekobooru --install-ai --profile gpu-cu128',
       'gpu-cu126-legacy': 'nekobooru --install-ai --profile gpu-cu126-legacy',
-      remote: 'Configure remote/server AI worker below; no local CUDA wheels are installed.',
+      remote: 'Nothing to install. Set the worker address under “Where AI runs”.',
       auto: 'nekobooru --install-ai --profile auto',
     }[selectedAiRuntimeProfile.value] || 'nekobooru --install-ai --profile auto')
   )
@@ -249,6 +251,7 @@ export function useSettingsRuntime({ autoTag }) {
       autoDownload: raw.autoDownload === true,
       includePrereleases: raw.includePrereleases === true,
     }
+    markUpdateSaved()
   }
 
   async function loadUpdateStatus(auto = false) {
@@ -339,6 +342,7 @@ export function useSettingsRuntime({ autoTag }) {
     runtimeStatus,
     updateStatus,
     updateSettings,
+    updateDirty,
     updateBusy,
     updateMessage,
     aiRuntimeProfiles,

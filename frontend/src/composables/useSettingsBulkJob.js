@@ -13,15 +13,7 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
   const showPreviewModal = ref(false)
   const previewSuggestions = ref([])
   const previewLoading = ref(false)
-  const bulkActionHelp = {
-    save: 'Save the default model choices, thresholds, compute setting, and safety options used by imports, per-post AI Tag, and bulk jobs.',
-    estimate: 'Count how many posts match the selected target mode before starting a bulk job. This does not run any models.',
-    preview: 'Run the saved enabled default models and save suggestions only. Existing tags and safety ratings are not changed until you click Apply Preview.',
-    viewPreview: 'Open saved suggestions from the completed Preview Job so you can inspect tags, errors, and safety before applying them.',
-    applyJob: 'Run the saved enabled default models and write tags/safety directly as each post finishes. This skips the review step.',
-    applyPreview: 'Apply only the saved suggestions from a completed Preview Job. Disabled until a preview finishes successfully.',
-    cancel: 'Request the current bulk job to stop. The current model call may finish first, then the job moves to cancelled.',
-  }
+  const bulkStatus = ref(null)
   let autoTagPollTimer = null
 
   const autoTagJobRunning = computed(() =>
@@ -43,37 +35,36 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
 
   const bulkPipelineSummary = computed(() => {
     if (autoTagMode.value === 'everything') {
-      return 'Runs every post through every model that is installed and downloaded here, whether or not it is checked above, '
-        + 'applies safety ratings, adds tags from near-duplicate posts, and saves the analysis. Existing tags are kept and '
-        + 'never duplicated. Click Estimate to see which models will run. On a CPU-only install, Qwen, OCR and Whisper make '
-        + 'this much slower.'
+      return 'Runs every downloaded model on every post, ticked or not. It also sets safety ratings, copies tags from '
+        + 'near-identical posts and saves the descriptions. Existing tags are kept. Count posts first to see which '
+        + 'models will run. Without a graphics card this can take very long.'
     }
     const names = enabledModels.value.map((model) => model.name)
-    const modelText = names.length
-      ? names.join(', ')
-      : 'No models enabled. Save defaults in Model Registry first.'
-    const target = {
-      lightly_tagged: 'lightly tagged posts',
-      untagged: 'untagged posts',
-      videos: 'video posts',
-      images: 'image posts',
-      all: 'the whole library',
-    }[autoTagMode.value] || 'selected posts'
-    return `Bulk jobs process ${target} using saved enabled defaults only: ${modelText}. Downloaded but unchecked models are skipped.`
+    if (!names.length) {
+      return isAdmin.value
+        ? 'No models are ticked under Models yet, so there is nothing to run.'
+        : 'An admin has not chosen any models yet, so there is nothing to run.'
+    }
+    return `Runs ${names.join(', ')}.`
   })
 
   async function estimateAutoTags() {
+    bulkStatus.value = null
     try {
       autoTagEstimate.value = await api.estimateAutoTagJob(autoTagMode.value)
     } catch (e) {
-      alert('Failed to estimate auto tag job: ' + e.message)
+      bulkStatus.value = { show: true, success: false, message: 'Could not count the posts: ' + e.message }
     }
   }
 
   async function startAutoTagJob(dryRun) {
+    bulkStatus.value = null
     try {
       // Anyone can tag their own library; only admins can change what it is tagged with.
-      if (isAdmin.value) await saveAutoTagSettings()
+      if (isAdmin.value && !(await saveAutoTagSettings())) {
+        bulkStatus.value = { show: true, success: false, message: 'Not started, because the AI settings could not be saved.' }
+        return
+      }
       previewSuggestions.value = []
       showPreviewModal.value = false
       autoTagJob.value = await api.createAutoTagJob({
@@ -83,7 +74,7 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
       })
       startAutoTagPolling()
     } catch (e) {
-      alert('Failed to start auto tag job: ' + e.message)
+      bulkStatus.value = { show: true, success: false, message: 'Could not start the job: ' + e.message }
     }
   }
 
@@ -108,7 +99,7 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
     try {
       autoTagJob.value = await api.cancelAutoTagJob(autoTagJob.value.id)
     } catch (e) {
-      alert('Failed to cancel auto tag job: ' + e.message)
+      bulkStatus.value = { show: true, success: false, message: 'Could not cancel the job: ' + e.message }
     }
   }
 
@@ -124,18 +115,16 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
         limit: 100,
       })
     } catch (e) {
-      alert('Failed to load preview suggestions: ' + e.message)
+      bulkStatus.value = { show: true, success: false, message: 'Could not load the suggestions: ' + e.message }
     } finally {
       previewLoading.value = false
     }
   }
 
   async function applyPreviewedJob() {
-    if (!autoTagJob.value?.id || !canApplyPreview.value) {
-      alert('Run Preview Job first, wait for it to complete, then use View Preview or Apply Preview.')
-      return
-    }
+    if (!autoTagJob.value?.id || !canApplyPreview.value) return
 
+    bulkStatus.value = null
     try {
       const suggestions = previewSuggestions.value.length
         ? previewSuggestions.value
@@ -145,18 +134,18 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
       )
 
       if (!applicableSuggestions.length) {
-        alert('This preview job has no successful suggestions to apply. Open View Preview to inspect skipped posts or errors.')
+        bulkStatus.value = { show: true, success: false, message: 'There is nothing to apply. Review the suggestions to see skipped posts and errors.' }
         return
       }
 
       const result = await api.applyAutoTagJob(autoTagJob.value.id)
-      alert(`Applied ${result.applied} suggestion${result.applied === 1 ? '' : 's'}`)
+      bulkStatus.value = { show: true, success: true, message: `Applied ${result.applied} suggestion${result.applied === 1 ? '' : 's'}.` }
       autoTagJob.value = await api.getAutoTagJob(autoTagJob.value.id)
       if (showPreviewModal.value) {
         await viewPreviewedJob()
       }
     } catch (e) {
-      alert('Failed to apply previewed job: ' + e.message)
+      bulkStatus.value = { show: true, success: false, message: 'Could not apply the suggestions: ' + e.message }
     }
   }
   onUnmounted(() => {
@@ -170,7 +159,7 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
     showPreviewModal,
     previewSuggestions,
     previewLoading,
-    bulkActionHelp,
+    bulkStatus,
     autoTagJobRunning,
     canViewPreview,
     canApplyPreview,

@@ -1,71 +1,82 @@
 <template>
-  <p class="section-description">
-    Your library is private by default. Share it read-only with specific
-    other accounts on this instance, or generate a token for the browser
-    extension to use.
-  </p>
+  <SettingsSection id="sharing">
+    <SettingItem id="signed-in" kind="group">
+      <p class="account-line">
+        <strong>{{ authStore.user?.username }}</strong>
+        ({{ authStore.isAdmin ? 'admin' : 'regular account' }})
+        <router-link v-if="authStore.isAdmin" to="/admin/users">Manage users</router-link>
+      </p>
+    </SettingItem>
 
-  <div class="form-group">
-    <label>Share my library with</label>
-    <p v-if="!directoryUsernames.length" class="help-text">
-      No other accounts exist yet - ask an admin to create one first.
-    </p>
-    <div v-else class="share-checklist">
-      <label v-for="name in directoryUsernames" :key="name" class="share-checklist-item">
-        <input type="checkbox" :value="name" v-model="shareSelection" />
-        {{ name }}
-      </label>
-    </div>
-    <div class="form-actions" v-if="directoryUsernames.length">
-      <button class="btn btn-secondary btn-small" @click="saveShares" :disabled="sharesSaving">
-        {{ sharesSaving ? 'Saving...' : 'Save sharing' }}
-      </button>
-    </div>
-    <p v-if="sharesMessage" class="status-note model-ok">{{ sharesMessage }}</p>
-  </div>
+    <SettingItem id="share-library" kind="group">
+      <p v-if="!directoryUsernames.length" class="settings-note">
+        There are no other accounts yet. {{ authStore.isAdmin ? 'Add one on the Users page.' : 'Ask an admin to add one.' }}
+      </p>
+      <template v-else>
+        <div class="share-list">
+          <label v-for="name in directoryUsernames" :key="name">
+            <input type="checkbox" :value="name" v-model="shareSelection" />
+            {{ name }}
+          </label>
+        </div>
+        <SettingsSaveRow
+          label="Save sharing"
+          :busy="sharesSaving"
+          :dirty="sharesDirty"
+          :status="sharesStatus"
+          @save="saveShares"
+        />
+      </template>
+    </SettingItem>
 
-  <div class="form-group" v-if="sharedWithMe.length">
-    <label>Shared with me</label>
-    <p class="help-text">{{ sharedWithMe.join(', ') }}</p>
-  </div>
+    <SettingItem v-if="sharedWithMe.length" id="shared-with-me" kind="group">
+      <p class="account-line">{{ sharedWithMe.join(', ') }}</p>
+    </SettingItem>
+  </SettingsSection>
 
-  <div class="form-group">
-    <label>API Tokens</label>
-    <p class="help-text">
-      Used by the browser extension (and other non-browser clients) to authenticate as you.
-    </p>
-    <table v-if="apiTokens.length" class="users-table">
-      <thead>
-        <tr><th>Label</th><th>Created</th><th>Last used</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="token in apiTokens" :key="token.id">
-          <td>{{ token.label }}</td>
-          <td>{{ formatDate(token.createdAt) }}</td>
-          <td>{{ token.lastUsedAt ? formatDate(token.lastUsedAt) : 'Never' }}</td>
-          <td><button class="btn btn-danger btn-sm" @click="revokeToken(token.id)">Revoke</button></td>
-        </tr>
-      </tbody>
-    </table>
-    <div class="path-input-group">
-      <input v-model="newTokenLabel" type="text" placeholder="Token label (e.g. Browser Extension)" class="path-input" />
-      <button class="btn btn-secondary" @click="createToken" :disabled="tokenCreating">
-        {{ tokenCreating ? 'Generating...' : 'Generate token' }}
-      </button>
-    </div>
-    <div v-if="newRawToken" class="migration-prompt">
-      <div class="alert alert-warning">
-        <strong>Copy this token now</strong> - it won't be shown again.
-        <p class="path-input-group">
-          <input :value="newRawToken" readonly class="path-input" onclick="this.select()" />
-          <button class="btn btn-secondary" @click="newRawToken = ''">Done</button>
-        </p>
+  <SettingsSection id="api-tokens">
+    <SettingItem id="api-tokens" kind="group" :status="tokenStatus" v-slot="{ control }">
+      <div v-if="newRawToken" class="settings-callout">
+        <label for="new-api-token"><strong>Copy this token now.</strong> It is not shown again.</label>
+        <div class="settings-inline">
+          <input id="new-api-token" :value="newRawToken" readonly @focus="$event.target.select()" />
+          <button type="button" class="btn btn-secondary" @click="newRawToken = ''">I copied it</button>
+        </div>
       </div>
-    </div>
-  </div>
+      <ul v-if="apiTokens.length" class="token-list">
+        <li v-for="token in apiTokens" :key="token.id">
+          <span>
+            <strong>{{ token.label }}</strong>
+            <small>
+              Created {{ formatDate(token.createdAt) }},
+              {{ token.lastUsedAt ? `last used ${formatDate(token.lastUsedAt)}` : 'never used' }}
+            </small>
+          </span>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            :aria-label="`Revoke ${token.label}`"
+            @click="revokeToken(token)"
+          >Revoke</button>
+        </li>
+      </ul>
+      <label class="settings-sublabel" :for="control.id">Name for a new token</label>
+      <div class="settings-inline">
+        <input v-bind="control" v-model="newTokenLabel" type="text" placeholder="Browser extension" @keydown.enter.prevent="createToken" />
+        <button type="button" class="btn btn-secondary" :disabled="tokenCreating || !newTokenLabel.trim()" @click="createToken">
+          {{ tokenCreating ? 'Creating...' : 'Create token' }}
+        </button>
+      </div>
+    </SettingItem>
+  </SettingsSection>
 </template>
 
 <script setup>
+import SettingItem from './SettingItem.vue'
+import SettingsSaveRow from './SettingsSaveRow.vue'
+import SettingsSection from './SettingsSection.vue'
+import { useAuthStore } from '../../stores/auth'
+
 const props = defineProps({
   // The object returned by useSettingsAccount().
   account: {
@@ -74,12 +85,16 @@ const props = defineProps({
   },
 })
 
+const authStore = useAuthStore()
+
 const {
   directoryUsernames,
   shareSelection,
   sharedWithMe,
   sharesSaving,
-  sharesMessage,
+  sharesDirty,
+  sharesStatus,
+  tokenStatus,
   apiTokens,
   newTokenLabel,
   newRawToken,
@@ -90,42 +105,50 @@ const {
   formatDate,
 } = props.account
 </script>
+
 <style scoped>
-.alert {
-  padding: 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid;
+.account-line {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
-.btn-small {
-  padding: 0.4rem 0.65rem;
-  font-size: 0.8rem;
+.account-line a {
+  margin-left: 0.5rem;
 }
 
-.share-checklist {
+.share-list {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0.5rem 0;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
 }
 
-.share-checklist-item {
+.share-list label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 400;
+  min-height: 2rem;
 }
 
-.users-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 0.75rem 0;
+.token-list {
+  margin-bottom: 1rem;
+  list-style: none;
 }
 
-.users-table th,
-.users-table td {
-  text-align: left;
-  padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid var(--border);
+.token-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.token-list strong,
+.token-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.token-list small {
+  color: var(--text-secondary);
 }
 </style>

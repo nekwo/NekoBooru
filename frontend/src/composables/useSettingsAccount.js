@@ -1,13 +1,17 @@
 // Account & Sharing: who this library is shared with, and API tokens.
 import { ref } from 'vue'
 import api from '../api/client'
+import { useSavedCopy } from './useSavedCopy'
 
 export function useSettingsAccount() {
   const directoryUsernames = ref([])
   const shareSelection = ref([])
   const sharedWithMe = ref([])
   const sharesSaving = ref(false)
-  const sharesMessage = ref('')
+  // Ticking and unticking reorders the list, so compare it sorted.
+  const { dirty: sharesDirty, markSaved: markSharesSaved } = useSavedCopy(() => [...shareSelection.value].sort())
+  const sharesStatus = ref(null)
+  const tokenStatus = ref(null)
   const apiTokens = ref([])
   const newTokenLabel = ref('')
   const newRawToken = ref('')
@@ -23,6 +27,7 @@ export function useSettingsAccount() {
       ])
       directoryUsernames.value = directory
       shareSelection.value = shares.sharedByMe || []
+      markSharesSaved()
       sharedWithMe.value = me.sharedWithMe || []
       apiTokens.value = tokens
     } catch (err) {
@@ -33,12 +38,13 @@ export function useSettingsAccount() {
 
   async function saveShares() {
     sharesSaving.value = true
-    sharesMessage.value = ''
+    sharesStatus.value = null
     try {
       await api.setShares(shareSelection.value)
-      sharesMessage.value = 'Sharing updated.'
+      markSharesSaved()
+      sharesStatus.value = { show: true, success: true, message: 'Sharing saved.' }
     } catch (err) {
-      sharesMessage.value = err.message || 'Failed to update sharing'
+      sharesStatus.value = failed('Could not save sharing', err)
     } finally {
       sharesSaving.value = false
     }
@@ -47,25 +53,32 @@ export function useSettingsAccount() {
   async function createToken() {
     if (!newTokenLabel.value.trim()) return
     tokenCreating.value = true
+    tokenStatus.value = null
     try {
       const created = await api.createApiToken(newTokenLabel.value.trim())
       newRawToken.value = created.token
       newTokenLabel.value = ''
       apiTokens.value = await api.getApiTokens()
     } catch (err) {
-      sharesMessage.value = err.message || 'Failed to create token'
+      tokenStatus.value = failed('Could not create the token', err)
     } finally {
       tokenCreating.value = false
     }
   }
 
-  async function revokeToken(id) {
+  async function revokeToken(token) {
+    tokenStatus.value = null
     try {
-      await api.deleteApiToken(id)
+      await api.deleteApiToken(token.id)
       apiTokens.value = await api.getApiTokens()
+      tokenStatus.value = { show: true, success: true, message: `"${token.label}" revoked.` }
     } catch (err) {
-      sharesMessage.value = err.message || 'Failed to revoke token'
+      tokenStatus.value = failed('Could not revoke the token', err)
     }
+  }
+
+  function failed(what, err) {
+    return { show: true, success: false, message: `${what}: ${err.message || 'request failed'}` }
   }
 
   function formatDate(value) {
@@ -77,7 +90,9 @@ export function useSettingsAccount() {
     shareSelection,
     sharedWithMe,
     sharesSaving,
-    sharesMessage,
+    sharesDirty,
+    sharesStatus,
+    tokenStatus,
     apiTokens,
     newTokenLabel,
     newRawToken,

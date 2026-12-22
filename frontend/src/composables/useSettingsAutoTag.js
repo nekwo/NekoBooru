@@ -8,11 +8,18 @@ export function useSettingsAutoTag() {
   const autoTagSettings = ref({})
   const autoTagStatus = ref({})
   const savingAutoTags = ref(false)
-  const semanticPromptStatus = ref({
-    show: false,
-    success: true,
-    message: '',
-  })
+  // What the server holds. The page edits autoTagSettings; the two differ until
+  // a save. Empty until the first load, and then nothing may be saved: the
+  // server fills missing options with defaults and would lose the real ones.
+  const savedAutoTagSettings = ref({})
+  const autoTagDirty = computed(() =>
+    JSON.stringify(autoTagSettings.value) !== JSON.stringify(savedAutoTagSettings.value)
+  )
+  const autoTagSaveStatus = ref(null)
+  // Feedback for the switches that save at once, by setting key.
+  const switchStatus = ref({})
+  const workerStatus = ref(null)
+  const promptStatus = ref(null)
   const defaultSemanticPrompt = [
     'Return compact JSON with keys: tags, safety, rationale, safety_reason, confidence.',
     'Use snake_case tags only.',
@@ -55,21 +62,6 @@ export function useSettingsAutoTag() {
     success: false,
     message: '',
   })
-  const thresholdHelp = {
-    general: 'Minimum confidence for general booru tags. Lower values add more tags but more noise; raise it if posts are getting vague or wrong tags. Typical range: 0.30-0.45.',
-    character: 'Minimum confidence for character, copyright, and source tags. Lower it if known characters are missed; raise it if false character names appear. Typical range: 0.40-0.60.',
-    unsafe: 'Explicit-rating confidence required before auto-tagging can promote a post to unsafe. Questionable/sensitive evidence can only promote to sketchy when it is very strong. Raise this to avoid false unsafe ratings.',
-    sketchy: 'Confidence required before auto-tagging can promote a post to sketchy. The backend enforces a conservative floor so weak questionable/sensitive evidence does not relabel ordinary posts.',
-    maxTags: 'Maximum number of tags kept from model output. Increase for richer search coverage; decrease if posts become cluttered. This limit applies before manual review.',
-    videoFrames: 'Number of sampled video frames for WD, Camie, CL, PixAI, and OCR frame-tag merging. 2 frames sample about 33% and 66%; 3 samples 25/50/75%; 4 samples 20/40/60/80%.',
-    qwenVideoFrames: 'Maximum frames Qwen can inspect when 2 FPS video sampling is enabled. Off means Qwen sees one middle frame. On means Qwen samples every 0.5 seconds until this cap, then reasons over one contact sheet.',
-    lightCutoff: 'Posts with this many tags or fewer count as lightly tagged for bulk jobs. Increase to retag sparse libraries; decrease to only target nearly empty posts.',
-    inheritSimilar: 'When enabled, the auto-tagger copies tags from posts already in your library that are near-identical to the image being tagged (same image re-compressed, cropped, or resized). Works best for duplicate/variant detection — it does not match different-pose drawings of the same character.',
-    similarDistance: 'Maximum perceptual-hash Hamming distance (0–64) for a library post to count as a match. 0 = pixel-perfect duplicates only; 8 = near-duplicates including mild re-encodes and crops. Raise it if variants are missed; lower it to avoid false matches.',
-    similarMinTags: 'A matching library post must have at least this many tags to contribute to inheritance. Keeps untagged or barely-tagged posts out of the inheritance pool.',
-  }
-  const torchDeviceHelp = 'Auto uses CUDA/GPU when the installed torch build can see it, otherwise CPU. GPU only forces CUDA and reports an error if this venv has CPU-only torch. CPU only is slower but useful when you need VRAM free.'
-
   const aiRuntimeMissing = computed(() => {
     // When offloading to a remote worker, the runtime lives on the worker, not here.
     if (autoTagSettings.value.remoteEnabled) return false
@@ -81,16 +73,16 @@ export function useSettingsAutoTag() {
 
   const remoteWorkerSummary = computed(() => {
     const remote = autoTagStatus.value.remote || {}
-    if (!autoTagSettings.value.remoteEnabled) return 'Local inference'
-    if (!remote.url) return 'Enter the worker URL'
+    if (!autoTagSettings.value.remoteEnabled) return 'Runs on this server'
+    if (!remote.url) return 'No address saved yet'
     if (remote.reachable) {
       const torch = remote.worker?.torch || {}
       const where = torch.cudaAvailable
         ? `GPU: ${torch.devices?.[0]?.name || 'CUDA'}`
         : (torch.available ? 'worker on CPU' : 'worker has no torch')
-      return `Connected · ${where}`
+      return `Connected (${where})`
     }
-    return remote.error ? `Unreachable (${remote.error})` : 'Not connected — Test connection'
+    return remote.error ? `Unreachable (${remote.error})` : 'Not tested yet'
   })
 
   const effectiveTorch = computed(() => {
@@ -111,36 +103,98 @@ export function useSettingsAutoTag() {
 
   const torchSummary = computed(() => {
     const torch = effectiveTorch.value
-    if (!torch.available) return 'Torch missing'
-    if (!torch.cudaAvailable) return 'CPU only'
+    if (!torch.available) return 'Not available, torch is missing'
+    if (!torch.cudaAvailable) return 'Processor (CPU)'
     const first = torch.devices?.[0]
-    return first ? `GPU: ${first.name}` : 'CUDA ready'
+    return first ? first.name : 'Graphics card (CUDA)'
   })
 
   const torchDeviceDetail = computed(() => {
     const torch = effectiveTorch.value
     const qwen = autoTagStatus.value.qwenDevice || {}
     if (!torch.available) return 'Install torch before using Qwen, OCR, or Whisper.'
-    if (!torch.cudaAvailable) return 'CUDA is not available to the active AI runtime. Qwen will load on CPU unless you install a CUDA torch wheel or connect a GPU worker.'
+    if (!torch.cudaAvailable) return 'The installed AI software cannot use a graphics card. Models run on the processor, which is slow for Qwen.'
     const devices = (torch.devices || [])
-      .map((device) => `${device.name} ${device.totalMemoryGb} GB VRAM`)
+      .map((device) => `${device.name} with ${device.totalMemoryGb} GB of graphics memory`)
       .join(', ')
     const loaded = qwen.loaded ? `Qwen loaded via ${qwen.device || 'device map'}.` : 'Qwen is not loaded.'
     return `${devices || 'CUDA device detected'}. ${loaded}`
   })
 
+  const settingsLoaded = () => Object.keys(savedAutoTagSettings.value).length > 0
+  const NOT_LOADED = 'The AI settings have not loaded. Reload the page and try again.'
+
+  // The settings as the server sent them, with the defaults the page relies on.
+  function adoptAutoTagSettings(result) {
+    const settings = {
+      ...result,
+      wdEnabled: result.wdEnabled !== false,
+      torchDevice: result.torchDevice || 'auto',
+      semanticPrompt: result.semanticPrompt || defaultSemanticPrompt,
+      semanticPromptEnabled: result.semanticPromptEnabled !== false,
+      semanticSearchEnabled: result.semanticSearchEnabled === true,
+      saveSemanticAnalysis: result.saveSemanticAnalysis === true,
+      semanticModelId: result.semanticModelId || 'qwen',
+      qwenVideoUseFps: result.qwenVideoUseFps === true,
+      qwenVideoMaxFrames: Number(result.qwenVideoMaxFrames || 20),
+    }
+    autoTagSettings.value = { ...settings }
+    savedAutoTagSettings.value = settings
+  }
+
+  // Saves everything edited on the page. Returns whether it worked.
   async function saveAutoTagSettings() {
+    if (!settingsLoaded()) {
+      autoTagSaveStatus.value = { show: true, success: false, message: NOT_LOADED }
+      return false
+    }
     savingAutoTags.value = true
+    autoTagSaveStatus.value = null
     try {
       autoTagSettings.value.semanticPrompt = (autoTagSettings.value.semanticPrompt || defaultSemanticPrompt).trim()
-      autoTagSettings.value.semanticPromptEnabled = autoTagSettings.value.semanticPromptEnabled !== false
-      autoTagSettings.value.semanticSearchEnabled = autoTagSettings.value.semanticSearchEnabled === true
-      autoTagSettings.value.saveSemanticAnalysis = autoTagSettings.value.saveSemanticAnalysis === true
-      autoTagSettings.value.semanticModelId = autoTagSettings.value.semanticModelId || 'qwen'
-      autoTagSettings.value = await api.updateAutoTagSettings(autoTagSettings.value)
+      adoptAutoTagSettings(await api.updateAutoTagSettings(autoTagSettings.value))
+      promptStatus.value = null
+      autoTagSaveStatus.value = { show: true, success: true, message: 'AI settings saved.' }
       autoTagStatus.value = await api.getAutoTagStatus()
+      return true
     } catch (e) {
-      alert('Failed to save auto tag settings: ' + e.message)
+      autoTagSaveStatus.value = { show: true, success: false, message: 'Could not save the AI settings: ' + e.message }
+      return false
+    } finally {
+      savingAutoTags.value = false
+    }
+  }
+
+  function discardAutoTagChanges() {
+    autoTagSettings.value = { ...savedAutoTagSettings.value }
+    autoTagSaveStatus.value = null
+    promptStatus.value = null
+  }
+
+  // Saves one switch at once and leaves other unsaved edits as they are.
+  async function saveAutoTagSwitch(key) {
+    const wanted = autoTagSettings.value[key] === true
+    const report = (success, message) => {
+      switchStatus.value = { ...switchStatus.value, [key]: { show: true, success, message } }
+    }
+    if (!settingsLoaded()) {
+      autoTagSettings.value[key] = !wanted
+      report(false, NOT_LOADED)
+      return false
+    }
+    savingAutoTags.value = true
+    try {
+      const result = await api.updateAutoTagSettings({ ...savedAutoTagSettings.value, [key]: wanted })
+      const value = result[key] === true
+      savedAutoTagSettings.value = { ...savedAutoTagSettings.value, [key]: value }
+      autoTagSettings.value = { ...autoTagSettings.value, [key]: value }
+      report(true, value ? 'Saved. Now on.' : 'Saved. Now off.')
+      autoTagStatus.value = await api.getAutoTagStatus()
+      return true
+    } catch (e) {
+      autoTagSettings.value[key] = savedAutoTagSettings.value[key] === true
+      report(false, 'Could not save: ' + e.message)
+      return false
     } finally {
       savingAutoTags.value = false
     }
@@ -148,38 +202,7 @@ export function useSettingsAutoTag() {
 
   function resetSemanticPrompt() {
     autoTagSettings.value.semanticPrompt = defaultSemanticPrompt
-    semanticPromptStatus.value = {
-      show: true,
-      success: true,
-      message: 'Default prompt restored. Click Save Prompt to persist it.',
-    }
-  }
-
-  async function saveSemanticPrompt() {
-    savingAutoTags.value = true
-    semanticPromptStatus.value.show = false
-    try {
-      autoTagSettings.value.semanticPrompt = (autoTagSettings.value.semanticPrompt || defaultSemanticPrompt).trim()
-      autoTagSettings.value.semanticPromptEnabled = autoTagSettings.value.semanticPromptEnabled !== false
-      autoTagSettings.value.semanticSearchEnabled = autoTagSettings.value.semanticSearchEnabled === true
-      autoTagSettings.value.saveSemanticAnalysis = autoTagSettings.value.saveSemanticAnalysis === true
-      autoTagSettings.value.semanticModelId = autoTagSettings.value.semanticModelId || 'qwen'
-      autoTagSettings.value = await api.updateAutoTagSettings(autoTagSettings.value)
-      autoTagStatus.value = await api.getAutoTagStatus()
-      semanticPromptStatus.value = {
-        show: true,
-        success: true,
-        message: 'Semantic prompt saved.',
-      }
-    } catch (e) {
-      semanticPromptStatus.value = {
-        show: true,
-        success: false,
-        message: 'Failed to save semantic prompt: ' + e.message,
-      }
-    } finally {
-      savingAutoTags.value = false
-    }
+    promptStatus.value = { show: true, success: true, message: 'Built-in instructions restored. Save AI settings to keep them.' }
   }
 
   async function refreshAutoTagStatus() {
@@ -192,7 +215,7 @@ export function useSettingsAutoTag() {
       modelCatalog.value = modelsResult.models || []
       modelDownloadJob.value = modelsResult.downloadJob
     } catch (e) {
-      alert('Failed to refresh auto tag status: ' + e.message)
+      modelStatusMessage.value = { show: true, success: false, message: 'Could not refresh the AI status: ' + e.message }
     }
   }
 
@@ -292,11 +315,13 @@ export function useSettingsAutoTag() {
   async function saveWorkerToken() {
     if (!workerToken.value.trim()) return
     savingWorkerToken.value = true
+    workerStatus.value = null
     try {
       autoTagStatus.value = await api.saveTaggerWorkerToken(workerToken.value.trim())
       workerToken.value = ''
+      workerStatus.value = { show: true, success: true, message: 'Worker token saved.' }
     } catch (e) {
-      alert('Failed to save worker token: ' + e.message)
+      workerStatus.value = { show: true, success: false, message: 'Could not save the worker token: ' + e.message }
     } finally {
       savingWorkerToken.value = false
     }
@@ -306,8 +331,9 @@ export function useSettingsAutoTag() {
     savingWorkerToken.value = true
     try {
       autoTagStatus.value = await api.deleteTaggerWorkerToken()
+      workerStatus.value = { show: true, success: true, message: 'Worker token removed.' }
     } catch (e) {
-      alert('Failed to remove worker token: ' + e.message)
+      workerStatus.value = { show: true, success: false, message: 'Could not remove the worker token: ' + e.message }
     } finally {
       savingWorkerToken.value = false
     }
@@ -317,18 +343,21 @@ export function useSettingsAutoTag() {
     testingWorker.value = true
     try {
       // Persist URL/enabled first so the backend probes the right worker.
-      await saveAutoTagSettings()
-      await refreshAutoTagStatus()
+      if (await saveAutoTagSettings()) await refreshAutoTagStatus()
     } finally {
       testingWorker.value = false
     }
   }
+
   return {
     autoTagSettings,
     autoTagStatus,
     savingAutoTags,
-    semanticPromptStatus,
-    defaultSemanticPrompt,
+    autoTagDirty,
+    autoTagSaveStatus,
+    switchStatus,
+    workerStatus,
+    promptStatus,
     huggingFaceToken,
     savingToken,
     gelbooruUserId,
@@ -341,17 +370,17 @@ export function useSettingsAutoTag() {
     savingWorkerToken,
     testingWorker,
     modelStatusMessage,
-    thresholdHelp,
-    torchDeviceHelp,
     aiRuntimeMissing,
     remoteWorkerSummary,
     effectiveTorch,
     effectiveOnnxReady,
     torchSummary,
     torchDeviceDetail,
+    adoptAutoTagSettings,
     saveAutoTagSettings,
+    saveAutoTagSwitch,
+    discardAutoTagChanges,
     resetSemanticPrompt,
-    saveSemanticPrompt,
     refreshAutoTagStatus,
     saveHuggingFaceToken,
     deleteHuggingFaceToken,

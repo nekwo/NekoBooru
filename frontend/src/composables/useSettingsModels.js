@@ -206,6 +206,7 @@ export function useSettingsModels({ autoTag, runtime }) {
       return
     }
 
+
     modelDownloadJob.value = optimisticDownloadJob(ids)
     modelStatusMessage.value = {
       show: true,
@@ -509,12 +510,6 @@ export function useSettingsModels({ autoTag, runtime }) {
     return `${formatBytes(state.bytesDownloaded)} / ${formatBytes(state.bytesTotal)}`
   }
 
-  function modelStatusLabel(status) {
-    if (status === 'tagging_ready') return 'Tagging ready'
-    if (status === 'download_only') return 'Download only'
-    return status || 'Unknown'
-  }
-
   onUnmounted(() => {
     if (modelDownloadPollTimer) clearInterval(modelDownloadPollTimer)
   })
@@ -562,6 +557,5 @@ export function useSettingsModels({ autoTag, runtime }) {
     modelProgressPercent,
     modelDownloadStateLabel,
     modelDownloadBytes,
-    modelStatusLabel,
   }
 }
