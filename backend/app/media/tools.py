@@ -10,6 +10,11 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+# The system's own video decoder, as FFmpeg's -hwaccel names it.
+PLATFORM_HWACCEL = {"win32": "d3d11va", "darwin": "videotoolbox"}.get(sys.platform, "vaapi")
+# The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
+PROBE_TIMEOUT_SECONDS = 30
+
 
 def subprocess_options(**kwargs) -> dict:
     """Run media tools without flashing a console window on Windows."""
@@ -17,6 +22,14 @@ def subprocess_options(**kwargs) -> dict:
     if sys.platform == "win32":
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return options
+
+
+def runs_cleanly(cmd: list[str]) -> bool:
+    """Whether a short trial run of FFmpeg works: a card, a driver or a build can each rule one out."""
+    try:
+        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def prefer_unshimmed_media_tools() -> Path | None:

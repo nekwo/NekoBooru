@@ -2,17 +2,12 @@
 from __future__ import annotations
 
 import logging
-import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .tools import media_input, subprocess_options
+from .tools import PLATFORM_HWACCEL, media_input, runs_cleanly
 
 logger = logging.getLogger(__name__)
-
-# The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
-PROBE_TIMEOUT_SECONDS = 30
 
 # libx264 etc. -> (NVENC encoder, the -cq that matches our CPU quality target). The
 # values were measured with VMAF: slightly lower quality at a similar size.
@@ -96,22 +91,17 @@ def _gpu_attempts(job: VideoEncode) -> list[Attempt]:
     # No GPU encoder for this format (VP9) or this card: at least decode on the GPU.
     pixels = "yuv420p10le" if job.ten_bit else "yuv420p"
     attempts.append(Attempt("NVIDIA GPU (decode only)", cuda, [*filters, f"format={pixels}"], job.cpu_codec))
-    platform_api = {"win32": "d3d11va", "darwin": "videotoolbox"}.get(sys.platform, "vaapi")
-    attempts.append(Attempt(f"{platform_api} (decode only)", ["-hwaccel", platform_api], [*job.filters, f"format={pixels}"], job.cpu_codec))
+    attempts.append(Attempt(f"{PLATFORM_HWACCEL} (decode only)", ["-hwaccel", PLATFORM_HWACCEL], [*job.filters, f"format={pixels}"], job.cpu_codec))
     return attempts
 
 
 def _works(job: VideoEncode, attempt: Attempt) -> bool:
     # Encode a few real frames: the card, the driver, the FFmpeg build, and the source
     # format can each rule an attempt out.
-    cmd = [
+    return runs_cleanly([
         "ffmpeg", "-v", "error", *attempt.decode, *media_input(job.source), "-map", "0:v:0", "-vf", ",".join(attempt.filters),
         *attempt.codec, *job.shared, "-frames:v", "3", "-f", "null", "-",
-    ]
-    try:
-        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    ])
 
 
 def encode_attempts(job: VideoEncode) -> list[Attempt]:

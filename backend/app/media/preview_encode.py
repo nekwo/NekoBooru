@@ -6,19 +6,15 @@ of a long original-quality clip took as long as watching it.
 from __future__ import annotations
 
 import logging
-import subprocess
-import sys
 from pathlib import Path
 
 from .probe import get_video_info
-from .tools import media_input, subprocess_options
+from .tools import PLATFORM_HWACCEL, media_input, runs_cleanly
 
 logger = logging.getLogger(__name__)
 
 # Up to this size a software decode is already quick; skip the probe.
 HARDWARE_MIN_PIXELS = 1280 * 720
-# The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
-PROBE_TIMEOUT_SECONDS = 30
 
 # A decoder is (FFmpeg input options, the video filter that goes with them).
 _FIT = "854:480:force_original_aspect_ratio=decrease:force_divisible_by=2"
@@ -30,19 +26,14 @@ _CUDA_DECODE: tuple[list[str], str] = (
 
 
 def _hardware_decodes() -> list[tuple[list[str], str]]:
-    platform_api = {"win32": "d3d11va", "darwin": "videotoolbox"}.get(sys.platform, "vaapi")
-    return [_CUDA_DECODE, (["-hwaccel", platform_api], SOFTWARE_DECODE[1])]
+    return [_CUDA_DECODE, (["-hwaccel", PLATFORM_HWACCEL], SOFTWARE_DECODE[1])]
 
 
 def _decode_works(source: Path, decode: tuple[list[str], str]) -> bool:
     # Run the real filter chain on one frame: the driver, the codec, the FFmpeg build
     # and a rotated source can each rule a decoder out.
     args, video_filter = decode
-    cmd = ["ffmpeg", "-v", "error", *args, *media_input(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"]
-    try:
-        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    return runs_cleanly(["ffmpeg", "-v", "error", *args, *media_input(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"])
 
 
 def preview_decodes(source: Path) -> list[tuple[list[str], str]]:
