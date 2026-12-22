@@ -11,7 +11,6 @@ import json
 import re
 from collections.abc import AsyncIterator, Iterable, Iterator
 from datetime import datetime
-from itertools import batched
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
@@ -103,7 +102,9 @@ def _safe_stem(filename: str) -> str:
 async def _library_json(user_id: int, names: dict[int, str]) -> AsyncIterator[str]:
     yield f'{{"exportedAt": "{datetime.utcnow().isoformat()}Z",\n"posts": ['
     separator = "\n"
-    for ids in batched(names, _PORTION):
+    ids_in_order = list(names)
+    for start in range(0, len(ids_in_order), _PORTION):
+        ids = ids_in_order[start:start + _PORTION]
         async with async_session() as db:
             found = await db.execute(
                 select(Post)
