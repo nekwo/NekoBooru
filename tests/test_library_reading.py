@@ -34,6 +34,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         response = self.client.post("/api/auth/login", json={"username": username, "password": password})
         self.assertEqual(response.status_code, 200, response.text)
 
+    def _set_active(self, user_id, active):
+        """Straight in the database: nobody can deactivate themselves."""
+        import sqlite3
+
+        from app.core import settings
+
+        with contextlib.closing(sqlite3.connect(settings.database_path)) as database:
+            database.execute("UPDATE users SET is_active = ? WHERE id = ?", (active, user_id))
+            database.commit()
+
     def test_only_an_admin_sees_another_accounts_numbers(self):
         self._upload_image_post()
         path = "/api/settings/dashboard"
@@ -165,6 +175,11 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         around = get(f"/api/posts/{own['id']}/neighbors", library="mine")
         self.assertEqual(around["next"], next(iter([i for i in listed(limit=500, library="mine") if i != own["id"]]), None))
         self.assertEqual(self.client.get("/api/posts", params={"library": "theirs"}).status_code, 422)
+
+        # A deactivated account's library no longer shows, so it is not offered either.
+        for active, offered in ((False, []), (True, ["test-admin"])):
+            self._set_active(self.admin_id, active)
+            self.assertEqual(get("/api/auth/me")["sharedWithMe"], offered)
 
         # Once it is no longer shared, naming the library shows nothing of it.
         self._sign_in("test-admin")

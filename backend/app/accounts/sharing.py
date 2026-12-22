@@ -65,13 +65,8 @@ class UnknownUsers(LookupError):
 
 
 def shared_with_me(db: DbSession, user: User) -> list[str]:
-    """Who has shared their library with this user."""
-    result = db.execute(
-        select(User.username)
-        .join(LibraryShare, LibraryShare.owner_id == User.id)
-        .where(LibraryShare.grantee_id == user.id)
-    )
-    return list(result.scalars())
+    """Whose libraries this user sees besides their own."""
+    return list(db.scalars(_sharing_with(user, User.username)))
 
 
 async def shared_by_me(db: AsyncSession, user: User) -> list[str]:
