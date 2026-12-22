@@ -65,11 +65,11 @@ class PerformancePathTests(unittest.TestCase):
             lingering.wait()
 
     def test_progress_stream_ends_with_its_job(self):
-        from app.uploads import jobs as upload_jobs
+        from app.uploads import job_state
 
         async def collect():
-            with patch.object(upload_jobs, "snapshot", AsyncMock(return_value={"id": "j", "status": "completed"})):
-                return [payload async for payload in upload_jobs.subscribe("j")]
+            with patch.object(job_state, "snapshot", AsyncMock(return_value={"id": "j", "status": "completed"})):
+                return [payload async for payload in job_state.subscribe("j")]
 
         self.assertEqual(asyncio.run(collect()), [{"id": "j", "status": "completed"}])
 

@@ -1,0 +1,190 @@
+"""Turning a finished upload job's file into a post."""
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import threading
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+
+from ..core import async_session, calculate_sha256, settings
+from ..accounts import visible_owner_ids
+from ..models import UploadArtifact, User
+from ..library import DuplicatePost, NewPost, create_post
+from .job_stages import completed_stages, new_stages
+from .job_state import JobCancelled, JobError, artifact_path, fail, get_job, set_progress, snapshot, start, update_job
+
+
+class PublishRequest(BaseModel):
+    artifactId: str
+    revision: int
+    tags: list[str] = Field(default_factory=list)
+    safety: str = "safe"
+    source: str | None = None
+    autoTag: bool = False
+    autoTagProfile: str | None = None
+    # As on POST /api/posts: the category/spelling the client already knows, keyed by tag name.
+    tagCategories: dict[str, str] = Field(default_factory=dict)
+    tagDisplayNames: dict[str, str] = Field(default_factory=dict)
+
+
+async def start_publishing(job_id: str, request: PublishRequest, owner_id: int) -> dict:
+    """Publish in the background; the job's own progress says how it went."""
+    job = await get_job(job_id)
+    if not job:
+        raise JobError("job_not_found", "Upload job not found.")
+    if job.status == "publishing" or (job.status == "completed" and job.result_post_id):
+        return job.to_dict()
+    if job.status != ("render_ready" if job.kind == "remote_clip" else "content_ready"):
+        raise JobError("artifact_not_ready", "Review a completed upload artifact before publishing.")
+    await update_job(
+        job_id,
+        status="publishing",
+        operation="publish",
+        ready_for=None,
+        overall_progress=0,
+        message="Queued for publication",
+        stages=new_stages("publish"),
+        metrics={},
+        error=None,
+        cancel_requested=False,
+    )
+    await start(job_id, lambda _job_id, cancel_event: _publish(job_id, request, cancel_event, owner_id))
+    return await snapshot(job_id)
+
+
+async def _publish(job_id: str, request: PublishRequest, cancel_event: threading.Event, owner_id: int) -> None:
+    copied_path = None
+    try:
+        job = await get_job(job_id)
+        if not job:
+            raise JobError("job_not_found", "Upload job not found.")
+        if request.revision != job.revision:
+            raise JobError("stale_revision", "The reviewed clip changed; review the latest render before publishing.")
+        allowed_role = "render" if job.kind == "remote_clip" else "source"
+        artifact = next((item for item in job.artifacts if item.id == request.artifactId and item.role == allowed_role), None)
+        if not artifact:
+            raise JobError("artifact_not_found", "The reviewed render artifact was not found.")
+        source_path = artifact_path(artifact)
+        if not source_path.exists():
+            raise JobError("artifact_missing", "The reviewed render file has expired.", retryable=True)
+        if cancel_event.is_set():
+            raise JobCancelled()
+        await update_job(job_id, status="publishing", operation="publish", ready_for=None, overall_progress=0, stages=new_stages("publish"), metrics={}, error=None)
+        await set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
+        digest = await asyncio.to_thread(calculate_sha256, source_path)
+        if digest != artifact.sha256:
+            raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
+        await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
+        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+        copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
+        await asyncio.to_thread(shutil.copy2, source_path, copied_path)
+        if cancel_event.is_set():
+            raise JobCancelled()
+        await set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
+        await set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
+        await set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
+        await set_progress(job_id, "publish", "phash", 60, "Generating similarity hash")
+        if request.autoTag:
+            await set_progress(job_id, "publish", "ai", 70, "Analyzing clip with AI")
+        else:
+            await set_progress(job_id, "publish", "ai", 90, "AI tagging disabled")
+        async with async_session() as session:
+            if cancel_event.is_set():
+                raise JobCancelled()
+            owner = await session.get(User, owner_id)
+            if owner is None:
+                raise JobError("owner_not_found", "The user who started this job no longer exists.")
+            owner_ids = await visible_owner_ids(session, owner)
+            try:
+                created = await create_post(
+                    session,
+                    NewPost(
+                        owner_id=owner_id,
+                        source_file=copied_path,
+                        safety=request.safety,
+                        source=request.source or job.source_url,
+                        tags=request.tags,
+                        tag_categories=request.tagCategories,
+                        tag_display_names=request.tagDisplayNames,
+                        auto_tag=request.autoTag,
+                        auto_tag_profile=request.autoTagProfile,
+                    ),
+                    owner_ids,
+                )
+            except DuplicatePost:
+                raise
+            except Exception as exc:
+                raise JobError("publish_failed", str(exc), retryable=True)
+        post_id = created.post.id
+        if job.kind == "remote_clip":
+            await _save_source_description(post_id, json.loads(job.source_metadata_json or "{}"))
+        await set_progress(job_id, "publish", "commit", 98, "Committing post")
+        remaining = await _mark_published_artifact(job_id, artifact.id, post_id)
+        terminal = job.kind == "remote_clip" or remaining == 0
+        await update_job(
+            job_id,
+            status="completed" if terminal else "content_ready",
+            ready_for=None if terminal else "publish",
+            result_post_id=post_id,
+            overall_progress=100,
+            message=f"Post #{post_id} created" if terminal else f"Post #{post_id} created — {remaining} attachment(s) remain",
+            stages=completed_stages("publish"),
+            metrics={},
+        )
+    except DuplicatePost as exc:
+        if exc.post is None:
+            await fail(job_id, JobError("publish_failed", str(exc), retryable=True))
+            return
+        post_id = exc.post.id
+        remaining = await _mark_published_artifact(job_id, request.artifactId, post_id)
+        current = await get_job(job_id)
+        terminal = current is None or current.kind == "remote_clip" or remaining == 0
+        await update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=post_id, overall_progress=100, message=f"Media already exists as post #{post_id}", error=None)
+    except Exception as exc:
+        await fail(job_id, exc)
+    finally:
+        if copied_path:
+            copied_path.unlink(missing_ok=True)
+
+
+PROVIDER_LABELS = {"youtube": "YouTube", "rumble": "Rumble", "odysee": "Odysee", "reddit": "Reddit"}
+
+
+def source_description(source: dict) -> str:
+    # The clip's semantic description: the video title, then its id on the next line.
+    return "\n".join(part for part in (str(source.get("title") or "").strip(), str(source.get("videoId") or "").strip()) if part)
+
+
+async def _save_source_description(post_id: int, source: dict) -> None:
+    description = source_description(source)
+    if not description:
+        return
+    from ...ai import set_manual_description
+
+    async with async_session() as session:
+        await set_manual_description(session, post_id, description, profile="source", model_name=PROVIDER_LABELS.get(str(source.get("provider")), "Source"))
+        await session.commit()
+
+
+async def _mark_published_artifact(job_id: str, artifact_id: str, post_id: int) -> int:
+    async with async_session() as session:
+        stored = await session.get(UploadArtifact, artifact_id)
+        if stored:
+            metadata = json.loads(stored.metadata_json or "{}")
+            metadata["resultPostId"] = post_id
+            stored.metadata_json = json.dumps(metadata, separators=(",", ":"))
+            stored.claimed_at = datetime.utcnow()
+        await session.commit()
+        remaining = await session.scalar(
+            select(func.count()).select_from(UploadArtifact).where(
+                UploadArtifact.job_id == job_id,
+                UploadArtifact.role == "source",
+                UploadArtifact.claimed_at.is_(None),
+            )
+        )
+        return int(remaining or 0)

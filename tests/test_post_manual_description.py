@@ -25,7 +25,7 @@ class ManualDescriptionApiTests(support.AutoTagApiTestCase):
         self.assertEqual([row["rationale"] for row in again.json()["results"]], ["A dog"])
 
     def test_uploader_tag_follows_the_booru_user_shape(self):
-        from app.uploads.jobs import uploader_tag
+        from app.uploads.video_source import uploader_tag
 
         self.assertEqual(uploader_tag("youtube", "@thebluehorizon_ai"), "youtube_user_thebluehorizon_ai")
         self.assertEqual(uploader_tag("reddit", "Some-User"), "reddit_user_some_user")
@@ -33,7 +33,7 @@ class ManualDescriptionApiTests(support.AutoTagApiTestCase):
         self.assertIsNone(uploader_tag("youtube", "@"))
 
     def test_source_description_is_the_title_then_the_video_id(self):
-        from app.uploads.routes.jobs import source_description
+        from app.uploads.publish import source_description
 
         source = {"title": "GTA 6 Anime Edition", "videoId": "BdGpTc_VzJw", "provider": "youtube"}
         self.assertEqual(source_description(source), "GTA 6 Anime Edition\nBdGpTc_VzJw")

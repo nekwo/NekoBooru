@@ -1,0 +1,341 @@
+"""Upload jobs themselves: their rows, progress, listeners, running tasks, files and clean-up."""
+from __future__ import annotations
+
+import asyncio
+import json
+import mimetypes
+import shutil
+import threading
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import selectinload
+
+from ..core import async_session, calculate_sha256, settings
+from ..models import UploadArtifact, UploadJob
+from ..media import stop_media_tools
+from .job_stages import new_stages, stage_progress
+
+
+JOB_TTL = timedelta(hours=24)
+ACTIVE_STATES = {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"}
+TERMINAL_STATES = {"completed", "failed", "cancelled", "interrupted"}
+_tasks: dict[str, asyncio.Task] = {}
+_cancel_events: dict[str, threading.Event] = {}
+_subscribers: dict[str, set[asyncio.Queue]] = {}
+_task_lock = asyncio.Lock()
+network_slots = asyncio.Semaphore(2)
+transcode_slots = asyncio.Semaphore(1)
+
+
+class JobError(Exception):
+    def __init__(self, code: str, message: str, *, retryable: bool = False, remediation: str | None = None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.remediation = remediation
+
+    def to_dict(self) -> dict:
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": self.retryable,
+            "remediation": self.remediation,
+        }
+
+
+class JobCancelled(Exception):
+    pass
+
+
+def dumps(value) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def job_dir(job_id: str) -> Path:
+    path = settings.cache_dir / "upload-jobs" / job_id
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def artifact_path(artifact: UploadArtifact) -> Path:
+    root = settings.cache_dir.resolve()
+    candidate = (root / artifact.relative_path).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise JobError("invalid_artifact", "Artifact path is invalid.") from exc
+    return candidate
+
+
+async def get_job(job_id: str) -> UploadJob | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(UploadJob).options(selectinload(UploadJob.artifacts)).where(UploadJob.id == job_id)
+        )
+        return result.scalars().first()
+
+
+async def snapshot(job_id: str) -> dict | None:
+    job = await get_job(job_id)
+    return job.to_dict() if job else None
+
+
+async def _broadcast(job_id: str) -> None:
+    payload = await snapshot(job_id)
+    if payload is None:
+        return
+    for queue in list(_subscribers.get(job_id, set())):
+        try:
+            queue.put_nowait(payload)
+        except asyncio.QueueFull:
+            try:
+                queue.get_nowait()
+                queue.put_nowait(payload)
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                pass
+
+
+async def subscribe(job_id: str):
+    queue: asyncio.Queue = asyncio.Queue(maxsize=2)
+    _subscribers.setdefault(job_id, set()).add(queue)
+    try:
+        current = await snapshot(job_id)
+        if current is not None:
+            yield current
+            if current.get("status") in TERMINAL_STATES:
+                return
+        while True:
+            try:
+                payload = await asyncio.wait_for(queue.get(), timeout=15)
+            except asyncio.TimeoutError:
+                yield None
+                continue
+            yield payload
+            if (payload or {}).get("status") in TERMINAL_STATES:
+                return
+    finally:
+        listeners = _subscribers.get(job_id)
+        if listeners is not None:
+            listeners.discard(queue)
+            if not listeners:
+                _subscribers.pop(job_id, None)
+
+
+async def update_job(job_id: str, **updates) -> None:
+    async with async_session() as session:
+        job = await session.get(UploadJob, job_id)
+        if not job:
+            return
+        for key, value in updates.items():
+            if key in {"source_metadata", "stages", "metrics", "error"}:
+                setattr(job, f"{key}_json", dumps(value) if value is not None else None)
+            else:
+                setattr(job, key, value)
+        job.updated_at = datetime.utcnow()
+        await session.commit()
+    await _broadcast(job_id)
+
+
+async def set_progress(
+    job_id: str,
+    operation: str,
+    stage_id: str,
+    overall: float,
+    detail: str,
+    *,
+    metrics: dict | None = None,
+) -> None:
+    job = await get_job(job_id)
+    if not job:
+        return
+    stages = json.loads(job.stages_json or "[]")
+    if job.operation != operation or not stages:
+        stages = new_stages(operation)
+    current_index = next((i for i, stage in enumerate(stages) if stage["id"] == stage_id), 0)
+    timestamp = datetime.utcnow().isoformat()
+    for index, stage in enumerate(stages):
+        if index < current_index:
+            stage.update(state="completed", progress=100)
+            stage["startedAt"] = stage.get("startedAt") or timestamp
+            stage["completedAt"] = stage.get("completedAt") or timestamp
+        elif index == current_index:
+            stage.update(state="running", progress=max(stage.get("progress", 0), stage_progress(operation, stage_id, overall)))
+            stage["detail"] = detail
+            stage["startedAt"] = stage.get("startedAt") or timestamp
+    await update_job(
+        job_id,
+        operation=operation,
+        stages=stages,
+        overall_progress=max(job.overall_progress if job.operation == operation else 0, min(99, int(overall))),
+        message=detail,
+        metrics=metrics or json.loads(job.metrics_json or "{}"),
+    )
+
+
+def track_cancellable(job_id: str) -> threading.Event:
+    """The event cancel() sets for this job, until end_cancellable()."""
+    event = _cancel_events[job_id] = threading.Event()
+    return event
+
+
+def end_cancellable(job_id: str) -> None:
+    _cancel_events.pop(job_id, None)
+
+
+async def start(job_id: str, runner) -> None:
+    """Run ``runner(job_id, cancel_event)`` in the background; one at a time per job."""
+    async with _task_lock:
+        current = _tasks.get(job_id)
+        if current and not current.done():
+            raise JobError("job_busy", "This upload job is already running.")
+        task = asyncio.create_task(runner(job_id, track_cancellable(job_id)))
+        _tasks[job_id] = task
+        task.add_done_callback(lambda _task, jid=job_id: _task_finished(jid))
+
+
+def _task_finished(job_id: str) -> None:
+    _tasks.pop(job_id, None)
+    end_cancellable(job_id)
+
+
+async def fail(job_id: str, exc: Exception) -> None:
+    directory = settings.cache_dir / "upload-jobs" / job_id
+    if directory.exists():
+        for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
+            for partial in directory.glob(pattern):
+                if partial.is_file():
+                    partial.unlink(missing_ok=True)
+    if isinstance(exc, JobCancelled):
+        await update_job(job_id, status="cancelled", ready_for=None, overall_progress=100, message="Cancelled", error=None)
+        return
+    error = exc if isinstance(exc, JobError) else JobError("processing_failed", str(exc), retryable=True)
+    await update_job(job_id, status="failed", ready_for=None, overall_progress=100, message=error.message, error=error.to_dict())
+
+
+async def cancel(job_id: str) -> dict:
+    job = await get_job(job_id)
+    if not job:
+        raise JobError("job_not_found", "Upload job not found.")
+    event = _cancel_events.get(job_id)
+    if event:
+        event.set()
+        await update_job(job_id, cancel_requested=True, message="Cancelling…")
+    elif job.status in ACTIVE_STATES:
+        await fail(job_id, JobCancelled())
+    else:
+        raise JobError("cancel_not_allowed", "This upload job is not active.")
+    result = await snapshot(job_id)
+    assert result is not None
+    return result
+
+
+async def delete_job(job_id: str) -> None:
+    job = await get_job(job_id)
+    if not job:
+        return
+    if job.status in ACTIVE_STATES:
+        raise JobError("job_busy", "Cancel the active job before removing it.")
+    directory = settings.cache_dir / "upload-jobs" / job_id
+    if directory.exists():
+        shutil.rmtree(directory, ignore_errors=True)
+    async with async_session() as session:
+        await session.execute(delete(UploadJob).where(UploadJob.id == job_id))
+        await session.commit()
+    await _broadcast(job_id)
+
+
+async def stop_active_jobs() -> None:
+    """End the running jobs because the server is stopping.
+
+    Their rows keep the active status, so the next start marks them interrupted
+    and removes the partial files, which needs FFmpeg to have let go of them.
+    """
+    tasks, cancel_events = list(_tasks.values()), list(_cancel_events.values())
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    # Cancelling a task does not stop its worker thread: these and the kill do.
+    for event in cancel_events:
+        event.set()
+    stop_media_tools()
+
+
+async def remove_artifacts(job_id: str, roles: set[str]) -> None:
+    async with async_session() as session:
+        result = await session.execute(select(UploadArtifact).where(UploadArtifact.job_id == job_id, UploadArtifact.role.in_(roles)))
+        for artifact in result.scalars().all():
+            artifact_path(artifact).unlink(missing_ok=True)
+            await session.delete(artifact)
+        await session.commit()
+
+
+async def register_artifact(job_id: str, role: str, path: Path, filename: str, metadata: dict) -> UploadArtifact:
+    root = settings.cache_dir.resolve()
+    relative = str(path.resolve().relative_to(root)).replace("\\", "/")
+    expires = datetime.utcnow() + JOB_TTL
+    digest = await asyncio.to_thread(calculate_sha256, path)
+
+    async with async_session() as session:
+        artifact = UploadArtifact(
+            job_id=job_id,
+            role=role,
+            relative_path=relative,
+            filename=filename,
+            mime_type=metadata.get("mimeType") or ("image/jpeg" if path.suffix.lower() in {".jpg", ".jpeg"} else mimetypes.guess_type(path.name)[0] or "application/octet-stream"),
+            file_size=path.stat().st_size,
+            sha256=digest,
+            width=metadata.get("width"),
+            height=metadata.get("height"),
+            duration=metadata.get("duration"),
+            metadata_json=dumps(metadata),
+            expires_at=expires,
+        )
+        session.add(artifact)
+        await session.commit()
+        await session.refresh(artifact)
+        return artifact
+
+
+async def recover_and_cleanup(*, recover_active: bool = True) -> None:
+    now = datetime.utcnow()
+    interrupted_ids: list[str] = []
+    async with async_session() as session:
+        if recover_active:
+            active = await session.execute(select(UploadJob).where(UploadJob.status.in_(ACTIVE_STATES)))
+            for job in active.scalars().all():
+                interrupted_ids.append(job.id)
+                job.status = "interrupted"
+                job.message = "Interrupted by application restart"
+                job.error_json = dumps(JobError("interrupted", "Processing was interrupted by an application restart.", retryable=True).to_dict())
+        expired = await session.execute(select(UploadJob).where(UploadJob.expires_at.is_not(None), UploadJob.expires_at < now))
+        expired_ids = [job.id for job in expired.scalars().all()]
+        await session.commit()
+    for job_id in interrupted_ids:
+        directory = settings.cache_dir / "upload-jobs" / job_id
+        if directory.exists():
+            for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
+                for partial in directory.glob(pattern):
+                    if partial.is_file():
+                        try:
+                            partial.unlink(missing_ok=True)
+                        except OSError:
+                            # Still held by a downloader from before the restart; the
+                            # job's folder is removed when it expires or is deleted.
+                            pass
+    for job_id in expired_ids:
+        directory = settings.cache_dir / "upload-jobs" / job_id
+        if directory.exists():
+            shutil.rmtree(directory, ignore_errors=True)
+        async with async_session() as session:
+            await session.execute(delete(UploadJob).where(UploadJob.id == job_id))
+            await session.commit()
+
+
+async def cleanup_loop() -> None:
+    """Run bounded cache cleanup for the lifetime of the backend."""
+    while True:
+        await asyncio.sleep(60 * 60)
+        await recover_and_cleanup(recover_active=False)

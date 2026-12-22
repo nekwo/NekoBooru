@@ -185,6 +185,12 @@ def _ytdlp_class():
     return PublicYoutubeDL
 
 
+def cookie_file() -> str | None:
+    """The cookies saved in Settings for yt-dlp, when there are any."""
+    path = settings.ytdlp_cookies_file
+    return str(path) if path.exists() else None
+
+
 def public_youtube_dl(options: dict):
     """A YoutubeDL that keeps to public hosts. Raises ImportError when yt-dlp is not installed."""
     return _ytdlp_class()(options)

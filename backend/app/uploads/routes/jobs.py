@@ -1,23 +1,21 @@
 from __future__ import annotations
 
-import asyncio
 import json
-import shutil
-import threading
-import uuid
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core import async_session, calculate_sha256, get_db, settings
-from ...accounts import get_current_user, visible_owner_ids
+from ...core import get_db
+from ...accounts import get_current_user
 from ...models import UploadArtifact, UploadJob, User
-from .. import jobs
-from ...library import DuplicatePost, NewPost, create_post
+from ..clip_jobs import create_remote_job, request_render, request_sample
+from ..file_jobs import create_ingest_job, store_local_content
+from ..job_retry import retry
+from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
+from ..publish import PublishRequest, start_publishing
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -64,21 +62,8 @@ class RenderRequest(BaseModel):
     profile: str = "x-standard"
 
 
-class PublishRequest(BaseModel):
-    artifactId: str
-    revision: int
-    tags: list[str] = Field(default_factory=list)
-    safety: str = "safe"
-    source: str | None = None
-    autoTag: bool = False
-    autoTagProfile: str | None = None
-    # As on POST /api/posts: the category/spelling the client already knows, keyed by tag name.
-    tagCategories: dict[str, str] = Field(default_factory=dict)
-    tagDisplayNames: dict[str, str] = Field(default_factory=dict)
-
-
-def _http_error(exc: jobs.JobError) -> HTTPException:
-    status = 404 if exc.code in {"job_not_found", "artifact_not_found"} else 409 if exc.code in {"job_busy", "stale_revision", "preview_required"} else 400
+def _http_error(exc: JobError) -> HTTPException:
+    status = 404 if exc.code in {"job_not_found", "artifact_not_found"} else 409 if exc.code in {"job_busy", "stale_revision", "preview_required", "artifact_not_ready"} else 400
     return HTTPException(status_code=status, detail=exc.to_dict())
 
 
@@ -91,8 +76,8 @@ async def create_upload_job(
     try:
         if request.kind == "remote_clip":
             if not request.sourceUrl:
-                raise jobs.JobError("invalid_url", "A sourceUrl is required for remote clips.")
-            return await jobs.create_remote_job(
+                raise JobError("invalid_url", "A sourceUrl is required for remote clips.")
+            return await create_remote_job(
                 request.sourceUrl,
                 request.selection.model_dump() if request.selection else None,
                 request.profile,
@@ -100,7 +85,7 @@ async def create_upload_job(
                 request.wholeVideo,
                 owner_id=current_user.id,
             )
-        return await jobs.create_ingest_job(
+        return await create_ingest_job(
             request.kind,
             request.sourceUrl,
             request.filename,
@@ -109,7 +94,7 @@ async def create_upload_job(
             idempotency_key,
             owner_id=current_user.id,
         )
-    except jobs.JobError as exc:
+    except JobError as exc:
         raise _http_error(exc)
 
 
@@ -121,14 +106,14 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
     except ValueError:
         raise HTTPException(status_code=400, detail={"code": "invalid_content_length", "message": "Content-Length is invalid."})
     try:
-        return await jobs.store_local_content(job_id, request.stream(), content_length)
-    except jobs.JobError as exc:
+        return await store_local_content(job_id, request.stream(), content_length)
+    except JobError as exc:
         raise _http_error(exc)
 
 
 @router.get("/upload-jobs/{job_id}", dependencies=OWN_JOB)
 async def get_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
-    result = await jobs.snapshot(job_id)
+    result = await snapshot(job_id)
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
     return result
@@ -136,12 +121,12 @@ async def get_upload_job(job_id: str, current_user: User = Depends(get_current_u
 
 @router.get("/upload-jobs/{job_id}/events", dependencies=OWN_JOB)
 async def upload_job_events(job_id: str, current_user: User = Depends(get_current_user)):
-    if await jobs.snapshot(job_id) is None:
+    if await snapshot(job_id) is None:
         raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
 
     async def stream():
         first = True
-        async for payload in jobs.subscribe(job_id):
+        async for payload in subscribe(job_id):
             if payload is None:
                 yield ": heartbeat\n\n"
             else:
@@ -150,7 +135,7 @@ async def upload_job_events(job_id: str, current_user: User = Depends(get_curren
                     first = False
                 elif payload.get("status") == "failed":
                     event = "error"
-                elif payload.get("status") in jobs.ACTIVE_STATES:
+                elif payload.get("status") in ACTIVE_STATES:
                     event = "progress"
                 else:
                     event = "state"
@@ -162,150 +147,17 @@ async def upload_job_events(job_id: str, current_user: User = Depends(get_curren
 @router.post("/upload-jobs/{job_id}/sample", dependencies=OWN_JOB, status_code=202)
 async def sample_upload_job(job_id: str, request: SampleRequest, current_user: User = Depends(get_current_user)):
     try:
-        return await jobs.request_sample(job_id, request.startMs, request.endMs, request.revision)
-    except jobs.JobError as exc:
+        return await request_sample(job_id, request.startMs, request.endMs, request.revision)
+    except JobError as exc:
         raise _http_error(exc)
 
 
 @router.post("/upload-jobs/{job_id}/render", dependencies=OWN_JOB, status_code=202)
 async def render_upload_job(job_id: str, request: RenderRequest, current_user: User = Depends(get_current_user)):
     try:
-        return await jobs.request_render(job_id, request.revision, request.profile)
-    except jobs.JobError as exc:
+        return await request_render(job_id, request.revision, request.profile)
+    except JobError as exc:
         raise _http_error(exc)
-
-
-async def _publish(job_id: str, request: PublishRequest, cancel_event: threading.Event, owner_id: int) -> None:
-    copied_path = None
-    try:
-        job = await jobs.get_job(job_id)
-        if not job:
-            raise jobs.JobError("job_not_found", "Upload job not found.")
-        if request.revision != job.revision:
-            raise jobs.JobError("stale_revision", "The reviewed clip changed; review the latest render before publishing.")
-        allowed_role = "render" if job.kind == "remote_clip" else "source"
-        artifact = next((item for item in job.artifacts if item.id == request.artifactId and item.role == allowed_role), None)
-        if not artifact:
-            raise jobs.JobError("artifact_not_found", "The reviewed render artifact was not found.")
-        source_path = jobs.artifact_path(artifact)
-        if not source_path.exists():
-            raise jobs.JobError("artifact_missing", "The reviewed render file has expired.", retryable=True)
-        if cancel_event.is_set():
-            raise jobs.JobCancelled()
-        await jobs.update_job(job_id, status="publishing", operation="publish", ready_for=None, overall_progress=0, stages=jobs._stages("publish"), metrics={}, error=None)
-        await jobs.set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
-        digest = await asyncio.to_thread(calculate_sha256, source_path)
-        if digest != artifact.sha256:
-            raise jobs.JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
-        await jobs.set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
-        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-        copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
-        await asyncio.to_thread(shutil.copy2, source_path, copied_path)
-        if cancel_event.is_set():
-            raise jobs.JobCancelled()
-        await jobs.set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
-        await jobs.set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
-        await jobs.set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
-        await jobs.set_progress(job_id, "publish", "phash", 60, "Generating similarity hash")
-        if request.autoTag:
-            await jobs.set_progress(job_id, "publish", "ai", 70, "Analyzing clip with AI")
-        else:
-            await jobs.set_progress(job_id, "publish", "ai", 90, "AI tagging disabled")
-        async with async_session() as session:
-            if cancel_event.is_set():
-                raise jobs.JobCancelled()
-            owner = await session.get(User, owner_id)
-            if owner is None:
-                raise jobs.JobError("owner_not_found", "The user who started this job no longer exists.")
-            owner_ids = await visible_owner_ids(session, owner)
-            try:
-                created = await create_post(
-                    session,
-                    NewPost(
-                        owner_id=owner_id,
-                        source_file=copied_path,
-                        safety=request.safety,
-                        source=request.source or job.source_url,
-                        tags=request.tags,
-                        tag_categories=request.tagCategories,
-                        tag_display_names=request.tagDisplayNames,
-                        auto_tag=request.autoTag,
-                        auto_tag_profile=request.autoTagProfile,
-                    ),
-                    owner_ids,
-                )
-            except DuplicatePost:
-                raise
-            except Exception as exc:
-                raise jobs.JobError("publish_failed", str(exc), retryable=True)
-        post_id = created.post.id
-        if job.kind == "remote_clip":
-            await _save_source_description(post_id, json.loads(job.source_metadata_json or "{}"))
-        await jobs.set_progress(job_id, "publish", "commit", 98, "Committing post")
-        remaining = await _mark_published_artifact(job_id, artifact.id, post_id)
-        terminal = job.kind == "remote_clip" or remaining == 0
-        await jobs.update_job(
-            job_id,
-            status="completed" if terminal else "content_ready",
-            ready_for=None if terminal else "publish",
-            result_post_id=post_id,
-            overall_progress=100,
-            message=f"Post #{post_id} created" if terminal else f"Post #{post_id} created — {remaining} attachment(s) remain",
-            stages=jobs.completed_stages("publish"),
-            metrics={},
-        )
-    except DuplicatePost as exc:
-        if exc.post is None:
-            await jobs._fail(job_id, jobs.JobError("publish_failed", str(exc), retryable=True))
-            return
-        post_id = exc.post.id
-        remaining = await _mark_published_artifact(job_id, request.artifactId, post_id)
-        current = await jobs.get_job(job_id)
-        terminal = current is None or current.kind == "remote_clip" or remaining == 0
-        await jobs.update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=post_id, overall_progress=100, message=f"Media already exists as post #{post_id}", error=None)
-    except Exception as exc:
-        await jobs._fail(job_id, exc)
-    finally:
-        if copied_path:
-            copied_path.unlink(missing_ok=True)
-
-
-PROVIDER_LABELS = {"youtube": "YouTube", "rumble": "Rumble", "odysee": "Odysee", "reddit": "Reddit"}
-
-
-def source_description(source: dict) -> str:
-    # The clip's semantic description: the video title, then its id on the next line.
-    return "\n".join(part for part in (str(source.get("title") or "").strip(), str(source.get("videoId") or "").strip()) if part)
-
-
-async def _save_source_description(post_id: int, source: dict) -> None:
-    description = source_description(source)
-    if not description:
-        return
-    from ...ai import set_manual_description
-
-    async with async_session() as session:
-        await set_manual_description(session, post_id, description, profile="source", model_name=PROVIDER_LABELS.get(str(source.get("provider")), "Source"))
-        await session.commit()
-
-
-async def _mark_published_artifact(job_id: str, artifact_id: str, post_id: int) -> int:
-    async with async_session() as session:
-        stored = await session.get(UploadArtifact, artifact_id)
-        if stored:
-            metadata = json.loads(stored.metadata_json or "{}")
-            metadata["resultPostId"] = post_id
-            stored.metadata_json = json.dumps(metadata, separators=(",", ":"))
-            stored.claimed_at = datetime.utcnow()
-        await session.commit()
-        remaining = await session.scalar(
-            select(func.count()).select_from(UploadArtifact).where(
-                UploadArtifact.job_id == job_id,
-                UploadArtifact.role == "source",
-                UploadArtifact.claimed_at.is_(None),
-            )
-        )
-        return int(remaining or 0)
 
 
 @router.post("/upload-jobs/{job_id}/publish", dependencies=OWN_JOB, status_code=202)
@@ -315,60 +167,33 @@ async def publish_upload_job(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
 ):
-    job = await jobs.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
-    if job.status == "completed" and job.result_post_id:
-        return job.to_dict()
-    if job.status == "publishing":
-        return job.to_dict()
-    required_status = "render_ready" if job.kind == "remote_clip" else "content_ready"
-    if job.status != required_status:
-        raise HTTPException(status_code=409, detail={"code": "artifact_not_ready", "message": "Review a completed upload artifact before publishing."})
-    await jobs.update_job(
-        job_id,
-        status="publishing",
-        operation="publish",
-        ready_for=None,
-        overall_progress=0,
-        message="Queued for publication",
-        stages=jobs._stages("publish"),
-        metrics={},
-        error=None,
-        cancel_requested=False,
-    )
     try:
-        await jobs.launch_custom(
-            job_id, lambda cancel_event: _publish(job_id, request, cancel_event, current_user.id)
-        )
-    except jobs.JobError as exc:
+        return await start_publishing(job_id, request, current_user.id)
+    except JobError as exc:
         raise _http_error(exc)
-    result = await jobs.snapshot(job_id)
-    assert result is not None
-    return result
 
 
 @router.post("/upload-jobs/{job_id}/cancel", dependencies=OWN_JOB, status_code=202)
 async def cancel_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
-        return await jobs.cancel(job_id)
-    except jobs.JobError as exc:
+        return await cancel(job_id)
+    except JobError as exc:
         raise _http_error(exc)
 
 
 @router.post("/upload-jobs/{job_id}/retry", dependencies=OWN_JOB, status_code=202)
 async def retry_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
-        return await jobs.retry(job_id)
-    except jobs.JobError as exc:
+        return await retry(job_id)
+    except JobError as exc:
         raise _http_error(exc)
 
 
 @router.delete("/upload-jobs/{job_id}", dependencies=OWN_JOB, status_code=204)
 async def remove_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
-        await jobs.delete_job(job_id)
-    except jobs.JobError as exc:
+        await delete_job(job_id)
+    except JobError as exc:
         raise _http_error(exc)
 
 
@@ -384,8 +209,8 @@ async def get_upload_artifact(
         raise HTTPException(status_code=404, detail={"code": "artifact_not_found", "message": "Upload artifact not found."})
     await require_own_job(artifact.job_id, current_user, db)
     try:
-        path = jobs.artifact_path(artifact)
-    except jobs.JobError as exc:
+        path = artifact_path(artifact)
+    except JobError as exc:
         raise _http_error(exc)
     if not path.exists():
         raise HTTPException(status_code=404, detail={"code": "artifact_missing", "message": "Upload artifact expired."})

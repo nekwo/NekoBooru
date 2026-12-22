@@ -14,10 +14,11 @@ class PreviewEncodeTests(unittest.TestCase):
     def setUpClass(cls):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
         from app.media import preview_encode
-        from app.uploads import job_runners as upload_job_runners
+        from app.uploads import clip_jobs, job_stages
 
         cls.preview = preview_encode
-        cls.runners = upload_job_runners
+        cls.runners = clip_jobs
+        cls.stages = job_stages
 
     def test_large_sources_use_the_first_hardware_decoder_that_works(self):
         hardware, software = self.preview._hardware_decodes(), self.preview.SOFTWARE_DECODE
@@ -38,21 +39,21 @@ class PreviewEncodeTests(unittest.TestCase):
     def _encode(self, outcomes):
         runners = self.runners
         with patch.object(runners, "preview_decodes", return_value=[HARDWARE, self.preview.SOFTWARE_DECODE]), \
-             patch.object(runners.jobs, "set_progress", new=AsyncMock()), \
-             patch.object(runners, "_run_ffmpeg", side_effect=outcomes) as run:
+             patch.object(runners, "set_progress", new=AsyncMock()), \
+             patch.object(runners, "run_ffmpeg", side_effect=outcomes) as run:
             try:
                 asyncio.run(runners._encode_preview("job", SOURCE, Path("out.mp4"), 10, threading.Event()))
             finally:
                 self.runs = [call.args[0] for call in run.call_args_list]
 
     def test_failed_hardware_encode_is_retried_in_software(self):
-        self._encode([self.runners.jobs.JobError("ffmpeg_failed", "no"), None])
+        self._encode([self.runners.JobError("ffmpeg_failed", "no"), None])
         self.assertIn("-hwaccel", self.runs[0])
         self.assertNotIn("-hwaccel", self.runs[1])
 
     def test_cancel_does_not_start_the_software_encode(self):
-        with self.assertRaises(self.runners.jobs.JobCancelled):
-            self._encode([self.runners.jobs.JobCancelled()])
+        with self.assertRaises(self.runners.JobCancelled):
+            self._encode([self.runners.JobCancelled()])
         self.assertEqual(len(self.runs), 1)
 
     def test_progress_reports_every_percent_of_a_stage(self):
@@ -64,11 +65,11 @@ class PreviewEncodeTests(unittest.TestCase):
                 emit(percent, {})
             await asyncio.sleep(0.05)
 
-        with patch.object(runners.jobs, "set_progress", new=AsyncMock()) as progress:
+        with patch.object(runners, "set_progress", new=AsyncMock()) as progress:
             asyncio.run(run())
         calls = [call.args for call in progress.call_args_list]
         self.assertEqual([args[4] for args in calls], ["Proxy 25%", "Proxy 26%", "Proxy 27%"])
-        self.assertEqual(runners.jobs._stage_progress("sample", "proxy", calls[1][3]), 26)
+        self.assertEqual(self.stages.stage_progress("sample", "proxy", calls[1][3]), 26)
 
 
 if __name__ == "__main__":
