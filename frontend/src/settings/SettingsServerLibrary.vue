@@ -20,7 +20,7 @@
         <p v-else-if="preview" class="settings-warning" role="status">
           <strong>{{ becomesVisible }}</strong>
           <template v-if="preview.posts">
-            {{ choice.name === authStore.user?.username ? 'This is your own library.' : 'Ask its owner first.' }}
+            {{ ' ' }}{{ choice.name === authStore.user?.username ? 'This is your own library.' : 'Ask its owner first.' }}
             An account made just for this is safer. You can add one on the Users page.
           </template>
         </p>
