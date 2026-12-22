@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -16,13 +18,16 @@ from .auth import (
 )
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
-from .passwords import hash_password, verify_password
+from .passwords import hash_new_password
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
+from .sign_in import check_sign_in
 from .users import add_first_admin, add_user, has_any_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _COOKIE_MAX_AGE = settings.session_ttl_days * 24 * 60 * 60
+# Two people opening a new server at once: only one becomes its admin.
+_first_account = asyncio.Lock()
 
 
 class BootstrapAdminRequest(BaseModel):
@@ -73,16 +78,6 @@ def _set_session_cookie(response: Response, session_id: str) -> None:
     )
 
 
-async def _authenticate(db: AsyncSession, username: str, password: str) -> User:
-    result = await db.execute(select(User).where(User.username == username.strip()))
-    user = result.scalars().first()
-    if user is None or not verify_password(password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="This account has been deactivated")
-    return user
-
-
 @router.get("/status")
 async def auth_status(db: AsyncSession = Depends(get_db)):
     return {"hasUsers": await has_any_user(db)}
@@ -90,21 +85,22 @@ async def auth_status(db: AsyncSession = Depends(get_db)):
 
 @router.post("/bootstrap-admin")
 async def bootstrap_admin(payload: BootstrapAdminRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    if await has_any_user(db):
-        raise HTTPException(status_code=409, detail="An admin account already exists")
-    if not payload.username.strip() or not payload.password:
-        raise HTTPException(status_code=422, detail="Username and password are required")
+    async with _first_account:
+        if await has_any_user(db):
+            raise HTTPException(status_code=409, detail="An admin account already exists")
+        if not payload.username.strip() or not payload.password:
+            raise HTTPException(status_code=422, detail="Username and password are required")
 
-    admin = await add_first_admin(db, payload.username.strip(), payload.password)
-    session_id = await create_session(db, admin.id)
-    await db.commit()
+        admin = await add_first_admin(db, payload.username.strip(), payload.password)
+        session_id = await create_session(db, admin.id)
+        await db.commit()
     _set_session_cookie(response, session_id)
     return admin.to_dict()
 
 
 @router.post("/login")
 async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    user = await _authenticate(db, payload.username, payload.password)
+    user = await check_sign_in(payload.username, payload.password)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
     _set_session_cookie(response, session_id)
@@ -122,7 +118,7 @@ async def token_login(payload: TokenLoginRequest, db: AsyncSession = Depends(get
     normal login form instead of asking the user to paste a token generated
     in the web UI.
     """
-    user = await _authenticate(db, payload.username, payload.password)
+    user = await check_sign_in(payload.username, payload.password)
     token, raw_token = await generate_api_token(db, user.id, payload.label)
     await db.commit()
     data = user.to_dict()
@@ -216,7 +212,7 @@ async def update_user(
             raise HTTPException(status_code=400, detail="You cannot remove your own admin access")
         user.is_admin = payload.isAdmin
     if payload.password:
-        user.password_hash = hash_password(payload.password)
+        user.password_hash = await hash_new_password(payload.password)
         # Whoever had the old password may still be signed in with it.
         await sign_out_everywhere(
             db, user.id, keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None

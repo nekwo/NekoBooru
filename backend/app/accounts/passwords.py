@@ -1,12 +1,22 @@
-"""How passwords are stored and checked."""
+"""How passwords are stored and checked.
+
+Both take a good part of a second on purpose, so the server does them through
+``hash_new_password`` and ``password_matches``, in threads of their own.
+"""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 _PBKDF2_ITERATIONS = 600_000
 _PBKDF2_ALGO = "sha256"
+# Checked when nobody has the name, so that the wait does not tell which names exist.
+_NOBODY = f"pbkdf2_{_PBKDF2_ALGO}${_PBKDF2_ITERATIONS}${'00' * 16}${'00' * 32}"
+# Few, so that a flood of sign-ins leaves the machine's other cores alone.
+_threads = ThreadPoolExecutor(max_workers=2, thread_name_prefix="passwords")
 
 
 def hash_password(raw: str) -> str:
@@ -26,3 +36,12 @@ def verify_password(raw: str, stored: str) -> bool:
         return False
     candidate = hashlib.pbkdf2_hmac(algo, raw.encode("utf-8"), salt, iterations)
     return hmac.compare_digest(candidate, expected)
+
+
+async def hash_new_password(raw: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(_threads, hash_password, raw)
+
+
+async def password_matches(raw: str, stored: str | None) -> bool:
+    """Whether this is the password; ``None`` stands for an account that does not exist."""
+    return await asyncio.get_running_loop().run_in_executor(_threads, verify_password, raw, stored or _NOBODY)

@@ -17,7 +17,7 @@ from ..models import (
     User,
     ensure_default_categories,
 )
-from .passwords import hash_password
+from .passwords import hash_new_password
 
 # Whose something is. Empty only in a database from before there were accounts.
 _OWNER_COLUMNS = (
@@ -54,7 +54,9 @@ async def add_user(db: AsyncSession, username: str, password: str, *, is_admin: 
 
 
 async def _add(db: AsyncSession, username: str, password: str, *, is_admin: bool) -> User:
-    user = User(username=username, password_hash=hash_password(password), is_admin=is_admin, is_active=True)
+    # Before the insert: a write holds the database, and hashing takes its time.
+    password_hash = await hash_new_password(password)
+    user = User(username=username, password_hash=password_hash, is_admin=is_admin, is_active=True)
     db.add(user)
     await db.flush()
     return user
