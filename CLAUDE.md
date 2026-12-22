@@ -80,7 +80,7 @@ Python: `from __future__ import annotations`, dataclasses, `pathlib`, type hints
 
 ### 6. 800 lines per file, split by functionality
 
-No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components under `frontend/src/components/<area>/`, composables under `frontend/src/composables/`, behaviour-preserving, with a mount test only if no test renders the view yet.
+No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components and composables beside the view, in its package, behaviour-preserving, with a mount test only if no test renders the view yet.
 
 ### 7. One concern per commit
 
@@ -167,10 +167,11 @@ backend/app/
   web/               serving the built web app
   startup.py         preparing the database before the app starts
 frontend/src/
-  views/             HomeView, PostView, UploadView, SettingsView, ...
-  components/        reusable components
-  stores/            Pinia
-  api/client.js      API client
+  api/               every call to our own server
+  ui/ media/         shared pieces, the viewer
+  account/ boorus/ tags/ ai/ posts/ pools/   what the screens build on
+  post/ upload/ gallery/ stats/ settings/    one screen each (gallery is the home grid)
+  app/               header and router; main.js starts it
 frontend/dist/       COMMITTED build output
 browser-extension/   MV3 extension (fetches the AI model registry; ships a fallback copy)
 tests/               backend unittest suite
@@ -179,12 +180,14 @@ data/ config/ logs/ models/   gitignored runtime dirs
 
 Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Adding or moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
 
-Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/components/settings/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
+The web app follows the same rule: every file under `frontend/src/` is in a package that only imports downwards through the other package's `index.js`, and no screen imports another (order and doors: [docs/web-package-map.md](docs/web-package-map.md), enforced by [packageBoundaries.test.js](frontend/src/packageBoundaries.test.js)).
+
+Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/settings/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
 
 Booru plumbing has single owners; change the rule there, not in a client:
 
-- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/booru-import-rules.js](browser-extension/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/remote/importRules.js`. Both suites run `browser-extension/booru-import-rules.fixture.json`.
-- **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/remote/e621Names.js`.
+- **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/booru-import-rules.js](browser-extension/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/boorus/importRules.js`. Both suites run `browser-extension/booru-import-rules.fixture.json`.
+- **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/boorus/e621Names.js`.
 
 ---
 
@@ -244,9 +247,9 @@ Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
 7. `loading.py`: `_new_load_job()` load-time estimate.
 
 The model registry (one owner, served at `GET /api/auto-tags/registry` by `model_registry_payload()`):
-8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/composables/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload-ai-models.js) fetches the registry.
-9. Regenerate the two copies the clients ship, which `test_model_registry_is_served_once_for_every_surface` compares with the server: [aiModelRegistry.fixture.json](frontend/src/composables/aiModelRegistry.fixture.json) (the web tests' mock) and the `/* registry:start */ ... /* registry:end */` fallback in `upload-ai-models.js` (used when the server is unreachable). Both are `json.dumps(model_registry_payload(), indent=2)`.
-10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/composables/useSettingsAiModels.js).
+8. `registry.py`: the model's `_MODEL_PIPELINE` row (its `AutoTagOptions` flag key, pipeline label and description, runtime packages). A new flag also gets a `MODEL_FLAGS` row, and a value in each `PROFILE_MODEL_DEFAULTS` stack. Nothing else reads a hand-copied model list: `system/shared_defaults.py` uses `MODEL_FLAG_KEYS`; the Settings, post, upload and batch views derive everything from [useAiModelRegistry.js](frontend/src/ai/useAiModelRegistry.js); the extension's [upload-ai-models.js](browser-extension/upload-ai-models.js) fetches the registry.
+9. Regenerate the two copies the clients ship, which `test_model_registry_is_served_once_for_every_surface` compares with the server: [aiModelRegistry.fixture.json](frontend/src/ai/aiModelRegistry.fixture.json) (the web tests' mock) and the `/* registry:start */ ... /* registry:end */` fallback in `upload-ai-models.js` (used when the server is unreachable). Both are `json.dumps(model_registry_payload(), indent=2)`.
+10. Only for a semantic backend: its wording in `semanticBackendDescription()` in [useSettingsAiModels.js](frontend/src/settings/useSettingsAiModels.js).
 11. Rebuild `frontend/dist`.
 
 Tests (`tests/test_auto_tags_*.py`, split by area; the API classes share `AutoTagApiTestCase` from [tests/auto_tag_support.py](tests/auto_tag_support.py)):

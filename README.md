@@ -151,11 +151,10 @@ nekobooru/
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── views/         # Page components
-│   │   ├── components/    # Reusable components
-│   │   ├── stores/        # Pinia stores
-│   │   ├── api/           # API client
-│   │   └── router/        # Vue Router
+│   │   ├── api/           # Calls to the server
+│   │   ├── ui/ media/ account/ boorus/ tags/ ai/ posts/ pools/   # Shared by the screens
+│   │   ├── post/ upload/ gallery/ stats/ settings/               # The screens
+│   │   └── app/           # Header and router
 │   └── package.json
 ├── data/                  # Media storage
 │   ├── posts/             # Original files

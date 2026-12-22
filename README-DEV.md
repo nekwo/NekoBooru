@@ -88,10 +88,7 @@ nekobooru/
 │   ├── app/          # One folder per feature, see docs/backend-package-map.md
 │   └── run.py        # Development server
 ├── frontend/         # Vue.js frontend
-│   ├── src/
-│   │   ├── api/      # API client
-│   │   ├── views/    # Page components
-│   │   └── components/ # Reusable components
+│   ├── src/          # One folder per feature, see docs/web-package-map.md
 │   └── vite.config.js
 ├── data/             # Application data
 │   ├── posts/        # Uploaded media files
