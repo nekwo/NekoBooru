@@ -27,7 +27,7 @@ from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import INSTANCE, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import runtime, settings as settings_router, updates
-from .web import CompressJson, install_frontend
+from .web import AnswerHeaders, CompressJson, install_frontend
 from .startup import init_db
 
 # Configure logging
@@ -130,3 +130,5 @@ async def get_info():
 
 
 install_frontend(app)
+# Added last, so it is the outermost: what the layers inside refuse passes it too.
+app.add_middleware(AnswerHeaders)
