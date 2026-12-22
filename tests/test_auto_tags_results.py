@@ -178,6 +178,26 @@ class AutoTagResultTests(unittest.TestCase):
         })
         self.assertIn("  haruka: not downloaded, skipped", report)
 
+    def test_a_character_with_one_safebooru_post_gets_its_series(self):
+        import httpx
+
+        from app.boorus import copyrights_for_characters
+
+        def fake_get(url, params=None, **_kwargs):
+            url = str(httpx.URL(url).copy_merge_params(params or {}))
+            if "safebooru.org" not in url:
+                return httpx.Response(404)
+            if "s=post" in url:
+                # One result comes as an object, not as a list of one.
+                return httpx.Response(200, json={"post": {"tags": "1girl rare_heroine small_series"}})
+            return httpx.Response(200, text=(
+                '<tags type="array"><tag type="0" name="1girl"/><tag type="4" name="rare_heroine"/>'
+                '<tag type="3" name="small_series"/></tags>'
+            ))
+
+        with patch("httpx.get", fake_get):
+            self.assertEqual(copyrights_for_characters(["rare_heroine"]), {"rare_heroine": "small_series"})
+
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.boorus.copyrights import candidate_names
 

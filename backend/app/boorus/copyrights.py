@@ -19,12 +19,12 @@ from __future__ import annotations
 import logging
 import threading
 import urllib.parse
-import xml.etree.ElementTree as ET
 from collections import Counter
 
 import httpx
 
-from .outbound import DANBOORU, SAFEBOORU
+from .dapi import read_json, request_sync, rows, tag_types
+from .outbound import DANBOORU
 
 logger = logging.getLogger(__name__)
 
@@ -139,68 +139,26 @@ def _danbooru_related(tag: str, timeout: float) -> tuple[str, float, int] | None
 
 
 def _safebooru_modal_copyright(tag: str, timeout: float) -> tuple[str, float] | None:
-    posts_url = f"{SAFEBOORU}/index.php?" + urllib.parse.urlencode(
-        {"page": "dapi", "s": "post", "q": "index", "json": "1", "limit": 20, "tags": tag}
-    )
-    response = _get(posts_url, timeout)
-    if response is None:
-        return None
+    query = {"page": "dapi", "q": "index", "json": 1}
     try:
-        payload = response.json()
-    except ValueError:
+        answer = request_sync({**query, "s": "post", "limit": 20, "tags": tag}, timeout, "safebooru")
+        posts = rows(read_json(answer, "safebooru", empty_ok=True), "post")
+        # A post lists its tags without their types, so those take a second request.
+        counts = Counter(name for post in posts for name in str(post.get("tags") or "").split())
+        if not counts:
+            return None
+        candidates = [name for name, _ in counts.most_common(40)]
+        types = tag_types(
+            request_sync({**query, "s": "tag", "names": " ".join(candidates)}, timeout, "safebooru"), "safebooru"
+        )
+    except RuntimeError as exc:
+        logger.debug("booru lookup failed for %s: %s", tag, exc)
         return None
-    posts = payload.get("post", []) if isinstance(payload, dict) else (payload or [])
-    if not posts:
-        return None
-
-    counts: Counter = Counter()
-    for post in posts:
-        for name in str(post.get("tags") or "").split():
-            counts[name] += 1
-    if not counts:
-        return None
-
-    candidates = [name for name, _ in counts.most_common(40)]
-    tags_url = f"{SAFEBOORU}/index.php?" + urllib.parse.urlencode(
-        {"page": "dapi", "s": "tag", "q": "index", "json": "1", "names": " ".join(candidates)}
-    )
-    response = _get(tags_url, timeout)
-    if response is None:
-        return None
-    types = _parse_tag_types(response)
-    copyrights = {name for name, kind in types.items() if kind == TAG_TYPE_COPYRIGHT}
-    ranked = [(name, counts[name] / len(posts)) for name in candidates if name in copyrights]
-    if not ranked:
-        return None
-    ranked.sort(key=lambda item: item[1], reverse=True)
-    return ranked[0]
-
-
-def _parse_tag_types(response: httpx.Response) -> dict[str, int]:
-    """Safebooru ignores ``json=1`` on its tag endpoint and answers in XML."""
-    body = response.text.strip()
-    if not body:
-        return {}
-    if body.startswith("<"):
-        try:
-            root = ET.fromstring(body)
-        except ET.ParseError:
-            return {}
-        return {
-            str(node.get("name") or ""): int(node.get("type") or 0)
-            for node in root.iter("tag")
-            if node.get("name")
-        }
-    try:
-        payload = response.json()
-    except ValueError:
-        return {}
-    rows = payload.get("tag", []) if isinstance(payload, dict) else (payload or [])
-    return {
-        str(row.get("name") or row.get("tag") or ""): int(row.get("type") or 0)
-        for row in rows
-        if row.get("name") or row.get("tag")
-    }
+    # Most common first, so the first copyright is the one most posts carry.
+    for name in candidates:
+        if types.get(name) == TAG_TYPE_COPYRIGHT:
+            return name, counts[name] / len(posts)
+    return None
 
 
 def copyright_for_character(
