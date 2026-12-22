@@ -65,6 +65,11 @@ def phash_for_media(content_path: Path, thumb_path: Path | None, extension: str)
     return None
 
 
+def _distance(a: str | None, b: str) -> int | None:
+    # SQLite may ask about an unhashed post before it applies the other filters.
+    return (int(a, 16) ^ int(b, 16)).bit_count() if a else None
+
+
 async def find_similar(
     session: AsyncSession,
     post_id: int,
@@ -76,7 +81,8 @@ async def find_similar(
     """Posts most visually similar to ``post_id`` (excluding it), nearest first.
 
     Each result is ``{"post": <dict>, "distance": <int>}``. Comparison is a
-    linear scan over stored hashes — fine for a personal library.
+    linear scan over stored hashes — fine for a personal library. The scan runs
+    inside SQLite, on the connection's own thread, so other requests go on.
 
     ``owner_ids`` limits both the post itself and its matches to the libraries
     the caller may see (None: no limit, for internal callers);
@@ -88,27 +94,19 @@ async def find_similar(
     target = (await session.execute(target_stmt)).scalar()
     if not target:
         return []
-    target_int = int(target, 16)
 
-    candidates = select(Post.id, Post.phash).where(
-        Post.phash.is_not(None),
+    connection = await (await session.connection()).get_raw_connection()
+    await connection.driver_connection.create_function("phash_distance", 2, _distance, deterministic=True)
+    distance = func.phash_distance(Post.phash, target)
+    nearest = select(Post.id, distance.label("distance")).where(
+        Post.phash != "",
         Post.deleted_at.is_(None),
         Post.id != post_id,
+        distance <= max_distance,
     )
     if owner_ids is not None:
-        candidates = candidates.where(Post.owner_id.in_(owner_ids))
-    rows = (await session.execute(candidates)).all()
-
-    scored = []
-    for pid, ph in rows:
-        try:
-            dist = bin(target_int ^ int(ph, 16)).count("1")
-        except (TypeError, ValueError):
-            continue
-        if dist <= max_distance:
-            scored.append((pid, dist))
-    scored.sort(key=lambda x: x[1])
-    scored = scored[:limit]
+        nearest = nearest.where(Post.owner_id.in_(owner_ids))
+    scored = (await session.execute(nearest.order_by("distance", Post.id).limit(limit))).all()
     if not scored:
         return []
 
