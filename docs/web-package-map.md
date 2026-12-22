@@ -50,15 +50,20 @@ flowchart TD
 The diagram leaves out arrows already implied by a longer path, and some to `api`
 and `ui`. The table has the full list.
 
-## Folders inside the big screens
+## Folders inside the big packages
 
-Three screens are split once more, by the same rule: a folder has a door, imports
-only the folders above it in this table, and never the screen's loose files. The
-loose files put the screen together and use every folder through its door. No other
+Four packages are split once more, by the same rule: a folder has a door, imports
+only the folders above it in this table, and never the package's loose files. The
+loose files put the package together and use every folder through its door. No other
 package may use an inner door.
 
-| Screen | Folder | Owns |
+| Package | Folder | Owns |
 |---|---|---|
+| `boorus` | `sites` | the boorus we know, what a post from any of them looks like, the shared import rules |
+| | `spelling` | what a tag or search is called on each booru, opening that search there |
+| | `adapters` | asking each booru for its posts, at a pace it accepts |
+| | `search` | which sources are ticked, their results, what is already in the library |
+| | `importing` | bringing booru posts into the library, one at a time |
 | `post` | `ai-tags` | choosing models, running them, reviewing the result, the saved description |
 | | `optimize` | the smaller copy of this post's file |
 | `gallery` | `batch` | what you can do to the selected posts |
@@ -92,5 +97,5 @@ The other packages are small enough to stay flat.
 - **Making a smaller copy is in `media`.** The post page and the gallery's batch panel
   share the choices, the job, the preview and the confirm dialog; each adds only its
   own wording and totals.
-- `boorus/importRules.js` and `boorus/htmlEntities.js` load two files the browser
+- `boorus/sites/importRules.js` and `boorus/adapters/htmlEntities.js` load two files the browser
   extension owns, so both clients follow the same rules.
