@@ -157,7 +157,7 @@ def _semantic_search_tokens(query: str) -> list[str]:
     for token in tokens:
         if token.type == TokenType.TAG:
             value = token.value.strip().lower()
-            if value and not _is_filter_key(value.split(":", 1)[0]):
+            if value:
                 words.append(value)
             continue
         if token.type in {TokenType.FILTER, TokenType.NEGATED_FILTER} and token.filter_key == "safety":

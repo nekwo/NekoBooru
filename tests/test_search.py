@@ -137,6 +137,17 @@ class AliasAwareSearchTests(unittest.TestCase):
         for ids in found:
             self.assertEqual(ids, {series_id, self.post_id})
 
+    def test_a_filter_name_without_a_colon_is_a_tag(self):
+        """ "pool" is a common tag; semantic expansion used to drop the word."""
+        from app.core import async_session
+        from app.library.search import search_posts
+
+        async def _search(semantic):
+            async with async_session() as session:
+                return (await search_posts(session, query="sango pool", semantic_search=semantic))[1]
+
+        self.assertEqual([asyncio.run(_search(semantic)) for semantic in (False, True)], [0, 0])
+
     def test_semantic_search_keeps_the_rating_filters(self):
         """The gallery's rating checkboxes append -safety:<rating>; semantic
         expansion used to drop them, so unticking "safe" filtered nothing once
