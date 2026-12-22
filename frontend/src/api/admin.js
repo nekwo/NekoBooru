@@ -10,6 +10,10 @@ export const adminApi = {
   // What admins did, newest first; `before` is the id of the last one known.
   async getAdminLog(before) { return request(`/admin/log${before ? `?before=${before}` : ''}`) },
 
+  // Files nobody may add here.
+  async getBlockedFiles() { return request('/admin/blocked-files') },
+  async unblockFile(sha256) { return request(`/admin/blocked-files/${encodeURIComponent(sha256)}`, { method: 'DELETE' }) },
+
   // Who can make an account themselves, and the codes for it. A code is told once, when it is made.
   async getSignUp() { return request('/admin/sign-up') },
   async updateSignUp(mode) { return request('/admin/sign-up', send('PUT', { mode })) },
