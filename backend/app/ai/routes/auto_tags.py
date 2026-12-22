@@ -364,13 +364,7 @@ async def create_auto_tag_job(body: JobCreateBody, current_user: User = Depends(
 
 @router.get("/jobs/current")
 async def current_auto_tag_job(current_user: User = Depends(get_current_user)):
-    # The queued slot is one shared, instance-wide hardware resource (see
-    # active_task_running in ai/jobs.py), so this deliberately
-    # reflects whichever job is active regardless of owner - every user needs
-    # to see "the GPU is busy" to make sense of their own 409s. Only counts/
-    # mode are exposed here, never per-post tag content, so this doesn't leak
-    # another user's library.
-    job = await jobs.current_job()
+    job = await jobs.current_job(current_user.id)
     return job.to_dict() if job else None
 
 

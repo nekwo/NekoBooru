@@ -1,5 +1,6 @@
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
@@ -69,23 +70,24 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         me = self.client.get("/api/auth/me").json()["id"]
         with closing(sqlite3.connect(settings.database_path)) as con:
-            cut_off, cancelled = (
+            cut_off, cancelled, waiting = (
                 con.execute(
                     "INSERT INTO auto_tag_jobs (owner_id, status, mode, settings_snapshot, cancel_requested, total)"
                     " VALUES (?, ?, 'all', '{}', ?, 9)",
                     (me, status, requested),
                 ).lastrowid
-                for status, requested in (("running", 0), ("cancelling", 1))
+                for status, requested in (("running", 0), ("cancelling", 1), ("queued", 0))
             )
             con.commit()
 
         self.assertIsNone(self.client.get("/api/auto-tags/jobs/current").json())
-        job = self.client.get(f"/api/auto-tags/jobs/{cut_off}").json()
-        self.assertEqual(job["status"], "failed")
-        self.assertIn("Interrupted", job["error"])
+        for job_id in (cut_off, waiting):
+            job = self.client.get(f"/api/auto-tags/jobs/{job_id}").json()
+            self.assertEqual(job["status"], "failed")
+            self.assertIn("Interrupted", job["error"])
         self.assertEqual(self.client.get(f"/api/auto-tags/jobs/{cancelled}").json()["status"], "cancelled")
 
-    def test_only_one_of_two_simultaneous_jobs_starts_and_a_failed_start_frees_the_slot(self):
+    def test_only_one_of_two_simultaneous_jobs_of_an_account_starts_and_a_failed_start_frees_the_slot(self):
         import asyncio
         from concurrent.futures import ThreadPoolExecutor
 
@@ -106,6 +108,76 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
                     self._wait_for_job(response.json()["id"])
 
         self.assertEqual(sorted(response.status_code for response in started), [200, 409])
+
+    def test_accounts_take_turns_and_only_see_and_stop_their_own_job(self):
+        import threading
+
+        from fastapi.testclient import TestClient
+
+        self._enable_auto_tags()
+        people = {"admin": self.client}
+        for name in ("bob", "carol"):
+            login = {"username": name, "password": "hunter2222"}
+            created = self.client.post("/api/auth/users", json=login)
+            self.assertEqual(created.status_code, 200, created.text)
+            people[name] = TestClient(self.client.app)
+            self.assertEqual(people[name].post("/api/auth/login", json=login).status_code, 200)
+
+        go_on, running, order = threading.Event(), threading.Event(), []
+        self.addCleanup(go_on.set)
+        posts = {}
+        for name, client in people.items():
+            self.client, mine = client, self.client
+            try:
+                posts[name] = self._upload_image_post()
+            finally:
+                self.client = mine
+        paths = {Path(post["contentUrl"]).name: name for name, post in posts.items()}
+
+        def tag(path, _opts):
+            order.append(paths[Path(path).name])
+            running.set()
+            go_on.wait(timeout=10)
+            return self._fake_result()
+
+        def start(name):
+            return people[name].post("/api/auto-tags/jobs", json={
+                "mode": "selected", "dryRun": True, "postIds": [posts[name]["id"]], "settings": {},
+            })
+
+        def current(name):
+            return people[name].get("/api/auto-tags/jobs/current").json()
+
+        with patch("app.ai.jobs.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
+            jobs = {}
+            for name in people:
+                response = start(name)
+                self.assertEqual(response.status_code, 200, response.text)
+                jobs[name] = response.json()["id"]
+                self.assertTrue(running.wait(timeout=5))
+            # One job per account, whether it runs or waits.
+            self.assertEqual([start(name).status_code for name in ("admin", "bob")], [409, 409])
+            self.assertEqual({name: current(name)["id"] for name in people}, jobs)
+            self.assertEqual([current(name)["status"] for name in people], ["running", "queued", "queued"])
+            self.assertEqual(people["carol"].post(f"/api/auto-tags/jobs/{jobs['bob']}/cancel").status_code, 404)
+
+            # A waiting job stops at once and frees its account, whose next job goes to the back.
+            stopped = people["bob"].post(f"/api/auto-tags/jobs/{jobs['bob']}/cancel").json()
+            self.assertEqual(stopped["status"], "cancelled")
+            self.assertIsNone(current("bob"))
+            again = start("bob")
+            self.assertEqual(again.status_code, 200, again.text)
+            jobs["bob"] = again.json()["id"]
+            go_on.set()
+            ended = {}
+            for _ in range(100):
+                ended = {name: people[name].get(f"/api/auto-tags/jobs/{jobs[name]}").json()["status"] for name in people}
+                if set(ended.values()) == {"completed"}:
+                    break
+                time.sleep(0.05)
+
+        self.assertEqual(set(ended.values()), {"completed"}, ended)
+        self.assertEqual(order, ["admin", "carol", "bob"])
 
     def test_job_stops_when_its_first_posts_all_fail(self):
         self._enable_auto_tags()
@@ -228,8 +300,6 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             self.assertNotIn(source_id, tags)
 
     def test_near_hash_of_a_different_shape_is_not_inherited_from(self):
-        from pathlib import Path
-
         from PIL import Image
 
         self._enable_auto_tags()

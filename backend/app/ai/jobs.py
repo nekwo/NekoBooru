@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -28,9 +30,24 @@ from .auto_tagger import (
 from ..tags import replace_tags_for_post, SOCIAL_USER_TAG
 from .analysis import save_analysis_from_result
 
-_active_task: asyncio.Task | None = None
-# Holds the slot while create_job prepares the task: that awaits a backup.
-_starting = False
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _QueuedJob:
+    job_id: int
+    owner_id: int
+    post_ids: list[int]
+
+
+# Jobs run one at a time, whoever started them: they share one GPU. An account
+# has at most one unfinished job, so no account can keep the others waiting for
+# more than that. The queue lives in this process; a restart ends what is in it.
+_waiting: list[_QueuedJob] = []
+_running: _QueuedJob | None = None
+_worker: asyncio.Task | None = None
+# Accounts whose job create_job is still preparing: that awaits a backup.
+_preparing: set[int] = set()
 
 UNFINISHED_STATUSES = ("queued", "running", "cancelling")
 # A job whose first posts all fail is misconfigured, not unlucky; stop it
@@ -56,27 +73,33 @@ class NoModelOutput(RuntimeError):
     """Every model the job asked for failed or could not run on this post."""
 
 
-def active_task_running() -> bool:
-    return _starting or _active_task is not None and not _active_task.done()
+def _live_jobs() -> list[_QueuedJob]:
+    return [*_waiting, *([_running] if _running else [])]
+
+
+def _has_unfinished_job(owner_id: int) -> bool:
+    return owner_id in _preparing or any(job.owner_id == owner_id for job in _live_jobs())
 
 
 async def close_interrupted_jobs() -> None:
     """End the jobs a restart or crash left unfinished.
 
-    Jobs only run in this process, so an unfinished row while no task is alive
-    has nothing left to finish it.
+    Jobs only wait and run in this process, so an unfinished row that is not
+    among them has nothing left to finish it.
     """
     async with async_session() as db:
         unfinished = list(
             (await db.execute(select(AutoTagJob.id).where(AutoTagJob.status.in_(UNFINISHED_STATUSES)))).scalars()
         )
-        # Checked after reading the rows: a job that starts later is not among
-        # them, and one that ended meanwhile no longer matches the update.
-        if not unfinished or active_task_running():
+        # Checked after reading the rows: a job created later is not among them,
+        # and one that ended meanwhile no longer matches the update. A job being
+        # prepared may have its row already, so then this waits for the next call.
+        abandoned = set(unfinished) - {job.job_id for job in _live_jobs()}
+        if not abandoned or _preparing:
             return
         await db.execute(
             update(AutoTagJob)
-            .where(AutoTagJob.id.in_(unfinished), AutoTagJob.status.in_(UNFINISHED_STATUSES))
+            .where(AutoTagJob.id.in_(abandoned), AutoTagJob.status.in_(UNFINISHED_STATUSES))
             .values(
                 status=case((AutoTagJob.cancel_requested.is_(True), "cancelled"), else_="failed"),
                 error=case(
@@ -89,13 +112,13 @@ async def close_interrupted_jobs() -> None:
         await db.commit()
 
 
-async def current_job() -> AutoTagJob | None:
-    """The job in the slot, whoever started it."""
+async def current_job(owner_id: int) -> AutoTagJob | None:
+    """The account's waiting or running job."""
     await close_interrupted_jobs()
     async with async_session() as db:
         result = await db.execute(
             select(AutoTagJob)
-            .where(AutoTagJob.status.in_(UNFINISHED_STATUSES))
+            .where(AutoTagJob.owner_id == owner_id, AutoTagJob.status.in_(UNFINISHED_STATUSES))
             .order_by(desc(AutoTagJob.created_at))
             .limit(1)
         )
@@ -315,18 +338,35 @@ async def create_job(
     overrides: dict | None = None,
     owner_id: int,
 ) -> AutoTagJob:
-    global _active_task, _starting
-    if active_task_running():
-        raise RuntimeError("auto-tag job already running")
-    _starting = True
+    global _worker
+    if _has_unfinished_job(owner_id):
+        raise RuntimeError("You already have a tagging job waiting or running")
+    _preparing.add(owner_id)
     try:
         job, candidates = await _prepare_job(
             mode=mode, dry_run=dry_run, post_ids=post_ids, overrides=overrides, owner_id=owner_id
         )
-        _active_task = asyncio.create_task(run_job(job.id, candidates))
+        _waiting.append(_QueuedJob(job.id, owner_id, candidates))
+        if _worker is None or _worker.done():
+            _worker = asyncio.create_task(_run_waiting_jobs())
     finally:
-        _starting = False
+        _preparing.discard(owner_id)
     return job
+
+
+async def _run_waiting_jobs() -> None:
+    global _running
+    try:
+        while _waiting:
+            _running = _waiting.pop(0)
+            try:
+                await run_job(_running.job_id, _running.post_ids)
+            except Exception:  # noqa: BLE001 - its row is closed as interrupted; the next job still runs
+                logger.exception("auto-tag job %s stopped unexpectedly", _running.job_id)
+    finally:
+        _running = None
+        # Only a shutdown ends this with jobs left; they cannot outlive it.
+        _waiting.clear()
 
 
 async def _prepare_job(
@@ -365,9 +405,8 @@ async def _prepare_job(
 async def candidate_post_ids(
     db, *, mode: str, opts: AutoTagOptions, post_ids: list[int] | None = None, owner_id: int
 ) -> list[int]:
-    # Bulk jobs only ever touch the initiating user's own posts - the queued
-    # slot itself is a shared, instance-wide hardware resource (see
-    # active_task_running above), but the content it processes is not.
+    # Bulk jobs only ever touch the initiating user's own posts: accounts share
+    # the queue, not the content it processes.
     stmt = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id == owner_id)
     if mode == "selected":
         stmt = stmt.where(Post.id.in_(post_ids or []))
@@ -620,7 +659,13 @@ async def cancel_job(job_id: int) -> dict:
         if not job:
             raise ValueError("job not found")
         job.cancel_requested = True
-        if job.status in {"queued", "running"}:
+        waiting = next((entry for entry in _waiting if entry.job_id == job_id), None)
+        if waiting:
+            # Nothing has run yet, so there is nothing to wait for.
+            _waiting.remove(waiting)
+            job.status = "cancelled"
+            job.finished_at = datetime.utcnow()
+        elif job.status in {"queued", "running"}:
             job.status = "cancelling"
         await db.commit()
         await db.refresh(job)
