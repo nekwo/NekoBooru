@@ -21,14 +21,13 @@ def disk_full_once_a_file_is_stored():
     from sqlalchemy import event
 
     from app.core import get_engine
-    from app.media import move_to_storage
+    from app.library.stored_files import place_file
 
     full = threading.Event()
 
     def store(*args):
-        stored = move_to_storage(*args)
+        place_file(*args)
         full.set()
-        return stored
 
     def commit(_connection):
         if full.is_set():
@@ -38,7 +37,7 @@ def disk_full_once_a_file_is_stored():
     engine = get_engine().sync_engine
     event.listen(engine, "commit", commit)
     try:
-        with patch("app.library.stored_files.move_to_storage", side_effect=store):
+        with patch("app.library.posts.place_file", side_effect=store):
             yield
     finally:
         event.remove(engine, "commit", commit)

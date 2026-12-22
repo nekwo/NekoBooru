@@ -11,9 +11,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...core import settings
 from ...accounts import for_signed_in_user, visible_to
-from ...media import VIDEO_EXTENSIONS, content_type, has_copy, small_file_response
+from ...media import VIDEO_EXTENSIONS, content_type, has_copy, original, thumbnail
 from ...models import Post, User
 from ..stored_files import gif_copy
 
@@ -59,15 +58,18 @@ async def serve_post_media(
     cheap. The stored file is never modified.
     """
     post = await for_signed_in_user(request, lambda db, user: _media_post(filename, user, db, Post.extension == filename[64:]))
-    file_path = settings.posts_dir / post.content_path
-    if f"{subdir}/{filename}" != post.content_path or not file_path.exists():
+    if f"{subdir}/{filename}" != post.content_path:
         raise HTTPException(status_code=404, detail="File not found")
+    stored = original(post.sha256, post.extension)
 
     ext = Path(filename).suffix.lower()
 
     # On-demand video -> GIF conversion (cached by sha/filename).
     if format == "gif" and ext in VIDEO_EXTENSIONS:
-        gif = await gif_copy(file_path, post.sha256)
+        try:
+            gif = await gif_copy(stored, post.sha256)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
         if gif is None:
             raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
         return FileResponse(gif, media_type="image/gif", filename=gif.name)
@@ -75,7 +77,10 @@ async def serve_post_media(
     headers = {"etag": f'"{post.sha256}"', "cache-control": _KEEP_FOR_GOOD}
     if has_copy(request.headers.get("if-none-match"), headers["etag"]):
         return Response(status_code=304, headers=headers)
-    return FileResponse(file_path, media_type=content_type(ext), headers=headers)
+    answer = await stored.answer(content_type(ext), headers)
+    if answer is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return answer
 
 
 @router.get("/media/thumbs/{subdir}/{filename}")
@@ -90,11 +95,8 @@ async def serve_thumbnail(
         post = _media_post(filename, user, db)
         response = None
         if f"{subdir}/{filename}" == post.thumb_path:
-            response = small_file_response(
-                settings.thumbs_dir / post.thumb_path,
-                "image/jpeg",
-                _KEEP_FOR_GOOD,
-                request.headers.get("if-none-match"),
+            response = thumbnail(post.sha256).small_answer(
+                "image/jpeg", _KEEP_FOR_GOOD, request.headers.get("if-none-match")
             )
         if response is None:
             raise HTTPException(status_code=404, detail="Thumbnail not found")

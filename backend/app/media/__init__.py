@@ -19,8 +19,8 @@ from .pending_uploads import (
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
-from .serving import has_copy, small_file_response
-from .storage import move_to_storage
+from .serving import has_copy
+from .storage import StoredFile, original, storage_folders, thumbnail
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool
 from .tools import (
@@ -39,6 +39,7 @@ __all__ = [
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
     "MediaRefused",
+    "StoredFile",
     "VIDEO_EXTENSIONS",
     "accept_upload",
     "check_ffmpeg_available",
@@ -57,10 +58,10 @@ __all__ = [
     "limit_memory",
     "media_input",
     "media_tool",
-    "move_to_storage",
     "normalize_frames",
     "normalize_upload_extension",
     "optimize_media_to_temp",
+    "original",
     "own_upload_path",
     "photo_is_turned",
     "prefer_unshimmed_media_tools",
@@ -70,9 +71,10 @@ __all__ = [
     "remove_upload_token",
     "remove_uploads_of",
     "run_media_tool",
-    "small_file_response",
     "stop_media_tools",
+    "storage_folders",
     "subprocess_options",
+    "thumbnail",
     "upright",
     "validate_pixiv_ugoira_url",
     "write_without_metadata",

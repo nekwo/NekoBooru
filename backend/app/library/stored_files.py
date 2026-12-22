@@ -13,7 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core import calculate_md5, calculate_sha256, settings
-from ..media import check_media, convert_video_to_gif, create_thumbnail, move_to_storage, write_without_metadata
+from ..media import (
+    StoredFile,
+    check_media,
+    convert_video_to_gif,
+    create_thumbnail,
+    original,
+    thumbnail,
+    write_without_metadata,
+)
 from ..models import Post
 from .similarity import phash_for_media
 
@@ -68,8 +76,8 @@ def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:
 
 
 def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:
-    """Make the thumbnail beside its final place; returns its path and the file's perceptual hash."""
-    thumb = _thumb_path(facts.sha256).with_name(f"{uuid.uuid4()}.jpg")
+    """Make the thumbnail where place_file() takes it from; returns its path and the file's perceptual hash."""
+    thumb = thumbnail(facts.sha256).place_to_make(f"{uuid.uuid4()}.jpg")
     if not create_thumbnail(source, thumb, facts.extension):
         thumb.unlink(missing_ok=True)
         logger.warning("Failed to create thumbnail for %s", source)
@@ -78,10 +86,14 @@ def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:
 
 def place_file(source: Path, thumb: Path, facts: FileFacts) -> None:
     """Move both into storage. What another library's post of this file put there stays as it is."""
-    move_to_storage(source, facts.sha256, facts.extension)
-    stored = _thumb_path(facts.sha256)
-    if thumb.exists() and not stored.exists():
-        thumb.replace(stored)
+    stored = original(facts.sha256, facts.extension)
+    if stored.size() == facts.file_size:  # it may be being read
+        source.unlink()
+    else:
+        stored.put(source)
+    preview = thumbnail(facts.sha256)
+    if thumb.exists() and not preview.exists():
+        preview.put(thumb)
 
 
 async def replace_thumbnail(db: AsyncSession, sha256: str, thumb: Path) -> None:
@@ -90,8 +102,8 @@ async def replace_thumbnail(db: AsyncSession, sha256: str, thumb: Path) -> None:
     Browsers keep a thumbnail for good, so another picture needs another
     address, in every library that has the file. The caller commits.
     """
-    stored = _thumb_path(sha256)
-    if stored.exists() and stored.read_bytes() == thumb.read_bytes():
+    stored = thumbnail(sha256)
+    if await asyncio.to_thread(_same_content, stored, thumb):
         thumb.unlink()
         return
     for post in (await db.execute(select(Post).where(Post.sha256 == sha256))).scalars():
@@ -99,10 +111,17 @@ async def replace_thumbnail(db: AsyncSession, sha256: str, thumb: Path) -> None:
         # Sync clients hear of the new address, but nobody edited the post: keep its date.
         flag_modified(post, "updated_at")
     await db.flush()  # from here on nobody else can add a post of this file
-    thumb.replace(stored)
+    await asyncio.to_thread(stored.put, thumb)
 
 
-async def gif_copy(video: Path, sha256: str) -> Path | None:
+def _same_content(stored: StoredFile, path: Path) -> bool:
+    if stored.size() != path.stat().st_size:
+        return False
+    with stored.local() as there:
+        return there.read_bytes() == path.read_bytes()
+
+
+async def gif_copy(video: StoredFile, sha256: str) -> Path | None:
     """The stored video as an animated GIF, made once and kept; None if the conversion failed."""
     gif = _gif_path(sha256)
     if gif.exists():
@@ -112,7 +131,9 @@ async def gif_copy(video: Path, sha256: str) -> Path | None:
             return gif
         # Under another name until it is complete.
         partial = gif.with_name(f"{gif.stem}.{uuid.uuid4().hex}.gif")
-        if not await asyncio.to_thread(convert_video_to_gif, video, partial):
+        async with video.local_async() as source:
+            made = await asyncio.to_thread(convert_video_to_gif, source, partial)
+        if not made:
             return None
         partial.replace(gif)
         return gif
@@ -120,17 +141,15 @@ async def gif_copy(video: Path, sha256: str) -> Path | None:
 
 def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> None:
     """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg)."""
-    previews = () if keep_previews else (_thumb_path(sha256), _gif_path(sha256))
-    for path in (settings.posts_dir / sha256[:2] / f"{sha256}{extension}", *previews):
+    removals = [original(sha256, extension).remove]
+    if not keep_previews:
+        removals += [thumbnail(sha256).remove, lambda: _gif_path(sha256).unlink(missing_ok=True)]
+    for remove in removals:
         try:
-            path.unlink(missing_ok=True)
+            remove()
         except OSError as exc:  # e.g. still being served, on Windows
-            logger.warning("Could not remove %s: %s", path, exc)
+            logger.warning("Could not remove a file of %s: %s", sha256, exc)
 
 
 def _gif_path(sha256: str) -> Path:
     return settings.cache_dir / sha256[:2] / f"{sha256}.gif"
-
-
-def _thumb_path(sha256: str) -> Path:
-    return settings.thumbs_dir / sha256[:2] / f"{sha256}.jpg"
