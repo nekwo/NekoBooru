@@ -65,7 +65,7 @@ import { computed } from 'vue'
 import SettingItem from './SettingItem.vue'
 import SettingsSaveRow from './SettingsSaveRow.vue'
 import SettingsSection from './SettingsSection.vue'
-import { formatBytes } from './useSettingsModels.js'
+import { formatBytes } from '../ui'
 
 const props = defineProps({
   // The object returned by useSettingsRuntime().

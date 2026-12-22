@@ -156,6 +156,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api'
 import { TagInput, useTagsStore } from '../tags'
+import { formatBytes } from '../ui'
 import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from './timecode.js'
 
@@ -436,16 +437,6 @@ function handleEditorKey(event) {
   } else if (event.key.toLowerCase() === 'o') {
     endMs.value = Math.max(startMs.value + 500, Math.round(currentSourceMs.value)); selectionChanged('end')
   }
-}
-
-function formatBytes(value) {
-  const bytes = Number(value) || 0
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB']
-  let amount = bytes / 1024
-  let index = 0
-  while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index++ }
-  return `${amount.toFixed(amount >= 10 ? 1 : 2)} ${units[index]}`
 }
 
 function setUrl(value) {

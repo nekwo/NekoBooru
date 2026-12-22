@@ -2,20 +2,8 @@
 // download queue and its progress, and which models the saved defaults use.
 import { computed, onUnmounted, ref } from 'vue'
 import api from '../api'
+import { formatBytes } from '../ui'
 import { isSemanticModel, modelSettingKey } from './useSettingsAiModels.js'
-
-export function formatBytes(bytes) {
-  const value = Number(bytes || 0)
-  if (value < 1024) return `${value} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let size = value / 1024
-  let unit = units.shift()
-  while (size >= 1024 && units.length) {
-    size /= 1024
-    unit = units.shift()
-  }
-  return `${size.toFixed(size >= 10 ? 1 : 2)} ${unit}`
-}
 
 export function useSettingsModels({ autoTag, runtime }) {
   const {

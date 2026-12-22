@@ -9,7 +9,7 @@ import {
   mediaOptimizeProfileSettings,
   mediaOptimizeSavings,
 } from '../media'
-import { formatFileSize } from './usePostPageFormat.js'
+import { formatFileSize } from '../ui'
 
 export function usePostPageOptimize({ post, router, loadPost }) {
   const BATCH_MEDIA_OPTIMIZE_KEY = MEDIA_OPTIMIZE_STORAGE_KEY

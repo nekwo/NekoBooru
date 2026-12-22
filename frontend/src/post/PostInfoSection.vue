@@ -98,10 +98,10 @@
 
 <script setup>
 import { computed } from 'vue'
+import { formatFileSize } from '../ui'
 import { pixivArtworkUrlFromPost } from './sourceLinks.js'
 import {
   booruSourceLinkFromPost,
-  formatFileSize,
   formatFullDate,
   formatRelativeDate,
   tweetIdFromPost,

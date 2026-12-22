@@ -182,7 +182,7 @@
 
 <script setup>
 import { MediaOptimizeProfiles } from '../media'
-import { formatFileSize } from './usePostPageFormat.js'
+import { formatFileSize } from '../ui'
 
 const props = defineProps({
   post: {

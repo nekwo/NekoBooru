@@ -88,7 +88,7 @@
 
 <script setup>
 import { MediaViewer } from '../media'
-import { formatFileSize } from './usePostPageFormat.js'
+import { formatFileSize } from '../ui'
 
 const props = defineProps({
   post: {

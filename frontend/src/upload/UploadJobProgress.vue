@@ -49,6 +49,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { formatBytes } from '../ui'
 
 const props = defineProps({
   job: { type: Object, required: true },
@@ -71,16 +72,6 @@ const metricsText = computed(() => {
   if (metrics.attachmentCount != null) return `${metrics.attachmentCount} attachment(s)`
   return ''
 })
-
-function formatBytes(value) {
-  const bytes = Number(value) || 0
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB']
-  let amount = bytes / 1024
-  let index = 0
-  while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index++ }
-  return `${amount.toFixed(amount >= 10 ? 1 : 2)} ${units[index]}`
-}
 
 function formatDuration(value) {
   const seconds = Math.max(0, Number(value) || 0) / 1000

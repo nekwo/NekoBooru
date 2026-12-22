@@ -11,6 +11,21 @@ export function formatFileSize(bytes) {
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
 }
 
+// Running totals such as a download's: a zero is a real "0 B" here, where
+// formatFileSize calls it unknown.
+export function formatBytes(bytes) {
+  const value = Number(bytes || 0)
+  if (value < 1024) return `${value} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = value / 1024
+  let unit = units.shift()
+  while (size >= 1024 && units.length) {
+    size /= 1024
+    unit = units.shift()
+  }
+  return `${size.toFixed(size >= 10 ? 1 : 2)} ${unit}`
+}
+
 export function formatDurationMs(ms) {
   const value = Number(ms || 0)
   if (!Number.isFinite(value) || value <= 0) return ''
