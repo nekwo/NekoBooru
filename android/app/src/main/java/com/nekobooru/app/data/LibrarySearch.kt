@@ -7,17 +7,18 @@ import com.nekobooru.app.data.db.PostEntity
  * The server's search (`backend/app/library/search.py`) over the offline cache.
  *
  * Whitespace-separated terms must all match, `OR` joins the tag or filter after
- * it to the one before, and `-` excludes; an excluded term never joins the one
- * before it. A filter with a value it cannot read filters nothing. Unlike the
+ * it to the one before, and `-` excludes; an excluded term stands alone, on
+ * either side of an OR. A filter with a value it cannot read filters nothing. Unlike the
  * server, letter case never matters, because phone keyboards capitalize.
  */
 fun searchLibrary(posts: List<PostEntity>, pools: List<PoolEntity>, query: String): List<PostEntity> {
     val parts = query.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
     val groups = mutableListOf<MutableList<Condition>>()
+    var joinable = false
     var joining = false
     for ((i, part) in parts.withIndex()) {
         if (part == "or" && i > 0 && i < parts.lastIndex) {
-            joining = groups.isNotEmpty()
+            joining = joinable
             continue
         }
         val negated = part.startsWith("-")
@@ -27,6 +28,7 @@ fun searchLibrary(posts: List<PostEntity>, pools: List<PoolEntity>, query: Strin
             joining -> groups.last() += condition
             else -> groups += mutableListOf(condition)
         }
+        joinable = !negated
         joining = false
     }
     return posts.filter { post -> groups.all { group -> group.any { it(post) == true } } }

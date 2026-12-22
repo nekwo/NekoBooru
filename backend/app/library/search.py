@@ -124,13 +124,13 @@ def build_conditions(
     """
     # Every group must match, and a group matches when any of its conditions
     # does. OR puts the next tag or filter in the group of the last one; a
-    # negated term always stands alone, so the gallery's -safety: boxes still
-    # apply after an unfinished "a OR".
+    # negated term always stands alone, on either side of an OR, so the
+    # gallery's -safety: boxes still apply after an unfinished "a OR".
     groups: list[list] = []
-    joining = False
+    joinable = joining = False
     for token in tokenize(query):
         if token.type == TokenType.OR:
-            joining = bool(groups)
+            joining = joinable
             continue
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG):
             condition = _post_has_tag_name_like(token.value, alias_map)
@@ -138,13 +138,14 @@ def build_conditions(
             condition = apply_filter(token, current_user_id)
         if condition is None:
             continue
-        if token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER):
+        negated = token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER)
+        if negated:
             groups.append([not_(condition)])
         elif joining:
             groups[-1].append(condition)
         else:
             groups.append([condition])
-        joining = False
+        joinable, joining = not negated, False
 
     # Soft-deleted posts never match.
     return [Post.deleted_at.is_(None), *(or_(*group) for group in groups)]

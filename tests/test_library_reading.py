@@ -229,6 +229,8 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             ("or_c OR type:gif", "c"),
             # What the rating boxes add stays a limit, whatever comes before it.
             ("or_a OR -safety:safe", ""),
+            # A negated term stands alone before an OR too.
+            ("-or_a OR or_b", "b"),
             ("!! OR or_b", "b"),
         ):
             with self.subTest(query=query):
