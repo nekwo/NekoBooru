@@ -14,6 +14,7 @@ from .probe import get_image_dimensions, get_media_info, get_video_info
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tools import (
+    SINGLE_FILE_ONLY,
     check_ffmpeg_available,
     media_input,
     prefer_unshimmed_media_tools,
@@ -24,6 +25,7 @@ from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_
 
 __all__ = [
     "MIME_TO_EXT",
+    "SINGLE_FILE_ONLY",
     "check_ffmpeg_available",
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",

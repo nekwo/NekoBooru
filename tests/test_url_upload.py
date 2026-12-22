@@ -198,6 +198,26 @@ class UrlUploadTests(unittest.TestCase):
         self.assertEqual(asked, [])
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_a_playlist_sent_as_a_video_cannot_name_files_on_the_server(self):
+        from app.uploads import ytdlp
+
+        with tempfile.TemporaryDirectory() as raw, ytdlp.public_youtube_dl({"quiet": True}) as ydl:
+            from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor, FFmpegPostProcessorError
+
+            folder = Path(raw)
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=1", str(folder / "private.ts")],
+                check=True, timeout=60,
+            )
+            fake = folder / "video.mp4"
+            fake.write_text("ffconcat version 1.0\nfile private.ts\n")
+            ffmpeg = FFmpegPostProcessor(ydl)
+            with self.assertRaises(FFmpegPostProcessorError):
+                ffmpeg.run_ffmpeg(str(fake), str(folder / "out.mp4"), ["-c", "copy"])
+            ffmpeg.run_ffmpeg(str(folder / "private.ts"), str(folder / "joined.mp4"), ["-c", "copy"])
+            self.assertEqual(len(ffmpeg.get_metadata_object(str(folder / "joined.mp4"))["streams"]), 1)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
         from app.uploads import public_addresses, ytdlp
 

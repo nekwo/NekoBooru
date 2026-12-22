@@ -5,6 +5,7 @@ import functools
 import os
 
 from ..core import settings
+from ..media import SINGLE_FILE_ONLY
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_proxy import public_proxy_url
 
@@ -17,6 +18,7 @@ def _ytdlp_class():
     from yt_dlp.downloader import external
     from yt_dlp.networking import _urllib
     from yt_dlp.networking.exceptions import RequestError
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
     connect = _urllib.create_connection
 
@@ -42,6 +44,15 @@ def _ytdlp_class():
             super().__init__(args, *remaining, env=env, **kwargs)
 
     external.Popen = PublicPopen
+
+    # Joining and repairing what was downloaded: what the site called a video may be a playlist.
+    run_ffmpeg, read_metadata = FFmpegPostProcessor.real_run_ffmpeg, FFmpegPostProcessor.get_metadata_object
+
+    def run_on_single_files(self, inputs, outputs, **kwargs):
+        return run_ffmpeg(self, [(path, [*SINGLE_FILE_ONLY, *options]) for path, options in inputs], outputs, **kwargs)
+
+    FFmpegPostProcessor.real_run_ffmpeg = run_on_single_files
+    FFmpegPostProcessor.get_metadata_object = lambda self, path, opts=(): read_metadata(self, path, [*SINGLE_FILE_ONLY, *opts])
 
     class PublicYoutubeDL(yt_dlp.YoutubeDL):
         def build_request_director(self, handlers, preferences=None):

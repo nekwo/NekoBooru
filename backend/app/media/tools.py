@@ -130,9 +130,13 @@ _SINGLE_FILE_FORMATS = (
 )
 
 
+# For an FFmpeg or ffprobe input: refuses a playlist, which could name other files on this machine.
+SINGLE_FILE_ONLY = ["-format_whitelist", _SINGLE_FILE_FORMATS]
+
+
 def media_input(source: Path) -> list[str]:
     """The FFmpeg or ffprobe arguments that open a user's file."""
-    return ["-format_whitelist", _SINGLE_FILE_FORMATS, "-i", str(source)]
+    return [*SINGLE_FILE_ONLY, "-i", str(source)]
 
 
 def check_ffmpeg_available() -> bool:
