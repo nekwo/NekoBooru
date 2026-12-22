@@ -1,7 +1,8 @@
-# Package runbook: the target shape, extracting a package, adding a feature
+# Package runbook: the target shape, extracting a package
 
 How backend code moves into packages, and where new code goes. Part 1 holds each
-rule once; the two procedures point at it. What the packages are, their order,
+rule once and Part 2 points at it. Adding something new follows
+[FEATURE_RUNBOOK.md](FEATURE_RUNBOOK.md), which uses the same rules. What the packages are, their order,
 doors and progress: [backend-package-map.md](backend-package-map.md).
 
 ## Part 1 - The target shape
@@ -106,19 +107,6 @@ because both edit the same importers. Helpers may read in parallel; one lane wri
     path is named anywhere, no door name is unused, no private name crosses, and
     everything the sort called dead or a copy is gone. Each leftover is fixed or filed.
 11. **Update the map:** status, door, and anything that ended up elsewhere.
-
-## Part 3 - Add a feature
-
-However small: a new field, endpoint or helper goes into the package that owns its job.
-
-1. **Find the owner.** Read the map. If a module nearly does this job, widen it.
-2. **Check the direction.** If it needs a higher package, it belongs higher.
-3. **Write the door name first**, as a whole operation, and only if another package
-   needs it. Most features need no door change.
-4. **Build it** in a module of that package, with the endpoint in its router.
-5. **Test it** as its consumer uses it, plus what must be refused.
-
-A new package needs a job no package owns, a row in the map and a place in the order.
 
 ## Traps
 

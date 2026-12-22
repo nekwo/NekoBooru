@@ -99,4 +99,5 @@ Every file enters a library through `library/posts.py`: `create_post` for a new 
 `replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its
 exceptions into their own answers.
 
-How to add a feature or move code, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
+How to add a feature: [FEATURE_RUNBOOK.md](FEATURE_RUNBOOK.md). How to move code, and the
+traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).

@@ -188,7 +188,7 @@ tests/               backend unittest suite
 data/ config/ logs/ models/   gitignored runtime dirs
 ```
 
-Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Adding or moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
+Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md). Adding anything, in any part of the project, follows [docs/FEATURE_RUNBOOK.md](docs/FEATURE_RUNBOOK.md).
 
 The web app follows the same rule: every file under `frontend/src/` is in a package that only imports downwards through the other package's `index.js`, and no screen imports another. `boorus`, `post`, `gallery` and `settings` are split again into folders with doors of their own (order and doors: [docs/web-package-map.md](docs/web-package-map.md), enforced by [packageBoundaries.test.js](frontend/src/packageBoundaries.test.js)).
 
