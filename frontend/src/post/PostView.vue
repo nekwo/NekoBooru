@@ -162,16 +162,7 @@ const {
 } = search
 
 const optimize = usePostPageOptimize({ post, router, loadPost })
-const {
-  postOptimizeProfile,
-  optimizeStatus,
-  optimizePreview,
-  optimizePreviewOpen,
-  showOptimizeConfirm,
-  optimizeJob,
-  applyPostOptimizeProfile,
-  stopOptimizePolling,
-} = optimize
+const { controls: optimizeControls, resetOptimize, stopOptimizePolling } = optimize
 
 const layout = usePostPageLayout({ autoTag, search, optimize })
 const {
@@ -207,12 +198,7 @@ watch(() => route.params.id, async () => {
   onlineExactResult.value = null
   onlineSearchMessage.value = ''
   onlineSearchBusy.value = ''
-  optimizeStatus.value = ''
-  optimizePreview.value = null
-  optimizePreviewOpen.value = false
-  showOptimizeConfirm.value = false
-  optimizeJob.value = null
-  stopOptimizePolling()
+  resetOptimize()
 })
 
 async function loadNeighbors() {
@@ -261,9 +247,7 @@ async function loadPost() {
   try {
     post.value = await api.getPost(route.params.id)
     editedTags.value = [...post.value.tags]
-    if (postOptimizeProfile.value !== 'custom') {
-      applyPostOptimizeProfile(postOptimizeProfile.value)
-    }
+    optimizeControls.refreshProfile()
     loadPostAiAnalysis()
   } catch (e) {
     post.value = null

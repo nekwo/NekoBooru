@@ -1,4 +1,4 @@
-export const MEDIA_OPTIMIZE_STORAGE_KEY = 'nekobooru.mediaOptimize.v5'
+import { formatFileSize } from '../ui'
 
 export const MEDIA_OPTIMIZE_PROFILES = [
   {
@@ -99,4 +99,54 @@ export function mediaOptimizeSavings(oldSize, newSize) {
 export function mediaOptimizeProfileLabel(profileId) {
   if (profileId === 'custom') return 'Custom controls'
   return MEDIA_OPTIMIZE_PROFILES.find((profile) => profile.id === profileId)?.label || 'Balanced'
+}
+
+export const OPTIMIZABLE_IMAGES = ['.jpg', '.jpeg', '.png', '.webp', '.gif']
+export const OPTIMIZABLE_VIDEOS = ['.mp4', '.webm']
+
+// How the viewer shows a file with this extension.
+export function mediaKind(extension) {
+  const value = String(extension || '').toLowerCase()
+  if (OPTIMIZABLE_VIDEOS.includes(value)) return 'video'
+  return value === '.gif' ? 'gif' : 'image'
+}
+
+export function estimatedVideoBitrateKbps(post) {
+  const duration = Number(post?.duration || 0)
+  const bytes = Number(post?.fileSize || 0)
+  return duration > 0 && bytes > 0 ? Math.round((bytes * 8) / duration / 1000) : 0
+}
+
+export function storageChangeLabel(savings) {
+  return savings.increaseBytes > 0 ? `+${savings.increasePercent}%` : `-${savings.percent}%`
+}
+
+export function socialSizeLabel(savings) {
+  if (savings.increaseBytes > 0) return `X-compatible MP4 · ${formatFileSize(savings.increaseBytes)} larger`
+  if (savings.bytes > 0) return `X-compatible MP4 · ${savings.percent}% smaller`
+  return 'X-compatible MP4 · same storage size'
+}
+
+// Why an X-compatible copy came out larger than its source.
+export function optimizeGrowthExplanation(item) {
+  const codec = { av1: 'AV1', vp9: 'VP9', hevc: 'HEVC', h265: 'HEVC' }[String(item?.sourceCodec || '').toLowerCase()]
+  return codec
+    ? `${codec} stores video more efficiently than X’s H.264 target. This copy prioritizes visual quality, so some size growth is expected.`
+    : 'The X-compatible copy prioritizes visual quality. Review the storage increase before setting it.'
+}
+
+// The stored file in the shape of a preview, for when no smaller copy was made.
+export function currentFileAsPreview(post) {
+  return {
+    postId: post.id,
+    status: 'source',
+    previewUrl: post.contentUrl,
+    extension: post.extension,
+    oldSize: Number(post.fileSize || 0),
+    newSize: Number(post.fileSize || 0),
+    oldWidth: post.width,
+    oldHeight: post.height,
+    width: post.width,
+    height: post.height,
+  }
 }

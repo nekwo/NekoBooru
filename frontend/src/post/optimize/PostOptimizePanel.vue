@@ -16,15 +16,14 @@
           <div class="optimize-section-head">
             <div>
               <strong>Optimization profile</strong>
-              <small>{{ postOptimizeProfileName }} settings</small>
+              <small>{{ profileName }} settings</small>
             </div>
-            <span v-if="postOptimizeProfile === 'custom'" class="optimize-custom-badge">Custom</span>
+            <span v-if="profile === 'custom'" class="optimize-custom-badge">Custom</span>
           </div>
           <MediaOptimizeProfiles
-            :profiles="mediaOptimizeProfiles"
-            :active-profile="postOptimizeProfile"
+            :active-profile="profile"
             compact
-            @select="applyPostOptimizeProfile"
+            @select="applyProfile"
           />
         </section>
 
@@ -41,61 +40,19 @@
           </div>
         </div>
 
-        <details class="optimize-advanced">
-          <summary>
-            <span>Advanced controls</span>
-            <small>Fine-tune dimensions and quality budgets</small>
-          </summary>
-          <div class="post-optimize-grid">
-            <label v-if="postOptimizeIsImage">
-              Image target
-              <select v-model="postImagePreset" @change="applyPostImagePreset">
-                <option v-for="option in postImagePresetOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-            <label v-if="postOptimizeIsImage">
-              Image quality
-              <input type="number" min="1" max="100" step="1" v-model.number="postImageQuality" @input="markPostOptimizeCustom" />
-            </label>
-            <label v-if="postOptimizeIsVideo">
-              Video target
-              <select v-model="postVideoPreset" @change="applyPostVideoPreset">
-                <option v-for="option in postVideoPresetOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-            <label v-if="postOptimizeIsVideo">
-              Video quality budget
-              <select v-model="postVideoBitratePreset" @change="applyPostVideoBitratePreset">
-                <option v-for="option in postVideoBitratePresetOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-            <label v-if="postOptimizeIsImage && postImagePreset === 'custom'">
-              Custom image max side
-              <input type="number" min="64" max="8192" step="16" v-model.number="postImageMaxDimension" @input="markPostOptimizeCustom" />
-            </label>
-            <label v-if="postOptimizeIsVideo && postVideoPreset === 'custom'">
-              Custom video max side
-              <input type="number" min="64" max="8192" step="16" v-model.number="postVideoMaxDimension" @input="markPostOptimizeCustom" />
-            </label>
-            <label v-if="postOptimizeIsVideo && postVideoBitratePreset === 'custom'">
-              Custom video budget (kbps)
-              <input type="number" min="64" max="50000" step="64" v-model.number="postVideoBitrateKbps" @input="markPostOptimizeCustom" />
-            </label>
-          </div>
-        </details>
+        <MediaOptimizeFields
+          :controls="controls"
+          hint="Fine-tune dimensions and quality budgets"
+          :images="postOptimizeIsImage"
+          :videos="postOptimizeIsVideo"
+        />
 
         <div class="optimize-guardrail">
           <span class="optimize-guardrail-icon" aria-hidden="true">✓</span>
           <div>
             <strong>Quality and replacement guardrails</strong>
             <small>
-              <template v-if="postOptimizeIsSocial">
+              <template v-if="isSocial">
                 Social mode preserves accepted source dimensions, creates an H.264/AAC MP4, and may increase
                 file size to avoid visible generational loss. X account duration and file-size limits still apply.
               </template>
@@ -181,7 +138,7 @@
 </template>
 
 <script setup>
-import { MediaOptimizeProfiles } from '../../media'
+import { MediaOptimizeFields, MediaOptimizeProfiles } from '../../media'
 import { formatFileSize } from '../../ui'
 
 const props = defineProps({
@@ -196,10 +153,9 @@ const props = defineProps({
   },
 })
 
+const { controls } = props.optimize
+const { profile, profileName, isSocial, applyProfile } = controls
 const {
-  mediaOptimizeProfiles,
-  postOptimizeProfile,
-  postOptimizeProfileName,
   postOptimizeState,
   postOptimizeStateLabel,
   postOptimizeSourceResolution,
@@ -207,18 +163,7 @@ const {
   postOptimizeTargetDetail,
   postOptimizeIsImage,
   postOptimizeIsVideo,
-  postOptimizeIsSocial,
   postCurrentVideoBitrate,
-  postImagePreset,
-  postImagePresetOptions,
-  postImageQuality,
-  postImageMaxDimension,
-  postVideoPreset,
-  postVideoPresetOptions,
-  postVideoBitratePreset,
-  postVideoBitratePresetOptions,
-  postVideoMaxDimension,
-  postVideoBitrateKbps,
   optimizePreview,
   optimizePreviewSavings,
   optimizePreviewAssessment,
@@ -233,11 +178,6 @@ const {
   optimizeBusy,
   optimizeJob,
   optimizeJobProgress,
-  applyPostOptimizeProfile,
-  applyPostImagePreset,
-  applyPostVideoPreset,
-  applyPostVideoBitratePreset,
-  markPostOptimizeCustom,
   openOrCreateOptimizePreview,
   requestSetOptimizePreview,
 } = props.optimize
@@ -386,8 +326,7 @@ const {
 }
 
 .optimize-context-card span,
-.optimize-review-metrics span,
-.optimize-confirm-impact span {
+.optimize-review-metrics span {
   color: var(--text-secondary);
   font-size: 0.65rem;
   font-weight: 700;
@@ -406,57 +345,6 @@ const {
   color: var(--text-secondary);
   font-size: 0.66rem;
   line-height: 1.35;
-}
-
-.optimize-advanced {
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: rgba(0, 0, 0, 0.06);
-}
-
-.optimize-advanced > summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  padding: 0.65rem;
-}
-
-.optimize-advanced > summary::-webkit-details-marker {
-  display: none;
-}
-
-.optimize-advanced > summary span {
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.optimize-advanced > summary small {
-  color: var(--text-secondary);
-  font-size: 0.68rem;
-}
-
-.post-optimize-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.55rem;
-  padding: 0 0.65rem 0.65rem;
-}
-
-.post-optimize-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-}
-
-.post-optimize-grid input,
-.post-optimize-grid select {
-  min-width: 0;
-  width: 100%;
-  color: var(--text-primary);
 }
 
 .optimize-guardrail {
@@ -517,15 +405,13 @@ const {
   font-size: 1rem;
 }
 
-.optimize-review-metrics,
-.optimize-confirm-impact {
+.optimize-review-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
-.optimize-review-metrics > div,
-.optimize-confirm-impact > div {
+.optimize-review-metrics > div {
   display: grid;
   min-width: 0;
   gap: 0.12rem;
@@ -535,8 +421,7 @@ const {
   background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
 }
 
-.optimize-review-metrics strong,
-.optimize-confirm-impact strong {
+.optimize-review-metrics strong {
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
@@ -624,9 +509,7 @@ const {
   }
 
   .optimize-context-grid,
-  .optimize-review-metrics,
-  .optimize-confirm-impact,
-  .optimize-apply-mode {
+  .optimize-review-metrics {
     grid-template-columns: 1fr;
   }
 

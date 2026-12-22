@@ -6,7 +6,7 @@
     aria-label="Optimization profile"
   >
     <button
-      v-for="profile in profiles"
+      v-for="profile in MEDIA_OPTIMIZE_PROFILES"
       :key="profile.id"
       type="button"
       class="media-optimize-profile"
@@ -25,11 +25,9 @@
 </template>
 
 <script setup>
+import { MEDIA_OPTIMIZE_PROFILES } from './mediaOptimize.js'
+
 defineProps({
-  profiles: {
-    type: Array,
-    required: true,
-  },
   activeProfile: {
     type: String,
     default: 'balanced',

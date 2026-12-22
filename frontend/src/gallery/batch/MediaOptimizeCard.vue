@@ -8,16 +8,15 @@
       <div class="batch-optimize-topline">
         <div>
           <strong>Optimization profile</strong>
-          <small>{{ batchOptimizeProfileName }} settings</small>
+          <small>{{ profileName }} settings</small>
         </div>
         <span class="batch-optimize-state" :class="batchOptimizeState">{{ batchOptimizeStateLabel }}</span>
       </div>
 
       <MediaOptimizeProfiles
-        :profiles="mediaOptimizeProfiles"
-        :active-profile="batchOptimizeProfile"
+        :active-profile="profile"
         :compact="compact"
-        @select="applyBatchOptimizeProfile"
+        @select="applyProfile"
       />
 
       <div class="batch-optimize-inventory">
@@ -42,67 +41,20 @@
       <div class="batch-optimize-policy">
         <div>
           <span>Image policy</span>
-          <strong>{{ Number(batchImageMaxDimension || 0).toLocaleString() }}px · quality {{ batchImageQuality }}</strong>
+          <strong>{{ Number(imageMaxDimension || 0).toLocaleString() }}px · quality {{ imageQuality }}</strong>
         </div>
         <div>
           <span>Video policy</span>
           <strong>
             {{ batchOptimizeIsSocial
               ? 'MP4 · H.264 High · AAC-LC · ≤40 FPS'
-              : `${Number(batchVideoMaxDimension || 0).toLocaleString()}px · ${Number(batchVideoBitrateKbps || 0).toLocaleString()} kbps`
+              : `${Number(videoMaxDimension || 0).toLocaleString()}px · ${Number(videoBitrateKbps || 0).toLocaleString()} kbps`
             }}
           </strong>
         </div>
       </div>
 
-      <details class="batch-optimize-advanced">
-        <summary>
-          <span>Advanced controls</span>
-          <small>Override dimensions and quality budgets</small>
-        </summary>
-        <div class="batch-field-grid compact">
-          <label>
-            Image target
-            <select v-model="batchImagePreset" @change="applyBatchImagePreset">
-              <option v-for="option in batchImagePresetOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label>
-            Image quality
-            <input type="number" min="1" max="100" step="1" v-model.number="batchImageQuality" @input="markBatchOptimizeCustom" />
-          </label>
-          <label>
-            Video target
-            <select v-model="batchVideoPreset" @change="applyBatchVideoPreset">
-              <option v-for="option in batchVideoPresetOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label>
-            Video quality budget
-            <select v-model="batchVideoBitratePreset" @change="applyBatchVideoBitratePreset">
-              <option v-for="option in batchVideoBitratePresetOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label v-if="batchImagePreset === 'custom'">
-            Custom image max side
-            <input type="number" min="64" max="8192" step="16" v-model.number="batchImageMaxDimension" @input="markBatchOptimizeCustom" />
-          </label>
-          <label v-if="batchVideoPreset === 'custom'">
-            Custom video max side
-            <input type="number" min="64" max="8192" step="16" v-model.number="batchVideoMaxDimension" @input="markBatchOptimizeCustom" />
-          </label>
-          <label v-if="batchVideoBitratePreset === 'custom'">
-            Custom video budget (kbps)
-            <input type="number" min="64" max="50000" step="64" v-model.number="batchVideoBitrateKbps" @input="markBatchOptimizeCustom" />
-          </label>
-        </div>
-      </details>
+      <MediaOptimizeFields :controls="controls" hint="Override dimensions and quality budgets" wide />
 
       <div class="batch-optimize-guardrail">
         <strong>Protected replacement workflow</strong>
@@ -162,8 +114,8 @@
                 {{ formatFileSize(item.oldSize) }} → {{ formatFileSize(item.newSize) }}
                 <template v-if="item.width && item.height"> · {{ item.width }} × {{ item.height }}</template>
               </small>
-              <small v-if="batchOptimizeGrowthExplanation(item)" class="batch-optimize-growth-note">
-                {{ batchOptimizeGrowthExplanation(item) }}
+              <small v-if="item.compatibility === 'social' && item.newSize > item.oldSize" class="batch-optimize-growth-note">
+                {{ optimizeGrowthExplanation(item) }}
               </small>
             </div>
             <button
@@ -198,9 +150,8 @@
 
 <script setup>
 import BatchCard from './BatchCard.vue'
-import { MediaOptimizeProfiles } from '../../media'
+import { MediaOptimizeFields, MediaOptimizeProfiles, optimizeGrowthExplanation } from '../../media'
 import { formatFileSize } from '../../ui'
-import { batchOptimizeGrowthExplanation } from './useBatchMediaOptimize.js'
 
 const props = defineProps({
   // The object returned by useBatchMediaOptimize().
@@ -222,20 +173,17 @@ const props = defineProps({
   },
 })
 
+const { controls } = props.optimizer
 const {
-  mediaOptimizeProfiles,
-  batchImageMaxDimension,
-  batchImageQuality,
-  batchVideoMaxDimension,
-  batchVideoBitrateKbps,
-  batchOptimizeProfile,
-  batchImagePreset,
-  batchVideoPreset,
-  batchVideoBitratePreset,
-  batchImagePresetOptions,
-  batchVideoPresetOptions,
-  batchVideoBitratePresetOptions,
-  batchOptimizeProfileName,
+  profile,
+  profileName,
+  imageMaxDimension,
+  imageQuality,
+  videoMaxDimension,
+  videoBitrateKbps,
+  applyProfile,
+} = controls
+const {
   batchOptimizeIsSocial,
   batchOptimizeInventory,
   batchOptimizePreview,
@@ -246,11 +194,6 @@ const {
   batchOptimizeState,
   batchOptimizeStateLabel,
   batchOptimizeConfirmOpen,
-  applyBatchOptimizeProfile,
-  applyBatchImagePreset,
-  applyBatchVideoPreset,
-  applyBatchVideoBitratePreset,
-  markBatchOptimizeCustom,
   openBatchOptimizePreview,
   openOrCreateBatchOptimizePreview,
 } = props.optimizer
@@ -373,42 +316,6 @@ const {
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: 0.55rem;
   background: var(--accent-soft);
-}
-
-.batch-optimize-advanced {
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: var(--bg-secondary);
-}
-
-.batch-optimize-advanced > summary {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.65rem;
-  cursor: pointer;
-  list-style: none;
-  color: var(--text-primary);
-}
-
-.batch-optimize-advanced > summary::-webkit-details-marker {
-  display: none;
-}
-
-.batch-optimize-advanced > summary span {
-  color: var(--text-primary);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.batch-optimize-advanced > summary small {
-  color: var(--text-secondary);
-  font-size: 0.7rem;
-}
-
-.batch-optimize-advanced .batch-field-grid {
-  margin-top: 0;
-  padding: 0 0.65rem 0.65rem;
 }
 
 .batch-optimize-guardrail {
