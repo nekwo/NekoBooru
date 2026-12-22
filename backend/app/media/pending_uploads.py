@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from pathlib import Path
 
@@ -25,6 +26,9 @@ upload_tokens: dict[str, Path] = {}
 # A file beside the upload names the account that uploaded it, so that is known
 # after a restart too.
 _OWNER_SUFFIX = ".owner"
+
+# Long enough for an upload page left open over a holiday week.
+ABANDONED_AFTER_SECONDS = 7 * 24 * 3600
 
 
 def normalize_upload_extension(extension: str) -> str:
@@ -96,3 +100,36 @@ def remove_upload_token(token: str):
     """Remove an upload token after processing."""
     if upload_tokens.pop(token, None):
         _owner_file(token).unlink(missing_ok=True)
+
+
+def remove_abandoned_uploads() -> int:
+    """Delete uploads nobody turned into a post for ABANDONED_AFTER_SECONDS; returns how many went."""
+    uploads_dir = Path(settings.uploads_dir)
+    files: dict[str, list[Path]] = {}
+    for path in uploads_dir.iterdir() if uploads_dir.is_dir() else ():
+        token = path.name.split(".", 1)[0]
+        try:
+            uuid.UUID(token)  # every upload is named after its token; anything else is not ours to delete
+        except ValueError:
+            continue
+        files.setdefault(token, []).append(path)
+
+    oldest = time.time() - ABANDONED_AFTER_SECONDS
+    removed = 0
+    for token, paths in files.items():
+        try:
+            if max(_arrived(path) for path in paths) > oldest:
+                continue
+            for path in paths:
+                path.unlink()
+        except OSError:  # being read, or just now made into a post
+            continue
+        upload_tokens.pop(token, None)
+        removed += 1
+    return removed
+
+
+def _arrived(path: Path) -> float:
+    # Not the date of change alone: yt-dlp gives a file the date its site published it.
+    stat = path.stat()
+    return max(stat.st_mtime, stat.st_ctime)

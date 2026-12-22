@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from ..core import async_session, calculate_sha256, settings
 from ..models import UploadArtifact, UploadJob
-from ..media import stop_media_tools
+from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
 
 
@@ -328,6 +328,7 @@ async def register_artifact(job_id: str, role: str, path: Path, filename: str, m
 
 
 async def recover_and_cleanup(*, recover_active: bool = True) -> None:
+    await asyncio.to_thread(remove_abandoned_uploads)
     now = datetime.utcnow()
     interrupted_ids: list[str] = []
     async with async_session() as session:

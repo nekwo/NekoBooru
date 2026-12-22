@@ -122,6 +122,25 @@ class PostFileTests(support.AutoTagApiTestCase):
         with Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)) as thumb:
             self.assertLess(thumb.width, thumb.height)
 
+    def test_only_uploads_left_for_a_week_are_removed(self):
+        import os
+
+        from app.core import settings
+        from app.media import pending_uploads, remove_abandoned_uploads
+
+        token = self.client.post("/api/uploads", files={"content": ("a.jpg", self._turned_photo(), "image/jpeg")}).json()["token"]
+        path = pending_uploads.get_upload_path(token)
+        kept = settings.uploads_dir / "notes.txt"
+        kept.write_text("not an upload")
+        os.utime(path, (0, 0))  # as yt-dlp dates an old video it has just downloaded
+        remove_abandoned_uploads()
+        self.assertEqual(self.client.get(f"/api/uploads/{token}/content").status_code, 200)
+
+        with patch.object(pending_uploads.time, "time", return_value=time.time() + 8 * 24 * 3600):
+            remove_abandoned_uploads()
+        self.assertEqual(self.client.get(f"/api/uploads/{token}/content").status_code, 404)
+        self.assertEqual([item.name for item in settings.uploads_dir.iterdir()], ["notes.txt"])
+
     def test_a_turned_photo_is_similar_to_its_upright_copy(self):
         from PIL import Image, ImageOps
 

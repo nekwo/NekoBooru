@@ -7,6 +7,7 @@ from .pending_uploads import (
     normalize_upload_extension,
     own_upload_path,
     register_upload,
+    remove_abandoned_uploads,
     remove_upload_token,
 )
 from .preview_encode import preview_command, preview_decodes
@@ -45,6 +46,7 @@ __all__ = [
     "preview_command",
     "preview_decodes",
     "register_upload",
+    "remove_abandoned_uploads",
     "remove_upload_token",
     "stop_media_tools",
     "subprocess_options",
