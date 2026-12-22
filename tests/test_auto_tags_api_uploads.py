@@ -84,26 +84,32 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         # Anything the client said nothing about keeps the old default.
         self.assertEqual(by_name["1girl"]["category"], "general")
 
-    def test_other_requests_are_answered_while_a_new_post_is_tagged(self):
+    def test_other_requests_are_answered_while_a_post_is_created(self):
         self._enable_auto_tags()
-        token = self._upload_image_token()
-        tagging, release = threading.Event(), threading.Event()
+        for slow_step, result in (
+            ("app.library.stored_files.create_thumbnail", True),
+            ("app.ai.jobs.tag_media", self._fake_result()),
+        ):
+            with self.subTest(slow_step):
+                token = self._upload_image_token()
+                started, release = threading.Event(), threading.Event()
 
-        def slow_tagging(*_args):
-            tagging.set()
-            release.wait(10)
-            return self._fake_result()
+                def slow(*_args):
+                    started.set()
+                    release.wait(10)
+                    return result
 
-        with patch("app.ai.jobs.tag_media", side_effect=slow_tagging), ThreadPoolExecutor(2) as pool:
-            creating = pool.submit(self.client.post, "/api/posts", json={"contentToken": token, "autoTag": True})
-            try:
-                self.assertTrue(tagging.wait(5))
-                self.assertEqual(pool.submit(self.client.get, "/api/posts").result(timeout=3).status_code, 200)
-            finally:
-                release.set()
-            created = creating.result(timeout=10)
-        self.assertEqual(created.status_code, 200, created.text)
-        self.assertIn("hatsune_miku", created.json()["tags"])
+                with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                        patch(slow_step, side_effect=slow), ThreadPoolExecutor(2) as pool:
+                    creating = pool.submit(self.client.post, "/api/posts", json={"contentToken": token, "autoTag": True})
+                    try:
+                        self.assertTrue(started.wait(5))
+                        self.assertEqual(pool.submit(self.client.get, "/api/posts").result(timeout=3).status_code, 200)
+                    finally:
+                        release.set()
+                    created = creating.result(timeout=10)
+                self.assertEqual(created.status_code, 200, created.text)
+                self.assertIn("hatsune_miku", created.json()["tags"])
 
     def test_pending_upload_is_served_for_preview(self):
         """The popup can only preview yt-dlp media by asking the server for it."""

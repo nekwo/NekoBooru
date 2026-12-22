@@ -1,6 +1,7 @@
 """Creating a post from a file: the one way a file enters a library."""
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,8 +81,9 @@ async def create_post(
     ``facts`` saves inspecting a file the caller has already inspected.
     """
     try:
-        facts = facts or inspect_file(new.source_file)
+        facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
         await refuse_known_file(db, facts.sha256, visible_owner_ids)
+        await db.commit()  # frees the connection while the file is worked on
         return await _store_new_post(db, new, facts, visible_owner_ids)
     finally:
         with contextlib.suppress(OSError):
@@ -93,7 +95,7 @@ async def _store_new_post(
 ) -> CreatedPost:
     from ..ai import load_options, merge_with_existing, promote_safety, save_analysis_from_result, tag_media_async
 
-    stored, phash = store_file(new.source_file, facts)
+    stored, phash = await asyncio.to_thread(store_file, new.source_file, facts)
 
     tags, safety = list(new.tags), new.safety
     categories, display_names, warning, tagged = {}, {}, None, None

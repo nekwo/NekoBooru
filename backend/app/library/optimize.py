@@ -200,7 +200,8 @@ async def _optimize_post(
         }
         report(50, "applying reviewed preview")
     else:
-        output = optimize_media_to_temp(
+        output = await asyncio.to_thread(
+            optimize_media_to_temp,
             source,
             post.extension,
             image_max_dimension=request.imageMaxDimension,
@@ -229,7 +230,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
         return _failed(post.id, "reviewed output is empty")
     if new_size >= post.file_size and compatibility != "social":
         return _skipped(post, "reviewed output is no longer smaller than the original")
-    facts = inspect_file(path)
+    facts = await asyncio.to_thread(inspect_file, path)
     if not facts.width or not facts.height:
         return _failed(post.id, "reviewed output failed media inspection")
     if facts.extension in {".mp4", ".webm"} and not facts.duration:
@@ -308,7 +309,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
     old_file = settings.posts_dir / post.content_path
     old_thumb = settings.thumbs_dir / post.thumb_path
     old_gif = settings.cache_dir / post.sha256[:2] / f"{post.sha256}.gif"
-    _, post.phash = store_file(path, facts)
+    _, post.phash = await asyncio.to_thread(store_file, path, facts)
     post.sha256 = facts.sha256
     post.md5 = facts.md5
     post.file_size = facts.file_size
