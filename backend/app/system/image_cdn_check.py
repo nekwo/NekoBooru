@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import public_client, settings
-from ..library import ImageCdn, trial_link
+from ..library import ClearingFailed, ImageCdn, clear_now, trial_link
 from ..media import thumbnail
 from ..models import Post, User
 
@@ -37,7 +37,16 @@ async def try_image_cdn(db: AsyncSession, cdn: ImageCdn) -> str:
         raise CdnTrouble("The thumbnail of the newest post is missing, so there is nothing to try it with.") from exc
     answer, content = await _ask(trial_link(cdn, sha256))
     _judge(answer, content, expected)
-    return "The CDN works."
+    if not cdn.can_clear:
+        return "The CDN works. It keeps a deleted picture until its link runs out."
+    try:
+        await clear_now(cdn, {sha256})
+    except ClearingFailed as exc:
+        raise CdnTrouble(
+            f"Pictures arrive, but deleted ones are not cleared: {exc}. "
+            "Check the zone ID, and that the token may purge the cache of that zone."
+        ) from exc
+    return "The CDN works, and deleted pictures are cleared from it."
 
 
 async def _ask(link: str) -> tuple[httpx.Response, bytes]:

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import get_current_admin, record_admin_action
 from ...core import get_db
-from ...library import MOST_LINK_HOURS, ImageCdn, current_image_cdn, renew_key, save_image_cdn
+from ...library import MOST_LINK_HOURS, ImageCdn, change_image_cdn, current_image_cdn, renew_cdn_key
 from ...models import User
 from ..image_cdn_check import CdnTrouble, try_image_cdn
 
@@ -43,7 +43,8 @@ async def put_image_cdn(
     request: ImageCdnRequest, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
 ):
     """Links work for ``linkHours`` at the most. No token keeps the one there is; no zone forgets it."""
-    cdn = save_image_cdn(
+    cdn = change_image_cdn(
+        db,
         enabled=request.enabled,
         address=request.address,
         link_hours=request.linkHours,
@@ -58,7 +59,7 @@ async def put_image_cdn(
 @router.post("/new-key")
 async def new_key(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     """End every link given out so far."""
-    renew_key()
+    renew_cdn_key(db)
     record_admin_action(db, admin, "image_cdn_key_renewed")
     await db.commit()
     return {"ok": True}

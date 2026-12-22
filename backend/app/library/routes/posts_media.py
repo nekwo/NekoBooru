@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ...accounts import for_signed_in_user, in_lookup_session, visible_to
 from ...media import CDN_PATH, VIDEO_EXTENSIONS, content_type, files_are_here, has_copy, original, thumbnail
 from ...models import Post, User
+from ..cdn_clearing import cache_tags
 from ..image_cdn import open_link
 from ..stored_files import gif_copy
 
@@ -123,6 +124,7 @@ async def serve_to_cdn(expires: str, signature: str, kind: str, name: str, reque
         headers = {
             "etag": f'"{sha256 if kind == "posts" else name}"',
             "cache-control": f"public, max-age={link.seconds_left}",
+            "cache-tag": cache_tags(sha256),
         }
         if has_copy(request.headers.get("if-none-match"), headers["etag"]):
             return Response(status_code=304, headers=headers)

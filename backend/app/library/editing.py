@@ -11,6 +11,7 @@ from ..accounts import record_admin_action, rights_of
 from ..core import normalize_tag
 from ..models import Post, User
 from ..tags import replace_tags_for_post
+from .cdn_clearing import clear_from_cdn
 
 TAG_MODES = {
     "add": lambda existing, given: [*existing, *(tag for tag in given if tag not in existing)],
@@ -30,6 +31,7 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
     now = datetime.utcnow()
     for post in posts:
         post.deleted_at = now
+    clear_from_cdn(db, *(post.sha256 for post in posts))
     of_others = [f"#{post.id}" for post in posts if user.id not in (post.owner_id, post.added_by_id)]
     if of_others:  # only an admin can, in the server library
         record_admin_action(db, user, "server_posts_deleted", ", ".join(of_others))

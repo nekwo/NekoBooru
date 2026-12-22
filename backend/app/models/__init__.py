@@ -6,6 +6,7 @@ from .pool import Pool, PoolPost
 from .note import Note
 from .comment import Comment
 from .favorite import Favorite
+from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
@@ -25,6 +26,7 @@ __all__ = [
     "AutoTagJob",
     "AutoTagSuggestion",
     "BlockedFile",
+    "CdnClearing",
     "Comment",
     "Favorite",
     "LibraryShare",

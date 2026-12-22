@@ -11,6 +11,7 @@ from ..core import record_failure
 from ..media import StorageUnavailable
 from ..models import Post
 from ..tags import replace_tags_for_post
+from .cdn_clearing import clear_from_cdn
 from .stored_files import remove_file
 
 logger = logging.getLogger(__name__)
@@ -40,3 +41,5 @@ async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> N
     except Exception:
         logger.exception("Could not remove the unused file %s%s", sha256, extension)
         await db.rollback()
+    clear_from_cdn(db, sha256)  # whatever became of the file here
+    await db.commit()

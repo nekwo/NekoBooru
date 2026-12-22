@@ -12,6 +12,7 @@ from ..ai import end_jobs_of
 from ..core import async_session, record_failure
 from ..media import files_are_here, remove_uploads_of
 from ..models import Post
+from .cdn_clearing import clear_from_cdn
 from .stored_files import remove_file
 
 _PORTION = 50
@@ -65,6 +66,7 @@ async def _remove_posts(owner_id: int) -> None:
             others = await db.execute(select(Post.sha256, Post.extension).where(Post.sha256.in_(hashes)))
             kept = set(others.tuples())
             unused = {(post.sha256, post.extension) for post in going} - kept
+            clear_from_cdn(db, *hashes)
             # Before the commit: cut off here, the rows are still there to name the files.
             await asyncio.to_thread(_remove_files, unused, {sha256 for sha256, _ in kept})
             await db.commit()

@@ -1,5 +1,6 @@
-"""Pictures through a CDN: links instead of a sign-in."""
+"""Pictures through a CDN: links instead of a sign-in, and clearing what is deleted."""
 import asyncio
+import json
 import time
 import unittest
 from unittest.mock import patch
@@ -128,6 +129,58 @@ class ImageCdnTests(ServerLibraryTestCase):
             self.assertNotIn("secret-token", text)
             self.assertNotIn(current_image_cdn().key, text)
         self.assertFalse(self._set(True)["cloudflareTokenSet"])
+
+    def _cloudflare(self, answers):
+        """What it is told to clear; ``answers`` are its status codes, the last one from then on."""
+        told = []
+
+        def answer(request):
+            assert request.headers["authorization"] == "Bearer secret-token"
+            assert request.url.path == f"/client/v4/zones/{ZONE}/purge_cache"
+            status = answers.pop(0) if len(answers) > 1 else answers[0]
+            if status == 200:
+                told.extend(json.loads(request.content)["tags"])
+            return httpx.Response(status, json={"success": status == 200, "errors": [{"message": "Not now"}]})
+
+        for name, value in (("_test_transport", httpx.MockTransport(answer)), ("_BETWEEN", 0), ("_WAITS", (0.01,))):
+            patched = patch(f"app.library.cdn_clearing.{name}", value)
+            patched.start()
+            self.addCleanup(patched.stop)
+        self._set(True, cloudflareZone=ZONE, cloudflareToken="secret-token")
+        return told
+
+    def _until(self, condition):
+        deadline = time.monotonic() + 10
+        while not condition():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+
+    def test_what_goes_out_of_sight_is_cleared_and_tried_again(self):
+        told = self._cloudflare([500, 200])
+        deleted, removed, pushed, optimized = (self._added(self.gallery, picture((n, 9, 9), (300, 300))) for n in range(4))
+        self.assertEqual(self._open(self._listed(self.ann, deleted)["contentUrl"]).headers["cache-tag"], f"nekobooru,{deleted['sha256']}")
+        self.gallery.delete(f"/api/posts/{deleted['id']}")
+        self.client.post(f"/api/admin/posts/{removed['id']}/remove", json={"block": True})
+        self.gallery.post("/api/sync/push", json={"changes": [{"type": "post", "op": "delete", "sha256": pushed["sha256"]}]})
+        smaller = self.gallery.post("/api/posts/bulk-optimize", json={"postIds": [optimized["id"]], "imageMaxDimension": 50}).json()
+        self.assertEqual(smaller["optimized"], 1, smaller)
+        gone = {post["sha256"] for post in (deleted, removed, pushed, optimized)}
+        self._until(lambda: gone <= set(told))
+        self.client.post("/api/admin/image-cdn/new-key")
+        self._until(lambda: "nekobooru" in told)
+
+    def test_a_restart_goes_on_with_what_could_not_be_cleared(self):
+        from fastapi.testclient import TestClient
+
+        answers = [403]
+        told = self._cloudflare(answers)
+        post = self._added(self.gallery)
+        with patch("app.library.cdn_clearing._WAITS", (0.01, 0.01, 3600)):
+            self.gallery.delete(f"/api/posts/{post['id']}")
+            self._until(lambda: "image CDN" in self.client.get("/api/runtime/status").text)
+            answers[0] = 200
+            with patch("app.library.cdn_clearing._bell"), TestClient(self.client.app):
+                self._until(lambda: told == [post["sha256"]])
 
     def test_the_admins_test_says_what_is_wrong(self):
         self._added(self.gallery)

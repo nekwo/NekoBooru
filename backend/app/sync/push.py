@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, require_storage_for
-from ..library import DuplicatePost, NewPost, create_post, post_by_sha256
+from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, post_by_sha256
 from ..media import own_upload_path, remove_upload_token
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
@@ -73,6 +73,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
         post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
         if post and post.deleted_at is None:
             post.deleted_at = datetime.utcnow()
+            clear_from_cdn(db, post.sha256)
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "serverId": post.id if post else None, "status": "deleted"}
 
