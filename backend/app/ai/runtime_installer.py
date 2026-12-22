@@ -306,7 +306,6 @@ def _run_llama_cpp_install(job_id: str) -> None:
         _next_step(job_id, progress=90, message="Verifying llama.cpp runtime")
         verify = _verify_llama_cpp_runtime(py)
         _next_step(job_id)
-        _write_llama_cpp_receipt(verify)
         try:
             link_ai_runtime()
         except Exception:
@@ -471,22 +470,6 @@ def _verify_llama_cpp_runtime(py: Path) -> dict:
     if proc.returncode != 0:
         raise RuntimeError(proc.stdout[-2000:] or "llama.cpp runtime verification failed")
     return json.loads(proc.stdout.strip().splitlines()[-1])
-
-
-def _llama_cpp_receipt_path() -> Path:
-    return runtime_paths.ai_venv_dir / "nekobooru-llama-cpp-runtime.json"
-
-
-def _write_llama_cpp_receipt(extra: dict) -> dict:
-    receipt = {
-        "profile": "llama-cpp-cuda" if _has_nvidia_gpu() else "llama-cpp-cpu",
-        "installedAt": time.time(),
-        "python": str(_python_for_runtime_install()),
-        **extra,
-    }
-    runtime_paths.ai_venv_dir.mkdir(parents=True, exist_ok=True)
-    _llama_cpp_receipt_path().write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-    return receipt
 
 
 def _write_receipt(profile_id: str, extra: dict) -> dict:
