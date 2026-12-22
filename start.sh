@@ -27,8 +27,12 @@ fi
 echo "Activating virtual environment..."
 source venv/bin/activate
 
-echo "Installing/updating dependencies..."
-pip install -r backend/requirements.txt --quiet
+# pip takes seconds to find out that nothing changed, so only ask it when the list did.
+if ! cmp -s backend/requirements.txt venv/installed-requirements.txt; then
+    echo "Installing/updating dependencies..."
+    pip install -r backend/requirements.txt --quiet
+    cp backend/requirements.txt venv/installed-requirements.txt
+fi
 
 echo
 echo "Checking for ffmpeg..."

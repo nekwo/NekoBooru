@@ -23,8 +23,12 @@ if not exist "venv" (
 echo Activating virtual environment...
 call venv\Scripts\activate.bat
 
-echo Installing/updating dependencies...
-pip install -r backend\requirements.txt --quiet
+REM pip takes seconds to find out that nothing changed, so only ask it when the list did.
+fc /b backend\requirements.txt venv\installed-requirements.txt >nul 2>&1
+if errorlevel 1 (
+    echo Installing/updating dependencies...
+    pip install -r backend\requirements.txt --quiet && copy /y backend\requirements.txt venv\installed-requirements.txt >nul
+)
 
 echo.
 echo Checking for ffmpeg...
