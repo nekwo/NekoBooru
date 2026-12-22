@@ -328,7 +328,11 @@ async def optimize_posts(
                 results.append({
                     "postId": post.id,
                     "status": "failed",
-                    "message": f"optimized media duplicates post #{existing.id}",
+                    "message": (
+                        f"optimized media duplicates post #{existing.id}"
+                        if existing.owner_id == owner_id
+                        else "optimized media already exists in another user's library"
+                    ),
                 })
                 continue
 

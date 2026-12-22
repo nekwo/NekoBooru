@@ -279,6 +279,37 @@ class PostIsolationTests(unittest.TestCase):
         self.assertEqual(self.client.get(preview["previewUrl"]).status_code, 404)
         self._logout()
 
+    def test_10_optimizing_into_another_users_file_does_not_reveal_their_post(self):
+        import io
+
+        from PIL import Image
+
+        self._login("bob", "bobpassword1")
+        noise = io.BytesIO()
+        Image.effect_noise((400, 400), 80).convert("RGB").save(noise, "JPEG", quality=95)
+        token = self.client.post("/api/uploads", files={"content": ("n.jpg", noise.getvalue(), "image/jpeg")}).json()["token"]
+        post = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        smaller = {"postIds": [post["id"]], "imageMaxDimension": 100}
+        preview = self.client.post("/api/posts/bulk-optimize", json={**smaller, "preview": True}).json()["results"][0]
+        output = self.client.get(preview["previewUrl"]).content
+        self._logout()
+
+        self._login("alice", "alicepassword1")
+        token = self.client.post("/api/uploads", files={"content": ("n.jpg", output, "image/jpeg")}).json()["token"]
+        theirs = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        self._logout()
+
+        self._login("bob", "bobpassword1")
+        for mode in ("replace", "create"):
+            result = self.client.post("/api/posts/bulk-optimize", json={**smaller, "applyMode": mode}).json()["results"][0]
+            self.assertEqual(result["status"], "failed", result)
+            self.assertNotIn(f"#{theirs['id']}", result["message"])
+        self._logout()
+
+        self._login("alice", "alicepassword1")
+        self.assertEqual(self.client.get(theirs["contentUrl"]).content, output)
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()
