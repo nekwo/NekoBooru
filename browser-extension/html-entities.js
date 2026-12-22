@@ -1,16 +1,18 @@
-// The extension's one HTML-entity decoder. The Gelbooru engine's dapi JSON
+// The one HTML-entity decoder, for the extension and the web app
+// (frontend/src/remote/htmlEntities.js). The Gelbooru engine's dapi JSON
 // (Gelbooru, Safebooru and their clones) HTML-escapes tag text, e.g.
 // 'girls&#039;_frontline' and '&gt;_&lt;'; decode before a tag is normalized,
 // or it flattens to junk like girls_039_frontline.
 //
 // Loaded as a plain script before booru-tags.js and site-import-core.js
 // (manifest content scripts, background.js importScripts, upload.html,
-// site-import.html) and by require() under Node tests. No DOM or chrome.*.
+// site-import.html), by require() under Node tests, and by a side-effect
+// import in the web app. No DOM or chrome.*.
 ;(function installHtmlEntities(root) {
-  const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+  const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 
   function decodeHtmlEntities(raw) {
-    return String(raw || '').replace(/&(?:#(x[0-9a-f]+|\d+)|(amp|lt|gt|quot|apos));/gi, (match, num, name) => {
+    return String(raw ?? '').replace(/&(?:#(x[0-9a-f]+|\d+)|(amp|lt|gt|quot|apos|nbsp));/gi, (match, num, name) => {
       if (name) return NAMED[name.toLowerCase()]
       const code = Number(/^x/i.test(num) ? `0${num}` : num)
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match

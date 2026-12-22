@@ -1,17 +1,7 @@
-// The one HTML-entity decoder for the frontend's Gelbooru-family adapters.
-// The dapi JSON HTML-escapes tag strings and sources ('&gt;_&lt;',
-// 'angel&#039;s_24_uniform_(blue_archive)', '?a=1&amp;b=2'). The browser
-// extension has its own copy in browser-extension/site-import-core.js, since
-// the two bundles share no code.
+// The HTML-entity decoder for the Gelbooru-family adapters: the dapi JSON
+// escapes tag strings and sources ('&gt;_&lt;', '?a=1&amp;b=2'). Owned by
+// browser-extension/html-entities.js for both the extension and this app; a
+// plain script, imported for its side effect like the one in importRules.js.
+import '../../../browser-extension/html-entities.js'
 
-const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-
-export function decodeEntities(text) {
-  return String(text ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, body) => {
-    if (body[0] === '#') {
-      const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
-    }
-    return NAMED_ENTITIES[body.toLowerCase()] ?? match
-  })
-}
+export const { decodeHtmlEntities: decodeEntities } = globalThis.NekoBooruEntities
