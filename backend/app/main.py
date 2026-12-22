@@ -21,7 +21,7 @@ from .accounts import get_current_admin, get_current_user
 from .accounts import router as auth_router
 from .ai.routes import auto_tags, runtime_install
 from .boorus.routes import search as booru_search, site_imports
-from .library.routes import comments, notes, pools, posts
+from .library.routes import comments, notes, pools, posts, stats
 from .tags import router as tags_router
 from .routers import uploads, upload_jobs, sync, runtime, updates, settings as settings_router
 from .startup import init_db
@@ -112,6 +112,7 @@ app.include_router(updates.router)
 app.include_router(site_imports.router)
 app.include_router(booru_search.router)
 app.include_router(settings_router.router)
+app.include_router(stats.router)
 
 
 @app.get("/api/health")
@@ -127,27 +128,6 @@ async def get_info():
         "name": settings.app_name,
         "version": "4.0.0",
     }
-
-
-@app.get("/api/stats")
-async def get_stats(current_user=Depends(get_current_user)):
-    """Get database statistics for this user's own library (plus anything shared with them)."""
-    from sqlalchemy import select, func
-    from .core import async_session
-    from .models import Post, Tag, Pool
-    from .accounts import visible_owner_ids
-
-    async with async_session() as session:
-        owner_ids = await visible_owner_ids(session, current_user)
-        post_count = await session.execute(select(func.count(Post.id)).where(Post.owner_id.in_(owner_ids)))
-        tag_count = await session.execute(select(func.count(Tag.id)).where(Tag.owner_id.in_(owner_ids)))
-        pool_count = await session.execute(select(func.count(Pool.id)).where(Pool.owner_id.in_(owner_ids)))
-
-        return {
-            "posts": post_count.scalar() or 0,
-            "tags": tag_count.scalar() or 0,
-            "pools": pool_count.scalar() or 0,
-        }
 
 
 @app.get("/api/debug/paths")
