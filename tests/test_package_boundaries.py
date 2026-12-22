@@ -1,8 +1,7 @@
 """Backend packages only import downwards, and only through each other's door.
 
-The order is docs/backend-package-map.md. Until every package has its folder,
-PACKAGES says which one each module belongs to; a module without an entry of its
-own belongs to its parent's package.
+The order is docs/backend-package-map.md. A new package needs a line in PACKAGES;
+a module inside a package needs nothing.
 """
 from __future__ import annotations
 
@@ -30,10 +29,6 @@ PACKAGES = {
 }
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
-# Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library", "uploads", "sync", "system", "web"}
-# Folders that only hold modules of several packages.
-CONTAINERS = {"app"}
 
 
 def package_of(module: str) -> str | None:
@@ -74,7 +69,7 @@ def imported_modules(module: str, source: str, is_package: bool, modules) -> set
 
 class PackageBoundaryTests(unittest.TestCase):
     def test_every_module_belongs_to_a_package(self):
-        unplaced = {name for name in backend_modules() if package_of(name) is None} - CONTAINERS
+        unplaced = {name for name in backend_modules() if package_of(name) is None} - {"app"}
         self.assertEqual(unplaced, set(), "add these to PACKAGES")
 
     def test_packages_only_import_downwards(self):
@@ -98,7 +93,7 @@ class PackageBoundaryTests(unittest.TestCase):
             source = path.read_text(encoding="utf-8-sig")
             for target in imported_modules(name, source, path.name == "__init__.py", modules):
                 _, package, *inside = target.split(".") if target.count(".") else (target, "")
-                if package not in WITH_DOOR or not inside or package_of(name) == package:
+                if package not in PACKAGES or not inside or package_of(name) == package:
                     continue
                 if name == "app.main" and inside[0] in {"router", "routes"}:
                     continue
