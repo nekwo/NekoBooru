@@ -1,15 +1,9 @@
-# Backend package map (draft)
+# Backend package map
 
-Status: nothing imports upwards, and `tests/test_package_boundaries.py` keeps it
-that way. Packages move into their folders one at a time ([progress](#progress));
-that test holds the module list of those that have not. This covers
-`backend/app/` only.
-
-Goal: feature packages with one small public door each, importing only
-downwards. It stays one app in one process, and API URLs do not change.
-
-The import data comes from parsing every import in `backend/app/` (including the
-ones inside functions) at `d1d288e`, then checking it against the layout below.
+Every module under `backend/app/` is in one of twelve packages. Each has one small
+public door, its `__init__.py`, and imports only packages below it. It is one app in
+one process. `tests/test_package_boundaries.py` holds the order and fails on an import
+that points upwards or goes past a door.
 
 ## Package map
 
@@ -28,7 +22,7 @@ ones below it.
 | 8 | `library` | posts, search, similarity, pools, notes, comments | core, models, accounts, media, boorus, tags, ai |
 | 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, ai, library |
 | 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
-| 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, ai |
+| 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, media, ai |
 | 12 | `web` | serving the built frontend | core, accounts |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
@@ -62,48 +56,28 @@ Four placements are less obvious:
   backup first, and a GGUF model download starts the llama.cpp install.
 - **`booru_access` is in `accounts`.** `/api/auth/me` reports the permission.
 
-## What pointed upwards
-
-With that placement, five imports pointed the wrong way, from three causes. All
-are fixed.
-
-| Import | Why it existed | Fix |
-|---|---|---|
-| `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | `normalize_tag` and `booru_spelling` are in `core/tag_names.py` |
-| `routers/tags` -> `auto_tagger` | read one flag, `booruSuggestEnabled` | `booru_suggest_enabled()` in `boorus` reads the settings store |
-| `database` -> `models`, `database` -> `services/sync` | `init_db` ran the whole startup sequence | schema and seeding are in `models/schema.py`; the sequence is in `startup.py` |
-
 The startup sequence must keep its order: create and migrate tables, register the
 sync listeners, seed the sync log, then seed categories. `map_sankaku_tags.py`
 calls `init_db()` too and needs the full sequence, or its alias changes silently
 stop reaching the sync log.
 
-One import cycle ends up inside a package. The door rule allows it, but it is
-worth removing:
+## Modules
 
-| Cycle | Package | Fix |
-|---|---|---|
-| `upload_jobs` <-> `upload_job_runners` | uploads | split out the job state both use |
-
-## Module inventory
-
-Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
-
-| Package | Modules today | Move elsewhere |
-|---|---|---|
-| core (done) | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` | - |
-| models (done) | 11 table modules and `schema` | - |
-| accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `server_paths`, `router` | - |
-| media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
-| boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
-| tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
-| ai (done) | `auto_tagger/` (13 files), `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` | - |
-| library (done) | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `backfill`, `stats`, `routes/` | - |
-| uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
-| sync | `S/sync` [219], `R/sync` [525] | - |
-| system | `S/app_restart` [88], `S/data_directory` [68], `S/runtime_diagnostics` [188], `S/update_service` [199], `S/ytdlp_manager` [223], `system_tray` [69], `R/settings` [662], `R/runtime` [60], `R/updates` [35] | - |
-| web | the end of `main.py` | - |
-| top level | `main` [235], `startup` [31], `process_wait` [39], `ai_runtime_link` [80], `runtime_paths` [141] | - |
+| Package | Modules |
+|---|---|
+| core | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` |
+| models | the table modules and `schema` |
+| accounts | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `server_paths`, `router` |
+| media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` |
+| boorus | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` |
+| tags | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` |
+| ai | `auto_tagger/`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
+| library | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `backfill`, `stats`, `routes/` |
+| uploads | fetching: `public_fetch` and `public_proxy` (public hosts only), `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
+| sync | `change_log`, `pull`, `push`, `router` |
+| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `tray`, `routes/` |
+| web | `frontend` |
+| top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
 
 `process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.
 The launchers run them before config is loaded, and importing anything under
@@ -111,47 +85,15 @@ The launchers run them before config is loaded, and importing anything under
 
 ## Doors
 
-What code outside each package uses today, so the starting `__all__`. Routers are
-not listed: only `main.py` imports them, directly from their module, so that a
-light import does not load every route.
-
-| Package | Door |
-|---|---|
-| core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling`, `qualified_display_name` |
-| models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
-| accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `hide_server_paths`, `booru_search_allowed`, `require_booru_search` |
-| media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
-| boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `fetch_danbooru_aliases`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
-| tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
-| ai | tagging: `tag_media`, `tag_media_async`, `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; vocabularies: `vocabulary_names` |
-| library | `create_post`, `NewPost`, `DuplicatePost`, `FileInAnotherLibrary`, `post_by_sha256`, `compute_dhash`, `image_size`, `run_backfill` |
-| uploads | `recover_and_cleanup`, `cleanup_loop`, `stop_active_jobs` |
-| sync | `register_sync_listeners`, `backfill_sync_log_if_empty` |
-| system | `maybe_update_on_startup`, `restart_pending`, `exit_if_restarting`, `register_restart_handler`, `exit_when_server_stops`, `start_windows_tray` |
-| web | `install_frontend` (new) |
+A package's `__all__` is the list of what others may use. Routers are not on it: only
+`main.py` imports them, directly from their module, so that a light import does not
+load every route.
 
 `auto_tagger` keeps its own `__init__`, which holds state its parts and the tests
-rely on. The `ai` door is a separate, explicit list. Only a few `auto_tagger`
-names need to cross it.
+rely on. The `ai` door is a separate, explicit list.
 
 Every file enters a library through `library/posts.py`: `create_post` for a new post,
 `replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its
 exceptions into their own answers.
 
-## Progress
-
-How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
-
-- [x] Boundary test, and no upward imports
-- [x] `core`
-- [x] `models`
-- [x] `accounts`
-- [x] `media`
-- [x] `boorus`
-- [x] `tags`
-- [x] `ai`
-- [x] `library`, including one owner for post creation
-- [ ] `uploads`
-- [ ] `sync`
-- [ ] `system`
-- [ ] `web`
+How to add a feature or move code, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
