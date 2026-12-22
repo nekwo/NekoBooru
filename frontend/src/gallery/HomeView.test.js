@@ -91,6 +91,15 @@ describe('HomeView library search', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('names the owner on the posts others share, also for a screen reader', async () => {
+    const wrapper = await mountHome()
+    waiting[0](answer([POSTS[0], { ...POSTS[1], sharedBy: 'alice', canEdit: false }]))
+    await flushPromises()
+    const [mine, shared] = wrapper.findAll('.post-card')
+    expect(shared.get('[aria-label="Shared by alice"]').text()).toBe('alice')
+    expect(mine.find('[aria-label^="Shared by"]').exists()).toBe(false)
+  })
+
   it('lets a post page step on into the next page of exactly this search', async () => {
     const wrapper = await mountHome()
     await search(wrapper, 'asc')

@@ -105,6 +105,14 @@ describe('PostView', () => {
     expect(wrapper.get('.ai-profile-actions').text()).toContain('Anime / Booru')
   })
 
+  it('says whose post it is when another account shares it', async () => {
+    const { api } = await import('../api')
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, sharedBy: 'alice', canEdit: false }))
+    const wrapper = await mountPost()
+    expect(wrapper.get('.post-info').text()).toContain('Shared by alice')
+  })
+
   it('opens with what the grid shows, and never puts a late answer on a later post', async () => {
     const { api } = await import('../api')
     const answers = {}

@@ -18,6 +18,8 @@
       </template>
     </div>
 
+    <p v-if="post.sharedBy" class="post-info-owner">Shared by <strong>{{ post.sharedBy }}</strong></p>
+
     <div v-if="tweetUrl || pixivUrl || booruSourceLink || videoSourceLink || links.length" class="post-info-sources">
       <a
         v-if="tweetUrl"
@@ -195,6 +197,16 @@ function setSafety(safety) {
 
 .post-info-dot {
   opacity: 0.6;
+}
+
+.post-info-owner {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.post-info-owner strong {
+  color: var(--text-primary);
 }
 
 .post-info-sources {
