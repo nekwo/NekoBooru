@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,9 @@ from . import favorites, posts_ai, posts_media, posts_optimize
 from .access import visible_post
 
 router = APIRouter(prefix="/api", tags=["posts"])
+
+# Lists of posts are returned as a JSONResponse: they are plain values already, and
+# FastAPI's own conversion walks all of them (thousands of tags a page) to find that out.
 
 
 class CreatePostRequest(BaseModel):
@@ -141,13 +145,13 @@ async def list_posts(
         current_user_id=current_user.id,
     )
 
-    return {
+    return JSONResponse({
         "results": await post_page_dicts(db, posts, current_user.id),
         "total": total,
         "page": page,
         "limit": limit,
         "pages": (total + limit - 1) // limit if limit > 0 else 0,
-    }
+    })
 
 
 @router.get("/posts/similarity/backfill")
@@ -168,7 +172,8 @@ async def start_similarity_backfill(
 @router.get("/posts/duplicates")
 async def list_duplicate_groups(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """Groups of posts that share an identical perceptual hash (likely dupes)."""
-    return {"groups": await duplicate_groups(db, await visible_owner_ids(db, current_user), current_user.id)}
+    groups = await duplicate_groups(db, await visible_owner_ids(db, current_user), current_user.id)
+    return JSONResponse({"groups": groups})
 
 
 @router.get("/posts/{post_id}/similar")
@@ -181,12 +186,11 @@ async def similar_posts(
 ):
     """Posts visually similar to this one (perceptual-hash nearest neighbours)."""
     owner_ids = await visible_owner_ids(db, current_user)
-    return {
-        "results": await find_similar(
-            db, post_id, limit=limit, max_distance=max_distance,
-            owner_ids=owner_ids, current_user_id=current_user.id,
-        )
-    }
+    results = await find_similar(
+        db, post_id, limit=limit, max_distance=max_distance,
+        owner_ids=owner_ids, current_user_id=current_user.id,
+    )
+    return JSONResponse({"results": results})
 
 
 @router.get("/posts/{post_id}/neighbors")
