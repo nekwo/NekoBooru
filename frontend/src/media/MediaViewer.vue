@@ -14,6 +14,8 @@
     <div class="media-wrapper" :style="wrapperStyle">
       <img
         v-if="isImage"
+        :key="mediaKey"
+        v-bind="untilLoaded"
         :src="src"
         :alt="alt"
         :referrerpolicy="referrerPolicy"
@@ -24,6 +26,8 @@
       />
       <video
         v-else-if="isVideo"
+        :key="mediaKey"
+        v-bind="untilLoaded"
         :src="src"
         :referrerpolicy="referrerPolicy"
         controls
@@ -94,6 +98,20 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // A small picture of the media and the media's size, when they are known: the
+  // small one then fills the frame at once and the media loads in over it.
+  thumb: {
+    type: String,
+    default: '',
+  },
+  width: {
+    type: Number,
+    default: 0,
+  },
+  height: {
+    type: Number,
+    default: 0,
+  },
 })
 
 const emit = defineEmits(['close'])
@@ -145,6 +163,18 @@ const isForeignSrc = computed(() => {
 const isImage = computed(() => props.type === 'image' || props.type === 'gif')
 const isVideo = computed(() => props.type === 'video')
 
+const hasThumb = computed(() => Boolean(props.thumb && props.width > 0 && props.height > 0))
+// With a thumbnail each src gets its own element, or the previous picture would
+// stay in it, stretched to the new size, until the next one has loaded.
+const mediaKey = computed(() => (hasThumb.value ? props.src : 'media'))
+const mediaLoaded = ref(false)
+const untilLoaded = computed(() => {
+  if (!hasThumb.value || mediaLoaded.value) return {}
+  const size = { width: props.width, height: props.height }
+  if (isVideo.value) return { ...size, poster: props.thumb }
+  return { ...size, style: { backgroundImage: `url("${props.thumb}")`, backgroundSize: '100% 100%' } }
+})
+
 // True from a new src until it has been fitted, so the fit can skip the
 // zoom transition when animateLoad is off.
 const settling = ref(true)
@@ -168,32 +198,45 @@ function fitNewMedia() {
   nextTick(() => {
     fitToScreen()
     loading.value = false
-    // Two frames: the fitted transform has to be painted before the
-    // transition comes back, or it would animate anyway. Frames pause in a
-    // background tab, so a timer ends it there instead.
-    const done = () => { settling.value = false }
-    requestAnimationFrame(() => requestAnimationFrame(done))
-    setTimeout(done, 150)
+    // The fitted transform has to be painted before the transition comes
+    // back, or it would animate anyway.
+    afterPaint(() => { settling.value = false })
   })
 }
 
-function onLoad(e) {
-  error.value = false
-  const el = e.target
-  mediaSize.value = {
-    width: el.naturalWidth,
-    height: el.naturalHeight,
+function showThumb() {
+  if (!hasThumb.value) return
+  const src = props.src
+  const show = () => {
+    if (props.src !== src || !loading.value) return
+    mediaSize.value = { width: props.width, height: props.height }
+    fitNewMedia()
   }
-  fitNewMedia()
+  // The zoom-in needs one painted frame to start from.
+  if (props.animateLoad) afterPaint(show)
+  else show()
+}
+
+// Frames pause in a background tab, so a timer stands in for them there.
+function afterPaint(run) {
+  requestAnimationFrame(() => requestAnimationFrame(run))
+  setTimeout(run, 150)
+}
+
+function onLoad(e) {
+  onMediaSize(e.target.naturalWidth, e.target.naturalHeight)
 }
 
 function onVideoLoad(e) {
+  onMediaSize(e.target.videoWidth, e.target.videoHeight)
+}
+
+function onMediaSize(width, height) {
   error.value = false
-  const el = e.target
-  mediaSize.value = {
-    width: el.videoWidth,
-    height: el.videoHeight,
-  }
+  mediaLoaded.value = true
+  // Already in place behind its thumbnail, perhaps zoomed or moved by now.
+  if (!loading.value && mediaSize.value.width === width && mediaSize.value.height === height) return
+  mediaSize.value = { width, height }
   fitNewMedia()
 }
 
@@ -392,11 +435,13 @@ function fitToScreen() {
 watch(() => props.src, () => {
   settling.value = true
   loading.value = true
+  mediaLoaded.value = false
   error.value = false
   // Resetting now would snap the outgoing media to 100% while it fades out;
   // without the zoom-in, the fit on load replaces the transform instead.
   if (props.animateLoad) resetZoom()
   else autoFit.value = true
+  showThumb()
 })
 
 // Handle Escape key to close
@@ -415,6 +460,7 @@ onMountedHook(() => {
     })
     resizeObserver.observe(containerRef.value)
   }
+  showThumb()
 })
 
 onUnmounted(() => {

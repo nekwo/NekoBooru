@@ -31,16 +31,31 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
       .map((provider) => provider.label)
   ))
 
+  // Another post is on the page: nothing here is about it, nor is an answer
+  // still on its way.
+  function resetSearch() {
+    similar.value = []
+    similarLoading.value = false
+    similarLoaded.value = false
+    onlineExactLoading.value = false
+    onlineExactResult.value = null
+    onlineSearchMessage.value = ''
+    onlineSearchBusy.value = ''
+  }
+
   async function loadSimilar() {
+    const postId = route.params.id
+    const moved = () => postId !== route.params.id
     similarLoading.value = true
     try {
-      const result = await api.getSimilarPosts(route.params.id)
+      const result = await api.getSimilarPosts(postId)
+      if (moved()) return
       similar.value = result.results || []
       similarLoaded.value = true
     } catch (e) {
-      alert('Failed to find similar posts: ' + e.message)
+      if (!moved()) alert('Failed to find similar posts: ' + e.message)
     } finally {
-      similarLoading.value = false
+      if (!moved()) similarLoading.value = false
     }
   }
 
@@ -51,19 +66,23 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
 
   async function findExactOnlineMatches() {
     if (!post.value?.id || onlineExactLoading.value) return
+    const postId = post.value.id
+    const moved = () => postId !== post.value?.id
     onlineExactLoading.value = true
     setOnlineSearchMessage('Checking exact MD5 matches on Danbooru, Gelbooru, and Sankaku...')
     try {
-      onlineExactResult.value = await api.getPostOnlineMatches(post.value.id)
+      const result = await api.getPostOnlineMatches(postId)
+      if (moved()) return
+      onlineExactResult.value = result
       const count = onlineExactResult.value.matches?.length || 0
       setOnlineSearchMessage(
         count ? `Found ${count} byte-exact online match${count === 1 ? '' : 'es'}.` : 'Exact lookup finished; no identical files were found.',
         count ? 'success' : 'neutral',
       )
     } catch (error) {
-      setOnlineSearchMessage('Exact lookup failed: ' + error.message, 'error')
+      if (!moved()) setOnlineSearchMessage('Exact lookup failed: ' + error.message, 'error')
     } finally {
-      onlineExactLoading.value = false
+      if (!moved()) onlineExactLoading.value = false
     }
   }
 
@@ -142,6 +161,7 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
     extensionAvailable,
     onlineSearchProviders,
     onlineExactUnavailableProviders,
+    resetSearch,
     loadSimilar,
     findExactOnlineMatches,
     refreshExtensionAvailable,

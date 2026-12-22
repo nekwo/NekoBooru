@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../account'
+import { usePostsStore } from '../posts'
 import { installHomeKeepAlive } from './homeKeepAlive.js'
 
 const routes = [
@@ -98,5 +99,10 @@ router.beforeEach(async (to) => {
 })
 
 installHomeKeepAlive(router)
+
+// The sign-in page is where an account ends: nothing it saw stays for the next.
+router.afterEach((to) => {
+  if (to.name === 'login') usePostsStore().forgetEverything()
+})
 
 export default router

@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import api from '../api'
 
 const props = defineProps({
@@ -50,13 +50,15 @@ const props = defineProps({
 const comments = ref([])
 const newComment = ref('')
 
-onMounted(async () => {
-  await loadComments()
-})
+// The post page stays open from one post to the next.
+watch(() => props.postId, loadComments, { immediate: true })
 
 async function loadComments() {
+  const postId = props.postId
+  comments.value = []
   try {
-    comments.value = await api.getComments(props.postId)
+    const found = await api.getComments(postId)
+    if (postId === props.postId) comments.value = found
   } catch (e) {
     console.error('Failed to load comments:', e)
   }

@@ -10,6 +10,9 @@
           :src="src"
           :alt="alt"
           :type="type"
+          :thumb="thumb"
+          :width="width"
+          :height="height"
           :animate-load="zoomAnimation"
           :no-referrer="noReferrer"
           @close="$emit('close')"
@@ -95,6 +98,10 @@ defineProps({
   src: { type: String, required: true },
   alt: { type: String, default: '' },
   type: { type: String, default: 'image' },
+  // Shown while the media loads (see MediaViewer).
+  thumb: { type: String, default: '' },
+  width: { type: Number, default: 0 },
+  height: { type: Number, default: 0 },
   wideFrame: { type: Boolean, default: false },
   sidebarHidden: { type: Boolean, default: false },
   zoomAnimation: { type: Boolean, default: true },

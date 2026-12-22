@@ -170,14 +170,26 @@ export function usePostPageAiAnalysis({ post }) {
     return null
   })
 
+  // Another post is on the page: nothing here is about it. Its own analyses can
+  // be asked for before the post itself has arrived.
+  let shownPostId = null
+  function showPostAiAnalysis(postId) {
+    shownPostId = postId
+    postAiAnalyses.value = []
+    cancelEditAiAnalysis()
+    return loadPostAiAnalysis()
+  }
+
   async function loadPostAiAnalysis() {
-    if (!post.value?.id) return
+    const postId = shownPostId
+    if (!postId) return
+    let found = []
     try {
-      const result = await api.getPostAiAnalysis(post.value.id)
-      postAiAnalyses.value = result.results || []
+      found = (await api.getPostAiAnalysis(postId)).results || []
     } catch {
-      postAiAnalyses.value = []
+      // Shown as a post without a description.
     }
+    if (postId === shownPostId) postAiAnalyses.value = found
   }
 
   function startEditAiAnalysis(analysis) {
@@ -241,6 +253,7 @@ export function usePostPageAiAnalysis({ post }) {
     savingAiAnalysis,
     aiAnalysisEditError,
     semanticSidebarAnalysis,
+    showPostAiAnalysis,
     loadPostAiAnalysis,
     startEditAiAnalysis,
     cancelEditAiAnalysis,

@@ -49,8 +49,11 @@ vi.mock('../api', () => {
 })
 
 import PostView from './PostView.vue'
+import { usePostsStore } from '../posts/posts.js'
 
-async function mountPost() {
+let mounted = null
+
+async function mountPost({ gridPosts = [] } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -62,7 +65,10 @@ async function mountPost() {
   })
   router.push('/post/7')
   await router.isReady()
-  const wrapper = mount(PostView, { global: { plugins: [createPinia(), router] }, attachTo: document.body })
+  const pinia = createPinia()
+  usePostsStore(pinia).rememberGrid(gridPosts)
+  const wrapper = mount(PostView, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  mounted = wrapper
   await flushPromises()
   return wrapper
 }
@@ -73,6 +79,7 @@ describe('PostView', () => {
   })
 
   afterEach(() => {
+    mounted?.unmount() // Or it would answer the next test's arrow keys.
     vi.restoreAllMocks()
     document.body.innerHTML = ''
   })
@@ -95,6 +102,30 @@ describe('PostView', () => {
     expect(wrapper.get('.post-tools-tab.active').text()).toBe('Optimize')
     expect(wrapper.get('.post-optimize-summary').text()).toContain('Media Optimizer')
     expect(wrapper.get('.ai-profile-actions').text()).toContain('Anime / Booru')
+  })
+
+  it('opens with what the grid shows, and never puts a late answer on a later post', async () => {
+    const { api } = await import('../api')
+    const answers = {}
+    for (let i = 0; i < 2; i += 1) {
+      api.getPost.mockImplementationOnce((id) => new Promise((resolve) => { answers[id] = resolve }))
+      api.getPostNeighbors.mockImplementationOnce(() => new Promise(() => {}))
+      api.getComments.mockImplementationOnce(async (id) => [{ id, text: `about ${id}`, createdAt: POST.createdAt }])
+    }
+    const onGrid = (id) => ({ ...POST, id, contentUrl: `/content/${id}.png`, thumbUrl: `/thumb/${id}.jpg` })
+    const wrapper = await mountPost({ gridPosts: [onGrid(7), onGrid(8)] })
+    expect(wrapper.get('.post-info-id').text()).toContain('#7')
+    expect(wrapper.get('.media-wrapper img').attributes('style')).toContain('/thumb/7.jpg')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    await flushPromises()
+    expect(wrapper.get('.post-info-id').text()).toContain('#8')
+    expect(wrapper.text()).toContain('about 8')
+    answers[8]({ ...onGrid(8), width: 1111 })
+    answers[7](onGrid(7))
+    await flushPromises()
+    expect(wrapper.get('.post-info-id').text()).toContain('#8')
+    expect(wrapper.get('.post-info-meta').text()).toContain('1111')
   })
 
   it('edits tags in the raw editor with autocomplete and saves them', async () => {

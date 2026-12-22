@@ -99,6 +99,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       if (controller !== postsAbort) return
 
       posts.value = result.results
+      postsStore.rememberGrid(result.results)
       total.value = result.total
       pages.value = result.pages
     } catch (e) {
@@ -179,6 +180,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       ...posts.value[index],
       ...data,
     }
+    postsStore.rememberPost(posts.value[index])
   }
 
   // The home view stays alive behind a booru post page (KeptRouterView), so

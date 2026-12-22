@@ -33,6 +33,7 @@
 <script setup>
 import { computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePostsStore } from './posts.js'
 import { useThumbFrame } from './useThumbFrame.js'
 import ThumbPreview from './ThumbPreview.vue'
 
@@ -77,6 +78,8 @@ function onClick(e) {
     return
   }
   e.preventDefault()
+  // Wherever this card is, its post page can open with what it shows.
+  usePostsStore().rememberPost(props.post)
   router.push(`/post/${props.post.id}`)
 }
 
