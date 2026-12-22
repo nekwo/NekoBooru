@@ -12,9 +12,6 @@ from ..services.data_directory import migrate_data_directory
 from ..services import ytdlp_manager
 from ..ai import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
 
-# Fixed path for cookies file in config directory
-COOKIES_FILENAME = "ytdlp_cookies.txt"
-
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
@@ -134,7 +131,7 @@ def _extension_settings_payload(raw: dict | None = None) -> dict:
 async def get_settings(current_user: User = Depends(get_current_admin)):
     """The server's folders and network address."""
     # Check if cookies file exists in config directory
-    cookies_file = settings.config_dir / COOKIES_FILENAME
+    cookies_file = settings.ytdlp_cookies_file
     cookies_configured = cookies_file.exists() and cookies_file.is_file()
 
     return SettingsResponse(
@@ -345,7 +342,7 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
         )
 
     # Save to config directory
-    cookies_file = settings.config_dir / COOKIES_FILENAME
+    cookies_file = settings.ytdlp_cookies_file
     try:
         with open(cookies_file, 'wb') as f:
             f.write(content)
@@ -364,7 +361,7 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
 @router.delete("/ytdlp-cookies")
 async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
     """Delete the uploaded yt-dlp cookies file."""
-    cookies_file = settings.config_dir / COOKIES_FILENAME
+    cookies_file = settings.ytdlp_cookies_file
 
     if not cookies_file.exists():
         return {

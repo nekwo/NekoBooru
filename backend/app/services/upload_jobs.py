@@ -307,7 +307,7 @@ async def set_progress(
 
 
 def _cookie_file() -> str | None:
-    path = settings.config_dir / "ytdlp_cookies.txt"
+    path = settings.ytdlp_cookies_file
     return str(path) if path.exists() else None
 
 

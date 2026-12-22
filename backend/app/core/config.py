@@ -125,6 +125,11 @@ class Settings(BaseSettings):
         self._config_file_override = Path(value) if value is not None else None
 
     @property
+    def ytdlp_cookies_file(self) -> Path:
+        """The sign-in cookies yt-dlp uses, when an admin has uploaded them."""
+        return self.config_dir / "ytdlp_cookies.txt"
+
+    @property
     def logs_dir(self) -> Path:
         return _env_dir("NEKO_LOGS_DIR") or runtime_paths.logs_dir
 

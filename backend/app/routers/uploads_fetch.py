@@ -28,10 +28,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# Fixed path for cookies file in config directory (matches settings.py)
-COOKIES_FILENAME = "ytdlp_cookies.txt"
-
-
 class UrlFetchRequest(BaseModel):
     url: str
     cookies: str | None = None
@@ -380,7 +376,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
             ydl_opts['cookiefile'] = str(request_cookie_file)
         else:
             # Check for cookies file in config directory
-            cookies_file = settings.config_dir / COOKIES_FILENAME
+            cookies_file = settings.ytdlp_cookies_file
             if cookies_file.exists():
                 ydl_opts['cookiefile'] = str(cookies_file)
 
