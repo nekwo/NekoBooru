@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
 from ..core import async_session
@@ -30,6 +30,7 @@ from .analysis import save_analysis_from_result
 
 _active_task: asyncio.Task | None = None
 
+UNFINISHED_STATUSES = ("queued", "running", "cancelling")
 # A job whose first posts all fail is misconfigured, not unlucky; stop it
 # rather than grind through the whole library writing nothing.
 EARLY_FAILURE_LIMIT = 10
@@ -55,6 +56,54 @@ class NoModelOutput(RuntimeError):
 
 def active_task_running() -> bool:
     return _active_task is not None and not _active_task.done()
+
+
+async def close_interrupted_jobs() -> None:
+    """End the jobs a restart or crash left unfinished.
+
+    Jobs only run in this process, so an unfinished row while no task is alive
+    has nothing left to finish it.
+    """
+    async with async_session() as db:
+        unfinished = list(
+            (await db.execute(select(AutoTagJob.id).where(AutoTagJob.status.in_(UNFINISHED_STATUSES)))).scalars()
+        )
+        # Checked after reading the rows: a job that starts later is not among
+        # them, and one that ended meanwhile no longer matches the update.
+        if not unfinished or active_task_running():
+            return
+        await db.execute(
+            update(AutoTagJob)
+            .where(AutoTagJob.id.in_(unfinished), AutoTagJob.status.in_(UNFINISHED_STATUSES))
+            .values(
+                status=case((AutoTagJob.cancel_requested.is_(True), "cancelled"), else_="failed"),
+                error=case(
+                    (AutoTagJob.cancel_requested.is_(True), AutoTagJob.error),
+                    else_="Interrupted: NekoBooru stopped before this job finished. Start it again to continue.",
+                ),
+                finished_at=datetime.utcnow(),
+            )
+        )
+        await db.commit()
+
+
+async def current_job() -> AutoTagJob | None:
+    """The job in the slot, whoever started it."""
+    await close_interrupted_jobs()
+    async with async_session() as db:
+        result = await db.execute(
+            select(AutoTagJob)
+            .where(AutoTagJob.status.in_(UNFINISHED_STATUSES))
+            .order_by(desc(AutoTagJob.created_at))
+            .limit(1)
+        )
+        return result.scalars().first()
+
+
+async def get_job(job_id: int) -> AutoTagJob | None:
+    await close_interrupted_jobs()
+    async with async_session() as db:
+        return await db.get(AutoTagJob, job_id)
 
 
 def _model_unready(model_id: str) -> str | None:

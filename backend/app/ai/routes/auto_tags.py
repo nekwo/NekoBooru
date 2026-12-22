@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel
-from sqlalchemy import desc, select
+from sqlalchemy import select
 
 from ...core import async_session, settings
 from ...accounts import get_current_admin, get_current_user
@@ -293,11 +293,11 @@ async def infer_media(
         tmp_path.unlink(missing_ok=True)
 
 
-async def _require_own_job(job_id: int, current_user: User) -> None:
-    async with async_session() as db:
-        job = await db.get(AutoTagJob, job_id)
-        if not job or job.owner_id != current_user.id:
-            raise HTTPException(status_code=404, detail="Job not found")
+async def _own_job(job_id: int, current_user: User) -> AutoTagJob:
+    job = await jobs.get_job(job_id)
+    if not job or job.owner_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
 
 
 @router.get("/estimate")
@@ -328,31 +328,20 @@ async def current_auto_tag_job(current_user: User = Depends(get_current_user)):
     # to see "the GPU is busy" to make sense of their own 409s. Only counts/
     # mode are exposed here, never per-post tag content, so this doesn't leak
     # another user's library.
-    async with async_session() as db:
-        result = await db.execute(
-            select(AutoTagJob)
-            .where(AutoTagJob.status.in_(["queued", "running", "cancelling"]))
-            .order_by(desc(AutoTagJob.created_at))
-            .limit(1)
-        )
-        job = result.scalars().first()
-        return job.to_dict() if job else None
+    job = await jobs.current_job()
+    return job.to_dict() if job else None
 
 
 @router.get("/jobs/{job_id}")
 async def get_auto_tag_job(job_id: int, current_user: User = Depends(get_current_user)):
-    async with async_session() as db:
-        job = await db.get(AutoTagJob, job_id)
-        if not job or job.owner_id != current_user.id:
-            raise HTTPException(status_code=404, detail="Job not found")
-        return job.to_dict()
+    return (await _own_job(job_id, current_user)).to_dict()
 
 
 @router.get("/jobs/{job_id}/suggestions")
 async def get_auto_tag_suggestions(
     job_id: int, page: int = 1, limit: int = 100, current_user: User = Depends(get_current_user)
 ):
-    await _require_own_job(job_id, current_user)
+    await _own_job(job_id, current_user)
     async with async_session() as db:
         result = await db.execute(
             select(AutoTagSuggestion)
@@ -366,7 +355,7 @@ async def get_auto_tag_suggestions(
 
 @router.post("/jobs/{job_id}/cancel")
 async def cancel_auto_tag_job(job_id: int, current_user: User = Depends(get_current_user)):
-    await _require_own_job(job_id, current_user)
+    await _own_job(job_id, current_user)
     try:
         return await jobs.cancel_job(job_id)
     except ValueError:
@@ -375,7 +364,7 @@ async def cancel_auto_tag_job(job_id: int, current_user: User = Depends(get_curr
 
 @router.post("/jobs/{job_id}/apply")
 async def apply_auto_tag_job_suggestions(job_id: int, current_user: User = Depends(get_current_user)):
-    await _require_own_job(job_id, current_user)
+    await _own_job(job_id, current_user)
     try:
         return await jobs.apply_job_suggestions(job_id)
     except ValueError:

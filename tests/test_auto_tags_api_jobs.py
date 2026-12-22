@@ -61,6 +61,30 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertEqual(after["tags"], ["kept_tag"])
         self.assertEqual(after["safety"], "unsafe")
 
+    def test_a_job_cut_off_by_a_restart_is_closed(self):
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+
+        me = self.client.get("/api/auth/me").json()["id"]
+        with closing(sqlite3.connect(settings.database_path)) as con:
+            cut_off, cancelled = (
+                con.execute(
+                    "INSERT INTO auto_tag_jobs (owner_id, status, mode, settings_snapshot, cancel_requested, total)"
+                    " VALUES (?, ?, 'all', '{}', ?, 9)",
+                    (me, status, requested),
+                ).lastrowid
+                for status, requested in (("running", 0), ("cancelling", 1))
+            )
+            con.commit()
+
+        self.assertIsNone(self.client.get("/api/auto-tags/jobs/current").json())
+        job = self.client.get(f"/api/auto-tags/jobs/{cut_off}").json()
+        self.assertEqual(job["status"], "failed")
+        self.assertIn("Interrupted", job["error"])
+        self.assertEqual(self.client.get(f"/api/auto-tags/jobs/{cancelled}").json()["status"], "cancelled")
+
     def test_job_stops_when_its_first_posts_all_fail(self):
         self._enable_auto_tags()
         posts = [self._upload_image_post() for _ in range(3)]
