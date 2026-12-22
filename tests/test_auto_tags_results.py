@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import auto_tag_support as support
 
@@ -51,6 +51,14 @@ class AutoTagResultTests(unittest.TestCase):
             return auto_tagger.tag_media(
                 Path(path), AutoTagOptions(enabled=True, characterModelEnabled=True, booruLookupEnabled=True)
             )
+
+    def test_wd_failing_keeps_what_the_other_models_found(self):
+        from app.ai import auto_tagger
+
+        with patch.object(auto_tagger.dispatch, "_wd_tagger", name="wd", tag_image=Mock(side_effect=OSError("broken weights"))):
+            result = self._tag_with_two_models("sample.jpg", {"return_value": {}})
+        self.assertEqual(result.character_tags, ["miyu_blue_archive", "c.c."])
+        self.assertIn("broken weights", [model["error"] for model in result.evidence["models"]])
 
     def test_tagging_merges_every_enabled_model_and_the_booru_series_lookup(self):
         found = {"miyu_blue_archive": "blue_archive", "c.c.": "code_geass"}

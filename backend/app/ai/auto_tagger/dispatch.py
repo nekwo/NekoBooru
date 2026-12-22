@@ -186,8 +186,7 @@ def _tag_image(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     results: list[AutoTagResult] = []
     context: dict = {}
     if opts.wdEnabled:
-        unavailable = _unavailable_model_result("wd")
-        wd = unavailable or _time_result("wd", lambda: _wd_tagger.tag_image(path, opts))
+        wd = _unavailable_model_result("wd") or _run_optional("wd", lambda: _wd_tagger.tag_image(path, opts))
         results.append(wd)
         _add_visual_tag_hints(context, [wd])
     results.extend(_optional_image_results(path, opts, context=context))
@@ -238,7 +237,7 @@ def _optional_image_results(
 
 
 def _tag_video_with_enrichers(path: Path, opts: AutoTagOptions) -> AutoTagResult:
-    base = _time_result("wd", lambda: _tag_video(path, opts)) if opts.wdEnabled else _tag_video(path, opts)
+    base = _run_optional("wd", lambda: _tag_video(path, opts)) if opts.wdEnabled else _tag_video(path, opts)
     results = [base]
     context: dict = {"mediaType": "video"}
     _add_visual_tag_hints(context, [base])
@@ -325,14 +324,6 @@ def _retry_optional_on_cpu(model_id: str, fn, started: float) -> AutoTagResult |
         return None
     logger.info("%s recovered on CPU after the CUDA context faulted", model_id)
     return result
-
-
-def _time_result(model_id: str, fn) -> AutoTagResult:
-    started = time.perf_counter()
-    try:
-        return _set_result_duration(fn(), started)
-    except Exception:
-        raise
 
 
 def _set_result_duration(result: AutoTagResult, started: float) -> AutoTagResult:
