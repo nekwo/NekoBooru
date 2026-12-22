@@ -44,9 +44,13 @@ async def _own_tag(db: AsyncSession, user: User, name: str) -> Tag:
 
 
 async def _visible_tag(db: AsyncSession, user: User, name: str, *options) -> Tag:
-    """This user's own tag, or one from a library shared with them."""
-    owner_ids = await visible_owner_ids(db, user)
-    result = await db.execute(select(Tag).options(*options).where(Tag.name == name, Tag.owner_id.in_(owner_ids)))
+    """This user's own tag, or else one from a library shared with them."""
+    result = await db.execute(
+        select(Tag)
+        .options(*options)
+        .where(Tag.name == name, Tag.owner_id.in_(await visible_owner_ids(db, user)))
+        .order_by(Tag.owner_id != user.id, Tag.id)
+    )
     tag = result.scalars().first()
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")

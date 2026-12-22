@@ -111,6 +111,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/notes").json()[0]["text"], "here")
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/comments").json()[0]["text"], "nice")
 
+    def test_a_tag_name_in_two_libraries_means_your_own(self):
+        self.client.post("/api/tags", json={"name": "in_both", "category": "artist"})
+        self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]})
+        self._sign_in("guest")
+        self.client.post("/api/tags", json={"name": "in_both", "category": "character"})
+        seen = self.client.get("/api/tags/in_both").json()["category"]
+        self._sign_in("test-admin")
+        self.client.put("/api/auth/shares", json={"granteeUsernames": []})
+        self.assertEqual(seen, "character")
+
     def test_a_pool_holds_each_post_once_in_the_order_given(self):
         first, second = self._upload_image_post(), self._upload_image_post()
         created = self.client.post("/api/pools", json={"name": "comic", "description": "pages"}).json()
