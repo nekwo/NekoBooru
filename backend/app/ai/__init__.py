@@ -15,8 +15,6 @@ from .auto_tagger import (
     model_statuses,
     options_for_request,
     promote_safety,
-    tag_media,
-    validate_options,
 )
 from .post_tagging import apply_post, preview_post, tag_media_async
 from .similar_tags import merge_similar_post_tags
@@ -38,9 +36,7 @@ __all__ = [
     "save_analysis_from_result",
     "semantic_analysis_condition",
     "set_manual_description",
-    "tag_media",
     "tag_media_async",
     "update_post_analysis_description",
-    "validate_options",
     "vocabulary_names",
 ]
