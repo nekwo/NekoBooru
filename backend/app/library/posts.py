@@ -3,13 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,10 +24,8 @@ from ..accounts import (
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .lookup import post_by_sha256, post_of_file
-from .removing import erase_post
-from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_file, remove_metadata
-
-logger = logging.getLogger(__name__)
+from .removing import erase_post, remove_unused_file
+from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata
 
 
 class DuplicatePost(Exception):
@@ -232,7 +228,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
             await require_storage(db, post.owner_id)
 
     await _store(db, source, facts, to, write_rows)
-    await _remove_unused_file(db, old_sha256, old_extension)
+    await remove_unused_file(db, old_sha256, old_extension)
 
 
 async def _store(
@@ -258,7 +254,7 @@ async def _store(
     except BaseException as exc:
         await db.rollback()
         if placing:
-            await _remove_unused_file(db, facts.sha256, facts.extension)
+            await remove_unused_file(db, facts.sha256, facts.extension)
         elif isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
             # Someone added the same file since the caller's check.
             await refuse_known_file(db, facts, to)
@@ -266,18 +262,3 @@ async def _store(
         raise
     finally:
         thumb.unlink(missing_ok=True)
-
-
-async def _remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> None:
-    """Remove a file from storage unless a post in any library, deleted ones included, still has it."""
-    try:
-        # An update takes SQLite's write lock even when it matches nothing, so
-        # nobody can add a post with this file between the check and the removal.
-        await db.execute(Post.__table__.update().where(Post.id < 0).values(sha256=sha256))
-        still_used = set((await db.execute(select(Post.extension).where(Post.sha256 == sha256))).scalars())
-        if extension not in still_used:
-            await asyncio.to_thread(remove_file, sha256, extension, keep_previews=bool(still_used))
-        await db.commit()
-    except Exception:
-        logger.exception("Could not remove the unused file %s%s", sha256, extension)
-        await db.rollback()
