@@ -1,10 +1,15 @@
 """The settings file: the choices made in the app, kept as JSON."""
 import json
 import logging
+import threading
+import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+_saving = threading.Lock()
 
 
 class SettingsManager:
@@ -14,35 +19,52 @@ class SettingsManager:
         self.config_file = config_file
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
     
-    def load_settings(self) -> dict:
-        """Load settings from config file."""
-        if self.config_file.exists():
-            try:
-                with open(self.config_file, 'r', encoding='utf-8-sig') as f:
-                    return json.load(f)
-            except Exception as e:
-                logger.error(f"Failed to load settings: {e}")
-                return {}
-        return {}
-    
-    def save_settings(self, settings: dict) -> None:
-        """Save settings to config file."""
+    def _read(self) -> dict:
+        """The saved settings; raises when the file is there but cannot be read."""
         try:
-            with open(self.config_file, 'w', encoding='utf-8') as f:
-                json.dump(settings, f, indent=2, ensure_ascii=False)
-        except Exception as e:
-            logger.error(f"Failed to save settings: {e}")
-            raise
-    
+            return json.loads(self.config_file.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return {}
+
+    def load_settings(self) -> dict:
+        """The saved settings, or none when they cannot be read."""
+        try:
+            return self._read()
+        except (OSError, ValueError) as exc:
+            logger.error("Failed to load settings: %s", exc)
+            return {}
+
+    def save_settings(self, settings: dict) -> None:
+        """Replace the file in one step, so nobody ever reads half of it."""
+        text = json.dumps(settings, indent=2, ensure_ascii=False)
+        new = self.config_file.with_name(f"{self.config_file.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            new.write_text(text, encoding="utf-8")
+            for attempt in range(20):
+                try:
+                    new.replace(self.config_file)
+                    return
+                except PermissionError:  # Windows, while someone reads the file
+                    if attempt == 19:
+                        raise
+                    time.sleep(0.05)
+        finally:
+            new.unlink(missing_ok=True)
+
     def _section(self, name: str) -> dict:
         return dict(self.load_settings().get(name) or {})
 
+    def _change(self, change) -> None:
+        # Not over a file that cannot be read: that would drop every other setting in it.
+        with _saving:
+            self.save_settings(change(self._read()))
+
     def _store(self, **values) -> None:
         """Save these top-level settings and leave the others alone."""
-        self.save_settings({**self.load_settings(), **values})
+        self._change(lambda saved: {**saved, **values})
 
     def _forget(self, *names: str) -> None:
-        self.save_settings({key: value for key, value in self.load_settings().items() if key not in names})
+        self._change(lambda saved: {key: value for key, value in saved.items() if key not in names})
 
     def get_data_dir(self) -> Optional[str]:
         """Get the configured data directory path."""

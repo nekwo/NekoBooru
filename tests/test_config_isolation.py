@@ -72,5 +72,21 @@ class ConfigPathsFollowTheEnvironmentTests(unittest.TestCase):
                 self.assertEqual(self.settings.config_file, root / "settings.json")
 
 
+    def test_saving_never_replaces_a_settings_file_that_cannot_be_read(self):
+        from app.core import SettingsManager
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "settings.json"
+            SettingsManager(file).set_server_settings({"port": 9})
+            SettingsManager(file).set_update_settings({"channel": "off"})
+            self.assertEqual(SettingsManager(file).get_server_settings(), {"port": 9})
+            broken = file.read_text(encoding="utf-8")[:-5]
+            file.write_text(broken, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                SettingsManager(file).set_update_settings({"channel": "stable"})
+            self.assertEqual(file.read_text(encoding="utf-8"), broken)
+            self.assertEqual([item.name for item in Path(folder).iterdir()], ["settings.json"])
+
+
 if __name__ == "__main__":
     unittest.main()
