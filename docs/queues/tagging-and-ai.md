@@ -7,10 +7,8 @@ the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **Saving settings cuts the default semantic prompt: it is longer than the 4,000 characters the cleaner keeps, so the end of its tag list is lost; raise the limit or shorten the prompt** · tagging · `_clean_semantic_prompt`, `DEFAULT_SEMANTIC_PROMPT` in `backend/app/ai/auto_tagger/semantic.py` · **TAKEN 2026-12-21 L-ai**
-- [ ] **The old single-model download has no UI caller; remove the endpoint, `download_model` and the client method** · tagging · `POST /api/auto-tags/model/download` in `backend/app/ai/routes/auto_tags.py`, `downloadAutoTagModel` in `frontend/src/api/autoTags.js` · **TAKEN 2026-12-21 L-ai**
-- [ ] **Video tagging reads a clip's length with its own ffprobe call; use `get_video_info` from `app.media`** · tagging · `_probe_duration` in `backend/app/ai/auto_tagger/media_io.py` · **TAKEN 2026-12-21 L-ai**
-- [ ] **Series lookup has its own Safebooru client and tag-type parser, which breaks on an answer with one post; use the shared one in `dapi.py`** · tagging · `_safebooru_modal_copyright`, `_parse_tag_types` in `backend/app/boorus/copyrights.py` · **TAKEN 2026-12-21 L-ai**
-- [ ] **`seed_tag_implications.py` is an older copy of the series lookup; make it call `copyright_for_character`** · tagging · `seed_tag_implications.py`, `backend/app/boorus/copyrights.py` · **TAKEN 2026-12-21 L-ai**
-- [ ] **`seed_tag_implications.py` ignores owners: it creates tags without one and links tags across accounts; work on one account's library at a time** · tagging · `main`, `tag_id_for`, `copyright_category_id` in `seed_tag_implications.py` · **TAKEN 2026-12-21 L-ai**
 - [ ] **A typed tag's display name has two rules: the Tags page keeps apostrophes, typing the tag on a post drops them; keep one rule** · tagging · `_stored_name` in `backend/app/tags/router.py`, `qualified_display_name` in `backend/app/core/tag_names.py` · **TAKEN 2026-12-21 L-browse**
+- [ ] **A remote worker's answer drops the readable tag names; add `displayNames` to it and read it when present** · tagging · `result_to_json`, `_tag_media_remote` in `backend/app/ai/auto_tagger/dispatch.py` · UNCLAIMED
+- [ ] **The series lookup remembers a failed request as "no series" until restart, tries every spelling while the site is down, and ignores the shared cooldown** · tagging · `copyright_for_character`, `_danbooru_related` in `backend/app/boorus/copyrights.py` · UNCLAIMED
+- [ ] **Cancelling an AI runtime install ends as "failed", and a second install can start while the first is stopping** · tagging · `cancel_install`, `start_install` in `backend/app/ai/runtime_installer.py` · UNCLAIMED
+- [ ] **The web app has two hand-written default semantic prompts that differ from the server's; serve the default and use it** · tagging · `defaultSemanticPrompt` in `frontend/src/composables/useSettingsAutoTag.js` and `useBatchAiTagging.js`, `DEFAULT_SEMANTIC_PROMPT` in `core.py` · UNCLAIMED
