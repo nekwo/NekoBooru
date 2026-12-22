@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as DbSession
 
 from ..models import LibraryShare, User
 
@@ -31,14 +32,14 @@ class UnknownUsers(LookupError):
     """A library cannot be shared with these names: nobody has them."""
 
 
-async def shared_with_me(db: AsyncSession, user: User) -> list[str]:
+def shared_with_me(db: DbSession, user: User) -> list[str]:
     """Who has shared their library with this user."""
-    result = await db.execute(
+    result = db.execute(
         select(User.username)
         .join(LibraryShare, LibraryShare.owner_id == User.id)
         .where(LibraryShare.grantee_id == user.id)
     )
-    return [row[0] for row in result.all()]
+    return list(result.scalars())
 
 
 async def shared_by_me(db: AsyncSession, user: User) -> list[str]:

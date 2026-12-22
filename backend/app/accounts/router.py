@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as DbSession
 
 from ..core import get_db, settings
 from ..models import ApiToken, User
@@ -16,7 +17,7 @@ from .auth import (
     verify_password,
 )
 from .booru_access import booru_search_allowed
-from .current_user import SESSION_COOKIE_NAME, get_current_admin, get_current_user
+from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from .users import add_first_admin, add_user, has_any_user
 
@@ -154,11 +155,15 @@ async def list_directory(current_user: User = Depends(get_current_user), db: Asy
 
 
 @router.get("/me")
-async def me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    data = current_user.to_dict()
-    data["sharedWithMe"] = await shared_with_me(db, current_user)
-    data["canBrowseBoorus"] = booru_search_allowed(current_user)
-    return data
+async def me(request: Request):
+    def describe(db: DbSession, user: User) -> dict:
+        return {
+            **user.to_dict(),
+            "sharedWithMe": shared_with_me(db, user),
+            "canBrowseBoorus": booru_search_allowed(user),
+        }
+
+    return await for_signed_in_user(request, describe)
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +234,7 @@ async def update_user(
 async def list_shares(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return {
         "sharedByMe": await shared_by_me(db, current_user),
-        "sharedWithMe": await shared_with_me(db, current_user),
+        "sharedWithMe": await db.run_sync(shared_with_me, current_user),
     }
 
 
