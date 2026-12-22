@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 import auto_tag_support as support
 
 
@@ -142,8 +144,6 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(answers, [{"status": "idle"}])
 
     def test_worker_inference_needs_the_configured_token(self):
-        from fastapi.testclient import TestClient
-
         from app.ai.routes import auto_tags
 
         def infer(client=self.client, **headers):
@@ -165,6 +165,42 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(infer(), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "wrong"}), 401)
             self.assertEqual(infer(**{"X-Tagger-Token": "worker-secret"}), 200)
+
+    def test_the_main_server_reads_its_workers_status_with_the_worker_token(self):
+        import httpx
+
+        from app.ai.routes import auto_tags
+
+        self._set_auto_tag_settings(remoteEnabled=True, remoteUrl="http://worker.test")
+        # The worker is this same app; only the token gets a caller in, not a login.
+        worker = TestClient(self.client.app, client=("192.168.1.20", 50000))
+        torch = {"available": True, "cudaAvailable": True, "devices": [{"name": "RTX"}], "error": f"no {self.tmp.name}/x"}
+
+        def remote(answer=None, sent_token="worker-secret"):
+            def fake_get(url, headers=None, timeout=None):
+                return answer or worker.get(httpx.URL(url).path, headers=headers)
+
+            with patch("httpx.get", fake_get), \
+                 patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"), \
+                 patch("app.ai.auto_tagger.models.tagger_worker_token", return_value=sent_token), \
+                 patch("app.ai.auto_tagger.models._torch_runtime_info", return_value=torch):
+                return self.client.get("/api/auto-tags/status").json()["remote"]
+
+        with patch.object(auto_tags, "tagger_worker_token", return_value="worker-secret"):
+            self.assertEqual(worker.get("/api/auto-tags/worker-status").status_code, 401)
+
+        working = remote()
+        self.assertEqual((working["reachable"], working["error"]), (True, None))
+        self.assertEqual(working["worker"]["torch"]["devices"], [{"name": "RTX"}])
+        self.assertNotIn(Path(self.tmp.name).name, json.dumps(working["worker"]))
+        self.assertNotIn("worker-secret", json.dumps(working))
+
+        refused = remote(sent_token="wrong")
+        self.assertEqual((refused["reachable"], refused["error"]), (False, "worker_error_401"))
+        # A worker from before this route existed answers 404.
+        older = remote(httpx.Response(404, json={"detail": "Not found"}))
+        self.assertEqual((older["reachable"], older["worker"]), (False, None))
+        self.assertIn("older NekoBooru", older["error"])
 
     def test_worker_inference_refuses_a_file_over_the_upload_limit(self):
         from app.ai.routes import auto_tags

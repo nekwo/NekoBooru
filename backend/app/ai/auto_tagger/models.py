@@ -78,6 +78,20 @@ def _onnx_runtime_info() -> dict:
     return info
 
 
+def worker_status() -> dict:
+    """What a main server shows about this instance when it is that server's worker."""
+    return {
+        "torch": _torch_runtime_info(),
+        "onnx": _onnx_runtime_info(),
+        "torchDevice": load_options().torchDevice,
+        "models": [
+            {key: model.get(key) for key in ("id", "name", "downloaded", "loaded", "runtimeAvailable")}
+            for model in model_statuses()
+        ],
+        "ffmpeg": check_ffmpeg_available(),
+    }
+
+
 def _remote_worker_status(opts: AutoTagOptions) -> dict:
     """Report remote-worker config and live reachability (used by the UI)."""
     info = {
@@ -98,7 +112,7 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
         if token:
             headers["X-Tagger-Token"] = token
         response = httpx.get(
-            f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/status",
+            f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/worker-status",
             headers=headers,
             timeout=min(60.0, max(5.0, float(opts.remoteTimeoutSeconds))),
         )
@@ -112,6 +126,8 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
                 "models": worker.get("models"),
                 "ffmpeg": worker.get("ffmpeg"),
             }
+        elif response.status_code == 404:
+            info["error"] = "it runs an older NekoBooru that cannot report its status; update it"
         else:
             info["error"] = f"worker_error_{response.status_code}"
     except Exception as exc:  # noqa: BLE001

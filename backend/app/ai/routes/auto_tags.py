@@ -38,6 +38,7 @@ from ..auto_tagger import (
     tagger_worker_token,
     unload_model,
     validate_options,
+    worker_status,
 )
 
 router = APIRouter(prefix="/api/auto-tags", tags=["auto-tags"])
@@ -243,6 +244,12 @@ async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(g
 async def delete_worker_token_endpoint(current_user: User = Depends(get_current_admin)):
     delete_tagger_worker_token()
     return tagger_status()
+
+
+@router.get("/worker-status", dependencies=[Depends(_require_worker_token)])
+async def get_worker_status():
+    # The token names no account, so the answer is cut down as for a regular one.
+    return hide_server_paths(await asyncio.to_thread(worker_status), User(is_admin=False))
 
 
 # Room beside the file for the options and the form's own framing.
