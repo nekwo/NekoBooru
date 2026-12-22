@@ -12,8 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..core import async_session, calculate_sha256, settings
-from ..accounts import visible_owner_ids
-from ..models import UploadArtifact, User
+from ..models import UploadArtifact
 from ..library import DuplicatePost, NewPost, create_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
@@ -105,10 +104,6 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         async with async_session() as session:
             if cancel_event.is_set():
                 raise JobCancelled()
-            owner = await session.get(User, owner_id)
-            if owner is None:
-                raise JobError("owner_not_found", "The user who started this job no longer exists.")
-            owner_ids = await visible_owner_ids(session, owner)
             try:
                 created = await create_post(
                     session,
@@ -123,7 +118,6 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                         auto_tag=request.autoTag,
                         auto_tag_profile=request.autoTagProfile,
                     ),
-                    owner_ids,
                 )
             except DuplicatePost:
                 raise

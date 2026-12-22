@@ -62,6 +62,7 @@ def _migrate(conn) -> None:
     # every such row to the new admin in one transaction.
     for table in ("posts", "pools", "upload_jobs", "auto_tag_jobs"):
         _add_column(conn, table, "owner_id", "INTEGER REFERENCES users(id)", index=True)
+    _allow_a_file_in_every_library(conn)
     _make_tags_private(conn)
     _repoint_stale_tag_references(conn)
     # sync_log: NULL user_id = a pre-bootstrap change from before any user
@@ -113,6 +114,12 @@ def _add_column(conn, table: str, column: str, definition: str, *, index: bool =
     conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     if index:
         conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})")
+
+
+def _allow_a_file_in_every_library(conn) -> None:
+    """A file was one post's, whoever owned it; now it is unique per library."""
+    conn.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_posts_file_owner ON posts(sha256, owner_id)")
+    conn.exec_driver_sql("DROP INDEX IF EXISTS ix_posts_sha256")
 
 
 def _give_uuids(conn) -> None:

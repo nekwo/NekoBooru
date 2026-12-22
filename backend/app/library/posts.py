@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class DuplicatePost(Exception):
-    """A library the user can see already has this file. ``post`` is None if it vanished meanwhile."""
+    """This library already has the file. ``post`` is None if it vanished meanwhile."""
 
     def __init__(self, sha256: str, post: Post | None):
         self.sha256 = sha256
@@ -33,17 +34,6 @@ class DuplicatePost(Exception):
         else:
             message = "Same post detected. This content already exists in NekoBooru."
         super().__init__(message)
-
-
-class FileInAnotherLibrary(Exception):
-    """A library the user cannot see has this file. Says nothing about that post."""
-
-    def __init__(self, sha256: str):
-        self.sha256 = sha256
-        super().__init__(
-            "This exact file already exists in another user's library. Each library "
-            "keeps its own content, so it can't be uploaded again here."
-        )
 
 
 @dataclass
@@ -67,19 +57,14 @@ class CreatedPost:
     auto_tag_warning: str | None = None
 
 
-async def refuse_known_file(db: AsyncSession, sha256: str, visible_owner_ids: list[int]) -> None:
-    """Raise if any library has this file; the hash is unique across all of them."""
-    post = await post_by_sha256(db, sha256)
-    if post is None:
-        return
-    if post.owner_id in visible_owner_ids:
+async def refuse_known_file(db: AsyncSession, sha256: str, owner_id: int) -> None:
+    """Raise if this library has the file. That another one has it is nobody's business."""
+    post = await post_by_sha256(db, sha256, owner_id)
+    if post is not None:
         raise DuplicatePost(sha256, post)
-    raise FileInAnotherLibrary(sha256)
 
 
-async def create_post(
-    db: AsyncSession, new: NewPost, visible_owner_ids: list[int], facts: FileFacts | None = None
-) -> CreatedPost:
+async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = None) -> CreatedPost:
     """Store the file as a new post and commit it.
 
     ``source_file`` is used up: whatever happens, it is gone afterwards.
@@ -87,17 +72,15 @@ async def create_post(
     """
     try:
         facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
-        await refuse_known_file(db, facts.sha256, visible_owner_ids)
+        await refuse_known_file(db, facts.sha256, new.owner_id)
         await db.commit()  # frees the connection while the file is worked on
-        return await _store_new_post(db, new, facts, visible_owner_ids)
+        return await _store_new_post(db, new, facts)
     finally:
         with contextlib.suppress(OSError):
             new.source_file.unlink(missing_ok=True)
 
 
-async def _store_new_post(
-    db: AsyncSession, new: NewPost, facts: FileFacts, visible_owner_ids: list[int]
-) -> CreatedPost:
+async def _store_new_post(db: AsyncSession, new: NewPost, facts: FileFacts) -> CreatedPost:
     from ..ai import load_options, merge_with_existing, promote_safety, save_analysis_from_result, tag_media_async
 
     tags, safety = list(new.tags), new.safety
@@ -142,12 +125,12 @@ async def _store_new_post(
         if tagged is not None and opts.saveSemanticAnalysis:
             await save_analysis_from_result(db, post.id, tagged, opts=opts, profile=new.auto_tag_profile or "upload")
 
-    await _store(db, new.source_file, facts, visible_owner_ids, write_rows)
-    return CreatedPost(await post_by_sha256(db, facts.sha256), warning)
+    await _store(db, new.source_file, facts, new.owner_id, write_rows)
+    return CreatedPost(await post_by_sha256(db, facts.sha256, new.owner_id), warning)
 
 
 async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: FileFacts) -> None:
-    """Give a post another file, commit, and remove the old one."""
+    """Give a post another file, commit, and remove the old one unless another library has it too."""
     old_sha256, old_extension = post.sha256, post.extension
 
     async def write_rows(phash: str | None) -> None:
@@ -164,7 +147,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
         post.updated_at = datetime.utcnow()
         await db.flush()
 
-    await _store(db, source, facts, [post.owner_id], write_rows)
+    await _store(db, source, facts, post.owner_id, write_rows)
     await _remove_unused_file(db, old_sha256, old_extension)
 
 
@@ -172,14 +155,14 @@ async def _store(
     db: AsyncSession,
     source: Path,
     facts: FileFacts,
-    visible_owner_ids: list[int],
+    owner_id: int,
     write_rows: Callable[[str | None], Awaitable[None]],
 ) -> None:
     """Write the rows, move the file into storage, commit; on failure undo all of it.
 
-    The rows go first. A hash belongs to one post, and SQLite has one writer at
-    a time, so from then until the commit no other request can store or remove
-    this file, and a file that is already someone's is never touched.
+    The rows go first. SQLite has one writer at a time, so from then until the
+    commit no other request can store or remove this file, and a file that some
+    library already has is left as it is.
     """
     thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
     placing = False
@@ -194,7 +177,7 @@ async def _store(
             await _remove_unused_file(db, facts.sha256, facts.extension)
         elif isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
             # Someone added the same file since the caller's check.
-            await refuse_known_file(db, facts.sha256, visible_owner_ids)
+            await refuse_known_file(db, facts.sha256, owner_id)
             raise DuplicatePost(facts.sha256, None) from exc
         raise
     finally:
@@ -202,12 +185,14 @@ async def _store(
 
 
 async def _remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> None:
+    """Remove a file from storage unless a post in any library, deleted ones included, still has it."""
     try:
         # An update takes SQLite's write lock even when it matches nothing, so
         # nobody can add a post with this file between the check and the removal.
         await db.execute(Post.__table__.update().where(Post.id < 0).values(sha256=sha256))
-        if await post_by_sha256(db, sha256) is None:
-            await asyncio.to_thread(remove_file, sha256, extension)
+        still_used = set((await db.execute(select(Post.extension).where(Post.sha256 == sha256))).scalars())
+        if extension not in still_used:
+            await asyncio.to_thread(remove_file, sha256, extension, keep_previews=bool(still_used))
         await db.commit()
     except Exception:
         logger.exception("Could not remove the unused file %s%s", sha256, extension)

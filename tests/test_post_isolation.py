@@ -146,26 +146,29 @@ class PostIsolationTests(unittest.TestCase):
             self.assertEqual(self.client.post(f"/api/posts/{path}", json=body).json(), answer)
         self._logout()
 
-    def test_04_duplicate_upload_across_users_is_blocked_without_leaking_details(self):
-        # Bob uploads the exact same image bytes alice already owns.
+    def test_04_a_file_another_library_has_is_added_like_any_other(self):
+        self._login("alice", "alicepassword1")
+        hers = self._upload_image_post(color=(10, 20, 31))
+        self._logout()
         self._login("bob", "bobpassword1")
-        from PIL import Image
+        copy = self._upload_image_post(color=(10, 20, 31))
+        new = self._upload_image_post(color=(10, 20, 32))
+        self.assertEqual(copy["sha256"], hers["sha256"])
+        self.assertEqual(copy.keys(), new.keys())
+        self.assertNotIn("alice", str(copy))
+        self.assertEqual([self.client.get(copy[url]).status_code for url in ("contentUrl", "thumbUrl")], [200, 200])
 
-        image_path = Path(self.tmp.name) / "identical.png"
-        Image.new("RGB", (16, 16), (10, 20, 30)).save(image_path)
-        with image_path.open("rb") as fh:
-            upload = self.client.post("/api/uploads", files={"content": (image_path.name, fh, "image/png")})
-        self.assertEqual(upload.status_code, 200, upload.text)
-        token = upload.json()["token"]
-        created = self.client.post(
-            "/api/posts",
-            json={"contentToken": token, "tags": [], "safety": "safe", "autoTag": False},
-        )
-        self.assertEqual(created.status_code, 409)
-        detail = created.json()["detail"]
-        self.assertIsNone(detail["postId"])
-        self.assertIsNone(detail["post"])
-        self.assertIsNone(detail["postUrl"])
+        # In your own library it is still refused, and the answer names your post.
+        with self.assertRaises(AssertionError) as again:
+            self._upload_image_post(color=(10, 20, 31))
+        self.assertIn(f"/post/{copy['id']}", str(again.exception))
+
+        # Deleting it takes neither the other library's post nor her access to the file.
+        self.client.post("/api/posts/bulk-delete", json={"postIds": [copy["id"], new["id"]]})
+        self._logout()
+        self._login("alice", "alicepassword1")
+        self.assertEqual(self.client.get(f"/api/posts/{hers['id']}").json()["deletedAt"], None)
+        self.assertEqual(self.client.get(hers["contentUrl"]).status_code, 200)
         self._logout()
 
     def test_05_sharing_grants_read_only_access(self):
@@ -304,36 +307,115 @@ class PostIsolationTests(unittest.TestCase):
         self.assertEqual(self.client.get(preview["previewUrl"]).status_code, 404)
         self._logout()
 
-    def test_10_optimizing_into_another_users_file_does_not_reveal_their_post(self):
+    def _post_file(self, content, name="n.jpg"):
+        token = self.client.post("/api/uploads", files={"content": (name, content)}).json()["token"]
+        return self.client.post("/api/posts", json={"contentToken": token, "autoTag": False})
+
+    def test_10_a_shared_file_is_removed_with_the_last_post_that_has_it(self):
         import io
 
         from PIL import Image
+        from app.core import settings
 
-        self._login("bob", "bobpassword1")
         noise = io.BytesIO()
         Image.effect_noise((400, 400), 80).convert("RGB").save(noise, "JPEG", quality=95)
-        token = self.client.post("/api/uploads", files={"content": ("n.jpg", noise.getvalue(), "image/jpeg")}).json()["token"]
-        post = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
-        smaller = {"postIds": [post["id"]], "imageMaxDimension": 100}
-        preview = self.client.post("/api/posts/bulk-optimize", json={**smaller, "preview": True}).json()["results"][0]
-        output = self.client.get(preview["previewUrl"]).content
-        self._logout()
+        posts = {}
+        for name in ("alice", "bob"):
+            self._login(name, f"{name}password1")
+            posts[name] = self._post_file(noise.getvalue()).json()
+            self._logout()
+        stored = settings.posts_dir / posts["bob"]["contentUrl"].removeprefix("/api/media/posts/")
+
+        def make_smaller(name):
+            """Both get the same smaller file, so the second one finds it in storage."""
+            self._login(name, f"{name}password1")
+            body = {"postIds": [posts[name]["id"]], "imageMaxDimension": 100}
+            result = self.client.post("/api/posts/bulk-optimize", json=body).json()["results"][0]
+            self.assertEqual(result["status"], "optimized", result)
+            smaller = self.client.get(f"/api/posts/{posts[name]['id']}").json()
+            self.assertEqual(self.client.get(smaller["contentUrl"]).status_code, 200)
+            self.assertEqual(self.client.get(smaller["thumbUrl"]).status_code, 200)
+            self._logout()
 
         self._login("alice", "alicepassword1")
-        token = self.client.post("/api/uploads", files={"content": ("n.jpg", output, "image/jpeg")}).json()["token"]
-        theirs = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        self.client.delete(f"/api/posts/{posts['alice']['id']}")
         self._logout()
+        make_smaller("bob")
+        self._login("alice", "alicepassword1")  # hers was deleted, but can be restored
+        self.client.post(f"/api/posts/{posts['alice']['id']}/restore")
+        self.assertEqual(self.client.get(posts["alice"]["contentUrl"]).content, noise.getvalue())
+        self._logout()
+        make_smaller("alice")
+        self.assertFalse(stored.exists())
 
-        self._login("bob", "bobpassword1")
-        for mode in ("replace", "create"):
-            result = self.client.post("/api/posts/bulk-optimize", json={**smaller, "applyMode": mode}).json()["results"][0]
-            self.assertEqual(result["status"], "failed", result)
-            self.assertNotIn(f"#{theirs['id']}", result["message"])
-        self._logout()
+    def test_10_two_libraries_can_add_the_same_file_at_once(self):
+        import io
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
 
-        self._login("alice", "alicepassword1")
-        self.assertEqual(self.client.get(theirs["contentUrl"]).content, output)
-        self._logout()
+        from PIL import Image
+        from app.media import create_thumbnail
+
+        content = io.BytesIO()
+        Image.new("RGB", (40, 40), (9, 9, 9)).save(content, "PNG")
+        both_past_the_check = threading.Barrier(2, timeout=10)
+
+        def thumbnail(*args):
+            both_past_the_check.wait()
+            return create_thumbnail(*args)
+
+        uploads = []
+        for name in ("alice", "bob"):
+            self._login(name, f"{name}password1")
+            token = self.client.post("/api/uploads", files={"content": ("same.png", content.getvalue())}).json()["token"]
+            uploads.append(({"cookie": f"neko_session={self.client.cookies['neko_session']}"}, token))
+            self.client.cookies.clear()  # signed in still
+        with patch("app.library.stored_files.create_thumbnail", side_effect=thumbnail), ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(lambda upload: self.client.post(
+                "/api/posts", headers=upload[0], json={"contentToken": upload[1], "autoTag": False}
+            ), uploads))
+        self.assertEqual([answer.status_code for answer in answers], [200, 200])
+        for (headers, _), answer in zip(uploads, answers):
+            self.assertEqual(self.client.get(answer.json()["contentUrl"], headers=headers).content, content.getvalue())
+
+    def test_10_a_thumbnail_made_again_is_new_in_every_library(self):
+        import io
+
+        from PIL import Image
+        from sqlalchemy import text
+
+        from app.core import async_session, settings
+        from app.library import run_backfill
+
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        photo = io.BytesIO()
+        Image.new("RGB", (400, 200), (0, 99, 0)).save(photo, "JPEG", exif=exif)
+        posts = {}
+        for name in ("alice", "bob"):
+            self._login(name, f"{name}password1")
+            posts[name] = self._post_file(photo.getvalue()).json()
+            self._logout()
+        thumb = settings.thumbs_dir / posts["bob"]["thumbUrl"].removeprefix("/api/media/thumbs/")
+        Image.new("RGB", (300, 150), (0, 200, 0)).save(thumb)
+
+        async def as_an_older_version_left_them():
+            async with async_session() as session:
+                await session.execute(
+                    text("UPDATE posts SET width = 400, height = 200 WHERE sha256 = :sha"), {"sha": posts["bob"]["sha256"]}
+                )
+                await session.execute(text("PRAGMA user_version = 1"))
+                await session.commit()
+
+        asyncio.run(as_an_older_version_left_them())
+        asyncio.run(run_backfill())
+        for name, before in posts.items():
+            self._login(name, f"{name}password1")
+            now = self.client.get(f"/api/posts/{before['id']}").json()
+            self.assertEqual((now["width"], now["height"]), (200, 400), name)
+            self.assertNotEqual(now["thumbUrl"], before["thumbUrl"], name)
+            self._logout()
 
     def test_11_an_upload_token_works_only_for_the_account_that_uploaded(self):
         from app.core import settings

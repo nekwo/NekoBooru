@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..library import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, post_by_sha256
+from ..library import DuplicatePost, NewPost, create_post, post_by_sha256
 from ..media import own_upload_path, remove_upload_token
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
@@ -63,7 +63,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # Delete (soft) by sha.
     if ch.op == "delete":
-        post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
+        post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
         if post and post.deleted_at is None:
             post.deleted_at = datetime.utcnow()
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
@@ -83,7 +83,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             tags=ch.tags or [],
         )
         try:
-            post = (await create_post(db, new, [owner_id])).post
+            post = (await create_post(db, new)).post
         except DuplicatePost as exc:
             if exc.post is None:
                 raise
@@ -94,17 +94,13 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             await _merge_post_metadata(db, exc.post, ch, incoming_dt)
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
                     "serverId": exc.post.id, "status": "deduped"}
-        except FileInAnotherLibrary as exc:
-            return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
-                    "status": "error",
-                    "message": "This exact file already exists in another user's library."}
         finally:
             remove_upload_token(ch.contentToken)
         return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
                 "serverId": post.id, "status": "created"}
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
-    post = await post_by_sha256(db, ch.sha256, owner_ids=[owner_id]) if ch.sha256 else None
+    post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
     if post is None:
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "status": "error", "message": "Post not found and no content token"}

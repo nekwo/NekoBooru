@@ -144,18 +144,33 @@ class SyncIsolationTests(unittest.TestCase):
         self.assertEqual(post["safety"], "safe")
         self._logout()
 
-    def test_05_push_duplicate_sha256_across_users_errors_without_leaking(self):
+    def test_05_a_file_another_library_has_can_be_pushed_and_stays_apart(self):
+        self._login("alice", "alicepassword1")
+        shared_sha = self._push(contentToken=self._upload_token((3, 2, 1)))["sha256"]
+        self._logout()
         self._login("bob", "bobpassword1")
-        token = self._upload_token((1, 2, 3))  # identical bytes to alice's post
+        token = self._upload_token((3, 2, 1))
         push = self.client.post(
             "/api/sync/push",
             json={"changes": [{"type": "post", "op": "upsert", "contentToken": token, "tags": []}]},
         )
         self.assertEqual(push.status_code, 200, push.text)
         result = push.json()["results"][0]
-        self.assertEqual(result["status"], "error")
-        self.assertNotIn("serverId", result)
+        self.assertEqual((result["status"], result["sha256"]), ("created", shared_sha))
+        self.client.post(
+            "/api/sync/push", json={"changes": [{"type": "post", "op": "upsert", "sha256": shared_sha, "safety": "unsafe"}]}
+        )
+        self._assert_synced_safety(shared_sha, "unsafe")
+        self.client.post("/api/sync/push", json={"changes": [{"type": "post", "op": "delete", "sha256": shared_sha}]})
         self._logout()
+        self._login("alice", "alicepassword1")
+        self._assert_synced_safety(shared_sha, "safe")
+        self._logout()
+
+    def _assert_synced_safety(self, sha256, safety):
+        changes = self.client.get("/api/sync/changes").json()["changes"]
+        post = next(change["data"] for change in changes if change["key"] == sha256 and change["type"] == "post")
+        self.assertEqual((post["safety"], post["deletedAt"]), (safety, None))
 
     def test_06_favorite_push_and_pull_are_per_user(self):
         self._login("alice", "alicepassword1")

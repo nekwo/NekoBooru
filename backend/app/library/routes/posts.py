@@ -16,7 +16,7 @@ from ...media import own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_page_dicts
-from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
+from ..posts import DuplicatePost, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from . import favorites, posts_ai, posts_media, posts_optimize
@@ -68,8 +68,8 @@ def _require_safety(safety: str | None) -> None:
         raise HTTPException(status_code=400, detail="Unsupported safety rating")
 
 
-def _duplicate_post_answer(exc: DuplicatePost | FileInAnotherLibrary, current_user_id: int) -> HTTPException:
-    post = exc.post if isinstance(exc, DuplicatePost) else None
+def _duplicate_post_answer(exc: DuplicatePost, current_user_id: int) -> HTTPException:
+    post = exc.post
     detail = {
         "code": "duplicate_post",
         "message": str(exc),
@@ -100,7 +100,6 @@ async def create_post_from_upload(
     if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
-    owner_ids = await visible_owner_ids(db, current_user)
     new = NewPost(
         owner_id=current_user_id,
         source_file=temp_path,
@@ -113,9 +112,9 @@ async def create_post_from_upload(
         auto_tag_profile=request.autoTagProfile,
     )
     try:
-        created = await create_post(db, new, owner_ids)
+        created = await create_post(db, new)
         response = created.post.to_dict(current_user_id)
-    except (DuplicatePost, FileInAnotherLibrary) as exc:
+    except DuplicatePost as exc:
         raise _duplicate_post_answer(exc, current_user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

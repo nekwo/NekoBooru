@@ -96,7 +96,8 @@ def _photo_correction(post: Post) -> Correction | None:
         return None
     size = get_media_info(source, post.extension)
     # The same name each time, so what a stopped pass left behind is used up by the next.
-    thumb = (settings.thumbs_dir / post.thumb_path).with_suffix(".upright.jpg")
+    # One per post, for two of a batch may have the same file.
+    thumb = (settings.thumbs_dir / post.thumb_path).with_suffix(f".{post.id}.upright.jpg")
     if not size["width"] or not create_thumbnail(source, thumb, post.extension):
         thumb.unlink(missing_ok=True)
         return None
@@ -135,7 +136,7 @@ async def _apply(correction: Correction) -> bool:
                 return False  # deleted, or given another file meanwhile
             phash = post.phash
             if correction.thumb:
-                replace_thumbnail(post, correction.thumb)
+                await replace_thumbnail(session, post.sha256, correction.thumb)
                 phash = correction.phash
             if (post.width, post.height, post.phash) != (correction.width, correction.height, phash):
                 post.width, post.height, post.phash = correction.width, correction.height, phash

@@ -17,7 +17,7 @@ from ..media import optimize_media_to_temp
 from ..models import Post
 from .file_types import VIDEO_EXTENSIONS
 from .optimize_previews import claim_preview, store_preview
-from .posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, refuse_known_file, replace_post_file
+from .posts import DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
 from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
@@ -136,8 +136,6 @@ async def optimize_posts(
             results.append(await _optimize_post(request, db, post, report))
         except DuplicatePost as exc:
             results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
-        except FileInAnotherLibrary:
-            results.append(_failed(post_id, "optimized media already exists in another user's library"))
         except Exception as exc:
             results.append(_failed(post_id, str(exc)))
 
@@ -239,7 +237,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
         return _failed(post.id, "reviewed preview bytes changed after inspection")
     if facts.sha256 == post.sha256:
         return _skipped(post, "optimized bytes matched original", compatibility=compatibility)
-    await refuse_known_file(db, facts.sha256, [post.owner_id])
+    await refuse_known_file(db, facts.sha256, post.owner_id)
 
     if request.preview:
         preview_id, preview_url = store_preview(
@@ -295,7 +293,6 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
                 source=post.source,
                 tags=tags,
             ),
-            [post.owner_id],
             facts,
         )
         return {

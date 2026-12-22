@@ -95,6 +95,44 @@ class SchemaUpgradeTests(unittest.TestCase):
         for copy in copies:
             self.assertNotIn("e621_name", columns(copy))
 
+    def test_an_upgraded_library_may_have_a_file_another_one_has(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {f"NEKO_{name}_DIR": folder for name in ("DATA", "CONFIG", "LOGS", "MODELS", "RUNTIMES", "CACHE")}
+            with patch.dict(os.environ, {**env, "NEKO_CONFIG_FILE": str(Path(folder) / "settings.json")}):
+                asyncio.run(self._upgrade_posts(Path(folder) / "library.db"))
+
+    async def _upgrade_posts(self, file: Path):
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from app.models import create_schema
+
+        # Before accounts, when a file was unique on the whole server.
+        with closing(sqlite3.connect(file)) as old:
+            old.executescript("""
+                CREATE TABLE posts (id INTEGER PRIMARY KEY, sha256 VARCHAR(64) NOT NULL, filename VARCHAR(255) NOT NULL,
+                    extension VARCHAR(10) NOT NULL, file_size INTEGER NOT NULL, width INTEGER, height INTEGER, duration FLOAT,
+                    safety VARCHAR(10), source TEXT, created_at DATETIME, updated_at DATETIME);
+                CREATE UNIQUE INDEX ix_posts_sha256 ON posts(sha256);
+                INSERT INTO posts (id, sha256, filename, extension, file_size) VALUES (1, 'aa', 'a.png', '.png', 1);
+            """)
+        engine = create_async_engine(f"sqlite+aiosqlite:///{file}")
+        try:
+            with patch("app.models.schema.get_engine", return_value=engine):
+                await create_schema()
+                await create_schema()
+        finally:
+            await engine.dispose()
+        add = "INSERT INTO posts (sha256, owner_id, filename, extension, file_size) VALUES ('aa', ?, 'a.png', '.png', 1)"
+        with closing(sqlite3.connect(file)) as upgraded:
+            upgraded.executescript("""
+                INSERT INTO users (id, username, password_hash, is_admin, is_active) VALUES (1, 'a', '', 1, 1), (2, 'b', '', 0, 1);
+                UPDATE posts SET owner_id = 1;
+            """)
+            upgraded.execute(add, (2,))
+            with self.assertRaises(sqlite3.IntegrityError):
+                upgraded.execute(add, (1,))
+            self.assertEqual(upgraded.execute("SELECT COUNT(*) FROM posts WHERE sha256 = 'aa'").fetchone(), (2,))
+
 
 if __name__ == "__main__":
     unittest.main()

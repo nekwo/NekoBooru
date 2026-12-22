@@ -85,7 +85,7 @@ async def changes_since(db: AsyncSession, user_id: int, since: int, limit: int) 
 
         # op == "upsert": resolve the current entity, else emit a tombstone.
         if etype == "post":
-            post = await post_by_sha256(db, key, owner_ids=[user_id])
+            post = await post_by_sha256(db, key, user_id)
             if post is None:
                 changes.append({"type": "post", "op": "delete", "key": key})
             else:

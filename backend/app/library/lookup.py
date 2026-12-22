@@ -21,11 +21,9 @@ async def post_by_id(db: AsyncSession, post_id: int, owner_ids: list[int]) -> Po
     return result.scalars().first()
 
 
-async def post_by_sha256(db: AsyncSession, sha256: str, owner_ids: list[int] | None = None) -> Post | None:
-    stmt = select_posts().where(Post.sha256 == sha256)
-    if owner_ids is not None:
-        stmt = stmt.where(Post.owner_id.in_(owner_ids))
-    result = await db.execute(stmt)
+async def post_by_sha256(db: AsyncSession, sha256: str, owner_id: int) -> Post | None:
+    """This library's post of the file; other libraries may have one too."""
+    result = await db.execute(select_posts().where(Post.sha256 == sha256, Post.owner_id == owner_id))
     return result.scalars().first()
 
 

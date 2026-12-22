@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Table, inspect
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Index, Table, inspect
 from sqlalchemy.orm import relationship
 
 from ..core import Base
@@ -59,12 +59,15 @@ PostTag = Table(
 
 class Post(Base):
     __tablename__ = "posts"
+    # A library has a file once; other libraries may have a post of the same file, which is
+    # stored once for all of them. The hash comes first, so this also finds a file's posts.
+    __table_args__ = (Index("ix_posts_file_owner", "sha256", "owner_id", unique=True),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable only for rows created before the multi-user migration ran;
     # the bootstrap-admin flow backfills every such row to the first admin.
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
-    sha256 = Column(String(64), unique=True, nullable=False, index=True)
+    sha256 = Column(String(64), nullable=False)
     filename = Column(String(255), nullable=False)
     extension = Column(String(10), nullable=False)
     file_size = Column(Integer, nullable=False)

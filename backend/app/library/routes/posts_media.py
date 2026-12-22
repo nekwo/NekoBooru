@@ -26,18 +26,18 @@ router = APIRouter()
 _KEEP_FOR_GOOD = "private, max-age=31536000, immutable"
 
 
-def _media_post(filename: str, current_user: User, db: Session) -> Post:
-    """The post a media/thumb filename belongs to, with only its file's name loaded.
+def _media_post(filename: str, current_user: User, db: Session, *extension) -> Post:
+    """A post of the file a media/thumb filename names, with only that name loaded.
 
     Filenames are ``{sha256}{ext}`` - content-addressed, so the URL itself
-    carries no owner info. Look the post up by its hash prefix and 404 (not
-    403) if it's outside what this user can see, same as any other post lookup.
+    carries no owner info. Look for a post of it among those this user can see
+    and 404 (not 403) if there is none, same as any other post lookup.
     The rest of the name is still the caller's: compare the whole path with the
     post's own before opening it, or ``<sha256>\\..\\..`` climbs out on Windows.
     """
     row = db.execute(
         select(Post.sha256, Post.extension).where(
-            Post.sha256 == filename[:64], visible_to(Post.owner_id, current_user)
+            Post.sha256 == filename[:64], visible_to(Post.owner_id, current_user), *extension
         )
     ).first()
     if not row:
@@ -59,7 +59,7 @@ async def serve_post_media(
     transcoded from the video. The conversion is cached so repeat requests are
     cheap. The stored file is never modified.
     """
-    post = await for_signed_in_user(request, lambda db, user: _media_post(filename, user, db))
+    post = await for_signed_in_user(request, lambda db, user: _media_post(filename, user, db, Post.extension == filename[64:]))
     file_path = settings.posts_dir / post.content_path
     if f"{subdir}/{filename}" != post.content_path or not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")

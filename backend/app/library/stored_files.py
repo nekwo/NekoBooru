@@ -7,6 +7,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core import calculate_md5, calculate_sha256, settings
@@ -56,25 +58,29 @@ def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:
 
 
 def place_file(source: Path, thumb: Path, facts: FileFacts) -> None:
+    """Move both into storage. What another library's post of this file put there stays as it is."""
     move_to_storage(source, facts.sha256, facts.extension)
-    if thumb.exists():
-        thumb.replace(_thumb_path(facts.sha256))
+    stored = _thumb_path(facts.sha256)
+    if thumb.exists() and not stored.exists():
+        thumb.replace(stored)
 
 
-def replace_thumbnail(post: Post, thumb: Path) -> None:
-    """Put a thumbnail made again in place of the post's own; ``thumb`` is used up.
+async def replace_thumbnail(db: AsyncSession, sha256: str, thumb: Path) -> None:
+    """Put a thumbnail made again in place of the file's own; ``thumb`` is used up.
 
     Browsers keep a thumbnail for good, so another picture needs another
-    address. The caller commits.
+    address, in every library that has the file. The caller commits.
     """
-    stored = settings.thumbs_dir / post.thumb_path
+    stored = _thumb_path(sha256)
     if stored.exists() and stored.read_bytes() == thumb.read_bytes():
         thumb.unlink()
         return
+    for post in (await db.execute(select(Post).where(Post.sha256 == sha256))).scalars():
+        post.thumb_version = (post.thumb_version or 0) + 1
+        # Sync clients hear of the new address, but nobody edited the post: keep its date.
+        flag_modified(post, "updated_at")
+    await db.flush()  # from here on nobody else can add a post of this file
     thumb.replace(stored)
-    post.thumb_version = (post.thumb_version or 0) + 1
-    # Sync clients hear of the new address, but nobody edited the post: keep its date.
-    flag_modified(post, "updated_at")
 
 
 async def gif_copy(video: Path, sha256: str) -> Path | None:
@@ -93,12 +99,10 @@ async def gif_copy(video: Path, sha256: str) -> Path | None:
         return gif
 
 
-def remove_file(sha256: str, extension: str) -> None:
-    for path in (
-        settings.posts_dir / sha256[:2] / f"{sha256}{extension}",
-        _thumb_path(sha256),
-        _gif_path(sha256),
-    ):
+def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> None:
+    """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg)."""
+    previews = () if keep_previews else (_thumb_path(sha256), _gif_path(sha256))
+    for path in (settings.posts_dir / sha256[:2] / f"{sha256}{extension}", *previews):
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:  # e.g. still being served, on Windows

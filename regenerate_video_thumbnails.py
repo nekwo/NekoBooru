@@ -42,13 +42,12 @@ def ext_set_for_type(media_type: str) -> set:
     return VIDEO_EXTS | GIF_EXTS | IMAGE_EXTS
 
 
-async def store_thumbnail(post: Post, new_thumb: Path) -> bool:
+async def store_thumbnail(sha256: str, new_thumb: Path) -> bool:
     async with async_session() as session:
-        current = await session.get(Post, post.id)
-        if current is None or current.sha256 != post.sha256:
-            return False  # deleted, or given another file meanwhile
+        if await session.scalar(select(Post.id).where(Post.sha256 == sha256).limit(1)) is None:
+            return False  # its post was given another file meanwhile
         try:
-            replace_thumbnail(current, new_thumb)
+            await replace_thumbnail(session, sha256, new_thumb)
         except OSError:  # e.g. the old thumbnail is being served, on Windows
             return False
         await session.commit()
@@ -82,9 +81,10 @@ async def regenerate_thumbnails(force: bool = False, media_type: str = "all"):
         result = await session.execute(
             select(Post).where(Post.extension.in_(target_exts))
         )
-        posts = result.scalars().all()
+        # Several libraries may have a post of the same file.
+        posts = list({post.sha256: post for post in result.scalars()}.values())
 
-    print(f"Found {len(posts)} post(s) to check.")
+    print(f"Found {len(posts)} file(s) to check.")
     print()
 
     regenerated = 0
@@ -108,7 +108,7 @@ async def regenerate_thumbnails(force: bool = False, media_type: str = "all"):
 
         # Beside the old one until it is complete.
         new_thumb = thumb_path.with_suffix(".again.jpg")
-        success = create_thumbnail(content_path, new_thumb, post.extension) and await store_thumbnail(post, new_thumb)
+        success = create_thumbnail(content_path, new_thumb, post.extension) and await store_thumbnail(post.sha256, new_thumb)
         new_thumb.unlink(missing_ok=True)
 
         if success:
