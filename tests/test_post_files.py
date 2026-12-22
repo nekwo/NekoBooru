@@ -1,10 +1,14 @@
 """A post's stored file when something goes wrong, or two requests bring the same file."""
 import io
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
@@ -77,6 +81,27 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual((copy["tags"], copy["safety"], copy["width"]), (["kept_tag"], "sketchy", 100))
         self.assertEqual(self.client.get(copy["thumbUrl"]).status_code, 200)
         self.assertEqual(self.client.get(original["contentUrl"]).content, content)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_a_playlist_named_as_a_video_opens_no_other_file(self):
+        with tempfile.TemporaryDirectory() as raw:
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:duration=1", "-pix_fmt", "yuv420p",
+                 "-f", "dash", "-init_seg_name", "init.mp4", "-media_seg_name", "part$Number$.mp4", "list.mpd"],
+                check=True, timeout=60, cwd=raw,
+            )
+            folder = Path(raw).as_posix()
+            manifest = (Path(raw) / "list.mpd").read_text(encoding="utf-8")
+            manifest = manifest.replace('"init.mp4', f'"{folder}/init.mp4').replace('"part$', f'"{folder}/part$')
+            upload = self.client.post(
+                "/api/uploads", files={"content": ("clip.mp4", manifest.encode(), "video/mp4")}
+            )
+            self.assertEqual(upload.status_code, 200, upload.text)
+            created = self.client.post(
+                "/api/posts", json={"contentToken": upload.json()["token"], "tags": [], "autoTag": False}
+            )
+        self.assertEqual(created.status_code, 200, created.text)
+        self.assertFalse(created.json()["width"], created.json())
 
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()

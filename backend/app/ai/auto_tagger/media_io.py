@@ -16,7 +16,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from ...core import settings
-from ...media import check_ffmpeg_available, get_video_info, subprocess_options
+from ...media import check_ffmpeg_available, get_video_info, media_input, subprocess_options
 from .. import auto_tagger as _at
 from .core import (
     AutoTagOptions,
@@ -472,7 +472,7 @@ def _extract_audio(source: Path, dest: Path, max_seconds: int) -> bool:
     try:
         proc = subprocess.run(
             [
-                "ffmpeg", "-y", "-i", str(source), "-t", str(max_seconds),
+                "ffmpeg", "-y", *media_input(source), "-t", str(max_seconds),
                 "-vn", "-ac", "1", "-ar", "16000", str(dest),
             ],
             **subprocess_options(capture_output=True, timeout=60),
@@ -569,7 +569,7 @@ def _extract_frame(source: Path, dest: Path, timestamp: float) -> bool:
     try:
         proc = subprocess.run(
             [
-                "ffmpeg", "-y", "-ss", f"{timestamp:.3f}", "-i", str(source),
+                "ffmpeg", "-y", "-ss", f"{timestamp:.3f}", *media_input(source),
                 "-frames:v", "1", "-q:v", "2", str(dest),
             ],
             **subprocess_options(capture_output=True, timeout=20),

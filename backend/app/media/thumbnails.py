@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import settings
-from .tools import check_ffmpeg_available, subprocess_options
+from .tools import check_ffmpeg_available, media_input, subprocess_options
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
         if seek is not None:
             cmd += ["-ss", seek]
         cmd += [
-            "-i", str(source),
+            *media_input(source),
             "-vframes", "1",
             "-vf", (
                 f"scale={settings.thumb_size}:{settings.thumb_size}"
@@ -127,7 +127,7 @@ def convert_video_to_gif(source: Path, dest: Path, fps: int = 15, max_width: int
             f"fps={fps},scale={max_width}:-1:flags=lanczos,"
             f"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
         )
-        cmd = ["ffmpeg", "-y", "-i", str(source), "-vf", vf, "-loop", "0", str(dest)]
+        cmd = ["ffmpeg", "-y", *media_input(source), "-vf", vf, "-loop", "0", str(dest)]
         result = subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=120))
         if result.returncode != 0 or not dest.exists():
             logger.error(f"ffmpeg could not convert {source} to GIF")

@@ -7,7 +7,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .tools import subprocess_options
+from .tools import media_input, subprocess_options
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ def _works(job: VideoEncode, attempt: Attempt) -> bool:
     # Encode a few real frames: the card, the driver, the FFmpeg build, and the source
     # format can each rule an attempt out.
     cmd = [
-        "ffmpeg", "-v", "error", *attempt.decode, "-i", str(job.source), "-map", "0:v:0", "-vf", ",".join(attempt.filters),
+        "ffmpeg", "-v", "error", *attempt.decode, *media_input(job.source), "-map", "0:v:0", "-vf", ",".join(attempt.filters),
         *attempt.codec, *job.shared, "-frames:v", "3", "-f", "null", "-",
     ]
     try:
@@ -125,7 +125,7 @@ def encode_attempts(job: VideoEncode) -> list[Attempt]:
 
 def encode_command(job: VideoEncode, attempt: Attempt) -> list[str]:
     return [
-        "ffmpeg", "-y", "-hide_banner", "-nostats", *attempt.decode, "-i", str(job.source), *job.maps,
+        "ffmpeg", "-y", "-hide_banner", "-nostats", *attempt.decode, *media_input(job.source), *job.maps,
         *(["-vf", ",".join(attempt.filters)] if attempt.filters else []),
         *attempt.codec, *job.shared, *job.output, "-progress", "pipe:1", str(job.dest),
     ]

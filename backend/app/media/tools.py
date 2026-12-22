@@ -108,6 +108,20 @@ def stop_media_tools() -> None:
 _FFMPEG_FOUND = False
 
 
+# Formats that hold everything in the one file. FFmpeg goes by content, not by
+# name, so an upload called .mp4 could be a playlist (DASH, HLS, concat) that
+# names other files on this machine, such as another account's video.
+_SINGLE_FILE_FORMATS = (
+    "mov,mp4,matroska,webm,gif,avi,flv,mpegts,mpeg,ogg,asf,wav,mp3,aac,"
+    "image2,png_pipe,jpeg_pipe,webp_pipe,gif_pipe,apng"
+)
+
+
+def media_input(source: Path) -> list[str]:
+    """The FFmpeg or ffprobe arguments that open a user's file."""
+    return ["-format_whitelist", _SINGLE_FILE_FORMATS, "-i", str(source)]
+
+
 def check_ffmpeg_available() -> bool:
     """Check if ffmpeg is available in the system PATH.
 

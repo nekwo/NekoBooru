@@ -13,6 +13,7 @@ from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tools import (
     check_ffmpeg_available,
+    media_input,
     prefer_unshimmed_media_tools,
     stop_media_tools,
     subprocess_options,
@@ -28,6 +29,7 @@ __all__ = [
     "get_media_info",
     "get_upload_path",
     "get_video_info",
+    "media_input",
     "move_to_storage",
     "normalize_frames",
     "normalize_upload_extension",

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .tools import subprocess_options
+from .tools import media_input, subprocess_options
 
 
 def get_image_dimensions(file_path: Path) -> tuple[int, int]:
@@ -25,7 +25,7 @@ def get_video_info(file_path: Path) -> dict:
                 "stream=codec_type,codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,field_order,channels:stream_side_data=rotation",
                 "-show_entries", "format=duration,bit_rate",
                 "-of", "json",
-                str(file_path),
+                *media_input(file_path),
             ],
             **subprocess_options(capture_output=True, text=True, timeout=30),
         )

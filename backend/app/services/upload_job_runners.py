@@ -30,6 +30,7 @@ from .public_fetch import public_client, public_youtube_dl
 from ..media import (
     get_upload_path,
     get_video_info,
+    media_input,
     preview_command,
     preview_decodes,
     remove_upload_token,
@@ -141,7 +142,7 @@ def original_video_filter() -> str:
 
 
 def _render_commands(profile: str, landscape: bool, offset: float, duration: float, downloaded: Path, passlog: Path, final_part: Path) -> list[list[str]]:
-    head = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", "-i", str(downloaded), "-map", "0:v:0"]
+    head = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", *media_input(downloaded), "-map", "0:v:0"]
     if profile == "original":
         return [[
             *head, "-map", "0:a:0?", "-vf", original_video_filter(), "-c:v", "libx264", "-preset", "medium", "-crf", "18",
@@ -159,7 +160,7 @@ def _passthrough_command(downloaded: Path, final_part: Path) -> list[str]:
     # An untrimmed original-quality clip is the download itself: copy the streams into
     # a faststart MP4 instead of re-encoding (seconds, not minutes, and no quality loss).
     return [
-        "ffmpeg", "-y", "-hide_banner", "-nostats", "-i", str(downloaded), "-map", "0:v:0", "-map", "0:a:0?",
+        "ffmpeg", "-y", "-hide_banner", "-nostats", *media_input(downloaded), "-map", "0:v:0", "-map", "0:a:0?",
         "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part),
     ]
 
@@ -467,7 +468,7 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
         if info.get("audioCodec") not in {None, "aac"} or int(info.get("audioChannels") or 0) > 2:
             raise jobs.JobError("x_audio_mismatch", "Final audio is not AAC-LC mono/stereo.")
         probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=format_name:stream=codec_type,sample_aspect_ratio", "-of", "json", str(path)],
+            ["ffprobe", "-v", "error", "-show_entries", "format=format_name:stream=codec_type,sample_aspect_ratio", "-of", "json", *media_input(path)],
             **subprocess_options(capture_output=True, text=True, timeout=30),
         )
         try:
@@ -479,7 +480,7 @@ def _verify_video(path: Path, expected_duration: float, *, strict_x: bool = Fals
         if "mp4" not in format_names or video_stream.get("sample_aspect_ratio") not in {"1:1", None}:
             raise jobs.JobError("x_container_mismatch", "Final media is not square-pixel MP4.")
     if decode_check:
-        decode = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "null", os.devnull], **subprocess_options(capture_output=True, timeout=max(60, int(duration * 3))))
+        decode = subprocess.run(["ffmpeg", "-v", "error", *media_input(path), "-f", "null", os.devnull], **subprocess_options(capture_output=True, timeout=max(60, int(duration * 3))))
         if decode.returncode != 0:
             raise jobs.JobError("decode_failed", "Rendered clip failed the complete decode check.")
     output_limit = min(settings.max_upload_size, 512 * 1024 * 1024) if strict_x else ORIGINAL_MAX_BYTES
@@ -577,10 +578,10 @@ async def _run_sample(job_id: str, cancel: threading.Event) -> None:
             timeline = directory / "timeline.jpg"
             await jobs.set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
             fps = max(0.01, 12 / max(duration, 0.5))
-            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], **subprocess_options(check=True, timeout=max(120, int(duration))))
+            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], **subprocess_options(check=True, timeout=max(120, int(duration))))
             waveform = directory / "waveform.jpg"
             await jobs.set_progress(job_id, "sample", "waveform", 90, "Generating audio waveform")
-            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", "-i", str(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], **subprocess_options(capture_output=True, timeout=max(120, int(duration))))
+            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], **subprocess_options(capture_output=True, timeout=max(120, int(duration))))
             await jobs.set_progress(job_id, "sample", "verify", 95, "Verifying preview")
             info = await asyncio.to_thread(_verify_video, preview_part, duration)
             preview_part.replace(preview_path)

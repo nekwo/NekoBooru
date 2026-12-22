@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from .probe import get_video_info
-from .tools import subprocess_options
+from .tools import media_input, subprocess_options
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ def _decode_works(source: Path, decode: tuple[list[str], str]) -> bool:
     # Run the real filter chain on one frame: the driver, the codec, the FFmpeg build
     # and a rotated source can each rule a decoder out.
     args, video_filter = decode
-    cmd = ["ffmpeg", "-v", "error", *args, "-i", str(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"]
+    cmd = ["ffmpeg", "-v", "error", *args, *media_input(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"]
     try:
         return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -59,7 +59,7 @@ def preview_decodes(source: Path) -> list[tuple[list[str], str]]:
 def preview_command(source: Path, dest: Path, decode: tuple[list[str], str]) -> list[str]:
     args, video_filter = decode
     return [
-        "ffmpeg", "-y", "-hide_banner", "-nostats", *args, "-i", str(source),
+        "ffmpeg", "-y", "-hide_banner", "-nostats", *args, *media_input(source),
         "-map", "0:v:0", "-map", "0:a:0?", "-vf", video_filter,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(dest),

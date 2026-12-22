@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 from .probe import get_video_info
-from .tools import check_ffmpeg_available, subprocess_options
+from .tools import check_ffmpeg_available, media_input, subprocess_options
 from .video_encode import VideoEncode, run_encode
 
 
@@ -113,7 +113,7 @@ def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | Non
         f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
         f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
     )
-    cmd = ["ffmpeg", "-y", "-i", str(source), "-vf", vf, "-loop", "0", str(dest)]
+    cmd = ["ffmpeg", "-y", *media_input(source), "-vf", vf, "-loop", "0", str(dest)]
     try:
         if progress:
             progress(8, "Optimizing GIF")
