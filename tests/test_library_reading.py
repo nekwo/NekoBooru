@@ -281,6 +281,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             climbing = f"/api/media/{kind}/{subdir}/{post['sha256']}%5c..%5c..%5c..%5cnekobooru.db"
             self.assertEqual(self.client.get(climbing).status_code, 404, kind)
 
+    def test_a_thumbnail_made_again_replaces_the_browsers_copy(self):
+        from app.core import settings
+
+        url = self._upload_image_post()["thumbUrl"]
+        kept = {"If-None-Match": self.client.get(url).headers["etag"]}
+        thumbnail = settings.thumbs_dir / url.removeprefix("/api/media/thumbs/")
+        thumbnail.write_bytes(thumbnail.read_bytes() + b"made again")
+        again = self.client.get(url, headers=kept)
+        self.assertEqual((again.status_code, again.content), (200, thumbnail.read_bytes()))
+
     def test_a_request_is_answered_while_something_else_writes(self):
         import sqlite3
         from contextlib import closing

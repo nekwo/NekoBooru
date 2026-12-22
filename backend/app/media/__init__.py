@@ -12,7 +12,7 @@ from .pending_uploads import (
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
-from .serving import small_file_response
+from .serving import has_copy, small_file_response
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tools import (
@@ -36,6 +36,7 @@ __all__ = [
     "get_media_info",
     "get_upload_path",
     "get_video_info",
+    "has_copy",
     "media_input",
     "move_to_storage",
     "normalize_frames",

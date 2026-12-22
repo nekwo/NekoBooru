@@ -13,12 +13,19 @@ from sqlalchemy.orm import Session
 
 from ...core import settings
 from ...accounts import for_signed_in_user, visible_to
-from ...media import small_file_response
+from ...media import has_copy, small_file_response
 from ...models import Post, User
 from ..file_types import VIDEO_EXTENSIONS, content_type
 from ..stored_files import gif_copy
 
 router = APIRouter()
+
+
+# A file's name is its own SHA-256, so what an address answers never changes.
+_ORIGINAL_CACHE = "private, max-age=31536000, immutable"
+# Its thumbnail can be made again (upright_sizes.py), so that one is checked again now and then:
+# a day without asking, then shown from the cache while the browser asks.
+_THUMBNAIL_CACHE = "private, max-age=86400, stale-while-revalidate=2592000"
 
 
 def _media_post(filename: str, current_user: User, db: Session) -> Post:
@@ -68,7 +75,10 @@ async def serve_post_media(
             raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
         return FileResponse(gif, media_type="image/gif", filename=gif.name)
 
-    return FileResponse(file_path, media_type=content_type(ext))
+    headers = {"etag": f'"{post.sha256}"', "cache-control": _ORIGINAL_CACHE}
+    if has_copy(request.headers.get("if-none-match"), headers["etag"]):
+        return Response(status_code=304, headers=headers)
+    return FileResponse(file_path, media_type=content_type(ext), headers=headers)
 
 
 @router.get("/media/thumbs/{subdir}/{filename}")
@@ -83,7 +93,12 @@ async def serve_thumbnail(
         post = _media_post(filename, user, db)
         response = None
         if f"{subdir}/{filename}" == post.thumb_path:
-            response = small_file_response(settings.thumbs_dir / post.thumb_path, "image/jpeg")
+            response = small_file_response(
+                settings.thumbs_dir / post.thumb_path,
+                "image/jpeg",
+                _THUMBNAIL_CACHE,
+                request.headers.get("if-none-match"),
+            )
         if response is None:
             raise HTTPException(status_code=404, detail="Thumbnail not found")
         return response

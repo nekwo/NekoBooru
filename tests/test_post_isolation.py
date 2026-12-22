@@ -188,6 +188,35 @@ class PostIsolationTests(unittest.TestCase):
         self.assertNotEqual(resp.status_code, 200)
         self._logout()
 
+    def test_05_the_copy_a_browser_kept_is_confirmed_only_to_who_may_see_it(self):
+        urls = [self.alice_post["contentUrl"], self.alice_post["thumbUrl"]]
+
+        def ask_again():
+            return [self.client.get(url, headers={"If-None-Match": etag}).status_code for url, etag in zip(urls, etags)]
+
+        self._login("bob", "bobpassword1")
+        answers = [self.client.get(url) for url in urls]
+        for answer in answers:
+            self.assertEqual(answer.status_code, 200)
+            self.assertIn("private", answer.headers["cache-control"])
+            self.assertIn("max-age", answer.headers["cache-control"])
+        etags = [answer.headers["etag"] for answer in answers]
+        self.assertEqual(ask_again(), [304, 304])
+
+        bob_session = self.client.cookies["neko_session"]
+        self._logout()
+        self.client.cookies.set("neko_session", bob_session)
+        self.assertEqual(ask_again(), [401, 401])
+        self.client.cookies.clear()
+
+        for shared_with, expected in ([], [404, 404]), (["bob"], [304, 304]):
+            self._login("alice", "alicepassword1")
+            self.client.put("/api/auth/shares", json={"granteeUsernames": shared_with})
+            self._logout()
+            self._login("bob", "bobpassword1")
+            self.assertEqual(ask_again(), expected)
+            self._logout()
+
     def test_06_favorites_are_per_user(self):
         post = self.alice_post
 
