@@ -1,7 +1,10 @@
-"""Deleting an account: one's own, or as an admin somebody else's."""
+"""Taking one's library along, and deleting an account: one's own, or as an admin somebody else's."""
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +19,7 @@ from ...accounts import (
 )
 from ...core import get_db
 from ...models import User
+from ..export import export_library
 from ..leaving import remove_in_background
 
 router = APIRouter(prefix="/api", tags=["account"])
@@ -23,6 +27,17 @@ router = APIRouter(prefix="/api", tags=["account"])
 
 class DeleteAccountRequest(BaseModel):
     password: str
+
+
+@router.get("/account/export")
+async def export_account(current_user: User = Depends(get_current_user)):
+    """Every file the account added, with its tags and the rest in library.json, as a ZIP."""
+    name = f"nekobooru-{date.today().isoformat()}.zip"
+    return StreamingResponse(
+        export_library(current_user.id),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+    )
 
 
 @router.post("/account/delete")

@@ -102,6 +102,49 @@ class LeavingTests(support.AutoTagApiTestCase):
         self.assertEqual([post["id"] for post in self.client.get("/api/posts?q=going").json()["results"]], [])
         self._account("leaver")
 
+    def test_the_library_can_be_taken_along_and_only_ones_own(self):
+        import io
+        import json
+        from zipfile import ZipFile
+
+        from app.core import settings
+
+        theirs, _ = self._account("packer")
+        self._add(self.client, (5, 5, 5), tags=["not_theirs"])
+        self.client.put("/api/auth/shares", json={"granteeUsernames": ["packer"]})
+        post = self._add(
+            theirs, OWN, tags=["someone"], tagCategories={"someone": "character"},
+            safety="sketchy", source="https://a.test/1",
+        )
+        with closing(sqlite3.connect(settings.database_path)) as database:  # names an older version kept
+            database.execute("UPDATE posts SET filename = ? WHERE id = ?", ('../..\\CON: "caf\u00e9"?\n.png', post["id"]))
+            database.commit()
+        theirs.post(f"/api/posts/{post['id']}/notes", json={"x": 1, "y": 2, "width": 3, "height": 4, "text": "a \u201cnote\u201d"})
+        theirs.post(f"/api/posts/{post['id']}/favorite")
+        pool = theirs.post("/api/pools", json={"name": "best"}).json()
+        theirs.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [post["id"]]})
+        deleted = self._add(theirs, THIRD)
+        theirs.delete(f"/api/posts/{deleted['id']}")
+
+        with ZipFile(io.BytesIO(theirs.get("/api/account/export").content)) as archive:
+            self.assertIsNone(archive.testzip())
+            file, about = archive.namelist()
+            self.assertEqual((archive.read(file), about), (picture(OWN), "library.json"))
+            library = json.loads(archive.read(about))
+        self.assertRegex(file, r'^files/[^<>:"/\\|?*]+\.png$')
+        [described] = library["posts"]
+        self.assertEqual(
+            {key: described[key] for key in ("file", "tags", "rating", "source", "favorite")},
+            {"file": file, "tags": [{"name": "someone", "category": "character"}], "rating": "sketchy",
+             "source": "https://a.test/1", "favorite": True},
+        )
+        self.assertEqual(described["notes"], [{"x": 1, "y": 2, "width": 3, "height": 4, "text": "a \u201cnote\u201d"}])
+        self.assertEqual(library["pools"], [{"name": "best", "description": None, "files": [file]}])
+
+        from fastapi.testclient import TestClient
+
+        self.assertEqual(TestClient(self.client.app).get("/api/account/export").status_code, 401)
+
     def test_only_an_admin_deletes_others_and_never_the_last_admin(self):
         theirs, user_id = self._account("stays")
         admin_id = self.client.get("/api/auth/me").json()["id"]
@@ -140,7 +183,7 @@ class LeavingTests(support.AutoTagApiTestCase):
 
         before = self._files()
         theirs, user_id = self._account("cut-off")
-        for color in (OWN, THIRD):
+        for color in ((90, 1, 1), (90, 2, 2)):  # files that only this library has
             self._add(theirs, color)
         remove_file, removed = leaving.remove_file, []
 
