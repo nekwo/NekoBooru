@@ -220,13 +220,15 @@ function onImageError(e) {
 .owner-badge {
   bottom: 0.5rem;
   left: 0.5rem;
+  display: -webkit-box;
   max-width: calc(100% - 1rem);
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   background: rgba(0, 0, 0, 0.75);
   color: white;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   text-transform: none;
-  white-space: nowrap;
   backdrop-filter: blur(4px);
 }
 
