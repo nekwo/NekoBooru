@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime
 
@@ -8,19 +7,11 @@ from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, St
 from sqlalchemy.orm import relationship
 
 from ..core import Base
+from .json_column import load_json
 
 
 def _uuid() -> str:
     return str(uuid.uuid4())
-
-
-def _json_load(value: str | None, default):
-    if not value:
-        return default
-    try:
-        return json.loads(value)
-    except (TypeError, ValueError):
-        return default
 
 
 class UploadJob(Base):
@@ -77,10 +68,10 @@ class UploadJob(Base):
                 if self.selection_start_ms is not None and self.selection_end_ms is not None
                 else None
             ),
-            "source": _json_load(self.source_metadata_json, {}),
-            "stages": _json_load(self.stages_json, []),
-            "metrics": _json_load(self.metrics_json, {}),
-            "error": _json_load(self.error_json, None),
+            "source": load_json(self.source_metadata_json, {}),
+            "stages": load_json(self.stages_json, []),
+            "metrics": load_json(self.metrics_json, {}),
+            "error": load_json(self.error_json, None),
             "resultPostId": self.result_post_id,
             "artifacts": [artifact.to_dict() for artifact in self.artifacts],
             "canCancel": self.status in {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"},
@@ -123,7 +114,7 @@ class UploadArtifact(Base):
             "width": self.width,
             "height": self.height,
             "duration": self.duration,
-            "metadata": _json_load(self.metadata_json, {}),
+            "metadata": load_json(self.metadata_json, {}),
             "contentUrl": f"/api/upload-artifacts/{self.id}/content",
             "downloadUrl": f"/api/upload-artifacts/{self.id}/content?download=1",
             "claimedAt": self.claimed_at.isoformat() if self.claimed_at else None,

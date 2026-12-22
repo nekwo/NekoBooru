@@ -4,6 +4,7 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, Uniq
 from sqlalchemy.orm import relationship
 
 from ..core import Base
+from .json_column import load_json
 
 
 class PostAiAnalysis(Base):
@@ -33,14 +34,6 @@ class PostAiAnalysis(Base):
     post = relationship("Post", back_populates="ai_analyses")
 
     def to_dict(self):
-        import json
-
-        def parse(raw, default):
-            try:
-                return json.loads(raw or "")
-            except Exception:
-                return default
-
         return {
             "id": self.id,
             "postId": self.post_id,
@@ -51,10 +44,10 @@ class PostAiAnalysis(Base):
             "prompt": self.prompt,
             "summary": self.summary,
             "rationale": self.rationale,
-            "semanticTags": parse(self.semantic_tags_json, []),
+            "semanticTags": load_json(self.semantic_tags_json, []),
             "safety": self.safety,
             "rawOutput": self.raw_output,
-            "evidence": parse(self.evidence_json, {}),
+            "evidence": load_json(self.evidence_json, {}),
             "durationMs": self.duration_ms,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,

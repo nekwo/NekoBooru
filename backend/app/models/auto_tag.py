@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 
 from ..core import Base
+from .json_column import load_json
 
 
 class AutoTagJob(Base):
@@ -63,22 +64,14 @@ class AutoTagSuggestion(Base):
     applied_at = Column(DateTime, nullable=True)
 
     def to_dict(self):
-        import json
-
-        def parse(raw, default):
-            try:
-                return json.loads(raw or "")
-            except Exception:
-                return default
-
         return {
             "id": self.id,
             "jobId": self.job_id,
             "postId": self.post_id,
             "status": self.status,
-            "suggestedTags": parse(self.suggested_tags, []),
+            "suggestedTags": load_json(self.suggested_tags, []),
             "suggestedSafety": self.suggested_safety,
-            "evidence": parse(self.evidence, {}),
+            "evidence": load_json(self.evidence, {}),
             "model": self.model,
             "error": self.error,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
