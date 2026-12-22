@@ -15,7 +15,7 @@ below it.
 |---|---|---|---|
 | 1 | `api` | every call to our own server | nothing |
 | 2 | `ui` | pager, fold-out section, dialog frame, sizes and durations, unsaved-changes check | nothing |
-| 3 | `account` | who is signed in, sign-in and user screens, what to say when that is refused | api |
+| 3 | `account` | who is signed in, signing in and up, the terms, the admin's pages (users, sign-up codes, reports, blocked files, what admins did) and notices | api, ui |
 | 4 | `media` | the image and video viewer, making a smaller copy of a file | api, ui |
 | 5 | `boorus` | searching boorus, their tag spelling, importing from them, which ones are ticked | api, account |
 | 6 | `tags` | tag inputs and lists, the Tags screen | api, ui, boorus |
@@ -44,6 +44,7 @@ flowchart TD
   pools --> posts
   tags --> boorus & ui
   boorus --> account
+  account --> ui
   account & posts & ai --> api
 ```
 
@@ -100,6 +101,11 @@ The other packages are small enough to stay flat.
 - **The library search's address is in `posts`.** The grid in `gallery` uses it, and so
   does `app/openingRoute.js`, which sends the first request while the grid still loads.
   Whose library is searched is part of it; `tags` is below `posts` and is handed it.
+- **The admin's pages are in `account`**, under one address with their own tabs
+  (`AdminView.vue`). Settings of the server that are not about accounts, the terms
+  included, are in `settings`.
+- **`AdminNotices` is fetched only for an admin.** The door hands out a component that
+  loads itself, so nobody else downloads it.
 - **A booru's post page is in `post`.** It is the same page frame as a library post.
 - **Making a smaller copy is in `media`.** The post page and the gallery's batch panel
   share the choices, the job, the preview and the confirm dialog; each adds only its
