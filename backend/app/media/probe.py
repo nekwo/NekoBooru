@@ -6,7 +6,8 @@ from pathlib import Path
 from PIL import Image
 
 from .orientation import exif_orientation
-from .tools import media_input, subprocess_options
+from .tool_run import run_media_tool
+from .tools import media_input
 
 
 def get_image_dimensions(file_path: Path) -> tuple[int, int]:
@@ -19,7 +20,7 @@ def get_image_dimensions(file_path: Path) -> tuple[int, int]:
 def get_video_info(file_path: Path) -> dict:
     """Get video dimensions and duration using ffprobe."""
     try:
-        result = subprocess.run(
+        result = run_media_tool(
             [
                 "ffprobe",
                 "-v", "error",
@@ -29,7 +30,8 @@ def get_video_info(file_path: Path) -> dict:
                 "-of", "json",
                 *media_input(file_path),
             ],
-            **subprocess_options(capture_output=True, text=True, timeout=30),
+            text=True,
+            timeout=30,
         )
         if result.returncode == 0:
             payload = json.loads(result.stdout or "{}")
@@ -63,6 +65,7 @@ def get_video_info(file_path: Path) -> dict:
                 "rotation": next((int(item["rotation"]) for item in stream.get("side_data_list") or [] if item.get("rotation")), 0),
                 "audioCodec": str(audio_stream.get("codec_name") or "").lower() or None,
                 "audioChannels": int(audio_stream.get("channels") or 0) or None,
+                "streams": len(streams),
             }
     except (subprocess.TimeoutExpired, FileNotFoundError, ValueError, json.JSONDecodeError):
         pass
@@ -79,6 +82,7 @@ def get_video_info(file_path: Path) -> dict:
         "frameRate": None,
         "audioCodec": None,
         "audioChannels": None,
+        "streams": 0,
     }
 
 

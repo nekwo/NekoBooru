@@ -7,7 +7,8 @@ from PIL import Image
 
 from ..core import settings
 from .orientation import upright
-from .tools import check_ffmpeg_available, media_input, subprocess_options
+from .tool_run import run_media_tool
+from .tools import check_ffmpeg_available, media_input
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,7 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
             "-f", "image2",
             str(dest),
         ]
-        result = subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=30))
+        result = run_media_tool(cmd, timeout=30)
         return result.returncode == 0 and dest.exists()
 
     try:
@@ -129,7 +130,7 @@ def convert_video_to_gif(source: Path, dest: Path, fps: int = 15, max_width: int
             f"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
         )
         cmd = ["ffmpeg", "-y", *media_input(source), "-vf", vf, "-loop", "0", str(dest)]
-        result = subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=120))
+        result = run_media_tool(cmd, timeout=120)
         if result.returncode != 0 or not dest.exists():
             logger.error(f"ffmpeg could not convert {source} to GIF")
             dest.unlink(missing_ok=True)

@@ -9,7 +9,8 @@ import logging
 from pathlib import Path
 
 from .probe import get_video_info
-from .tools import PLATFORM_HWACCEL, media_input, runs_cleanly
+from .tool_run import runs_cleanly
+from .tools import PLATFORM_HWACCEL, media_input
 
 logger = logging.getLogger(__name__)
 

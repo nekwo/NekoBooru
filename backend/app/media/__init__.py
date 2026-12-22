@@ -20,6 +20,7 @@ from .probe import get_image_dimensions, get_media_info, get_video_info
 from .serving import has_copy, small_file_response
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
+from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool
 from .tools import (
     SINGLE_FILE_ONLY,
     check_ffmpeg_available,
@@ -40,12 +41,15 @@ __all__ = [
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",
     "create_thumbnail",
+    "encode_seconds",
     "get_image_dimensions",
     "get_media_info",
     "get_upload_path",
     "get_video_info",
     "has_copy",
+    "limit_memory",
     "media_input",
+    "media_tool",
     "move_to_storage",
     "normalize_frames",
     "normalize_upload_extension",
@@ -58,6 +62,7 @@ __all__ = [
     "register_upload",
     "remove_abandoned_uploads",
     "remove_upload_token",
+    "run_media_tool",
     "small_file_response",
     "stop_media_tools",
     "subprocess_options",

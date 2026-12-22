@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from ..core import settings
-from ..media import get_video_info, media_input, subprocess_options
+from ..media import encode_seconds, get_video_info, media_input, media_tool, run_media_tool
 from .job_state import JobCancelled, JobError
 
 
@@ -60,22 +60,20 @@ def is_untrimmed(profile: str, start_ms: int, end_ms: int, duration_ms: int) -> 
 
 
 def run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progress) -> None:
-    proc = subprocess.Popen(
-        cmd, **subprocess_options(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    )
-    output: list[str] = []
     try:
-        assert proc.stdout is not None
+        code = _follow_ffmpeg(cmd, duration, cancel, progress)
+    except subprocess.TimeoutExpired as exc:  # its own text is the whole command, paths included
+        raise JobError("ffmpeg_timeout", "FFmpeg took too long and was stopped.", retryable=True) from exc
+    if code != 0:
+        raise JobError("ffmpeg_failed", "FFmpeg could not process the selected clip.", retryable=True, remediation="Review the backend log and media-tool diagnostics.")
+
+
+def _follow_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progress) -> int:
+    with media_tool(
+        cmd, timeout=encode_seconds(duration), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+    ) as proc:
         for line in proc.stdout:
-            output.append(line)
-            if len(output) > 200:
-                output.pop(0)
             if cancel.is_set():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
                 raise JobCancelled()
             key, _, value = line.strip().partition("=")
             if key in {"out_time_ms", "out_time_us"} and duration > 0:
@@ -84,12 +82,7 @@ def run_ffmpeg(cmd: list[str], duration: float, cancel: threading.Event, progres
                     progress(min(99, int(seconds / duration * 100)), {"processedMs": round(seconds * 1000), "totalMs": round(duration * 1000)})
                 except ValueError:
                     pass
-        code = proc.wait()
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-    if code != 0:
-        raise JobError("ffmpeg_failed", "FFmpeg could not process the selected clip.", retryable=True, remediation="Review the backend log and media-tool diagnostics.")
+    return proc.returncode
 
 
 def verify_video(path: Path, expected_duration: float, *, strict_x: bool = False, decode_check: bool = True) -> dict:
@@ -117,9 +110,10 @@ def verify_video(path: Path, expected_duration: float, *, strict_x: bool = False
             raise JobError("x_aspect_mismatch", "Final aspect ratio is outside X limits.")
         if info.get("audioCodec") not in {None, "aac"} or int(info.get("audioChannels") or 0) > 2:
             raise JobError("x_audio_mismatch", "Final audio is not AAC-LC mono/stereo.")
-        probe = subprocess.run(
+        probe = run_media_tool(
             ["ffprobe", "-v", "error", "-show_entries", "format=format_name:stream=codec_type,sample_aspect_ratio", "-of", "json", *media_input(path)],
-            **subprocess_options(capture_output=True, text=True, timeout=30),
+            text=True,
+            timeout=30,
         )
         try:
             details = json.loads(probe.stdout) if probe.returncode == 0 else {}
@@ -130,7 +124,7 @@ def verify_video(path: Path, expected_duration: float, *, strict_x: bool = False
         if "mp4" not in format_names or video_stream.get("sample_aspect_ratio") not in {"1:1", None}:
             raise JobError("x_container_mismatch", "Final media is not square-pixel MP4.")
     if decode_check:
-        decode = subprocess.run(["ffmpeg", "-v", "error", *media_input(path), "-f", "null", os.devnull], **subprocess_options(capture_output=True, timeout=max(60, int(duration * 3))))
+        decode = run_media_tool(["ffmpeg", "-v", "error", *media_input(path), "-f", "null", os.devnull], timeout=max(60, int(duration * 3)))
         if decode.returncode != 0:
             raise JobError("decode_failed", "Rendered clip failed the complete decode check.")
     output_limit = min(settings.max_upload_size, 512 * 1024 * 1024) if strict_x else ORIGINAL_MAX_BYTES

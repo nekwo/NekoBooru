@@ -5,7 +5,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .tools import PLATFORM_HWACCEL, media_input, runs_cleanly
+from .tool_run import runs_cleanly
+from .tools import PLATFORM_HWACCEL, media_input
 
 logger = logging.getLogger(__name__)
 

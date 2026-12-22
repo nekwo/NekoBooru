@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     # Links users paste are fetched from public hosts only. Set
     # NEKO_ALLOW_PRIVATE_FETCH=true to import from this machine or your network.
     allow_private_fetch: bool = False
+    # How much memory one FFmpeg may use, on Windows and Linux. 0: as much as it wants.
+    media_tool_memory_mb: int = 8192
     allowed_extensions: set = {".jpg", ".jpeg", ".png", ".gif", ".webm", ".webp", ".mp4"}
 
     # Optional auto-tagging. Disabled by default because the WD-Tagger stack is

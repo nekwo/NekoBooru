@@ -12,8 +12,6 @@ logger = logging.getLogger(__name__)
 
 # The system's own video decoder, as FFmpeg's -hwaccel names it.
 PLATFORM_HWACCEL = {"win32": "d3d11va", "darwin": "videotoolbox"}.get(sys.platform, "vaapi")
-# The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
-PROBE_TIMEOUT_SECONDS = 30
 
 
 def subprocess_options(**kwargs) -> dict:
@@ -22,14 +20,6 @@ def subprocess_options(**kwargs) -> dict:
     if sys.platform == "win32":
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     return options
-
-
-def runs_cleanly(cmd: list[str]) -> bool:
-    """Whether a short trial run of FFmpeg works: a card, a driver or a build can each rule one out."""
-    try:
-        return subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=PROBE_TIMEOUT_SECONDS)).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 def prefer_unshimmed_media_tools() -> Path | None:
@@ -130,8 +120,11 @@ _SINGLE_FILE_FORMATS = (
 )
 
 
-# For an FFmpeg or ffprobe input: refuses a playlist, which could name other files on this machine.
-SINGLE_FILE_ONLY = ["-format_whitelist", _SINGLE_FILE_FORMATS]
+# For an FFmpeg or ffprobe input: refuses a playlist, which could name other files on this machine,
+# and any address.
+SINGLE_FILE_ONLY = ["-protocol_whitelist", "file", "-format_whitelist", _SINGLE_FILE_FORMATS]
+# The same for a list of frames we wrote ourselves, and the frames it names.
+OWN_FRAME_LIST_ONLY = [*SINGLE_FILE_ONLY[:-1], f"concat,{_SINGLE_FILE_FORMATS}"]
 
 
 def media_input(source: Path) -> list[str]:

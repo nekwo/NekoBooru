@@ -5,10 +5,12 @@ import functools
 import os
 
 from ..core import settings
-from ..media import SINGLE_FILE_ONLY
+from ..media import SINGLE_FILE_ONLY, limit_memory
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_proxy import public_proxy_url
 
+# How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
+TOOL_SECONDS = 6 * 3600
 _PROXY_VARIABLES = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
 
 
@@ -18,7 +20,7 @@ def _ytdlp_class():
     from yt_dlp.downloader import external
     from yt_dlp.networking import _urllib
     from yt_dlp.networking.exceptions import RequestError
-    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+    from yt_dlp.postprocessor import ffmpeg as postprocessor
 
     connect = _urllib.create_connection
 
@@ -42,10 +44,26 @@ def _ytdlp_class():
                 env = {key: value for key, value in (env or os.environ).items() if key.lower() not in _PROXY_VARIABLES}
                 env["http_proxy"] = public_proxy_url()  # FFmpeg reads this one for https too
             super().__init__(args, *remaining, env=env, **kwargs)
+            limit_memory(self)
+
+        def wait(self, timeout=None):
+            return super().wait(timeout or TOOL_SECONDS)
 
     external.Popen = PublicPopen
 
+    class LimitedPopen(postprocessor.Popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            limit_memory(self)
+
+        @classmethod
+        def run(cls, *args, timeout=None, **kwargs):
+            return super().run(*args, timeout=timeout or TOOL_SECONDS, **kwargs)
+
+    postprocessor.Popen = LimitedPopen
+
     # Joining and repairing what was downloaded: what the site called a video may be a playlist.
+    FFmpegPostProcessor = postprocessor.FFmpegPostProcessor
     run_ffmpeg, read_metadata = FFmpegPostProcessor.real_run_ffmpeg, FFmpegPostProcessor.get_metadata_object
 
     def run_on_single_files(self, inputs, outputs, **kwargs):

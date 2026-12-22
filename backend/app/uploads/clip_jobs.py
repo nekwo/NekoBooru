@@ -7,7 +7,6 @@ import json
 import logging
 import re
 import shutil
-import subprocess
 import threading
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from ..media import (
     media_input,
     preview_command,
     preview_decodes,
-    subprocess_options,
+    run_media_tool,
 )
 from .clip_encode import (
     ORIGINAL_MAX_BYTES,
@@ -268,10 +267,11 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
             timeline = directory / "timeline.jpg"
             await set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
             fps = max(0.01, 12 / max(duration, 0.5))
-            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], **subprocess_options(check=True, timeout=max(120, int(duration))))
+            made = await asyncio.to_thread(run_media_tool, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-vf", f"fps={fps},scale=160:-2,tile=12x1", "-frames:v", "1", str(timeline)], timeout=max(120, int(duration)))
+            made.check_returncode()
             waveform = directory / "waveform.jpg"
             await set_progress(job_id, "sample", "waveform", 90, "Generating audio waveform")
-            wave = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], **subprocess_options(capture_output=True, timeout=max(120, int(duration))))
+            wave = await asyncio.to_thread(run_media_tool, ["ffmpeg", "-y", "-v", "error", *media_input(preview_part), "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=1200x160:colors=#6aadde", "-frames:v", "1", str(waveform)], timeout=max(120, int(duration)))
             await set_progress(job_id, "sample", "verify", 95, "Verifying preview")
             info = await asyncio.to_thread(verify_video, preview_part, duration)
             preview_part.replace(preview_path)

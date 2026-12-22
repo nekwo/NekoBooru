@@ -7,7 +7,8 @@ from PIL import Image
 
 from .orientation import upright
 from .probe import get_video_info, upright_size
-from .tools import check_ffmpeg_available, media_input, subprocess_options
+from .tool_run import encode_seconds, media_tool, run_media_tool
+from .tools import check_ffmpeg_available, media_input
 from .video_encode import VideoEncode, run_encode
 
 
@@ -115,7 +116,7 @@ def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | Non
     try:
         if progress:
             progress(8, "Optimizing GIF")
-        result = subprocess.run(cmd, **subprocess_options(capture_output=True, timeout=180))
+        result = run_media_tool(cmd, timeout=180)
         if progress:
             progress(96, "Finalizing GIF")
         if result.returncode != 0 or not dest.exists() or dest.stat().st_size <= 0:
@@ -194,7 +195,7 @@ def _optimize_video_to_temp(
         job.ten_bit = "10" in str(info.get("pixelFormat") or "")
         job.rotated = bool(info.get("rotation"))
         duration = float(info.get("duration") or 0)
-        result = run_encode(job, lambda cmd: _run_ffmpeg_with_progress(cmd, duration=duration, timeout=900, progress=progress))
+        result = run_encode(job, lambda cmd: _run_ffmpeg_with_progress(cmd, duration=duration, progress=progress))
         if result != 0 or not dest.exists() or dest.stat().st_size <= 0:
             dest.unlink(missing_ok=True)
             return {"changed": False, "reason": "ffmpeg could not optimize video"}
@@ -323,19 +324,16 @@ def _social_encode(source: Path, dest: Path, info: dict, width: int, height: int
     )
 
 
-def _run_ffmpeg_with_progress(cmd: list[str], duration: float, timeout: int, progress=None) -> int:
-    proc = subprocess.Popen(
+def _run_ffmpeg_with_progress(cmd: list[str], duration: float, progress=None) -> int:
+    with media_tool(
         cmd,
-        **subprocess_options(
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-        ),
-    )
-    try:
+        timeout=encode_seconds(duration),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    ) as proc:
         last_percent = 0
-        assert proc.stdout is not None
         for line in proc.stdout:
             key, _, value = line.strip().partition("=")
             if key == "out_time_ms" and duration > 0:
@@ -349,8 +347,4 @@ def _run_ffmpeg_with_progress(cmd: list[str], duration: float, timeout: int, pro
                     progress(percent, f"Transcoding video {percent}%")
             elif key == "progress" and value == "end" and progress:
                 progress(99, "Finalizing video")
-        return proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        raise
+    return proc.returncode
