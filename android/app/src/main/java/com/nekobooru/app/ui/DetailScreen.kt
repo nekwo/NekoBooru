@@ -407,7 +407,10 @@ private fun MediaPreview(
         return
     }
 
-    val model = imageModel(context, post, serverUrl, localOriginal)
+    val best = imageModel(context, post, serverUrl, localOriginal)
+    var failed by remember(best) { mutableStateOf(false) }
+    // Offline, an outdated thumbnail is better than nothing.
+    val model = (if (failed) MediaPaths.thumbs(context).older(post) else null) ?: best
     Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(1f).wrapContentHeight()
             .clickable { onImageClick() },
@@ -417,6 +420,7 @@ private fun MediaPreview(
             model = ImageRequest.Builder(context).data(model).build(),
             contentDescription = post.filename,
             contentScale = ContentScale.Fit,
+            onError = { failed = true },
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -424,7 +428,8 @@ private fun MediaPreview(
 
 /**
  * Best available image source: a pending local file, then the cached original
- * (file or content URI), then the cached thumbnail (offline), then the server.
+ * (file or content URI), then the cached thumbnail (offline) unless the server
+ * has made it again, then the server.
  */
 private fun imageModel(
     context: android.content.Context,
@@ -433,7 +438,7 @@ private fun imageModel(
     localOriginal: String?,
 ): Any {
     val cachedOriginal: Any? = localOriginal?.let { MediaPaths.toUri(it) }
-    val localThumb = MediaPaths.thumb(context, post.sha256).takeIf { it.exists() }
+    val localThumb = MediaPaths.thumbs(context).current(post)
     return when {
         post.localMediaPath != null -> File(post.localMediaPath)
         cachedOriginal != null -> cachedOriginal

@@ -21,8 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,17 +68,21 @@ fun PostThumbGrid(
 fun PostThumb(post: PostEntity, serverUrl: String, onClick: () -> Unit) {
     val context = LocalContext.current
     // Prefer local files so the grid works fully offline: the pending media file
-    // (not yet synced), then the cached thumbnail (by file existence), then the
-    // server thumbnail. The cached-thumbnail check is a filesystem stat, so it
-    // runs off the main thread (produceState on IO) to keep fling smooth; the
-    // server URL is used until that resolves.
+    // (not yet synced), then the cached thumbnail unless the server has made it
+    // again, then the server thumbnail, and the outdated one if the server cannot
+    // be reached. The cached-thumbnail check is a filesystem stat, so it runs off
+    // the main thread (produceState on IO) to keep fling smooth; the server URL is
+    // used until that resolves.
     val serverThumb = remember(serverUrl, post.thumbUrl) {
         ApiFactory.absoluteUrl(serverUrl, post.thumbUrl)
     }
-    val model: Any by produceState<Any>(serverThumb, post.sha256, post.localMediaPath, serverThumb) {
+    var failed by remember(post.sha256, serverThumb) { mutableStateOf(false) }
+    val model: Any by produceState<Any>(serverThumb, post.sha256, post.localMediaPath, serverThumb, failed) {
         value = withContext(Dispatchers.IO) {
+            val thumbs = MediaPaths.thumbs(context)
             post.localMediaPath?.let { File(it) }
-                ?: MediaPaths.thumb(context, post.sha256).takeIf { it.exists() }
+                ?: thumbs.current(post)
+                ?: (if (failed) thumbs.older(post) else null)
                 ?: serverThumb
         }
     }
@@ -90,6 +96,7 @@ fun PostThumb(post: PostEntity, serverUrl: String, onClick: () -> Unit) {
             model = ImageRequest.Builder(context).data(model).build(),
             contentDescription = post.filename,
             contentScale = ContentScale.Crop,
+            onError = { failed = true },
             modifier = Modifier.fillMaxSize(),
         )
         if (post.isVideo) {

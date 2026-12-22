@@ -5,17 +5,15 @@ import android.net.Uri
 import java.io.File
 
 /**
- * Deterministic on-device paths for cached media. Thumbnails are addressed
- * purely by sha (no DB column) so caching them doesn't churn the gallery's live
- * query — the UI just checks whether the file exists.
+ * Where cached media is kept on the device. Thumbnails are found by file name
+ * (see [ThumbCache], no DB column) so caching them doesn't churn the gallery's
+ * live query — the UI just checks whether the file exists.
  */
 object MediaPaths {
-    // NOTE: these are pure path builders — they must NOT touch the filesystem
-    // (no mkdirs), because thumb() is called from grid composition on every item
-    // while scrolling. Creating the dirs is the writer's job (RetentionManager).
-    fun thumbsDir(context: Context): File = File(context.filesDir, "thumbs")
-
-    fun thumb(context: Context, sha: String): File = File(thumbsDir(context), "$sha.jpg")
+    // NOTE: these must NOT touch the filesystem (no mkdirs), because the grid
+    // calls them on every item while scrolling. Creating the dirs is the
+    // writer's job (ThumbCache.save, RetentionManager).
+    fun thumbs(context: Context): ThumbCache = ThumbCache(File(context.filesDir, "thumbs"))
 
     fun originalsDir(context: Context): File = File(context.filesDir, "originals")
 

@@ -44,8 +44,9 @@ runs on a real device.
   space/Done with live suggestions, instead of a raw text field.
 - **Sync progress** (`data/SyncProgress`): the background pass reports `phase done/total`
   (caching thumbnails / saving originals), shown in the gallery top bar.
-- **Scroll performance**: thumbnails are addressed by file path (`data/MediaPaths`,
-  `thumbs/<sha>.jpg`) and resolved by existence — caching them no longer writes the DB,
+- **Scroll performance**: thumbnails are addressed by file path (`data/ThumbCache`,
+  `thumbs/<sha>.jpg`, or `<sha>.vN.jpg` once the server made one again and sent `?v=N`
+  in `thumbUrl`) and resolved by existence — caching them no longer writes the DB,
   so it stops re-firing the gallery's live query (the cause of scroll lag). Downloads
   (thumbs + originals) run only in the background `SyncWorker`, keeping the Sync button fast.
   Plus an app-wide Coil `ImageLoader` (`NekoApp.newImageLoader`) with a 30%-RAM memory
@@ -62,7 +63,7 @@ runs on a real device.
   app-private originals into it.
 - **Scroll jank (real cause)**: `MediaPaths.thumb/thumbsDir` used to call `mkdirs()` on every
   invocation — i.e. a filesystem syscall per grid item during fling. They're now pure path
-  builders (dirs created by the writer in `RetentionManager`). This is the main fix; combined
+  builders (dirs created by the writers, `ThumbCache.save` and `RetentionManager`). This is the main fix; combined
   with the Coil cache it scrolls smoothly.
 - **Video black-frame bug**: `VideoPlayer` now attaches the ExoPlayer in the `AndroidView`
   `update` block (after the surface exists) instead of in `factory`, fixing the black-first-play

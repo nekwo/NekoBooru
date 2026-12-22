@@ -21,7 +21,7 @@ class RetentionManager(context: Context) {
     private val db = NekoDatabase.get(appContext)
     private val postDao = db.postDao()
     private val originalsDir = MediaPaths.originalsDir(appContext)
-    private val thumbsDir = MediaPaths.thumbsDir(appContext)
+    private val thumbs = MediaPaths.thumbs(appContext)
 
     /**
      * Run the offline-cache pass after a successful pull.
@@ -70,25 +70,19 @@ class RetentionManager(context: Context) {
     }
 
     /**
-     * Download any missing thumbnails to ``thumbs/<sha>.jpg``. Deliberately does
-     * NOT touch the DB — the UI finds thumbnails by file existence — so caching
+     * Download the thumbnails that are missing or that the server has made again.
+     * Deliberately does NOT touch the DB — the UI looks for the file — so caching
      * hundreds of thumbs doesn't re-fire the gallery's live query (which made
      * scrolling lag).
      */
     private suspend fun cacheThumbnails(serverUrl: String, posts: List<PostEntity>) {
-        thumbsDir.mkdirs()
         val api = ApiFactory.create(serverUrl, AppSettings(appContext).apiToken)
-        val missing = posts.filter {
-            it.thumbUrl.isNotBlank() && !File(thumbsDir, it.sha256 + ".jpg").exists()
-        }
+        val missing = posts.filter { it.thumbUrl.isNotBlank() && thumbs.current(it) == null }
         var done = 0
         for (post in missing) {
             try {
                 val url = ApiFactory.absoluteUrl(serverUrl, post.thumbUrl)
-                val dest = File(thumbsDir, post.sha256 + ".jpg")
-                api.download(url).byteStream().use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
+                api.download(url).byteStream().use { thumbs.save(post, it) }
             } catch (e: Exception) {
                 // Leave it for the next sync; the server thumbnail is still used meanwhile.
             }
