@@ -104,6 +104,10 @@ def _migrate(conn) -> None:
         "CREATE INDEX IF NOT EXISTS ix_posts_listing ON posts("
         "owner_id, deleted_at, created_at, id, safety, width, height, file_size, extension, phash)"
     )
+    # And for the room each account's posts take, which every upload asks (accounts/storage.py).
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_posts_storage ON posts(deleted_at, coalesce(added_by_id, owner_id), file_size)"
+    )
     # The same for finding tags by a part of their name, most used first.
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"
