@@ -383,6 +383,13 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             with auto_tagger._download_lock:
                 auto_tagger._download_job = previous_job
 
+    def test_model_files_are_not_deleted_until_a_cancelled_download_has_stopped(self):
+        from app.ai import auto_tagger
+
+        stopping = {"id": "job", "status": "cancelling", "cancelRequested": True, "models": {"ocr": {"status": "cancelling"}}}
+        with patch.object(auto_tagger, "_download_job", stopping):
+            self.assertEqual(self.client.delete("/api/auto-tags/models/ocr").status_code, 409)
+
     def test_a_model_can_be_loaded_and_unloaded(self):
         from app.ai import auto_tagger
 

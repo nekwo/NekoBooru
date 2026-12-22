@@ -26,7 +26,7 @@ from .core import (
     SUPPORTED_VIDEO_EXTS,
     WD_MODEL_ID,
 )
-from .downloads import _download_lock, current_download_job
+from .downloads import _DOWNLOAD_ACTIVE_STATUSES, _download_lock, current_download_job
 from .media_io import _cached_file, _cached_tag_metadata_file, _read_cl_vocabulary, _read_pixai_tag_rows
 from .media_taggers import (
     _ocr_tagger,
@@ -272,7 +272,7 @@ def delete_model_cache(model_id: str) -> dict:
     if model_id not in MODEL_REGISTRY:
         raise ValueError(f"Unknown model: {model_id}")
     with _download_lock:
-        if _at._download_job and _at._download_job.get("status") in {"queued", "running"}:
+        if _at._download_job and _at._download_job.get("status") in _DOWNLOAD_ACTIVE_STATUSES:
             raise RuntimeError("Wait for the active model download to finish before deleting model files")
 
     # As in unload_model: the weights may be in use.
