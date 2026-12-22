@@ -62,7 +62,7 @@ const links = computed(() => [
   { to: '/upload', label: 'Upload' },
   { to: '/stats', label: 'Stats' },
   { to: '/settings', label: 'Settings' },
-  ...(authStore.isAdmin ? [{ to: '/admin/users', label: 'Users' }] : []),
+  ...(authStore.isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
 ])
 
 async function handleLogout() {

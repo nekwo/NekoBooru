@@ -24,7 +24,9 @@ export function loadNextScreenWhenIdle(router) {
 }
 
 function loadScreen(route) {
-  // The router swaps the loader for the component once the screen has been open.
-  const load = route.matched[0]?.components.default
-  if (typeof load === 'function') load().catch(() => {}) // The navigation itself reports it.
+  for (const { components } of route.matched) {
+    // The router swaps the loader for the component once the screen has been open.
+    const load = components?.default
+    if (typeof load === 'function') load().catch(() => {}) // The navigation itself reports it.
+  }
 }

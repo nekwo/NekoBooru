@@ -1,0 +1,157 @@
+<template>
+  <li class="user" :class="{ off: !user.isActive }">
+    <button type="button" class="user-head" :aria-expanded="open" @click="open = !open">
+      <span class="chevron" aria-hidden="true"></span>
+      <span class="user-name">
+        {{ user.username }}
+        <small v-if="user.id === authStore.user?.id">you</small>
+        <small v-if="user.isAdmin">admin</small>
+        <small v-if="!user.isActive">deactivated</small>
+      </span>
+      <span class="user-since">since {{ formatDate(user.createdAt) }}</span>
+    </button>
+
+    <div v-if="open" class="user-body">
+      <div class="row">
+        <button type="button" class="btn btn-secondary btn-sm" @click="dialog = 'password'">Set a new password</button>
+        <button v-if="user.id !== authStore.user?.id" type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="toggleActive">
+          {{ user.isActive ? 'Deactivate' : 'Reactivate' }}
+        </button>
+      </div>
+      <p v-if="message" :class="failed ? 'problem' : 'done'" :role="failed ? 'alert' : 'status'">{{ message }}</p>
+    </div>
+
+    <AdminUserPassword v-if="dialog === 'password'" :user="user" :accounts="accounts" @saved="say('The new password is set.')" @close="dialog = ''" />
+  </li>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import AdminUserPassword from './AdminUserPassword.vue'
+import { useAuthStore } from './auth.js'
+
+const props = defineProps({
+  user: { type: Object, required: true },
+  // The object returned by useAdminUsers().
+  accounts: { type: Object, required: true },
+})
+
+const authStore = useAuthStore()
+const open = ref(false)
+const dialog = ref('')
+const saving = ref(false)
+const message = ref('')
+const failed = ref(false)
+
+function say(text, isProblem = false) {
+  message.value = text
+  failed.value = isProblem
+}
+
+// Whether the server took it.
+async function save(patch, done) {
+  saving.value = true
+  say('')
+  try {
+    await props.accounts.change(props.user, patch)
+    say(done)
+    return true
+  } catch (err) {
+    say(err.message || 'That could not be saved.', true)
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+function toggleActive() {
+  const { username, isActive } = props.user
+  save({ isActive: !isActive }, isActive ? `${username} can no longer sign in. Nothing was deleted.` : `${username} can sign in again.`)
+}
+
+function formatDate(value) {
+  return value ? new Date(value).toLocaleDateString() : ''
+}
+</script>
+
+<style scoped src="./admin.css"></style>
+
+<style scoped>
+.user + .user {
+  border-top: 1px solid var(--border);
+}
+
+.user-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.user-head:hover {
+  background: var(--bg-secondary);
+}
+
+.user-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.chevron {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--text-secondary);
+  border-bottom: 2px solid var(--text-secondary);
+  transform: rotate(-45deg);
+}
+
+[aria-expanded='true'] .chevron {
+  transform: rotate(45deg);
+}
+
+.user-name {
+  flex: 1;
+  min-width: 8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.off .user-name {
+  color: var(--text-secondary);
+}
+
+.user-name small {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.user-since {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.user-body {
+  display: grid;
+  gap: 1.1rem;
+  padding: 0.35rem 1rem 1.1rem 2.2rem;
+}
+
+@media (max-width: 600px) {
+  .user-body {
+    padding-left: 1rem;
+  }
+}
+</style>

@@ -1,0 +1,36 @@
+// Everyone who has an account here, and what an admin does with them.
+import { ref } from 'vue'
+import { api } from '../api'
+
+export function useAdminUsers() {
+  const users = ref([])
+  // loading, ready or failed
+  const state = ref('loading')
+
+  async function load() {
+    try {
+      users.value = await api.getUsers()
+      state.value = 'ready'
+    } catch {
+      // A list that is there already stays.
+      if (state.value !== 'ready') state.value = 'failed'
+    }
+  }
+
+  function tryAgain() {
+    state.value = 'loading'
+    return load()
+  }
+
+  // An answer may leave out what only the list has, such as the room used.
+  async function change(user, patch) {
+    Object.assign(user, await api.updateUser(user.id, patch))
+  }
+
+  async function create(user) {
+    await api.createUser(user)
+    await load()
+  }
+
+  return { users, state, load, tryAgain, change, create }
+}

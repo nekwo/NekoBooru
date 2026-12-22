@@ -23,10 +23,13 @@ const routes = [
     meta: { public: true },
   },
   {
-    path: '/admin/users',
-    name: 'admin-users',
-    component: () => import('../account/AdminUsersView.vue'),
+    path: '/admin',
+    component: () => import('../account/AdminView.vue'),
+    redirect: { name: 'admin-users' },
     meta: { requiresAdmin: true },
+    children: [
+      { path: 'users', name: 'admin-users', component: () => import('../account/AdminUsersView.vue') },
+    ],
   },
   {
     path: '/',
