@@ -1,11 +1,10 @@
 """Model ids, the model registry, and the option/result dataclasses every auto-tagger part shares."""
 from __future__ import annotations
 
-import re
 import threading
 from dataclasses import dataclass, field
 
-from ...core import normalize_tag
+from ...core import normalize_tag, qualified_display_name
 
 
 SUPPORTED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -361,25 +360,6 @@ class AutoTagResult:
                 seen.add(norm)
                 out.append(norm)
         return out
-
-
-def qualified_display_name(raw: str) -> str | None:
-    """The readable spelling of a tagger vocabulary name, or None if it has none.
-
-    Every tagger vocabulary here is Danbooru-shaped: ``nami_(one_piece)``, which
-    normalize_tag() flattens to ``nami_one_piece``. That flattening is what makes
-    both spellings find each other in search, but it drops the qualifier's
-    parentheses, and the UI's fallback (underscores become spaces) cannot put
-    them back. Keep them for qualified names only - a plain tag's fallback
-    already reads correctly, so storing one for it is noise.
-
-    Mirrors services/tagging.qualifier_display_name, which does the same for
-    hand-typed and imported tags.
-    """
-    text = re.sub(r"\s+", " ", str(raw or "").strip().lower())
-    if "(" not in text or ")" not in text:
-        return None
-    return text.replace("_", " ").strip()
 
 
 def safety_from_rating(rating: dict[str, float], opts: AutoTagOptions) -> str | None:

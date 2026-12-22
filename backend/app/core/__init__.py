@@ -4,7 +4,7 @@ from .config import get_bundle_dir, settings
 from .database import Base, async_session, get_db, get_engine
 from .hashing import calculate_md5, calculate_sha256
 from .settings_store import SettingsManager
-from .tag_names import booru_spelling, normalize_tag
+from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 
 __all__ = [
     "Base",
@@ -18,5 +18,6 @@ __all__ = [
     "get_db",
     "get_engine",
     "normalize_tag",
+    "qualified_display_name",
     "settings",
 ]

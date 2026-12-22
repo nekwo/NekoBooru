@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models import Post, SyncLog, Tag, TagAlias, TagCategory, TagImplication, PostTag
-from ..core import booru_spelling, normalize_tag
+from ..core import booru_spelling, normalize_tag, qualified_display_name
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted
 # the media, not what it shows. Filed under "user" unless the caller names a
@@ -26,22 +26,6 @@ SOCIAL_USER_TAG = re.compile(
 
 def default_category(tag_name: str) -> str:
     return "user" if SOCIAL_USER_TAG.match(tag_name) else "general"
-
-
-def qualifier_display_name(raw: str) -> str | None:
-    """Keep the booru spelling when a qualified tag is typed or imported.
-
-    normalize_tag() flattens ``evie_(stellar_blade)`` to ``evie_stellar_blade``,
-    which is what makes both spellings find each other in search - but it also
-    loses the parentheses the display name exists to preserve. Recover them from
-    the raw input so hand-typed booru tags read the same as tagger-supplied
-    ones. Returns None for ordinary tags, which keeps the existing
-    "underscores become spaces" fallback.
-    """
-    text = re.sub(r"\s+", " ", str(raw or "").strip().lower())
-    if "(" not in text or ")" not in text:
-        return None
-    return text.replace("_", " ").strip()
 
 
 def tag_spelling(tag: Tag) -> str:
@@ -100,7 +84,7 @@ async def process_tags_for_post(
         tag_result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id == owner_id))
         tag = tag_result.scalars().first()
 
-        display_name = display_names.get(tag_name) or qualifier_display_name(raw_name)
+        display_name = display_names.get(tag_name) or qualified_display_name(raw_name)
         if not tag:
             tag = Tag(owner_id=owner_id, name=tag_name, category_id=category_id, display_name=display_name)
             db.add(tag)
@@ -249,7 +233,7 @@ async def alias_tag(
         if source is None:
             raise LookupError(f"Target tag not found: {target_raw}")
         source.name = target_name
-        source.display_name = qualifier_display_name(target_raw)
+        source.display_name = qualified_display_name(target_raw)
         target, source = source, None
         result.renamed = True
 
