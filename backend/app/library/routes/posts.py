@@ -181,18 +181,21 @@ async def list_posts(
 
 @router.get("/posts/similarity/backfill")
 async def get_similarity_backfill(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Status of the perceptual-hash backfill plus how many posts still need one."""
+    """This user's perceptual-hash backfill, and how many posts they can see still need one."""
     from ..similarity import backfill_status, count_missing
 
-    return {"job": backfill_status(), "missing": await count_missing(db)}
+    owner_ids = await visible_owner_ids(db, current_user)
+    return {"job": backfill_status(current_user.id), "missing": await count_missing(db, owner_ids)}
 
 
 @router.post("/posts/similarity/backfill")
-async def start_similarity_backfill(current_user: User = Depends(get_current_user)):
-    """Compute perceptual hashes for any posts missing one (older uploads)."""
+async def start_similarity_backfill(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """Compute perceptual hashes for the posts this user can see that miss one (older uploads)."""
     from ..similarity import start_backfill
 
-    return start_backfill()
+    return start_backfill(current_user.id, await visible_owner_ids(db, current_user))
 
 
 @router.get("/posts/duplicates")

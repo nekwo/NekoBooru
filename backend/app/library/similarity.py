@@ -128,43 +128,48 @@ async def find_similar(
 
 # --- One-time backfill of hashes for posts uploaded before this feature -------
 
-_backfill: dict | None = None
-# The running pass; the event loop alone would not keep it alive.
-_backfill_task: asyncio.Task | None = None
+# Each user's last pass, over the libraries they can see.
+_backfills: dict[int, dict] = {}
+# The running passes; the event loop alone would not keep them alive.
+_backfill_tasks: set[asyncio.Task] = set()
 
 
-def backfill_status() -> dict | None:
-    return dict(_backfill) if _backfill else None
+def backfill_status(user_id: int) -> dict | None:
+    job = _backfills.get(user_id)
+    return dict(job) if job else None
 
 
-async def count_missing(session: AsyncSession) -> int:
-    stmt = select(func.count(Post.id)).where(Post.phash.is_(None), Post.deleted_at.is_(None))
+async def count_missing(session: AsyncSession, owner_ids: list[int]) -> int:
+    stmt = select(func.count(Post.id)).where(
+        Post.phash.is_(None), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
+    )
     return (await session.execute(stmt)).scalar() or 0
 
 
-def start_backfill() -> dict:
-    """Kick off a background pass that hashes every post missing a phash."""
-    global _backfill, _backfill_task
-    if _backfill and _backfill.get("status") == "running":
-        return dict(_backfill)
-    _backfill = {"status": "running", "processed": 0, "updated": 0, "total": 0, "error": None}
-    _backfill_task = asyncio.create_task(_run_backfill(_backfill))
-    return dict(_backfill)
+def start_backfill(user_id: int, owner_ids: list[int]) -> dict:
+    """Kick off a background pass that hashes these libraries' posts missing a phash."""
+    job = _backfills.get(user_id)
+    if not job or job["status"] != "running":
+        job = _backfills[user_id] = {"status": "running", "processed": 0, "updated": 0, "total": 0, "error": None}
+        task = asyncio.create_task(_run_backfill(job, owner_ids))
+        _backfill_tasks.add(task)
+        task.add_done_callback(_backfill_tasks.discard)
+    return dict(job)
 
 
 def _stored_phash(post: Post) -> str | None:
     return phash_for_media(settings.posts_dir / post.content_path, settings.thumbs_dir / post.thumb_path, post.extension)
 
 
-async def _run_backfill(job: dict) -> None:
+async def _run_backfill(job: dict, owner_ids: list[int]) -> None:
     def progress(hashed: bool) -> None:
         job["processed"] += 1
         job["updated"] += hashed
 
     try:
         async with async_session() as session:
-            job["total"] = await count_missing(session)
-        await fill_missing("phash", _stored_phash, progress=progress)
+            job["total"] = await count_missing(session, owner_ids)
+        await fill_missing("phash", _stored_phash, owner_ids=owner_ids, progress=progress)
         job["status"] = "completed"
     except Exception as exc:  # noqa: BLE001
         logger.warning("phash backfill failed: %s", exc)
