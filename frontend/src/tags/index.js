@@ -2,4 +2,5 @@
 // This is the package's door: other packages import from here only.
 export { default as TagInput } from './TagInput.vue'
 export { default as TagSidebar } from './TagSidebar.vue'
+export { groupTags, tagLabel } from './tagGroups.js'
 export { useTagsStore } from './tags.js'
