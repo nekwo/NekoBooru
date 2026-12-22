@@ -2,7 +2,7 @@ import asyncio
 import gc
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_runtime_link import link_ai_runtime
@@ -25,7 +25,7 @@ from .tags import router as tags_router
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
-from .system import INSTANCE, exit_if_restarting, restart_pending, update_ytdlp_if_due
+from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import runtime, settings as settings_router, updates
 from .web import AnswerHeaders, CompressJson, RequireOriginSecret, install_frontend
 from .startup import init_db
@@ -118,8 +118,17 @@ app.include_router(stats.router)
 
 @app.get("/api/health")
 async def health_check():
-    """Health check endpoint."""
+    """Whether the process answers at all."""
     return {"status": "ok", "service": settings.app_name, "instance": INSTANCE}
+
+
+@app.get("/api/health/ready")
+async def readiness_check(response: Response):
+    """Whether visitors can be sent here: 503 when the database cannot be read."""
+    ready = await database_answers()
+    if not ready:
+        response.status_code = 503
+    return {"status": "ready" if ready else "unavailable"}
 
 
 @app.get("/api/info")

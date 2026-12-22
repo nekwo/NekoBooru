@@ -1,4 +1,5 @@
 """The installation itself: settings, updates, restarts, diagnostics and the tray icon."""
+from .readiness import database_answers
 from .restart import (
     INSTANCE,
     exit_if_restarting,
@@ -12,6 +13,7 @@ from .ytdlp_updates import update_ytdlp_if_due
 
 __all__ = [
     "INSTANCE",
+    "database_answers",
     "exit_if_restarting",
     "exit_when_server_stops",
     "register_restart_handler",
