@@ -8,5 +8,4 @@ pointer (`- [ ] **what** · area · evidence · status`); claim with
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
-
-- [ ] **The yt-dlp cookies file name is spelled in three places; give settings one `ytdlp_cookies_file`** · backend · `backend/app/routers/settings.py`, `backend/app/routers/uploads_fetch.py`, `backend/app/services/upload_jobs.py` · **TAKEN 2026-12-21 queue wave**
+- [ ] **The Android app has no unit tests; add a JUnit source set and cover `searchLibrary` with the server's OR cases** · tests · `android/app/build.gradle.kts`, `android/app/src/main/java/com/nekobooru/app/data/LibrarySearch.kt` · UNCLAIMED
