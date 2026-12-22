@@ -1,7 +1,166 @@
-// Background worker: reverse image search - the per-service menu items,
-// frame capture, and handing the media to Google Lens, TinEye or trace.moe.
-//
-// Plain script imported by background.js (importScripts) after its constants.
+// Service worker: reverse image search - the per-service menu items, frame
+// capture, and handing the media to Google Lens, TinEye or trace.moe. The
+// folder's door in the worker, NekoBooruReverseSearch, is at the end of this
+// file; reverse-upload-store.js and the trace-moe files load first.
+
+const REVERSE_MENU_ID = 'nekobooru-reverse'
+const REVERSE_PAGE_MENU_ID = 'nekobooru-reverse-page'
+const REVERSE_OPEN_ALL_ID = 'nekobooru-reverse-all'
+const REVERSE_PAGE_OPEN_ALL_ID = 'nekobooru-reverse-page-all'
+const REVERSE_FRAME_ID = 'nekobooru-reverse-frame'
+const REVERSE_PAGE_FRAME_ID = 'nekobooru-reverse-page-frame'
+const REVERSE_SEARCH_SERVICES = [
+  {
+    id: 'saucenao',
+    title: 'SauceNAO',
+    upload: 'saucenao',
+  },
+  {
+    id: 'iqdb',
+    title: 'IQDB',
+    upload: 'iqdb',
+  },
+  {
+    id: 'tineye',
+    title: 'TinEye',
+    upload: 'tineye',
+  },
+  {
+    id: 'google',
+    title: 'Google Lens',
+    upload: 'google',
+  },
+  {
+    id: 'trace',
+    title: 'trace.moe',
+    upload: 'trace',
+  },
+]
+
+const NEKOBOORU_PAGE_PATTERNS = [
+  'http://localhost/*',
+  'https://localhost/*',
+  'http://127.0.0.1/*',
+  'https://127.0.0.1/*',
+]
+
+function addReverseSearchMenuItems(instanceUrl) {
+  const reversePagePatterns = [
+    ...NekoBooruCapture.OVERLAY_PLAYER_PAGES,
+    ...NEKOBOORU_PAGE_PATTERNS,
+    ...documentPatternsForInstanceUrl(instanceUrl),
+  ]
+  chrome.contextMenus.create({
+    id: REVERSE_MENU_ID,
+    title: 'NekoBooru reverse image search',
+    contexts: ['image', 'video'],
+  })
+  chrome.contextMenus.create({
+    id: REVERSE_OPEN_ALL_ID,
+    parentId: REVERSE_MENU_ID,
+    title: 'Open all',
+    contexts: ['image', 'video'],
+  })
+  for (const service of REVERSE_SEARCH_SERVICES) {
+    chrome.contextMenus.create({
+      id: reverseMenuItemId(service.id),
+      parentId: REVERSE_MENU_ID,
+      title: service.title,
+      contexts: ['image', 'video'],
+    })
+  }
+  chrome.contextMenus.create({
+    id: REVERSE_FRAME_ID,
+    parentId: REVERSE_MENU_ID,
+    title: 'Download current frame PNG',
+    contexts: ['image', 'video'],
+  })
+  chrome.contextMenus.create({
+    id: REVERSE_PAGE_MENU_ID,
+    title: 'NekoBooru reverse image search',
+    contexts: ['page'],
+    documentUrlPatterns: reversePagePatterns,
+  })
+  chrome.contextMenus.create({
+    id: REVERSE_PAGE_OPEN_ALL_ID,
+    parentId: REVERSE_PAGE_MENU_ID,
+    title: 'Open all from page URL',
+    contexts: ['page'],
+    documentUrlPatterns: reversePagePatterns,
+  })
+  for (const service of REVERSE_SEARCH_SERVICES) {
+    chrome.contextMenus.create({
+      id: reversePageMenuItemId(service.id),
+      parentId: REVERSE_PAGE_MENU_ID,
+      title: service.title,
+      contexts: ['page'],
+      documentUrlPatterns: reversePagePatterns,
+    })
+  }
+  chrome.contextMenus.create({
+    id: REVERSE_PAGE_FRAME_ID,
+    parentId: REVERSE_PAGE_MENU_ID,
+    title: 'Download current frame PNG',
+    contexts: ['page'],
+    documentUrlPatterns: reversePagePatterns,
+  })
+}
+
+function documentPatternsForInstanceUrl(raw) {
+  if (!raw) return []
+  try {
+    const url = new URL(raw)
+    const protocol = url.protocol === 'https:' ? 'https' : 'http'
+    if (!url.hostname) return []
+    return [`${protocol}://${url.hostname}/*`]
+  } catch {
+    return []
+  }
+}
+
+async function isTrustedNekoBooruPage(raw) {
+  try {
+    const page = new URL(raw)
+    if (['localhost', '127.0.0.1'].includes(page.hostname)) return true
+    const stored = await chrome.storage.sync.get('instanceUrl')
+    if (!stored?.instanceUrl) return false
+    return page.origin === new URL(stored.instanceUrl).origin
+  } catch {
+    return false
+  }
+}
+
+// The reverse-search button on a post page of the web app. Only the user's own
+// instance may ask, and only for its own media.
+async function reverseSearchFromPage(msg, tab) {
+  if (!await isTrustedNekoBooruPage(tab?.url || '')) {
+    throw new Error('Reverse search requests are only accepted from your NekoBooru instance.')
+  }
+  const pageUrl = new URL(tab.url)
+  const src = new URL(msg.src || '', pageUrl)
+  if (src.origin !== pageUrl.origin) {
+    throw new Error('The post media must come from the same NekoBooru instance.')
+  }
+  // The page sends the image itself when it can: media URLs need the
+  // instance's login, and this worker's fetch does not carry its cookie.
+  const dataUrl = typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/') ? msg.dataUrl : ''
+  const info = {
+    srcUrl: src.href,
+    pageUrl: pageUrl.href,
+    mediaType: dataUrl ? 'image' : msg.mediaType || 'image',
+    frameId: 0,
+    dataUrl,
+    filename: msg.filename || '',
+  }
+  const services = msg.mode === 'all'
+    ? REVERSE_SEARCH_SERVICES
+    : REVERSE_SEARCH_SERVICES.filter((item) => item.id === msg.mode)
+  if (!services.length) throw new Error('Unknown reverse-search mode.')
+  services.forEach((service, index) => {
+    openReverseUpload(service, tab, info, index === 0)
+  })
+  return { ok: true, count: services.length }
+}
 
 function reverseMenuItemId(serviceId) {
   return `${REVERSE_MENU_ID}-${serviceId}`
@@ -18,23 +177,22 @@ function handleReverseSearchClick(info, tab) {
   const service = REVERSE_SEARCH_SERVICES.find((item) => (
     id === reverseMenuItemId(item.id) || id === reversePageMenuItemId(item.id)
   ))
-  if (!isFrame && !isOpenAll && !service) return false
+  if (!isFrame && !isOpenAll && !service) return
 
   if (isFrame) {
     captureCurrentFrame(tab, info)
-    return true
+    return
   }
 
-  if (!(info.srcUrl || lastMediaUrl || info.pageUrl || tab?.url)) {
+  if (!(info.srcUrl || NekoBooruCapture.lastClick().mediaUrl || info.pageUrl || tab?.url)) {
     notifyReverseSearch('No media URL found for this right-click.')
-    return true
+    return
   }
   if (isOpenAll) {
     for (const item of REVERSE_SEARCH_SERVICES) openReverseUpload(item, tab, info, false)
-    return true
+    return
   }
   openReverseUpload(service, tab, info, true)
-  return true
 }
 
 function openReverseSearchTab(url, tab, active) {
@@ -50,18 +208,8 @@ async function captureCurrentFrame(tab, info) {
   try {
     if (!tab?.id) throw new Error('No active tab.')
     const frameId = Number.isInteger(info.frameId) ? info.frameId : 0
-    let result = await sendMessageToFrame(tab.id, frameId, {
-      type: 'nekobooru-capture-current-frame',
-    })
-    if (!result.ok && isMissingContentScriptError(result.error)) {
-      const injected = await injectPasteContentScript(tab.id, frameId)
-      if (injected.ok) {
-        result = await sendMessageToFrame(tab.id, frameId, {
-          type: 'nekobooru-capture-current-frame',
-        })
-      }
-    }
-    const fallbackUrl = info.srcUrl || lastMediaUrl
+    const result = await NekoBooruCapture.askPage(tab.id, frameId, { type: 'nekobooru-capture-current-frame' })
+    const fallbackUrl = info.srcUrl || NekoBooruCapture.lastClick().mediaUrl
     if (!result.ok && fallbackUrl) {
       await chrome.downloads.download({
         url: NekoBooruMediaUrls.normalizeUploadSrcUrl(fallbackUrl),
@@ -119,7 +267,7 @@ async function openTraceMoeUpload(tab, info, active = true) {
     // A frame of cross-origin media (Gelbooru's video and GIF CDN) cannot be
     // read back from the page. trace.moe can fetch a public URL itself, video
     // included, so hand it the address instead.
-    const publicUrl = await publicMediaUrl(info.srcUrl || lastMediaUrl)
+    const publicUrl = await publicMediaUrl(info.srcUrl || NekoBooruCapture.lastClick().mediaUrl)
     if (publicUrl) {
       openReverseSearchTab(`https://trace.moe/?url=${encodeURIComponent(publicUrl)}`, tab, active)
       return
@@ -299,7 +447,7 @@ async function injectTraceMoeUpload(dataUrl, filename) {
 
 function reverseUploadFilename(info) {
   if (info.dataUrl && info.filename) return info.filename
-  const raw = info.srcUrl || lastMediaUrl || ''
+  const raw = info.srcUrl || NekoBooruCapture.lastClick().mediaUrl || ''
   const base = NekoBooruMediaFiles.filenameFromUrl(raw || 'nekobooru-search.png')
   if (shouldCaptureFrameForUpload(info, raw)) return base.replace(/\.[^.]+$/, '') + '-frame.png'
   if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(base)) return base
@@ -323,7 +471,7 @@ async function publicMediaUrl(raw) {
 
 async function blobForReverseSearch(tab, info, options = {}) {
   if (info.dataUrl) return dataUrlToBlob(info.dataUrl)
-  const directUrl = info.srcUrl || lastMediaUrl
+  const directUrl = info.srcUrl || NekoBooruCapture.lastClick().mediaUrl
   const preferFrame = shouldCaptureFrameForUpload(info, directUrl)
   if (directUrl && !preferFrame) {
     try {
@@ -336,19 +484,10 @@ async function blobForReverseSearch(tab, info, options = {}) {
 
   if (!tab?.id) throw new Error('No active tab for frame capture.')
   const frameId = Number.isInteger(info.frameId) ? info.frameId : 0
-  let result = await sendMessageToFrame(tab.id, frameId, {
+  const result = await NekoBooruCapture.askPage(tab.id, frameId, {
     type: 'nekobooru-capture-current-frame',
     landscape: !!options.landscape,
   })
-  if (!result.ok && isMissingContentScriptError(result.error)) {
-    const injected = await injectPasteContentScript(tab.id, frameId)
-    if (injected.ok) {
-      result = await sendMessageToFrame(tab.id, frameId, {
-        type: 'nekobooru-capture-current-frame',
-        landscape: !!options.landscape,
-      })
-    }
-  }
   if (!result.ok || !result.dataUrl) {
     // A GIF is still an image every provider takes: when its frame cannot be
     // read back (cross-origin), send the file itself.
@@ -366,8 +505,8 @@ async function blobForReverseSearch(tab, info, options = {}) {
 }
 
 function shouldCaptureFrameForUpload(info, raw = '') {
-  const target = String(raw || info?.srcUrl || lastMediaUrl || '').toLowerCase()
-  const mediaType = String(info?.mediaType || lastMediaType || '').toLowerCase()
+  const target = String(raw || info?.srcUrl || NekoBooruCapture.lastClick().mediaUrl || '').toLowerCase()
+  const mediaType = String(info?.mediaType || NekoBooruCapture.lastClick().mediaType || '').toLowerCase()
   return (
     mediaType === 'video' ||
     target.includes('.mp4') ||
@@ -397,4 +536,11 @@ function frameFallbackFilename(raw) {
   const name = NekoBooruMediaFiles.filenameFromUrl(raw)
   if (/\.[a-z0-9]{2,5}$/i.test(name)) return name.replace(/(\.[a-z0-9]{2,5})$/i, '-frame$1')
   return `${name}-frame`
+}
+
+globalThis.NekoBooruReverseSearch = {
+  addMenuItems: addReverseSearchMenuItems,
+  openFromClick: handleReverseSearchClick,
+  openFromPage: reverseSearchFromPage,
+  lookupTraceMoeSeries,
 }

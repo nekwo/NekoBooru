@@ -1,8 +1,13 @@
-// Background worker: X/Twitter media - the captured-media cache fed by
+// Service worker: X/Twitter media - the captured-media cache fed by
 // x-media-capture.js, and resolving which post a right-clicked image or video
 // belongs to.
 //
-// Plain script imported by background.js (importScripts) after its constants.
+// Plain script sharing the worker's scope; capture/worker.js puts what other
+// folders use on NekoBooruCapture.
+
+const X_MEDIA_CACHE_KEY = 'nekobooruXMediaCache'
+const X_MEDIA_CACHE_MAX_AGE_MS = 60 * 60 * 1000
+const xMediaCache = new Map()
 
 // The original bytes of a pbs.twimg.com photo. The URL a page shows names a
 // display format (webp in X's 2026 layout, sometimes jpg over a PNG upload),
@@ -100,6 +105,13 @@ async function loadXMediaCache() {
   }
 }
 
+// What was captured for a tweet, read back from storage when the worker has
+// slept since.
+async function capturedXMedia(tweetId) {
+  if (!xMediaCache.has(String(tweetId || ''))) await loadXMediaCache()
+  return getXMedia(tweetId)
+}
+
 function persistXMediaCache() {
   const rows = {}
   const now = Date.now()
@@ -150,13 +162,18 @@ async function capturedXAttachment(rawUrl) {
   const tweetId = NekoBooruMediaUrls.tweetIdFromUrl(rawUrl)
   const index = NekoBooruMediaUrls.xMediaIndexFromUrl(rawUrl)
   if (!tweetId || !Number.isInteger(index)) return null
-  if (!xMediaCache.has(tweetId)) await loadXMediaCache()
   // A playlist is not bytes to grab directly; the popup hands it to yt-dlp.
-  const media = getXMedia(tweetId).filter((item) => !item.hls)
+  const media = (await capturedXMedia(tweetId)).filter((item) => !item.hls)
   // Fall back to the position only when no entry claims the index: a page
   // scrape can land in the cache without one.
   const found = media.find((item) => item.index === index) || media[index]
   return found?.url ? { url: found.url, type: found.type } : null
+}
+
+// The attachment a right-click means: the clicked element's own bytes, else
+// the one the post's URL names.
+async function xAttachmentForClick(info, overVideo, postUrl) {
+  return xAttachmentFromClick(info, overVideo) || capturedXAttachment(postUrl)
 }
 
 async function resolveXStatusUrlFromTab(tabId, mediaUrl = '') {

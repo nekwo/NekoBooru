@@ -23,9 +23,6 @@ function load(files, globals) {
 const storage = { get: async () => ({}), set: async () => {} }
 const worker = load(['../shared/media-urls.js', 'x-media-cache.js'], {
   chrome: { storage: { local: storage } },
-  xMediaCache: new Map(),
-  X_MEDIA_CACHE_KEY: 'cache',
-  X_MEDIA_CACHE_MAX_AGE_MS: 60 * 60 * 1000,
 })
 
 const TWEET = 'https://x.com/BlueWaifu/status/2095853665160425960'

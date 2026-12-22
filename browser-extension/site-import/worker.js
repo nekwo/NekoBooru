@@ -1,119 +1,9 @@
-// Background worker: booru tag lookups for the upload popup, and the
-// one-click site imports - sanitizing a content script's import job and
-// keeping one import window per post.
+// Service worker: the one-click site imports - sanitizing a content script's
+// import job and keeping one import window per post.
 //
-// Plain script imported by background.js (importScripts) after its constants.
+// Adds the folder's worker entry, openImport, to NekoBooruSiteImport.
 
-// Read the booru post the download came from, so its own tags - already split
-// into artist/character/copyright/meta - come across instead of being guessed
-// again locally.
-async function collectBooruTags(pageUrl, tabId) {
-  const site = detectBooruPost(pageUrl)
-  if (!site) return null
-  const context = { siteId: site.siteId, label: site.label }
-
-  if (site.preferApi) {
-    try {
-      const fromApi = site.parse(await fetchBooruJson(site.apiUrl), context)
-      if (fromApi) return fromApi
-    } catch {
-      // Hidden from anonymous requests; the open tab may still list the tags.
-    }
-    return resultFromScrape(await scrapeBooruTagsFromTab(tabId), context)
-  }
-
-  // The open tab first: no request, no rate limit, and the only route that
-  // works on Gelbooru, whose API wants credentials we do not ask for.
-  const fromDom = resultFromScrape(await scrapeBooruTagsFromTab(tabId), context)
-  if (fromDom) return fromDom
-  if (!site.apiUsable) return null
-
-  const payload = await fetchBooruJson(site.apiUrl)
-  const result = site.parse(payload, context)
-  if (result && site.siteId === 'gelbooru') await enrichGelbooruTagTypes(site, result)
-  return result
-}
-
-async function scrapeBooruTagsFromTab(tabId) {
-  const id = Number(tabId)
-  if (!Number.isInteger(id) || id < 0 || !chrome.scripting) return null
-  try {
-    const [injected] = await chrome.scripting.executeScript({
-      target: { tabId: id },
-      func: scrapeBooruTagsFromPage,
-    })
-    return injected?.result || null
-  } catch {
-    // Tab closed, navigated away, or a page the extension may not touch.
-    return null
-  }
-}
-
-// Danbooru sits behind Cloudflare, which at times challenges a whole network.
-// Passing the check in a tab leaves a cf_clearance cookie that only counts if
-// the request carries it, so donmai.us calls send cookies; the rest stay
-// anonymous.
-function booruFetchCredentials(url) {
-  try {
-    return /(^|\.)donmai\.us$/.test(new URL(url).hostname) ? 'include' : 'omit'
-  } catch {
-    return 'omit'
-  }
-}
-
-async function fetchBooruJson(url) {
-  const response = await fetch(url, { credentials: booruFetchCredentials(url) })
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.json()
-}
-
-// A trace.moe match names its show, not a tag. Find the copyright tag Danbooru
-// files it under: each spelling exactly first (aliases resolve, so the English
-// title finds a romaji-named tag), then as a prefix for titles long enough not
-// to sweep in unrelated shows. Stops at the first hit.
-async function lookupTraceMoeSeries(titles) {
-  const candidates = traceMoeTagCandidates(Array.isArray(titles) ? titles : []).slice(0, 6)
-  for (const candidate of candidates) {
-    const patterns = candidate.length >= 8 ? [candidate, `${candidate}*`] : [candidate]
-    for (const pattern of patterns) {
-      const params = new URLSearchParams({
-        'search[name_or_alias_matches]': pattern,
-        'search[category]': '3',
-        'search[order]': 'count',
-        limit: '10',
-        only: 'name,category,post_count,is_deprecated',
-      })
-      let rows = []
-      try {
-        rows = await fetchBooruJson(`https://danbooru.donmai.us/tags.json?${params}`)
-      } catch {
-        continue
-      }
-      const tag = pickDanbooruCopyright(rows)
-      if (tag) return { tag, source: 'danbooru', matched: candidate }
-    }
-  }
-  return { tag: '', source: '', candidates }
-}
-
-// Gelbooru-family post APIs return one flat tag string, so the categories need
-// a second call. Safebooru ignores json=1 there and answers XML.
-async function enrichGelbooruTagTypes(site, result) {
-  if (!result?.tags?.length) return result
-  const url = site.apiUrl
-    .replace('s=post', 's=tag')
-    .replace(/&id=\d+/, `&limit=${result.tags.length}&names=${encodeURIComponent(result.tags.join(' '))}`)
-  try {
-    const response = await fetch(url, { credentials: 'omit' })
-    if (!response.ok) return result
-    const body = (await response.text()).trim()
-    const rows = body.startsWith('<') ? parseGelbooruTagTypeXml(body) : JSON.parse(body)
-    return applyGelbooruTagTypes(result, rows)
-  } catch {
-    // Categories are a bonus; the tags themselves are already worth importing.
-    return result
-  }
-}
+const SITE_IMPORT_JOB_PREFIX = 'nekobooruSiteImportJob:'
 
 function sanitizeSiteImportJob(raw, senderUrl) {
   const sender = new URL(senderUrl)
@@ -182,38 +72,38 @@ function sanitizeSiteImportJob(raw, senderUrl) {
     if (sender.hostname.replace(/^www\./, '') !== 'safebooru.org') {
       throw new Error('Safebooru imports can only start from Safebooru.')
     }
-    return globalThis.NekoBooruSiteImport.sanitizeSafebooruImportJob(job, sender.href)
+    return NekoBooruSiteImport.sanitizeSafebooruImportJob(job, sender.href)
   }
   if (job.kind === 'gelbooru_search') {
-    if (!globalThis.NekoBooruSiteImport.isGelbooruHost(sender.hostname)) {
+    if (!NekoBooruSiteImport.isGelbooruHost(sender.hostname)) {
       throw new Error('Gelbooru imports can only start from Gelbooru.')
     }
-    return globalThis.NekoBooruSiteImport.sanitizeGelbooruSearchImportJob(job, sender.href)
+    return NekoBooruSiteImport.sanitizeGelbooruSearchImportJob(job, sender.href)
   }
   if (job.kind === 'danbooru_search') {
-    if (!globalThis.NekoBooruSiteImport.isDanbooruHost(sender.hostname)) {
+    if (!NekoBooruSiteImport.isDanbooruHost(sender.hostname)) {
       throw new Error('Danbooru imports can only start from Danbooru.')
     }
-    return globalThis.NekoBooruSiteImport.sanitizeDanbooruSearchImportJob(job, sender.href)
+    return NekoBooruSiteImport.sanitizeDanbooruSearchImportJob(job, sender.href)
   }
   if (job.kind === 'danbooru') {
-    if (!globalThis.NekoBooruSiteImport.isDanbooruHost(sender.hostname)) {
+    if (!NekoBooruSiteImport.isDanbooruHost(sender.hostname)) {
       throw new Error('Danbooru imports can only start from Danbooru.')
     }
-    return globalThis.NekoBooruSiteImport.sanitizeDanbooruImportJob(job, sender.href)
+    return NekoBooruSiteImport.sanitizeDanbooruImportJob(job, sender.href)
   }
   if (job.kind === 'sankaku') {
-    if (!globalThis.NekoBooruSiteImport.isSankakuHost(sender.hostname)) {
+    if (!NekoBooruSiteImport.isSankakuHost(sender.hostname)) {
       throw new Error('Sankaku imports can only start from Sankaku.')
     }
-    return globalThis.NekoBooruSiteImport.sanitizeSankakuImportJob(job, sender.href)
+    return NekoBooruSiteImport.sanitizeSankakuImportJob(job, sender.href)
   }
   throw new Error('Unsupported site import request.')
 }
 
 const SITE_IMPORT_WINDOWS_KEY = 'nekobooruSiteImportWindows'
 // Imports whose window is being opened right now, so two quick clicks (the
-// cat and the Actions link) cannot both get past the check above.
+// cat and the Actions link) cannot both get past the check in openSiteImport.
 const openingSiteImports = new Set()
 
 function siteImportPostKey(job) {
@@ -267,3 +157,25 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   keys.forEach((key) => delete windows[key])
   await saveSiteImportWindows(windows)
 })
+
+// One import window per post: a second click brings the running one forward
+// instead of downloading the same original again.
+async function openSiteImport(rawJob, tab) {
+  const job = sanitizeSiteImportJob(rawJob, tab?.url || '')
+  const postKey = siteImportPostKey(job)
+  if (openingSiteImports.has(postKey) || await focusSiteImportWindow(postKey)) {
+    return { ok: true, alreadyOpen: true }
+  }
+  openingSiteImports.add(postKey)
+  try {
+    const key = SITE_IMPORT_JOB_PREFIX + crypto.randomUUID()
+    await chrome.storage.local.set({ [key]: { ...job, createdAt: Date.now() } })
+    const win = await NekoBooruCapture.openPopup('site-import/site-import.html', new URLSearchParams({ job: key }), tab)
+    await rememberSiteImportWindow(postKey, win?.id)
+  } finally {
+    openingSiteImports.delete(postKey)
+  }
+  return { ok: true }
+}
+
+NekoBooruSiteImport.openImport = openSiteImport

@@ -1,352 +1,106 @@
-// Background service worker: registers the right-click menus and opens the
-// matching popup — "Download to NekoBooru" (upload web media in) and "Insert
-// media from NekoBooru" (browse your instance and copy a piece out).
+// Background service worker. It only wires: each feature's own worker part
+// (<folder>/worker.js) does the work, and this file builds the right-click menu
+// from them and passes clicks and messages on.
 
-// Shared with the popup: booru site detection, the injected DOM scraper, and
-// the JSON parsers. The fetching itself happens here so it runs with the
-// extension's host permissions rather than a page's origin.
-importScripts('/shared/neko-auth.js', '/shared/html-entities.js', '/shared/booru-tags.js', '/shared/booru-import-rules.js', '/site-import/site-import-shared.js', '/site-import/site-import-sankaku.js', '/site-import/site-import-controls.js', '/site-import/site-import-core.js', '/reverse-search/trace-moe-core.js', '/shared/instagram-user.js', '/shared/media-urls.js', '/shared/media-files.js', '/shared/notify.js')
+importScripts(
+  '/shared/neko-auth.js',
+  '/shared/notify.js',
+  '/shared/html-entities.js',
+  '/shared/booru-tags.js',
+  '/shared/booru-lookup.js',
+  '/shared/booru-import-rules.js',
+  '/shared/instagram-user.js',
+  '/shared/media-urls.js',
+  '/shared/media-files.js',
+  '/capture/x-media-cache.js',
+  '/capture/worker.js',
+  '/reverse-search/reverse-upload-store.js',
+  '/reverse-search/trace-moe-core.js',
+  '/reverse-search/trace-moe-series.js',
+  '/reverse-search/worker.js',
+  '/site-import/site-import-shared.js',
+  '/site-import/site-import-sankaku.js',
+  '/site-import/site-import-controls.js',
+  '/site-import/site-import-core.js',
+  '/site-import/worker.js',
+  '/upload/worker.js',
+  '/picker/worker.js',
+)
 
-const MENU_ID = 'nekobooru-upload'
-// Same title as MENU_ID so the two read as a single "Download to NekoBooru"
-// entry. This one covers the page context on overlay players (X mid-playback),
-// where the right-click never lands on the <video> itself.
-const DOWNLOAD_PAGE_ID = 'nekobooru-upload-page'
-const INSERT_MENU_ID = 'nekobooru-insert'
-const REVERSE_MENU_ID = 'nekobooru-reverse'
-const REVERSE_PAGE_MENU_ID = 'nekobooru-reverse-page'
-const REVERSE_OPEN_ALL_ID = 'nekobooru-reverse-all'
-const REVERSE_PAGE_OPEN_ALL_ID = 'nekobooru-reverse-page-all'
-const REVERSE_FRAME_ID = 'nekobooru-reverse-frame'
-const REVERSE_PAGE_FRAME_ID = 'nekobooru-reverse-page-frame'
-const POPUP_WIDTH = 500
-const POPUP_HEIGHT = 680
-const X_MEDIA_CACHE_KEY = 'nekobooruXMediaCache'
-const SITE_IMPORT_JOB_PREFIX = 'nekobooruSiteImportJob:'
-const X_MEDIA_CACHE_MAX_AGE_MS = 60 * 60 * 1000
-const REVERSE_SEARCH_SERVICES = [
-  {
-    id: 'saucenao',
-    title: 'SauceNAO',
-    upload: 'saucenao',
-  },
-  {
-    id: 'iqdb',
-    title: 'IQDB',
-    upload: 'iqdb',
-  },
-  {
-    id: 'tineye',
-    title: 'TinEye',
-    upload: 'tineye',
-  },
-  {
-    id: 'google',
-    title: 'Google Lens',
-    upload: 'google',
-  },
-  {
-    id: 'trace',
-    title: 'trace.moe',
-    upload: 'trace',
-  },
-]
+// ---------------------------------------------------------------------------
+// Messages from the content scripts and the extension's pages
+// ---------------------------------------------------------------------------
 
-// Single-page-app players (X, etc.) that hijack the right-click and overlay the
-// <video>, so the click often lands on a non-media element. Only here do we add
-// the page-context "Download to NekoBooru" fallback; ordinary video sites
-// (Reddit, YouTube…) keep just the media-context item.
-const PLAYER_OVERLAY_PATTERNS = [
-  '*://x.com/*', '*://*.x.com/*',
-  '*://twitter.com/*', '*://*.twitter.com/*',
-  '*://*.instagram.com/*',
-  '*://*.tiktok.com/*',
-  '*://*.redgifs.com/*',
-]
-// Pages that get the page-context download entry: the overlay players above,
-// plus trace.moe, whose result player sits under its own overlay divs. There
-// the handler grabs the clip track-cursor.js found under the pointer.
-const DOWNLOAD_PAGE_PATTERNS = [
-  ...PLAYER_OVERLAY_PATTERNS,
-  '*://trace.moe/*',
-]
-const NEKOBOORU_PAGE_PATTERNS = [
-  'http://localhost/*',
-  'https://localhost/*',
-  'http://127.0.0.1/*',
-  'https://127.0.0.1/*',
-]
-const REVERSE_PAGE_PATTERNS = [
-  ...PLAYER_OVERLAY_PATTERNS,
-  ...NEKOBOORU_PAGE_PATTERNS,
-]
+// These only leave something behind; nobody waits for an answer.
+const NOTES = {
+  'nekobooru-cursor': (msg, sender) => NekoBooruCapture.rememberClick(msg, sender),
+  'nekobooru-x-media-cache': (msg) => NekoBooruCapture.cacheXMedia(msg.entries),
+}
 
-// Last known cursor position (screen coords) and whether it was over a <video>,
-// reported by track-cursor.js on right-click. The position opens the popup near
-// the pointer; the video flag lets the download route a poster/overlay click to
-// yt-dlp.
-let lastCursor = null
-let lastHasVideo = false
-let lastPostUrl = ''
-let lastMediaUrl = ''
-let lastMediaType = ''
-// The Instagram post author under the last right-click, read from the page.
-let lastInstagramUsername = ''
-let menuCreateInProgress = false
-let menuCreatePending = false
-const xMediaCache = new Map()
-
-// The rest of the worker, split by functionality: plain scripts sharing this
-// global scope. Imported here, after the constants and state above, because
-// capture/x-media-cache.js reads them at load time (loadXMediaCache).
-importScripts('/capture/x-media-cache.js', '/site-import/worker.js', '/reverse-search/reverse-upload-store.js', '/reverse-search/worker.js')
+// These are answered with what the function returns, or with its error.
+const REQUESTS = {
+  'nekobooru-open-upload': openUpload,
+  'nekobooru-open-site-import': (msg, sender) => NekoBooruSiteImport.openImport(msg.job, sender.tab),
+  'nekobooru-open-reverse-search': (msg, sender) => NekoBooruReverseSearch.openFromPage(msg, sender.tab),
+  'nekobooru-booru-tags': async (msg) => ({
+    ok: true, result: await NekoBooruBooruLookup.collectBooruTags(msg.pageUrl, msg.tabId),
+  }),
+  'nekobooru-trace-moe-series': async (msg) => ({
+    ok: true, ...(await NekoBooruReverseSearch.lookupTraceMoeSeries(msg.titles)),
+  }),
+  'nekobooru-get-x-media': async (msg) => ({ ok: true, media: await NekoBooruCapture.capturedXMedia(msg.tweetId) }),
+  'nekobooru-start-local-app': startLocalAppProcess,
+  'nekobooru-paste-media-to-tab': (msg) => NekoBooruPicker.pasteIntoTab(msg),
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg && msg.type === 'nekobooru-cursor') {
-    lastCursor = { x: msg.x, y: msg.y }
-    lastHasVideo = !!msg.hasVideo
-    lastPostUrl = (typeof msg.postUrl === 'string' && msg.postUrl) || sender.tab?.url || ''
-    lastMediaUrl = typeof msg.mediaUrl === 'string' ? msg.mediaUrl : ''
-    lastMediaType = typeof msg.mediaType === 'string' ? msg.mediaType : ''
-    lastInstagramUsername = typeof msg.instagramUsername === 'string' ? msg.instagramUsername : ''
-    const captured = capturedXMediaFromPage(lastPostUrl, lastMediaUrl, lastMediaType)
-    if (captured) cacheXMedia([captured])
+  if (Object.hasOwn(NOTES, msg?.type)) {
+    NOTES[msg.type](msg, sender)
     return
   }
+  if (!Object.hasOwn(REQUESTS, msg?.type)) return
+  REQUESTS[msg.type](msg, sender).then(
+    sendResponse,
+    (error) => sendResponse({ ok: false, error: String(error?.message || error) }),
+  )
+  return true
+})
 
-  if (msg && msg.type === 'nekobooru-open-upload') {
-    // Answer the sender too: the page can show the error where the reader is
-    // looking, even when the OS mutes the notification.
-    openUploadFromMessage(msg, sender).then(
-      () => sendResponse({ ok: true }),
-      (error) => {
-        notifyUploadOpenFailure(error)
-        sendResponse({ ok: false, error: String(error?.message || error) })
-      },
-    )
-    return true
+// Answer the sender as well as notifying: the page can show the error where the
+// reader is looking, even when the OS mutes the notification.
+async function openUpload(msg, sender) {
+  try {
+    await NekoBooruUpload.openFromMessage(msg, sender.tab)
+    return { ok: true }
+  } catch (error) {
+    NekoBooruUpload.notifyOpenFailure(error)
+    throw error
   }
+}
 
-  if (msg && msg.type === 'nekobooru-open-site-import') {
-    ;(async () => {
-      try {
-        const job = sanitizeSiteImportJob(msg.job, sender.tab?.url || '')
-        // One import window per post: a second click brings the running one
-        // forward instead of downloading the same original again.
-        const postKey = siteImportPostKey(job)
-        if (openingSiteImports.has(postKey) || await focusSiteImportWindow(postKey)) {
-          sendResponse({ ok: true, alreadyOpen: true })
-          return
-        }
-        openingSiteImports.add(postKey)
-        try {
-          const key = SITE_IMPORT_JOB_PREFIX + crypto.randomUUID()
-          await chrome.storage.local.set({ [key]: { ...job, createdAt: Date.now() } })
-          const win = await openPopup('site-import/site-import.html', new URLSearchParams({ job: key }), sender.tab)
-          await rememberSiteImportWindow(postKey, win?.id)
-        } finally {
-          openingSiteImports.delete(postKey)
-        }
-        sendResponse({ ok: true })
-      } catch (error) {
-        sendResponse({ ok: false, error: error?.message || String(error) })
-      }
-    })()
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-open-reverse-search') {
-    ;(async () => {
-      try {
-        if (!await isTrustedNekoBooruPage(sender.tab?.url || '')) {
-          throw new Error('Reverse search requests are only accepted from your NekoBooru instance.')
-        }
-        const pageUrl = new URL(sender.tab.url)
-        const src = new URL(msg.src || '', pageUrl)
-        if (src.origin !== pageUrl.origin) {
-          throw new Error('The post media must come from the same NekoBooru instance.')
-        }
-        // The page sends the image itself when it can: media URLs need the
-        // instance's login, and this worker's fetch does not carry its cookie.
-        const dataUrl = typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/') ? msg.dataUrl : ''
-        const info = {
-          srcUrl: src.href,
-          pageUrl: pageUrl.href,
-          mediaType: dataUrl ? 'image' : msg.mediaType || 'image',
-          frameId: 0,
-          dataUrl,
-          filename: msg.filename || '',
-        }
-        const services = msg.mode === 'all'
-          ? REVERSE_SEARCH_SERVICES
-          : REVERSE_SEARCH_SERVICES.filter((item) => item.id === msg.mode)
-        if (!services.length) throw new Error('Unknown reverse-search mode.')
-        services.forEach((service, index) => {
-          openReverseUpload(service, sender.tab, info, index === 0)
-        })
-        sendResponse({ ok: true, count: services.length })
-      } catch (error) {
-        sendResponse({ ok: false, error: error?.message || String(error) })
-      }
-    })()
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-booru-tags') {
-    ;(async () => {
-      try {
-        sendResponse({ ok: true, result: await collectBooruTags(msg.pageUrl, msg.tabId) })
-      } catch (e) {
-        sendResponse({ ok: false, error: String(e?.message || e) })
-      }
-    })()
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-trace-moe-series') {
-    ;(async () => {
-      try {
-        sendResponse({ ok: true, ...(await lookupTraceMoeSeries(msg.titles)) })
-      } catch (e) {
-        sendResponse({ ok: false, error: String(e?.message || e) })
-      }
-    })()
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-x-media-cache') {
-    cacheXMedia(msg.entries)
-    return
-  }
-
-  if (msg && msg.type === 'nekobooru-get-x-media') {
-    ;(async () => {
-      if (!xMediaCache.has(String(msg.tweetId || ''))) await loadXMediaCache()
-      sendResponse({
-        ok: true,
-        media: getXMedia(msg.tweetId),
-      })
-    })()
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-start-local-app') {
+function startLocalAppProcess() {
+  return new Promise((resolve) => {
     chrome.runtime.sendNativeMessage(
       'com.nekobooru.launcher',
       { command: 'start' },
       (response) => {
         const error = chrome.runtime.lastError
         if (error) {
-          sendResponse({
-            ok: false,
-            error: error.message || 'Native launcher is not installed.',
-          })
+          resolve({ ok: false, error: error.message || 'Native launcher is not installed.' })
           return
         }
-        sendResponse({
-          ok: !!response?.ok,
-          response,
-          error: response?.error || '',
-        })
-      },
-    )
-    return true
-  }
-
-  if (msg && msg.type === 'nekobooru-paste-media-to-tab') {
-    ;(async () => {
-      try {
-        const tabId = Number(msg.tabId)
-        if (!tabId || !msg.url) throw new Error('Missing target tab or media URL.')
-        // The URL is the instance's own media route, which requires the
-        // logged-in user like the rest of the API - a plain fetch() here 401s.
-        const response = await NekoAuth.authFetch(msg.url)
-        if (!response.ok) throw new Error(`Could not fetch media (HTTP ${response.status}).`)
-        const blob = await response.blob()
-        const filename = msg.filename || NekoBooruMediaFiles.filenameFromUrl(msg.url, response.headers.get('content-type') || '')
-        const mime = msg.mime || blob.type || response.headers.get('content-type') || mediaMimeFromFilename(filename)
-        const dataUrl = await NekoBooruMediaFiles.blobToDataUrl(blob)
-        const result = await sendPasteMediaMessage(tabId, Number.isInteger(msg.frameId) ? msg.frameId : 0, {
-          type: 'nekobooru-paste-media-file',
-          filename,
-          mime,
-          dataUrl,
-          size: blob.size,
-        })
-        sendResponse(result)
-      } catch (e) {
-        sendResponse({ ok: false, error: e.message || String(e) })
-      }
-    })()
-    return true
-  }
-})
-
-async function sendPasteMediaMessage(tabId, frameId, payload) {
-  const first = await sendMessageToFrame(tabId, frameId, payload)
-  if (first.ok || !isMissingContentScriptError(first.error)) return first
-
-  const injected = await injectPasteContentScript(tabId, frameId)
-  if (!injected.ok) return injected
-
-  const retry = await sendMessageToFrame(tabId, frameId, payload)
-  if (retry.ok) return retry
-  return {
-    ok: false,
-    error: retry.error || 'Paste helper injected, but the page did not answer.',
-  }
-}
-
-function sendMessageToFrame(tabId, frameId, payload) {
-  return new Promise((resolve) => {
-    chrome.tabs.sendMessage(tabId, payload, { frameId }, (result) => {
-      const error = chrome.runtime.lastError
-      if (error) {
-        resolve({ ok: false, error: error.message || 'Could not reach page paste helper.' })
-        return
-      }
-      resolve(result || { ok: false, error: 'No paste response from page.' })
-    })
-  })
-}
-
-function injectPasteContentScript(tabId, frameId) {
-  return new Promise((resolve) => {
-    if (!chrome.scripting?.executeScript) {
-      resolve({ ok: false, error: 'Paste helper is not available until the target tab is reloaded.' })
-      return
-    }
-    chrome.scripting.executeScript(
-      {
-        target: { tabId, frameIds: [frameId] },
-        files: ['shared/media-urls.js', 'capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
-      },
-      () => {
-        const error = chrome.runtime.lastError
-        if (error) {
-          resolve({ ok: false, error: error.message || 'Could not inject paste helper into the target tab.' })
-          return
-        }
-        resolve({ ok: true })
+        resolve({ ok: !!response?.ok, response, error: response?.error || '' })
       },
     )
   })
 }
 
-function isMissingContentScriptError(message = '') {
-  const lower = String(message).toLowerCase()
-  return lower.includes('receiving end does not exist') || lower.includes('could not establish connection')
-}
+// ---------------------------------------------------------------------------
+// The right-click menu
+// ---------------------------------------------------------------------------
 
-function mediaMimeFromFilename(filename = '') {
-  const lower = filename.toLowerCase()
-  if (lower.endsWith('.mp4')) return 'video/mp4'
-  if (lower.endsWith('.webm')) return 'video/webm'
-  if (lower.endsWith('.gif')) return 'image/gif'
-  if (lower.endsWith('.png')) return 'image/png'
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
-  return 'application/octet-stream'
-}
+let menuCreateInProgress = false
+let menuCreatePending = false
 
 function createMenu() {
   if (menuCreateInProgress) {
@@ -355,301 +109,31 @@ function createMenu() {
   }
   menuCreateInProgress = true
   chrome.storage.sync.get('instanceUrl', (stored) => {
-    const reversePagePatterns = [
-      ...REVERSE_PAGE_PATTERNS,
-      ...documentPatternsForInstanceUrl(stored?.instanceUrl),
-    ]
     // Remove first so re-installing / updating doesn't throw "duplicate id".
     chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: MENU_ID,
-      title: 'Download to NekoBooru',
-      contexts: ['image', 'video'],
-    })
-    // Same label, page context, overlay players only: gives a "Download to
-    // NekoBooru" entry when the right-click misses the media (X's overlay during
-    // playback). The handler sends the page URL through yt-dlp.
-    chrome.contextMenus.create({
-      id: DOWNLOAD_PAGE_ID,
-      title: 'Download to NekoBooru',
-      contexts: ['page'],
-      documentUrlPatterns: DOWNLOAD_PAGE_PATTERNS,
-    })
-    chrome.contextMenus.create({
-      id: REVERSE_MENU_ID,
-      title: 'NekoBooru reverse image search',
-      contexts: ['image', 'video'],
-    })
-    chrome.contextMenus.create({
-      id: REVERSE_OPEN_ALL_ID,
-      parentId: REVERSE_MENU_ID,
-      title: 'Open all',
-      contexts: ['image', 'video'],
-    })
-    for (const service of REVERSE_SEARCH_SERVICES) {
-      chrome.contextMenus.create({
-        id: reverseMenuItemId(service.id),
-        parentId: REVERSE_MENU_ID,
-        title: service.title,
-        contexts: ['image', 'video'],
-      })
-    }
-    chrome.contextMenus.create({
-      id: REVERSE_FRAME_ID,
-      parentId: REVERSE_MENU_ID,
-      title: 'Download current frame PNG',
-      contexts: ['image', 'video'],
-    })
-    chrome.contextMenus.create({
-      id: REVERSE_PAGE_MENU_ID,
-      title: 'NekoBooru reverse image search',
-      contexts: ['page'],
-      documentUrlPatterns: reversePagePatterns,
-    })
-    chrome.contextMenus.create({
-      id: REVERSE_PAGE_OPEN_ALL_ID,
-      parentId: REVERSE_PAGE_MENU_ID,
-      title: 'Open all from page URL',
-      contexts: ['page'],
-      documentUrlPatterns: reversePagePatterns,
-    })
-    for (const service of REVERSE_SEARCH_SERVICES) {
-      chrome.contextMenus.create({
-        id: reversePageMenuItemId(service.id),
-        parentId: REVERSE_PAGE_MENU_ID,
-        title: service.title,
-        contexts: ['page'],
-        documentUrlPatterns: reversePagePatterns,
-      })
-    }
-    chrome.contextMenus.create({
-      id: REVERSE_PAGE_FRAME_ID,
-      parentId: REVERSE_PAGE_MENU_ID,
-      title: 'Download current frame PNG',
-      contexts: ['page'],
-      documentUrlPatterns: reversePagePatterns,
-    })
-    // Only show while composing in an editable field. The picker copies media
-    // to the clipboard for the user to paste into that same text area/editor.
-    chrome.contextMenus.create({
-      id: INSERT_MENU_ID,
-      title: 'Insert media from NekoBooru…',
-      contexts: ['editable'],
-    })
-    menuCreateInProgress = false
-    if (menuCreatePending) {
-      menuCreatePending = false
-      createMenu()
-    }
+      NekoBooruUpload.addMenuItems()
+      NekoBooruReverseSearch.addMenuItems(stored?.instanceUrl)
+      NekoBooruPicker.addMenuItems()
+      menuCreateInProgress = false
+      if (menuCreatePending) {
+        menuCreatePending = false
+        createMenu()
+      }
     })
   })
-}
-
-function documentPatternsForInstanceUrl(raw) {
-  if (!raw) return []
-  try {
-    const url = new URL(raw)
-    const protocol = url.protocol === 'https:' ? 'https' : 'http'
-    if (!url.hostname) return []
-    return [`${protocol}://${url.hostname}/*`]
-  } catch {
-    return []
-  }
-}
-
-async function isTrustedNekoBooruPage(raw) {
-  try {
-    const page = new URL(raw)
-    if (['localhost', '127.0.0.1'].includes(page.hostname)) return true
-    const stored = await chrome.storage.sync.get('instanceUrl')
-    if (!stored?.instanceUrl) return false
-    return page.origin === new URL(stored.instanceUrl).origin
-  } catch {
-    return false
-  }
 }
 
 chrome.runtime.onInstalled.addListener(createMenu)
 chrome.runtime.onStartup.addListener(createMenu)
 createMenu()
 
+// Each feature answers to its own menu items and ignores the rest.
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  NekoBooruReverseSearch.openFromClick(info, tab)
   // A failure here otherwise looks exactly like a menu item that does nothing.
-  handleContextMenuClick(info, tab).catch(notifyUploadOpenFailure)
+  NekoBooruPicker.openFromClick(info, tab).catch(NekoBooruUpload.notifyOpenFailure)
+  NekoBooruUpload.openFromClick(info, tab).catch(NekoBooruUpload.notifyOpenFailure)
 })
-
-function notifyUploadOpenFailure(error) {
-  console.error('NekoBooru upload failed to open', error)
-  NekoBooruNotify.notify('NekoBooru upload failed to open', String(error?.message || error).slice(0, 300))
-}
-
-async function handleContextMenuClick(info, tab) {
-  if (handleReverseSearchClick(info, tab)) return
-
-  if (info.menuItemId === INSERT_MENU_ID) {
-    const params = new URLSearchParams()
-    if (tab?.id != null) params.set('targetTabId', String(tab.id))
-    if (info.frameId != null) params.set('targetFrameId', String(info.frameId))
-    openPopup('picker/picker.html', params, tab)
-    return
-  }
-
-  if (info.menuItemId !== MENU_ID && info.menuItemId !== DOWNLOAD_PAGE_ID) return
-
-  const pageUrl = info.pageUrl || (tab && tab.url) || ''
-  const onVideoSite = NekoBooruMediaUrls.isVideoPlatformUrl(pageUrl)
-
-  // Route to the server's yt-dlp (via the page URL) when the direct media can't
-  // be grabbed: the page-context entry (no media under the click, e.g. X
-  // mid-playback), or media on a video site that is — or sits over — a <video>
-  // (the player, or a poster frame). Otherwise grab the element's src directly
-  // (ordinary images/videos, e.g. a Reddit image).
-  const overVideo = lastHasVideo || info.mediaType === 'video'
-  const useYtdlp = onVideoSite && (info.menuItemId === DOWNLOAD_PAGE_ID || overVideo)
-
-  const linkedPageUrl = info.linkUrl && NekoBooruMediaUrls.isVideoPlatformUrl(info.linkUrl) ? info.linkUrl : ''
-  // X's 2026 layout lays its media link beside the photo, not around it, so
-  // Chrome reports no linkUrl; the post track-cursor.js found under the
-  // pointer stands in for it.
-  const pointedXPost = NekoBooruMediaUrls.isXUrl(pageUrl) && NekoBooruMediaUrls.tweetIdFromUrl(lastPostUrl) ? lastPostUrl : ''
-  const sourcePageUrl = NekoBooruMediaUrls.withXMediaIndexPath(linkedPageUrl || pointedXPost || pageUrl, pageUrl)
-
-  // X numbers animated GIFs /photo/<n> just like stills, so "the second photo"
-  // is routinely a GIF served as an mp4. yt-dlp does honour that index, but
-  // only if it survives the trip, and the tweet URL resolved off the page is
-  // always the bare /status/<id>. Settling the attachment here keeps it exact
-  // and skips the round trip.
-  const xAttachment = onVideoSite
-    ? xAttachmentFromClick(info, overVideo) || await capturedXAttachment(sourcePageUrl)
-    : null
-
-  if (useYtdlp && !xAttachment) {
-    const contextualPost = lastPostUrl && NekoBooruMediaUrls.isVideoPlatformUrl(lastPostUrl) ? lastPostUrl : ''
-    const resolvedPost = NekoBooruMediaUrls.isXUrl(pageUrl)
-      ? await resolveXStatusUrlFromTab(tab?.id, info.srcUrl || lastMediaUrl)
-      : ''
-    // Each of these can be the tweet's bare status URL; re-attach the
-    // attachment the address bar is showing so the popup keeps the index.
-    const target = NekoBooruMediaUrls.withXMediaIndexPath(linkedPageUrl || resolvedPost || contextualPost || pageUrl, pageUrl)
-    if (!target) return
-    const params = new URLSearchParams({
-      src: target,
-      page: target,
-      type: 'video',
-      fetch: 'link', // the src is a page for the server to fetch, not media to preview
-    })
-    const xTweetId = NekoBooruMediaUrls.tweetIdFromUrl(target)
-    if (xTweetId) params.set('xTweetId', xTweetId)
-    const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(target)
-    if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-    const instagramUsername = NekoBooruInstagram.instagramUsernameFromUrl(target) || lastInstagramUsername
-    if (instagramUsername) params.set('instagramUsername', instagramUsername)
-    const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(target)
-    if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
-    if (tab?.id != null) params.set('sourceTabId', String(tab.id))
-    openPopup('upload/upload.html', params, tab)
-    return
-  }
-
-  // A page-context click that missed the media (trace.moe's overlaid player):
-  // take what track-cursor.js found under the pointer, when it is a real URL.
-  const underPointer = !info.srcUrl && info.menuItemId === DOWNLOAD_PAGE_ID && /^https?:/i.test(lastMediaUrl)
-    ? { url: lastMediaUrl, type: lastMediaType || 'image' }
-    : null
-  const srcUrl = await resolvePbsOriginalUrl(xAttachment?.url || info.srcUrl || underPointer?.url)
-  if (!srcUrl) return
-  const params = new URLSearchParams({
-    src: srcUrl,
-    page: sourcePageUrl,
-    type: xAttachment?.type || info.mediaType || underPointer?.type || 'image',
-    fetch: 'direct', // grab this src as-is; don't second-guess via yt-dlp
-  })
-  const xTweetId = NekoBooruMediaUrls.tweetIdFromUrl(sourcePageUrl)
-  if (xTweetId) params.set('xTweetId', xTweetId)
-  const xTweetUsername = NekoBooruMediaUrls.tweetUsernameFromUrl(sourcePageUrl)
-  if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-  const instagramUsername = NekoBooruInstagram.instagramUsernameFromUrl(sourcePageUrl) || lastInstagramUsername
-  if (instagramUsername) params.set('instagramUsername', instagramUsername)
-  const xMediaIndex = NekoBooruMediaUrls.xMediaIndexFromUrl(sourcePageUrl)
-  if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
-  if (tab?.id != null) params.set('sourceTabId', String(tab.id))
-  openPopup('upload/upload.html', params, tab)
-}
-
-async function openUploadFromMessage(msg, sender) {
-  const raw = msg.src || msg.page || ''
-  // A post button's photo is the URL the page showed; fetch the original.
-  const target = msg.fetch === 'direct' ? await resolvePbsOriginalUrl(raw) : raw
-  if (!target) return
-  const params = new URLSearchParams({
-    src: target,
-    page: msg.page || target,
-    type: msg.mediaType || 'video',
-    fetch: msg.fetch || 'link',
-  })
-  const xTweetId = msg.xTweetId || NekoBooruMediaUrls.tweetIdFromUrl(msg.page || target)
-  if (xTweetId) params.set('xTweetId', xTweetId)
-  const xTweetUsername = msg.xTweetUsername || NekoBooruMediaUrls.tweetUsernameFromUrl(msg.page || target)
-  if (xTweetUsername) params.set('xTweetUsername', xTweetUsername)
-  const instagramUsername = msg.instagramUsername || NekoBooruInstagram.instagramUsernameFromUrl(msg.page || target)
-  if (instagramUsername) params.set('instagramUsername', instagramUsername)
-  const xMediaIndex = Number.isInteger(msg.xMediaIndex)
-    ? msg.xMediaIndex
-    : NekoBooruMediaUrls.xMediaIndexFromUrl(msg.page || target)
-  if (Number.isInteger(xMediaIndex)) params.set('xMediaIndex', String(xMediaIndex))
-  if (msg.traceMoe && typeof msg.traceMoe === 'object') params.set('traceMoe', JSON.stringify(msg.traceMoe))
-  openPopup('upload/upload.html', params, sender.tab)
-}
-
-async function openPopup(page, params, tab) {
-  const opts = {
-    url: chrome.runtime.getURL(page) + '?' + params.toString(),
-    type: 'popup',
-    width: POPUP_WIDTH,
-    height: POPUP_HEIGHT,
-  }
-
-  const pos = await popupPosition(tab)
-  if (pos) {
-    opts.left = pos.left
-    opts.top = pos.top
-  }
-
-  return chrome.windows.create(opts)
-}
-
-// Place the popup near the cursor, falling back to the centre of the browser
-// window. Clamps to the parent window so it never lands off-screen.
-async function popupPosition(tab) {
-  try {
-    const win = tab ? await chrome.windows.get(tab.windowId) : null
-
-    if (lastCursor) {
-      let left = Math.round(lastCursor.x - POPUP_WIDTH / 2)
-      let top = Math.round(lastCursor.y + 12)
-      if (win) {
-        const maxLeft = win.left + win.width - POPUP_WIDTH
-        const maxTop = win.top + win.height - POPUP_HEIGHT
-        left = Math.min(Math.max(left, win.left), Math.max(win.left, maxLeft))
-        top = Math.min(Math.max(top, win.top), Math.max(win.top, maxTop))
-      } else {
-        left = Math.max(0, left)
-        top = Math.max(0, top)
-      }
-      return { left, top }
-    }
-
-    if (win) {
-      return {
-        left: Math.round(win.left + (win.width - POPUP_WIDTH) / 2),
-        top: Math.round(win.top + (win.height - POPUP_HEIGHT) / 2),
-      }
-    }
-  } catch {
-    // Window query failed — let the browser pick a default position.
-  }
-  return null
-}
 
 // Clicking the toolbar icon opens the options page (set the instance URL).
 chrome.action.onClicked.addListener(() => {
