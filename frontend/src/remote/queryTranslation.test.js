@@ -85,7 +85,7 @@ describe('translateQuery: terms', () => {
     const md5 = '1afe4a4b32b9460b7ec9fe9b77390513'
     const cases = [
       // [query, site, terms, ignored]
-      ['cat OR width:>=1000 solo', 'danbooru', ['solo', '~cat'], ['~width:>=1000']],
+      ['cat OR width:>=1000 solo', 'danbooru', ['solo'], ['~cat', '~width:>=1000']],
       ['cat OR width:>=1000 solo', 'e621', ['solo', '~cat', '~width:>=1000'], []],
       ['cat OR width:>=1000 solo', 'gelbooru', ['solo'], ['cat', 'width:>=1000']],
       ['cat OR width:>=1000 solo', 'sankaku', ['solo'], ['cat', 'width:>=1000']],
@@ -225,6 +225,16 @@ describe('translateQuery: Danbooru two-term budget', () => {
     expect(run('width:>100 ~fox -dog').terms).toEqual(['-dog', '~fox'])
     expect(run('width:>100 ~fox', { safety: noUnsafe }).terms).toEqual(['~fox', 'rating:g,s,q'])
     expect(run('width:>100 score:>5', { order: 'asc' })).toMatchObject({ terms: ['order:id', 'width:>100'], ignored: ['score:>5'] })
+  })
+
+  it('keeps or cuts an OR group whole', () => {
+    expect(run('cat OR dog')).toMatchObject({ terms: ['~cat', '~dog'], note: null })
+    expect(run('solo cat OR dog', { safety: noUnsafe })).toMatchObject({
+      terms: ['solo', 'rating:g,s,q'],
+      ignored: ['~cat', '~dog'],
+      note: 'Danbooru allows 2 search terms without an account; ignored: ~cat, ~dog',
+    })
+    expect(run('cat OR dog fox OR wolf')).toMatchObject({ terms: ['~cat', '~dog'], ignored: ['~fox', '~wolf'] })
   })
 
   it('lists unsupported terms before the cut ones', () => {

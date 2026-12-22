@@ -242,7 +242,8 @@ export function translateQuery(site, q, options = {}) {
   const ignored = []
   const plain = []
   const negations = []
-  const ors = []
+  const loose = [] // the query's own ~terms, one OR group to the site
+  const groups = [loose]
   const others = []
 
   const tokens = parseQuery(q)
@@ -255,12 +256,12 @@ export function translateQuery(site, q, options = {}) {
       const safeties = orGroupSafeties(site, members)
       const groupTerms = safeties ? [] : orGroupTerms(site, members)
       if (safeties) for (const safety of SAFETY_ORDER) if (!safeties.has(safety)) allowed.delete(safety)
-      if (groupTerms) ors.push(...groupTerms)
+      if (groupTerms) groups.push(groupTerms)
       else ignored.push(...members.map((member) => member.raw))
     } else if (token.kind === 'tag') plain.push(token.raw)
     else if (token.kind === 'neg') negations.push(token.raw)
     else if (token.kind === 'or') {
-      if (OR_META[site]) ors.push(`~${token.value}`)
+      if (OR_META[site]) loose.push(`~${token.value}`)
       else ignored.push(token.raw)
     } else if (token.key === 'safety' || token.key === 'rating') {
       const named = safetiesFor(site, token.value)
@@ -284,13 +285,23 @@ export function translateQuery(site, q, options = {}) {
   const rating = ratingTerms(site, allowed)
   const sorting = sortTerm(site, options.sort || 'date', options.order || 'desc')
   if (sorting.ignored) ignored.push(sorting.ignored)
-  // Fixed priority, which is also the term budgets' cut order.
-  let terms = [...new Set([...plain, ...negations, ...ors, ...rating, ...(sorting.term ? [sorting.term] : []), ...others])]
-  let note = null
+  // Fixed priority, which is also the term budgets' cut order. An OR group is
+  // one entry: some of its members alone would hide posts the others match.
+  const single = (list) => [...new Set(list)].map((term) => [term])
+  const entries = [
+    ...single([...plain, ...negations]),
+    ...groups.map((group) => [...new Set(group)]),
+    ...single([...rating, ...(sorting.term ? [sorting.term] : []), ...others]),
+  ]
   const budget = TERM_LIMITS[site]
-  if (budget && terms.length > budget.limit) {
-    const cut = terms.slice(budget.limit)
-    terms = terms.slice(0, budget.limit)
+  const terms = []
+  const cut = []
+  for (const entry of entries) {
+    const fits = !budget || terms.length + entry.length <= budget.limit
+    ;(fits ? terms : cut).push(...entry)
+  }
+  let note = null
+  if (cut.length) {
     ignored.push(...cut)
     note = `${budget.label} allows ${budget.limit} search terms without an account; ignored: ${cut.join(', ')}`
   }
