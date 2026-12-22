@@ -15,23 +15,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, calculate_sha256, get_db, settings
 from ..accounts import get_current_user, visible_owner_ids
-from ..models import UploadArtifact, User
+from ..models import UploadArtifact, UploadJob, User
 from ..services import upload_jobs as jobs
 from ..library import DuplicatePost, NewPost, create_post
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
 
-# Every endpoint here requires a logged-in user (no anonymous access), but
-# unlike posts/pools/notes/comments, jobs aren't filtered by owner_id in the
-# database - UploadJob.owner_id exists but isn't read here. A job_id is a
-# random uuid4 (128 bits), generated fresh per job and never enumerable, so
-# it already functions as an unguessable capability token - the same model
-# this codebase already uses for upload_tokens in media/pending_uploads.py. Jobs are also
-# ephemeral (auto-expired by cleanup_loop) and only become a real, owned
-# piece of content once /publish creates a Post, which - unlike this file -
-# does stamp the correct owner_id (see _publish below). Revisit this if jobs
-# ever need to be listable/resumable across devices for the same user.
+
+async def require_own_job(
+    job_id: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+) -> None:
+    owner_id = await db.scalar(select(UploadJob.owner_id).where(UploadJob.id == job_id))
+    if owner_id != current_user.id:
+        raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
+
+
+OWN_JOB = [Depends(require_own_job)]
 
 
 class SelectionRequest(BaseModel):
@@ -98,6 +98,7 @@ async def create_upload_job(
                 request.profile,
                 idempotency_key,
                 request.wholeVideo,
+                owner_id=current_user.id,
             )
         return await jobs.create_ingest_job(
             request.kind,
@@ -106,12 +107,13 @@ async def create_upload_job(
             request.size,
             request.mimeType,
             idempotency_key,
+            owner_id=current_user.id,
         )
     except jobs.JobError as exc:
         raise _http_error(exc)
 
 
-@router.put("/upload-jobs/{job_id}/content")
+@router.put("/upload-jobs/{job_id}/content", dependencies=OWN_JOB)
 async def put_upload_job_content(job_id: str, request: Request, current_user: User = Depends(get_current_user)):
     raw_length = request.headers.get("content-length")
     try:
@@ -124,7 +126,7 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
         raise _http_error(exc)
 
 
-@router.get("/upload-jobs/{job_id}")
+@router.get("/upload-jobs/{job_id}", dependencies=OWN_JOB)
 async def get_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     result = await jobs.snapshot(job_id)
     if result is None:
@@ -132,7 +134,7 @@ async def get_upload_job(job_id: str, current_user: User = Depends(get_current_u
     return result
 
 
-@router.get("/upload-jobs/{job_id}/events")
+@router.get("/upload-jobs/{job_id}/events", dependencies=OWN_JOB)
 async def upload_job_events(job_id: str, current_user: User = Depends(get_current_user)):
     if await jobs.snapshot(job_id) is None:
         raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
@@ -157,7 +159,7 @@ async def upload_job_events(job_id: str, current_user: User = Depends(get_curren
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.post("/upload-jobs/{job_id}/sample", status_code=202)
+@router.post("/upload-jobs/{job_id}/sample", dependencies=OWN_JOB, status_code=202)
 async def sample_upload_job(job_id: str, request: SampleRequest, current_user: User = Depends(get_current_user)):
     try:
         return await jobs.request_sample(job_id, request.startMs, request.endMs, request.revision)
@@ -165,7 +167,7 @@ async def sample_upload_job(job_id: str, request: SampleRequest, current_user: U
         raise _http_error(exc)
 
 
-@router.post("/upload-jobs/{job_id}/render", status_code=202)
+@router.post("/upload-jobs/{job_id}/render", dependencies=OWN_JOB, status_code=202)
 async def render_upload_job(job_id: str, request: RenderRequest, current_user: User = Depends(get_current_user)):
     try:
         return await jobs.request_render(job_id, request.revision, request.profile)
@@ -306,7 +308,7 @@ async def _mark_published_artifact(job_id: str, artifact_id: str, post_id: int) 
         return int(remaining or 0)
 
 
-@router.post("/upload-jobs/{job_id}/publish", status_code=202)
+@router.post("/upload-jobs/{job_id}/publish", dependencies=OWN_JOB, status_code=202)
 async def publish_upload_job(
     job_id: str,
     request: PublishRequest,
@@ -346,7 +348,7 @@ async def publish_upload_job(
     return result
 
 
-@router.post("/upload-jobs/{job_id}/cancel", status_code=202)
+@router.post("/upload-jobs/{job_id}/cancel", dependencies=OWN_JOB, status_code=202)
 async def cancel_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
         return await jobs.cancel(job_id)
@@ -354,7 +356,7 @@ async def cancel_upload_job(job_id: str, current_user: User = Depends(get_curren
         raise _http_error(exc)
 
 
-@router.post("/upload-jobs/{job_id}/retry", status_code=202)
+@router.post("/upload-jobs/{job_id}/retry", dependencies=OWN_JOB, status_code=202)
 async def retry_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
         return await jobs.retry(job_id)
@@ -362,7 +364,7 @@ async def retry_upload_job(job_id: str, current_user: User = Depends(get_current
         raise _http_error(exc)
 
 
-@router.delete("/upload-jobs/{job_id}", status_code=204)
+@router.delete("/upload-jobs/{job_id}", dependencies=OWN_JOB, status_code=204)
 async def remove_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
         await jobs.delete_job(job_id)
@@ -380,6 +382,7 @@ async def get_upload_artifact(
     artifact = await db.get(UploadArtifact, artifact_id)
     if not artifact:
         raise HTTPException(status_code=404, detail={"code": "artifact_not_found", "message": "Upload artifact not found."})
+    await require_own_job(artifact.job_id, current_user, db)
     try:
         path = jobs.artifact_path(artifact)
     except jobs.JobError as exc:

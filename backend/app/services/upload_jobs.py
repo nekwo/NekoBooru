@@ -409,7 +409,7 @@ def _probe_source(url: str, expected_provider: str) -> dict:
     }
 
 
-async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False) -> dict:
+async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False, *, owner_id: int) -> dict:
     provider = _provider_for_url(source_url)
     if profile not in RENDER_PROFILES:
         raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
@@ -418,12 +418,15 @@ async def create_remote_job(source_url: str, selection: dict | None, profile: st
         selection = {"startMs": 0}
     async with async_session() as session:
         if idempotency_key:
+            # Per account: the same key from someone else is a different job.
+            idempotency_key = f"{owner_id}:{idempotency_key}"
             existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
             job = existing.scalars().first()
             if job:
                 await session.refresh(job, ["artifacts"])
                 return job.to_dict()
         job = UploadJob(
+            owner_id=owner_id,
             kind="remote_clip",
             status="created",
             message="Created remote clip job",
@@ -451,6 +454,8 @@ async def create_ingest_job(
     size: int | None,
     mime_type: str | None,
     idempotency_key: str | None,
+    *,
+    owner_id: int,
 ) -> dict:
     if kind not in {"local", "direct_url", "fediverse"}:
         raise JobError("unsupported_job_kind", "Unsupported upload job kind.")
@@ -470,6 +475,8 @@ async def create_ingest_job(
 
     async with async_session() as session:
         if idempotency_key:
+            # Per account: the same key from someone else is a different job.
+            idempotency_key = f"{owner_id}:{idempotency_key}"
             existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
             job = existing.scalars().first()
             if job:
@@ -478,6 +485,7 @@ async def create_ingest_job(
         operation = "upload" if kind == "local" else "direct" if kind == "direct_url" else "fediverse"
         metadata = {"filename": clean_name, "size": size, "mimeType": mime_type} if kind == "local" else {}
         job = UploadJob(
+            owner_id=owner_id,
             kind=kind,
             status="created",
             operation=operation,

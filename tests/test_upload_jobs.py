@@ -415,6 +415,22 @@ class UploadJobApiTests(unittest.TestCase):
         artifact = ready["artifacts"][0]
         self.assertEqual(artifact["fileSize"], len(content))
 
+        # Another account gets neither the job, its file, nor the job behind its key.
+        self.client.post("/api/auth/users", json={"username": "other", "password": "other-password"})
+        token = self.client.post(
+            "/api/auth/token-login", json={"username": "other", "password": "other-password"}
+        ).json()["token"]
+        from fastapi.testclient import TestClient
+
+        other = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(other.get(f"/api/upload-jobs/{job['id']}").status_code, 404)
+        self.assertEqual(other.delete(f"/api/upload-jobs/{job['id']}").status_code, 404)
+        self.assertEqual(other.get(artifact["contentUrl"]).status_code, 404)
+        same_key = other.post(
+            "/api/upload-jobs", headers={"Idempotency-Key": "local-stream"}, json={"kind": "local", "filename": "sample.png"}
+        )
+        self.assertNotEqual(same_key.json()["id"], job["id"])
+
         partial = self.client.get(artifact["contentUrl"], headers={"Range": "bytes=0-7"})
         self.assertEqual(partial.status_code, 206, partial.text)
         self.assertEqual(partial.content, content[:8])
