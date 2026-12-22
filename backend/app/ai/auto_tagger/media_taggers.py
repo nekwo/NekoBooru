@@ -13,7 +13,6 @@ from .core import (
     AutoTagOptions,
     AutoTagResult,
     MODEL_REGISTRY,
-    normalize_tag,
     QWEN_GGUF_MAX_TOKENS,
     QWEN_MAX_NEW_TOKENS,
     QWEN_VIDEO_FPS,
@@ -172,6 +171,20 @@ class WhisperTagger:
         )
 
 
+def _semantic_result(name: str, output: str, context: dict | None, opts: AutoTagOptions, **evidence) -> AutoTagResult:
+    """What a Qwen answer says about the media: tags, safety, and the answer itself as evidence."""
+    parsed = _sanitize_qwen_semantic_payload(_parse_semantic_json(output), context)
+    tags = parsed["tags"] = parsed["tags"][:_semantic_tag_limit(opts)]
+    return AutoTagResult(
+        tags=tags,
+        safety=normalize_safety_label(parsed.get("safety")),
+        categories={tag: "general" for tag in tags},
+        evidence={**evidence, "raw": _compact_semantic_raw_output(output, parsed), "parsed": parsed},
+        model=name,
+        enabled=True,
+    )
+
+
 class QwenSemanticTagger:
     name = "qwen2.5-vl-7b-instruct"
 
@@ -244,34 +257,9 @@ class QwenSemanticTagger:
                 {"type": "text", "text": prompt},
             ],
         }]
-        text = self._processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         image_inputs, video_inputs = process_vision_info(messages)
-        inputs = self._processor(text=[text], images=image_inputs, videos=video_inputs, padding=True, return_tensors="pt")
-        inputs = inputs.to(self._model.device)
-        generated_ids = self._model.generate(
-            **inputs,
-            max_new_tokens=QWEN_MAX_NEW_TOKENS,
-            repetition_penalty=1.08,
-            no_repeat_ngram_size=6,
-        )
-        trimmed = [out[len(inp):] for inp, out in zip(inputs.input_ids, generated_ids)]
-        output = self._processor.batch_decode(trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False)[0]
-        parsed = _parse_semantic_json(output)
-        parsed = _sanitize_qwen_semantic_payload(parsed, context)
-        tags = [normalize_tag(tag) for tag in parsed.get("tags", []) if normalize_tag(tag)]
-        safety = normalize_safety_label(parsed.get("safety"))
-        max_tags = _semantic_tag_limit(opts)
-        tags = tags[:max_tags]
-        parsed["tags"] = tags
-        raw_evidence = _compact_semantic_raw_output(output, parsed)
-        return AutoTagResult(
-            tags=tags,
-            safety=safety,
-            categories={tag: "general" for tag in tags},
-            evidence={"kind": "qwen", "raw": raw_evidence, "parsed": parsed, **_analysis_image_evidence(path)},
-            model=self.name,
-            enabled=True,
-        )
+        output = self._answer(messages, image_inputs, video_inputs)
+        return _semantic_result(self.name, output, context, opts, kind="qwen", **_analysis_image_evidence(path))
 
     def analyze_video(self, path: Path, context: dict | None = None, opts: AutoTagOptions | None = None) -> AutoTagResult:
         opts = opts or load_options()
@@ -293,15 +281,23 @@ class QwenSemanticTagger:
                 {"type": "text", "text": prompt},
             ],
         }]
-        text = self._processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         image_inputs, video_inputs, video_kwargs = process_vision_info(messages, return_video_kwargs=True)
+        output = self._answer(messages, image_inputs, video_inputs, **(video_kwargs or {}))
+        return _semantic_result(
+            self.name, output, context, opts,
+            kind="qwen",
+            videoFrames={
+                "mode": "native_video_2fps",
+                "count": _video_input_frame_count(video_inputs),
+                "fps": QWEN_VIDEO_FPS,
+                "maxFrames": frame_cap,
+            },
+        )
+
+    def _answer(self, messages: list[dict], images, videos, **processor_options) -> str:
+        text = self._processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         inputs = self._processor(
-            text=[text],
-            images=image_inputs,
-            videos=video_inputs,
-            padding=True,
-            return_tensors="pt",
-            **(video_kwargs or {}),
+            text=[text], images=images, videos=videos, padding=True, return_tensors="pt", **processor_options
         )
         inputs = inputs.to(self._model.device)
         generated_ids = self._model.generate(
@@ -311,34 +307,7 @@ class QwenSemanticTagger:
             no_repeat_ngram_size=6,
         )
         trimmed = [out[len(inp):] for inp, out in zip(inputs.input_ids, generated_ids)]
-        output = self._processor.batch_decode(trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False)[0]
-        parsed = _parse_semantic_json(output)
-        parsed = _sanitize_qwen_semantic_payload(parsed, context)
-        tags = [normalize_tag(tag) for tag in parsed.get("tags", []) if normalize_tag(tag)]
-        safety = normalize_safety_label(parsed.get("safety"))
-        max_tags = _semantic_tag_limit(opts)
-        tags = tags[:max_tags]
-        parsed["tags"] = tags
-        raw_evidence = _compact_semantic_raw_output(output, parsed)
-        frame_count = _video_input_frame_count(video_inputs)
-        return AutoTagResult(
-            tags=tags,
-            safety=safety,
-            categories={tag: "general" for tag in tags},
-            evidence={
-                "kind": "qwen",
-                "raw": raw_evidence,
-                "parsed": parsed,
-                "videoFrames": {
-                    "mode": "native_video_2fps",
-                    "count": frame_count,
-                    "fps": QWEN_VIDEO_FPS,
-                    "maxFrames": frame_cap,
-                },
-            },
-            model=self.name,
-            enabled=True,
-        )
+        return self._processor.batch_decode(trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False)[0]
 
     def device_info(self) -> dict:
         info = {
@@ -455,22 +424,9 @@ class QwenGgufSemanticTagger:
             repeat_penalty=1.12,
             response_format={"type": "json_object"},
         )
-        text = _chat_completion_text(output)
-        parsed = _parse_semantic_json(text)
-        parsed = _sanitize_qwen_semantic_payload(parsed, context)
-        tags = [normalize_tag(tag) for tag in parsed.get("tags", []) if normalize_tag(tag)]
-        safety = normalize_safety_label(parsed.get("safety"))
-        max_tags = _semantic_tag_limit(opts)
-        tags = tags[:max_tags]
-        parsed["tags"] = tags
-        raw_evidence = _compact_semantic_raw_output(text, parsed)
-        return AutoTagResult(
-            tags=tags,
-            safety=safety,
-            categories={tag: "general" for tag in tags},
-            evidence={"kind": "qwen_gguf", "raw": raw_evidence, "parsed": parsed, "modelId": self.model_id, **_analysis_image_evidence(path)},
-            model=self.name,
-            enabled=True,
+        return _semantic_result(
+            self.name, _chat_completion_text(output), context, opts,
+            kind="qwen_gguf", modelId=self.model_id, **_analysis_image_evidence(path),
         )
 
     def device_info(self) -> dict:
