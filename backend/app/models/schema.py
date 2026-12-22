@@ -8,6 +8,10 @@ from ..core import Base, get_engine
 from .tag import TagCategory
 
 
+# Values of PRAGMA user_version: the one-off data repairs a database has had.
+USAGE_RECOUNTED = 1
+
+
 async def create_schema() -> None:
     """Create missing tables, then migrate the ones an older version left."""
     async with get_engine().begin() as conn:
@@ -369,6 +373,8 @@ def _migrate(conn):
         "CREATE INDEX IF NOT EXISTS ix_post_tags_tag_id ON post_tags(tag_id, post_id)"
     )
 
+    _recount_tag_usage(conn)
+
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_post_id ON post_ai_analysis(post_id)"
     )
@@ -389,6 +395,26 @@ def _migrate(conn):
         # Some SQLite builds omit FTS5. Search falls back to the regular
         # post_ai_analysis.search_text column, so startup should keep working.
         pass
+
+
+def _recount_tag_usage(conn) -> None:
+    """Once per database: set every tag's usage_count from post_tags.
+
+    Tag edits that arrived through sync used to add to the count without taking
+    the old tags off it. ``PRAGMA user_version`` (0 until something sets it) is
+    stored in the database file and commits together with the counts, so an
+    interrupted run is repeated and a restored older copy is counted again.
+    """
+    if conn.exec_driver_sql("PRAGMA user_version").scalar() >= USAGE_RECOUNTED:
+        return
+    # Only rows that are wrong are written. Needs ix_post_tags_tag_id.
+    conn.exec_driver_sql(
+        """
+        UPDATE tags SET usage_count = (SELECT COUNT(*) FROM post_tags WHERE tag_id = tags.id)
+        WHERE usage_count IS NOT (SELECT COUNT(*) FROM post_tags WHERE tag_id = tags.id)
+        """
+    )
+    conn.exec_driver_sql(f"PRAGMA user_version = {USAGE_RECOUNTED}")
 
 
 # Default tag-category palette every library starts with. Each user gets

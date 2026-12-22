@@ -160,6 +160,24 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         # Flat images all hash alike.
         self.assertIn(second["id"], [item["post"]["id"] for item in self.client.get(similar).json()["results"]])
 
+    def test_an_upgraded_database_gets_its_tag_counts_right(self):
+        self._upload_image_post(tags=["counted_twice"])
+
+        async def start_with_the_old_version_s_counts():
+            from sqlalchemy import text
+
+            from app.core import async_session
+            from app.models import create_schema
+
+            async with async_session() as session:
+                await session.execute(text("UPDATE tags SET usage_count = 7 WHERE name = 'counted_twice'"))
+                await session.execute(text("PRAGMA user_version = 0"))
+                await session.commit()
+            await create_schema()
+
+        asyncio.run(start_with_the_old_version_s_counts())
+        self.assertEqual(self.client.get("/api/tags/counted_twice").json()["usageCount"], 1)
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)
