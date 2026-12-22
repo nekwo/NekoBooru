@@ -96,7 +96,8 @@ echo Creating start-neko.bat launcher...
 echo @echo off
 echo REM ===== NekoBooru launch settings =====
 echo REM NEKO_HOST: 127.0.0.1 = this PC only ^(default^). 0.0.0.0 = all interfaces / LAN.
-echo REM WARNING: NekoBooru has NO authentication. Only use 0.0.0.0 on a trusted LAN.
+echo REM Every page and file needs an account, but 0.0.0.0 lets anyone on your network reach
+echo REM the sign-in page over unencrypted HTTP. Create the admin account first.
 echo set NEKO_HOST=127.0.0.1
 echo REM NEKO_PORT: TCP port to listen on. Default 8772.
 echo set NEKO_PORT=8772
