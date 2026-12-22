@@ -188,14 +188,22 @@ async def tag_media_async(path: Path, opts: AutoTagOptions):
     return await asyncio.to_thread(tag_media, path, opts)
 
 
+def _near_hash_distance(a: str | None, b: str) -> int | None:
+    # SQLite may ask about an unhashed post before it applies the other filters.
+    try:
+        return (int(a, 16) ^ int(b, 16)).bit_count()
+    except (TypeError, ValueError):
+        return None
+
+
 async def _inherit_tags_from_similar(
     db, phash: str, exclude_id: int | None, opts: AutoTagOptions, owner_id: int | None = None,
     size: tuple[int, int] | None = None,
 ) -> tuple[list[str], dict]:
     """Return (tags, evidence) from library posts with a near-identical perceptual hash.
 
-    Uses a linear scan of stored phashes (fine for a personal library). Only
-    posts that already have >= inheritSimilarMinTags human-curated tags
+    Uses a linear scan of stored phashes (fine for a personal library), inside
+    SQLite on the connection's own thread, so other requests go on. Only posts that already have >= inheritSimilarMinTags human-curated tags
     contribute, so fresh untagged entries can't pollute the inheritance pool.
 
     ``owner_id`` restricts the candidate pool to that user's own posts - tag
@@ -203,13 +211,20 @@ async def _inherit_tags_from_similar(
     private (or merely shared-with-you) posts.
     """
     try:
-        target_int = int(phash, 16)
+        int(phash, 16)
     except (TypeError, ValueError):
         return [], {}
 
+    max_dist = opts.inheritSimilarMaxDistance
+    min_tags = opts.inheritSimilarMinTags
+    connection = await (await db.connection()).get_raw_connection()
+    await connection.driver_connection.create_function(
+        "near_hash_distance", 2, _near_hash_distance, deterministic=True
+    )
+    distance = func.near_hash_distance(Post.phash, phash)
     conditions = [
-        Post.phash.is_not(None),
         Post.phash != "",
+        distance <= max_dist,
         Post.deleted_at.is_(None),
     ]
     if exclude_id is not None:
@@ -217,21 +232,12 @@ async def _inherit_tags_from_similar(
     if owner_id is not None:
         conditions.append(Post.owner_id == owner_id)
 
-    # Only id and hash for the scan: loading every post with its tags made
-    # each preview hydrate the whole library (~8k posts, ~340k tag rows) to
-    # find the handful within reach. Tags load for those near matches only.
-    hashes = (await db.execute(select(Post.id, Post.phash, Post.width, Post.height).where(*conditions))).all()
-
-    max_dist = opts.inheritSimilarMaxDistance
-    min_tags = opts.inheritSimilarMinTags
-    near: dict[int, int] = {}
-    for post_id, post_phash, width, height in hashes:
-        try:
-            dist = bin(target_int ^ int(post_phash, 16)).count("1")
-        except (TypeError, ValueError):
-            continue
-        if dist <= max_dist and _same_shape(size, (width, height)):
-            near[post_id] = dist
+    # Tags load for the near matches only: loading every post with its tags made
+    # each preview hydrate the whole library (~8k posts, ~340k tag rows).
+    scored = await db.execute(select(Post.id, distance, Post.width, Post.height).where(*conditions).order_by(Post.id))
+    near = {
+        post_id: dist for post_id, dist, width, height in scored.all() if _same_shape(size, (width, height))
+    }
 
     tags_by_post: dict[int, list[str]] = {post_id: [] for post_id in near}
     if near:
