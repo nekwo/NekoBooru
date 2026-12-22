@@ -15,7 +15,8 @@ one namespace. Every name the old module had is re-exported here, and:
 Parts, in import order (each imports only from the ones before it):
   core          Model ids, the model registry, and the option/result dataclasses every auto-tagger part shares.
   runtime       Torch, onnxruntime and llama.cpp runtime discovery, CUDA preparation and GPU fallbacks.
-  semantic      Semantic-prompt building, semantic output parsing, and tag merging/normalisation helpers.
+  tag_rules     What every result goes through: duplicates, excluded tags, safety, merging into a post.
+  semantic      What Qwen is asked and how its answer is read, plus tags read out of OCR and transcript text.
   options       Loading, saving and validating AutoTagOptions, plus the stored HuggingFace and worker tokens.
   remote_worker The client side of a remote worker: its status, tagging there, and a result as JSON.
   cache         HuggingFace cache lookup: where each model's files live and whether they are downloaded.
@@ -56,6 +57,7 @@ _source_image_cache: tuple[tuple, "Image.Image"] | None = None
 from . import (  # noqa: E402  (the parts read the state above at call time)
     core,
     runtime,
+    tag_rules,
     semantic,
     options,
     remote_worker,
@@ -70,8 +72,8 @@ from . import (  # noqa: E402  (the parts read the state above at call time)
 )
 
 _PARTS = (
-    core, runtime, semantic, options, remote_worker, cache, downloads, media_io, media_taggers, onnx_taggers,
-    haruka_tagger, models, dispatch,
+    core, runtime, tag_rules, semantic, options, remote_worker, cache, downloads, media_io, media_taggers,
+    onnx_taggers, haruka_tagger, models, dispatch,
 )
 
 for _part in _PARTS:

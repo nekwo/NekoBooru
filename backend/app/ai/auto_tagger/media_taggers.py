@@ -44,8 +44,8 @@ from .semantic import (
     _semantic_prompt_with_context,
     _semantic_tag_limit,
     _whisper_tags_from_text,
-    normalize_safety_label,
 )
+from .tag_rules import normalize_safety_label
 
 
 class OcrTagger:

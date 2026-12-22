@@ -36,7 +36,7 @@ from .media_io import (
 )
 from .options import huggingface_token
 from .runtime import _create_onnx_session
-from .semantic import _camie_safety
+from .tag_rules import _camie_safety
 
 
 class WdTagger:

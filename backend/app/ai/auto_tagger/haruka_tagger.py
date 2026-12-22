@@ -23,7 +23,7 @@ from .media_io import (
     _TagVocabulary,
 )
 from .runtime import _create_onnx_session
-from .semantic import _camie_safety
+from .tag_rules import _camie_safety
 
 # rating_g / rating_s / rating_q / rating_e in Haruka's vocabulary.
 HARUKA_RATING_NAMES = {"g": "general", "s": "sensitive", "q": "questionable", "e": "explicit"}

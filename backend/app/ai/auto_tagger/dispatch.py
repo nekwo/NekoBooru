@@ -39,8 +39,8 @@ from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
 from .options import load_options, semantic_model_id
 from .remote_worker import _tag_media_remote
 from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, ONNX_TAGGER_MODEL_IDS
-from .semantic import (
-    _add_visual_tag_hints,
+from .semantic import _add_visual_tag_hints
+from .tag_rules import (
     _append_media_type_tag,
     _apply_tag_filters,
     _dedupe_plain_strings,
