@@ -210,6 +210,7 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
   }
 
   const resultCountLabel = computed(() => {
+    if (libraryShown.value && browser.error.value) return 'Posts not loaded'
     if (libraryShown.value) return `${browser.total.value} posts found`
     const count = results.order.value.reduce((sum, site) => sum + (results.sections[site]?.posts.length || 0), 0)
     return `${count} booru posts loaded`

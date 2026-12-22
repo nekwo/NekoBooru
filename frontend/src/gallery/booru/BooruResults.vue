@@ -4,17 +4,19 @@
       <section v-if="booru.libraryShown" class="library-section" aria-label="NekoBooru results">
         <header class="library-section-header">
           <h2>NekoBooru</h2>
-          <span :class="{ 'loading-fade': library.loading }">· {{ library.total }} posts</span>
+          <span v-if="!library.error" :class="{ 'loading-fade': library.loading }">· {{ library.total }} posts</span>
         </header>
         <Pagination :model-value="library.page" :pages="library.pages" @update:model-value="$emit('page-change', $event)" />
         <PostGrid
           :posts="library.posts"
           :loading="library.loading"
+          :error="library.error"
           :select-mode="selectMode"
           :selected-ids="selectedLibraryIds"
           @toggle="$emit('library-toggle', $event)"
           @hold-select="$emit('library-hold', $event)"
           @hover-post="$emit('library-hover', $event)"
+          @retry="$emit('library-retry')"
         />
         <Pagination :model-value="library.page" :pages="library.pages" @update:model-value="$emit('page-change', $event)" />
       </section>
@@ -40,6 +42,11 @@
       <Pagination v-if="feedPage" v-bind="feedPager" @update:model-value="stepFeed" />
 
       <ul ref="strip" class="source-strip" aria-label="Sources">
+        <li v-if="booru.libraryShown && library.error" class="failed">
+          <strong>NekoBooru</strong>
+          <span class="error">· {{ library.error }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" @click="$emit('library-retry')">Try again</button>
+        </li>
         <li v-for="site in booru.order" :key="site" :class="{ failed: booru.sections[site].error }">
           <strong>{{ booru.sections[site].label }}</strong>
           <span>{{ countLabel(booru.sections[site]) }}</span>
@@ -81,7 +88,7 @@
         />
       </div>
       <p v-if="!feedPosts.length && !(libraryOnFeedPage && library.posts.length)" class="feed-empty">
-        {{ booru.anyLoading ? 'Searching the boorus...' : 'No posts found, nyaa~' }}
+        {{ booru.anyLoading ? 'Searching the boorus...' : library.error ? '' : 'No posts found, nyaa~' }}
       </p>
 
       <footer v-if="feedPage" class="feed-footer">
@@ -111,7 +118,7 @@ import { countLabel, errorLabel, ignoredLabel, pageLabel, waitingLabel } from '.
 const props = defineProps({
   // useHomeBooruSearch()'s reactive return.
   booru: { type: Object, required: true },
-  // { posts, loading, page, pages, total } of the library search.
+  // { posts, loading, error, page, pages, total } of the library search.
   library: { type: Object, required: true },
   selectMode: { type: Boolean, default: false },
   selectedKeys: { type: Set, default: () => new Set() },
@@ -126,6 +133,7 @@ const emit = defineEmits([
   'library-toggle',
   'library-hold',
   'library-hover',
+  'library-retry',
 ])
 
 const sectionList = computed(() => props.booru.order.map((site) => props.booru.sections[site]).filter(Boolean))

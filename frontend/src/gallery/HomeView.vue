@@ -67,7 +67,7 @@
     <BooruResults
       v-if="booru.remoteActive"
       :booru="booru"
-      :library="{ posts, loading, page, pages, total }"
+      :library="{ posts, loading, error, page, pages, total }"
       :select-mode="selectMode"
       :selected-keys="selectedKeySet"
       :selected-library-ids="selectedLibraryIds"
@@ -78,6 +78,7 @@
       @library-toggle="onLibraryToggle"
       @library-hold="onLibraryHold"
       @library-hover="onLibraryHover"
+      @library-retry="fetchPosts"
     />
     <template v-else>
       <Pagination
@@ -89,11 +90,13 @@
       <PostGrid
         :posts="posts"
         :loading="loading"
+        :error="error"
         :select-mode="selectMode"
         :selected-ids="selectedLibraryIds"
         @toggle="onLibraryToggle"
         @hold-select="onLibraryHold"
         @hover-post="onLibraryHover"
+        @retry="fetchPosts"
       />
 
       <Pagination
@@ -152,6 +155,7 @@ const {
   total,
   pages,
   loading,
+  error,
   fetchPosts,
   onSafetyChange,
   onPerPageChange,

@@ -39,8 +39,10 @@ const hoisted = vi.hoisted(() => {
   return { adapters: { danbooru }, remotePost }
 })
 
-vi.mock('../api', () => {
+vi.mock('../api', async () => {
+  const { postsApi } = await vi.importActual('../api/posts.js')
   const api = {
+    getPosts: postsApi.getPosts, // Answered by each test's fetch.
     getAutoTagSettings: vi.fn(async () => ({})),
     getAiModelDefaults: vi.fn(async () => ({ modelDefaults: {} })),
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
@@ -122,7 +124,7 @@ describe('HomeView kept alive across a post page', () => {
       const page = cursor?.page || 1
       return { posts: [1, 2, 3].map((n) => hoisted.remotePost('danbooru', page * 10 + n)), nextCursor: { page: page + 1 }, total: 60 }
     })
-    globalThis.fetch = vi.fn(async () => ({ json: async () => ({ results: [...POSTS], total: POSTS.length, pages: 1 }) }))
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ results: [...POSTS], total: POSTS.length, pages: 1 }) }))
     api.fetchFromUrl.mockReset()
     api.fetchFromUrl.mockImplementation(() => new Promise((resolve) => { release = resolve }))
     api.createPost.mockClear()

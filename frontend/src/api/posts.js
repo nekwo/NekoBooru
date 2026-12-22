@@ -3,9 +3,9 @@ import { request } from './request.js'
 // Posts, their AI analyses, pools, notes, comments and stats.
 export const postsApi = {
   // Posts
-  async getPosts(params = {}) {
+  async getPosts(params = {}, signal) {
     const query = new URLSearchParams(params).toString()
-    return request(`/posts${query ? `?${query}` : ''}`)
+    return request(`/posts${query ? `?${query}` : ''}`, { signal })
   },
 
   async getPost(id) {

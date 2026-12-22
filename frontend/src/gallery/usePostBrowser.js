@@ -1,5 +1,6 @@
 import { computed, ref, unref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api'
 import {
   DEFAULT_PER_PAGE,
   DEFAULT_SORT,
@@ -41,6 +42,13 @@ function queryChanged(next = {}, previous = {}) {
   return [...keys].some((key) => String(next[key] ?? '') !== String(previous[key] ?? ''))
 }
 
+function failureText(error) {
+  if (error?.kind === 'network') return 'NekoBooru\'s server is not answering.'
+  if (error?.status >= 500) return `The server could not finish the search (error ${error.status}).`
+  if (error?.kind === 'http') return `The server refused the search: ${error.message}`
+  return 'The server\'s answer could not be read.'
+}
+
 // `offerDefaultPerPage` (ref or boolean): whether the dropdown lists
 // "Default". Without it the dropdown reads exactly as it always has.
 export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
@@ -69,20 +77,41 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
   const total = ref(0)
   const pages = ref(0)
   const loading = ref(false)
+  const error = ref('') // Why there are no posts to show; '' when the search worked.
   const pendingScrollTop = ref(false)
 
   // The search in flight. A newer one aborts it, so a slow earlier search can
   // never land on top of newer results.
   let postsAbort = null
 
-  function currentUrl() {
-    return libraryPageUrl({
+  function currentSearch() {
+    return {
       query: queryWithSafety(postsStore.query, safetyFilter.value),
       page: page.value,
       limit: libraryLimit.value,
       sort: sortBy.value,
       order: sortOrder.value,
-    })
+    }
+  }
+
+  function askServer({ query, ...rest }, controller) {
+    return api.getPosts({ q: query, ...rest }, controller.signal)
+  }
+
+  function showResult(result) {
+    error.value = ''
+    postsStore.rememberGrid(result.results)
+    total.value = result.total
+    pages.value = result.pages
+  }
+
+  // What the previous search found is not what this one was about.
+  function showFailure(failure) {
+    error.value = failureText(failure)
+    posts.value = []
+    postsStore.rememberGrid([])
+    total.value = 0
+    pages.value = 0
   }
 
   async function fetchPosts() {
@@ -90,25 +119,23 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     const controller = new AbortController()
     postsAbort = controller
     loading.value = true
+    error.value = ''
     try {
-      const query = queryWithSafety(postsStore.query, safetyFilter.value)
+      const search = currentSearch()
 
       // Remember exactly what we're showing so the post view can step prev/next
       // through this same filtered, sorted set.
-      postsStore.setBrowseContext({ query, sort: sortBy.value, order: sortOrder.value })
+      postsStore.setBrowseContext(search)
 
-      const url = currentUrl()
-      const result = await takeEarlyAnswer(url)
-        || await fetch(url, { signal: controller.signal }).then(r => r.json())
+      const result = await takeEarlyAnswer(libraryPageUrl(search)) || await askServer(search, controller)
       if (controller !== postsAbort) return
 
       posts.value = result.results
-      postsStore.rememberGrid(result.results)
-      total.value = result.total
-      pages.value = result.pages
+      showResult(result)
     } catch (e) {
-      if (e?.name === 'AbortError') return
+      if (controller !== postsAbort) return
       console.error('Failed to fetch posts:', e)
+      showFailure(e)
     } finally {
       if (controller !== postsAbort) return
       loading.value = false
@@ -130,14 +157,10 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     const controller = new AbortController()
     postsAbort = controller
     try {
-      const response = await fetch(currentUrl(), { signal: controller.signal })
-      if (controller !== postsAbort || !response.ok) return
-      const result = await response.json()
+      const result = await askServer(currentSearch(), controller)
       if (controller !== postsAbort) return
-      postsStore.rememberGrid(result.results)
       replaceInPlace(result.results)
-      total.value = result.total
-      pages.value = result.pages
+      showResult(result)
     } catch {
       // The kept grid stays; BackendStatus tells when the server is gone.
     }
@@ -258,6 +281,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     total,
     pages,
     loading,
+    error,
     fetchPosts,
     refreshKeptPosts,
     applyInitialRoute,

@@ -38,8 +38,10 @@ const hoisted = vi.hoisted(() => {
   return { adapters: { danbooru } }
 })
 
-vi.mock('../api', () => {
+vi.mock('../api', async () => {
+  const { postsApi } = await vi.importActual('../api/posts.js')
   const api = {
+    getPosts: postsApi.getPosts, // Answered by each test's fetch.
     getAutoTagSettings: vi.fn(async () => ({})),
     getAiModelDefaults: vi.fn(async () => ({ modelDefaults: {} })),
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
@@ -127,6 +129,7 @@ describe('HomeView booru import', () => {
     localStorage.clear()
     nextId = 42
     globalThis.fetch = vi.fn(async () => ({
+      ok: true,
       json: async () => ({ results: POSTS, total: POSTS.length, pages: 1 }),
     }))
     api.lookupInLibrary.mockImplementation(async () => ({ found: {} }))

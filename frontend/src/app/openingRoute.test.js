@@ -4,8 +4,9 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../api', () => {
-  const api = { getAutoTagSettings: vi.fn(async () => ({})), getAiModelDefaults: vi.fn(async () => ({})), getAutoTagRegistry: vi.fn(async () => ({})) }
+vi.mock('../api', async () => {
+  const { postsApi } = await vi.importActual('../api/posts.js')
+  const api = { getPosts: postsApi.getPosts, getAutoTagSettings: vi.fn(async () => ({})), getAiModelDefaults: vi.fn(async () => ({})), getAutoTagRegistry: vi.fn(async () => ({})) }
   return { api, default: api }
 })
 

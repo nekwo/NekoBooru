@@ -21,7 +21,12 @@
         Show more
       </button>
     </div>
-    <div v-if="posts.length === 0 && !loading" class="empty-state">
+    <div v-if="error && !loading" class="error-state" role="alert">
+      <div class="neko-face">(=&#xD7;&#xFE4F;&#xD7;=)</div>
+      <div>{{ error }}</div>
+      <button class="btn btn-secondary" type="button" @click="$emit('retry')">Try again</button>
+    </div>
+    <div v-else-if="posts.length === 0 && !loading" class="empty-state">
       <div class="neko-face">(=^&#xB7;&#x2D8;&#xB7;^=)</div>
       <div>No posts found, nyaa~</div>
     </div>
@@ -47,6 +52,11 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // Why the posts could not be loaded, for the user to read.
+  error: {
+    type: String,
+    default: '',
+  },
   selectMode: {
     type: Boolean,
     default: false,
@@ -57,7 +67,7 @@ const props = defineProps({
   },
 })
 
-defineEmits(['toggle', 'hold-select', 'hover-post'])
+defineEmits(['toggle', 'hold-select', 'hover-post', 'retry'])
 
 // About the first screen of cards: their pictures are asked for first.
 const FIRST_ON_SCREEN = 12
@@ -131,6 +141,7 @@ function disconnectObserver() {
 }
 
 .empty-state,
+.error-state,
 .loading-state,
 .rendering-state {
   grid-column: 1 / -1;
@@ -185,6 +196,7 @@ function disconnectObserver() {
   }
 
   .empty-state,
+  .error-state,
   .loading-state {
     padding: 2rem;
   }
@@ -197,6 +209,7 @@ function disconnectObserver() {
   }
 
   .empty-state,
+  .error-state,
   .loading-state {
     padding: 1.5rem;
     font-size: 0.9rem;

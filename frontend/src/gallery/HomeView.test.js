@@ -5,8 +5,10 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../api', () => {
+vi.mock('../api', async () => {
+  const { postsApi } = await vi.importActual('../api/posts.js')
   const api = {
+    getPosts: postsApi.getPosts, // Answered by each test's fetch.
     getAutoTagSettings: vi.fn(async () => ({})),
     getAiModelDefaults: vi.fn(async () => ({ modelDefaults: {} })),
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
@@ -44,10 +46,66 @@ async function mountHome() {
   return wrapper
 }
 
+describe('HomeView library search', () => {
+  const answer = (results) => ({ ok: true, json: async () => ({ results, total: results.length, pages: 1 }) })
+  const failure = { ok: false, status: 500, json: async () => ({ detail: 'database is locked' }) }
+  let waiting
+
+  async function search(wrapper, order) {
+    await wrapper.findAll('.sort-controls select').at(-1).setValue(order)
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    waiting = []
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => { waiting.push(resolve) }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('says when a search failed instead of showing the earlier posts, and tries again', async () => {
+    const wrapper = await mountHome()
+    waiting[0](answer(POSTS))
+    await flushPromises()
+    expect(wrapper.findAll('.post-card')).toHaveLength(3)
+
+    await search(wrapper, 'asc')
+    waiting[1](failure)
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('The server could not finish the search (error 500).')
+    expect(wrapper.findAll('.post-card')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('posts found')
+
+    await wrapper.findAll('[role="alert"] button').find((b) => b.text() === 'Try again').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Fetching posts...')
+    expect(fetch.mock.calls[2][0]).toBe(fetch.mock.calls[1][0])
+    waiting[2](answer([]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('No posts found')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('keeps the newer search when the one before it fails late', async () => {
+    const wrapper = await mountHome()
+    await search(wrapper, 'asc')
+    waiting[1](answer(POSTS))
+    waiting[0](failure)
+    await flushPromises()
+    expect(wrapper.findAll('.post-card')).toHaveLength(3)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+})
+
 describe('HomeView batch panel', () => {
   beforeEach(() => {
     localStorage.clear()
     globalThis.fetch = vi.fn(async () => ({
+      ok: true,
       json: async () => ({ results: POSTS, total: POSTS.length, pages: 1 }),
     }))
   })
