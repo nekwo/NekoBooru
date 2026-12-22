@@ -4,6 +4,7 @@ import { autoTagsApi } from './autoTags.js'
 import { tagsApi } from './tags.js'
 import { settingsApi } from './settings.js'
 import { authApi } from './auth.js'
+import { adminApi } from './admin.js'
 import { booruSearchApi } from './booruSearch.js'
 
 // Every call to our own server, as one object over the per-area files. This is
@@ -15,6 +16,7 @@ export const api = {
   ...tagsApi,
   ...settingsApi,
   ...authApi,
+  ...adminApi,
   ...booruSearchApi,
 }
 

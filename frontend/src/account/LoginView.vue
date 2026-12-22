@@ -47,6 +47,7 @@
           {{ submitting ? 'Logging in…' : 'Log in' }}
         </button>
       </form>
+      <p v-if="authStore.hasTerms" class="links"><router-link to="/terms">Terms of use</router-link></p>
     </template>
   </SignInFrame>
 </template>

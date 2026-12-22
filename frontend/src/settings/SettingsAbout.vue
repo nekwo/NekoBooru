@@ -34,6 +34,11 @@
       <button type="button" class="btn btn-secondary btn-sm" @click="loadRuntimeStatus">Check again</button>
     </SettingItem>
 
+    <SettingItem id="terms-read" kind="group">
+      <p v-if="authStore.hasTerms === false" class="settings-note">This server has none.</p>
+      <router-link v-else to="/terms">Read the terms of use</router-link>
+    </SettingItem>
+
     <!-- An older server does not say. -->
     <SettingItem v-if="runtimeStatus.backgroundFailures" id="background-failures" kind="group">
       <p v-if="!runtimeStatus.backgroundFailures.length" class="settings-state is-ok">Nothing failed</p>
@@ -62,6 +67,7 @@
 <script setup>
 import { computed } from 'vue'
 import { SettingItem, SettingsSection } from './parts'
+import { useAuthStore } from '../account'
 
 const props = defineProps({
   // The object returned by useSettingsRuntime().
@@ -78,6 +84,7 @@ const props = defineProps({
 
 const { runtimeStatus, runtimeAiSummary, runtimeToolSummary, loadRuntimeStatus } = props.runtime
 const { currentSettings } = props.server
+const authStore = useAuthStore()
 
 // The server writes UTC, mostly without saying so.
 function localTime(at) {

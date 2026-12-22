@@ -7,6 +7,11 @@ export const authApi = {
     return request('/auth/status')
   },
 
+  // For anyone, signed in or not; `text` is null when there are none.
+  async getTerms() {
+    return request('/auth/terms')
+  },
+
   async bootstrapAdmin(username, password, setupCode) {
     return request('/auth/bootstrap-admin', {
       method: 'POST',

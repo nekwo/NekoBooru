@@ -11,6 +11,12 @@ const routes = [
     meta: { public: true },
   },
   {
+    path: '/terms',
+    name: 'terms',
+    component: () => import('../account/TermsView.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/admin/users',
     name: 'admin-users',
     component: () => import('../account/AdminUsersView.vue'),

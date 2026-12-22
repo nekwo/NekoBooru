@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -21,10 +21,12 @@ beforeEach(() => {
 })
 
 async function open() {
-  const wrapper = mount(LoginView, { global: { plugins: [createPinia()] } })
+  const wrapper = mount(LoginView, { global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } } })
   await flushPromises()
   return wrapper
 }
+
+const linksOf = (wrapper) => wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))
 
 async function send(wrapper, values) {
   for (const [name, value] of Object.entries(values)) await wrapper.get(`input[autocomplete="${name}"]`).setValue(value)
@@ -52,4 +54,10 @@ it('asks for the setup code only when the server wants one, and shows why it was
   await send(wrapper, { username: 'neko', 'new-password': 'long enough' })
   expect(JSON.parse(fetch.mock.lastCall[1].body)).toEqual({ username: 'neko', password: 'long enough', setupCode: 'WRONG' })
   expect(wrapper.get('[role="alert"]').text()).toBe('That is not the setup code.')
+})
+
+it('links the terms only when the server has some', async () => {
+  expect(linksOf(await open())).not.toContain('/terms')
+  answers['/api/auth/status'] = [200, { hasUsers: true, hasTerms: true }]
+  expect(linksOf(await open())).toContain('/terms')
 })

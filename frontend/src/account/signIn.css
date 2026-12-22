@@ -25,3 +25,11 @@ form {
   font-size: 0.9rem;
   margin: 0;
 }
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 1.25rem;
+  font-size: 0.9rem;
+}

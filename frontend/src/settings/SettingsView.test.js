@@ -78,6 +78,7 @@ describe('SettingsView', () => {
       'Where AI runs',
       'Models for each tagging style',
       'Updates and restart',
+      'Terms of use',
       'Storage folder',
       'Network address',
       'About this server',
@@ -266,6 +267,33 @@ describe('SettingsView', () => {
       expect(shownSettings(wrapper), word).toEqual(['managed-server'])
     }
     expect(setting(wrapper, 'managed-server').text()).toContain('updated and restarted by whoever runs it')
+  })
+
+  it('offers a text for the terms, and shows them only once it says who to ask', async () => {
+    api.getAuthStatus = vi.fn(async () => ({ hasUsers: true, hasTerms: true }))
+    api.getAdminTerms = vi.fn(async () => ({ enabled: false, text: '' }))
+    api.updateAdminTerms = vi.fn(async (terms) => terms)
+    const wrapper = await mountSettings()
+    await button(wrapper, 'Start from an example').trigger('click')
+    await setting(wrapper, 'terms-enabled').get('input').setValue(true)
+    const text = setting(wrapper, 'terms-text').get('textarea')
+    expect(text.element.value).toContain('may also be published on the internet')
+    expect(button(wrapper, 'Save terms').attributes('disabled')).toBeDefined()
+
+    await text.setValue(text.element.value.replace(/\[your name.*?\]/, 'Neko, neko@example.org'))
+    await button(wrapper, 'Save terms').trigger('click')
+    await flushPromises()
+    expect(api.updateAdminTerms.mock.lastCall[0]).toMatchObject({ enabled: true, text: expect.stringContaining('Ask Neko, neko@example.org.') })
+    expect(wrapper.text()).toContain('Saved. Everyone can read the terms now.')
+    expect(setting(wrapper, 'terms-read').text()).not.toContain('has none')
+  })
+
+  it('does not let terms it could not load be saved over', async () => {
+    api.getAdminTerms = vi.fn(async () => { throw new Error('offline') })
+    const wrapper = await mountSettings()
+    expect(wrapper.text()).toContain('Could not load the terms.')
+    expect(setting(wrapper, 'terms-text').get('textarea').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'Save terms').attributes('disabled')).toBeDefined()
   })
 
   it('saves the browser extension defaults', async () => {

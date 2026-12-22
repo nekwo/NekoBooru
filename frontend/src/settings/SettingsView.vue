@@ -51,6 +51,7 @@
         </template>
         <template v-else-if="group.id === 'server'">
           <SettingsUpdates :runtime="runtime" />
+          <SettingsTerms v-if="authStore.isAdmin" />
           <SettingsServer :server="server" />
           <SettingsAbout :runtime="runtime" :server="server" />
         </template>
@@ -97,6 +98,7 @@ import {
   useSettingsSearch,
 } from './parts'
 import SettingsServer from './SettingsServer.vue'
+import SettingsTerms from './SettingsTerms.vue'
 import SettingsUpdates from './SettingsUpdates.vue'
 import SettingsVideoDownloads from './SettingsVideoDownloads.vue'
 import { useSettingsAccount } from './useSettingsAccount.js'

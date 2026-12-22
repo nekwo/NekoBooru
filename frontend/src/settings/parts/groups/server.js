@@ -2,9 +2,9 @@
 export const server = {
   id: 'server',
   title: 'Server',
-  hint: 'Updates, storage, network',
-  memberHint: 'Version and folders',
-  managedHint: 'Network, version, folders',
+  hint: 'Updates, terms, storage, network',
+  memberHint: 'Version and terms',
+  managedHint: 'Terms, network, version, folders',
   sections: [
     {
       id: 'updates',
@@ -43,6 +43,29 @@ export const server = {
           title: 'Restart NekoBooru',
           description: 'Needed after changing the network address. Everyone is disconnected for a moment.',
           words: 'reboot reload stop start shut down',
+        },
+      ],
+    },
+    {
+      id: 'terms',
+      title: 'Terms of use',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      collapsed: true,
+      intro: 'Having an account means agreeing to them. Nobody is asked to confirm, and nothing is locked.',
+      settings: [
+        {
+          id: 'terms-enabled',
+          title: 'Show the terms',
+          description: 'Links them where people sign in or make an account, and under About this server.',
+          words: 'rules conditions legal agreement policy publish accounts join',
+        },
+        {
+          id: 'terms-text',
+          title: 'Text of the terms',
+          description: 'Shown as you write it, with its line breaks. Links and formatting are not made from it.',
+          words: 'rules conditions legal agreement policy allowed forbidden contact example write',
         },
       ],
     },
@@ -115,6 +138,12 @@ export const server = {
           title: 'Installed parts',
           description: 'Useful when something does not work or you ask for help.',
           words: 'version runtime diagnostics ffmpeg ffprobe native host brave chrome tools packaged',
+        },
+        {
+          id: 'terms-read',
+          title: 'Terms',
+          description: 'What this server’s admin asks of everyone who has an account.',
+          words: 'terms of use rules conditions legal agreement policy',
         },
         {
           id: 'background-failures',
