@@ -111,11 +111,7 @@ def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | Non
     if not check_ffmpeg_available():
         return {"changed": False, "reason": "ffmpeg is not available"}
     dest = _temp_output_for(source, extension)
-    vf = (
-        f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
-        f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
-    )
-    cmd = ["ffmpeg", "-y", *media_input(source), "-vf", vf, "-loop", "0", str(dest)]
+    cmd = ["ffmpeg", "-y", *media_input(source), "-vf", _fit_filter(max_dimension), "-loop", "0", str(dest)]
     try:
         if progress:
             progress(8, "Optimizing GIF")
@@ -167,129 +163,38 @@ def _optimize_video_to_temp(
     if not check_ffmpeg_available():
         return {"changed": False, "reason": "ffmpeg is not available"}
 
-    source_info = get_video_info(source)
-    duration = source_info.get("duration") or 0
-    source_codec = str(source_info.get("codec") or "").lower()
+    info = get_video_info(source)
     # FFmpeg turns a rotated picture upright before the filters.
-    source_width, source_height = (size or 0 for size in upright_size(source_info))
-    source_max_dimension = max(
-        source_width,
-        source_height,
-    )
-    source_video_bitrate = int(source_info.get("videoBitrateKbps") or 0)
-    output_extension = ".mp4" if social_compatible else extension
-    dest = _temp_output_for(source, output_extension)
-
+    width, height = (size or 0 for size in upright_size(info))
+    codec = str(info.get("codec") or "").lower()
     if social_compatible:
-        frame_rate = float(source_info.get("frameRate") or 0)
-        audio_codec = str(source_info.get("audioCodec") or "").lower()
-        audio_channels = int(source_info.get("audioChannels") or 0)
-        pixel_format = str(source_info.get("pixelFormat") or "").lower()
-        field_order = str(source_info.get("fieldOrder") or "").lower()
-        if source_width >= source_height:
-            max_width, max_height = 1920, 1200
-        else:
-            max_width, max_height = 1200, 1900
-        within_dimensions = (
-            source_width > 0
-            and source_height > 0
-            and source_width <= max_width
-            and source_height <= max_height
-        )
-        already_compatible = (
-            extension == ".mp4"
-            and source_codec == "h264"
-            and pixel_format == "yuv420p"
-            and within_dimensions
-            and (not frame_rate or frame_rate <= 40.01)
-            and field_order in {"", "unknown", "progressive"}
-            and (not audio_codec or (audio_codec == "aac" and (not audio_channels or audio_channels <= 2)))
-        )
-        if already_compatible:
-            dest.unlink(missing_ok=True)
+        if _is_social_compatible(info, extension, width, height):
             return {
                 "changed": False,
                 "reason": "video is already an X-compatible H.264/AAC MP4",
                 "extension": ".mp4",
                 "compatibility": "social",
             }
-
-        target_width = source_width
-        target_height = source_height
-        if source_width > 0 and source_height > 0:
-            scale_ratio = min(1.0, max_width / source_width, max_height / source_height)
-            target_width = max(2, int(source_width * scale_ratio) // 2 * 2)
-            target_height = max(2, int(source_height * scale_ratio) // 2 * 2)
-        filters = []
-        if target_width != source_width or target_height != source_height:
-            filters.append(f"scale={target_width}:{target_height}:flags=lanczos")
-        if frame_rate > 40.01:
-            filters.append("fps=40")
-
-        output_frame_rate = min(frame_rate, 40.0) if frame_rate > 0 else 30.0
-        gop_size = max(24, round(output_frame_rate * 3))
-        # Modern codecs are substantially more storage-efficient than H.264.
-        # CRF 18 can make a compatibility copy several times larger without a
-        # meaningful visual benefit, so use a codec-aware quality target.
-        social_crf = 23 if source_codec == "av1" else 22 if source_codec in {"vp9", "hevc", "h265"} else 20
-        job = VideoEncode(
-            source, dest,
-            cpu_codec=[
-                "-c:v", "libx264",
-                "-preset", "slow",
-                "-crf", str(social_crf),
-                "-maxrate", "25M",
-                "-bufsize", "50M",
-                "-keyint_min", str(max(12, gop_size // 2)),
-                "-x264-params", "open-gop=0:scenecut=40:aq-mode=3:aq-strength=1.0",
-            ],
-            # NVENC needs a slightly higher number for a similar size.
-            nvenc_rate=["-cq", str(social_crf + 3), "-b:v", "0", "-maxrate", "25M", "-bufsize", "50M"],
-            filters=filters,
-            downscale=source_width / target_width if target_width else 1.0,
-            maps=["-map", "0:v:0", "-map", "0:a:0?"],
-            shared=[
-                "-profile:v", "high",
-                "-level:v", "4.2",
-                "-pix_fmt", "yuv420p",
-                "-g", str(gop_size),
-                "-flags", "+cgop",
-                "-fps_mode", "cfr",
-            ],
-            output=["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart"],
-        )
-
-    will_resize = bool(max_dimension and source_max_dimension > max_dimension)
-    if (
-        not social_compatible
-        and not will_resize
-        and bitrate_kbps > 0
-        and source_video_bitrate > 0
-        and bitrate_kbps >= round(source_video_bitrate * 0.94)
-    ):
-        dest.unlink(missing_ok=True)
+        extension = ".mp4"
+    elif _is_within_budget(info, max(width, height), max_dimension, bitrate_kbps):
         return {
             "changed": False,
             "reason": (
-                f"source {source_codec.upper() or 'video'} is already efficiently encoded; "
+                f"source {codec.upper() or 'video'} is already efficiently encoded; "
                 "keeping the original avoids generational quality loss"
             ),
         }
 
-    if not social_compatible:
-        codec, audio = _optimizer_codec(source_codec, extension, bitrate_kbps)
-        job = VideoEncode(source, dest, cpu_codec=codec, bitrate_kbps=bitrate_kbps, output=audio)
-        if max_dimension:
-            job.filters = [
-                f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
-                f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
-            ]
-            job.downscale = max(1.0, source_max_dimension / max_dimension)
-    job.ten_bit = "10" in str(source_info.get("pixelFormat") or "")
-    job.rotated = bool(source_info.get("rotation"))
-
+    dest = _temp_output_for(source, extension)
     try:
-        result = run_encode(job, lambda cmd: _run_ffmpeg_with_progress(cmd, duration=float(duration or 0), timeout=900, progress=progress))
+        if social_compatible:
+            job = _social_encode(source, dest, info, width, height)
+        else:
+            job = _smaller_encode(source, dest, codec, max(width, height), max_dimension, bitrate_kbps)
+        job.ten_bit = "10" in str(info.get("pixelFormat") or "")
+        job.rotated = bool(info.get("rotation"))
+        duration = float(info.get("duration") or 0)
+        result = run_encode(job, lambda cmd: _run_ffmpeg_with_progress(cmd, duration=duration, timeout=900, progress=progress))
         if result != 0 or not dest.exists() or dest.stat().st_size <= 0:
             dest.unlink(missing_ok=True)
             return {"changed": False, "reason": "ffmpeg could not optimize video"}
@@ -299,23 +204,123 @@ def _optimize_video_to_temp(
                 "changed": False,
                 "reason": "quality-preserving encode would not reduce the file size",
             }
-        return {
-            "changed": True,
-            "path": dest,
-            "extension": output_extension,
-            **(
-                {
-                    "compatibility": "social",
-                    "sourceCodec": source_codec or None,
-                    "sourceBitrateKbps": source_video_bitrate or None,
-                    "qualityCrf": social_crf,
-                }
-                if social_compatible else {}
-            ),
-        }
+        answer = {"changed": True, "path": dest, "extension": extension}
+        if social_compatible:
+            answer |= {
+                "compatibility": "social",
+                "sourceCodec": codec or None,
+                "sourceBitrateKbps": int(info.get("videoBitrateKbps") or 0) or None,
+                "qualityCrf": _social_crf(codec),
+            }
+        return answer
     except Exception as exc:
         dest.unlink(missing_ok=True)
         return {"changed": False, "reason": str(exc)}
+
+
+def _is_within_budget(info: dict, longest_side: int, max_dimension: int | None, bitrate_kbps: int) -> bool:
+    """Whether the video already keeps to the bitrate asked for and needs no resize."""
+    source_bitrate = int(info.get("videoBitrateKbps") or 0)
+    if max_dimension and longest_side > max_dimension:
+        return False
+    return bitrate_kbps > 0 and source_bitrate > 0 and bitrate_kbps >= round(source_bitrate * 0.94)
+
+
+def _smaller_encode(
+    source: Path, dest: Path, codec: str, longest_side: int, max_dimension: int | None, bitrate_kbps: int
+) -> VideoEncode:
+    cpu_codec, audio = _optimizer_codec(codec, dest.suffix, bitrate_kbps)
+    job = VideoEncode(source, dest, cpu_codec=cpu_codec, bitrate_kbps=bitrate_kbps, output=audio)
+    if max_dimension:
+        job.filters = [_fit_filter(max_dimension)]
+        job.downscale = max(1.0, longest_side / max_dimension)
+    return job
+
+
+def _fit_filter(max_dimension: int) -> str:
+    return (
+        f"scale=w='if(gt(iw,ih),min({max_dimension},iw),-2)':"
+        f"h='if(gt(iw,ih),-2,min({max_dimension},ih))':flags=lanczos"
+    )
+
+
+# What X accepts as a video upload: H.264 and stereo AAC in an MP4, up to this size and rate.
+SOCIAL_LANDSCAPE = (1920, 1200)
+SOCIAL_PORTRAIT = (1200, 1900)
+SOCIAL_FRAME_RATE = 40
+
+
+def _social_limits(width: int, height: int) -> tuple[int, int]:
+    return SOCIAL_LANDSCAPE if width >= height else SOCIAL_PORTRAIT
+
+
+def _is_social_compatible(info: dict, extension: str, width: int, height: int) -> bool:
+    max_width, max_height = _social_limits(width, height)
+    frame_rate = float(info.get("frameRate") or 0)
+    audio_codec = str(info.get("audioCodec") or "").lower()
+    audio_channels = int(info.get("audioChannels") or 0)
+    return (
+        extension == ".mp4"
+        and str(info.get("codec") or "").lower() == "h264"
+        and str(info.get("pixelFormat") or "").lower() == "yuv420p"
+        and 0 < width <= max_width
+        and 0 < height <= max_height
+        and frame_rate <= SOCIAL_FRAME_RATE + 0.01
+        and str(info.get("fieldOrder") or "").lower() in {"", "unknown", "progressive"}
+        and (not audio_codec or (audio_codec == "aac" and audio_channels <= 2))
+    )
+
+
+def _social_crf(codec: str) -> int:
+    # Modern codecs are substantially more storage-efficient than H.264.
+    # CRF 18 can make a compatibility copy several times larger without a
+    # meaningful visual benefit, so use a codec-aware quality target.
+    return 23 if codec == "av1" else 22 if codec in {"vp9", "hevc", "h265"} else 20
+
+
+def _social_encode(source: Path, dest: Path, info: dict, width: int, height: int) -> VideoEncode:
+    target_width, target_height = width, height
+    if width > 0 and height > 0:
+        max_width, max_height = _social_limits(width, height)
+        scale_ratio = min(1.0, max_width / width, max_height / height)
+        target_width = max(2, int(width * scale_ratio) // 2 * 2)
+        target_height = max(2, int(height * scale_ratio) // 2 * 2)
+    frame_rate = float(info.get("frameRate") or 0)
+    filters = []
+    if (target_width, target_height) != (width, height):
+        filters.append(f"scale={target_width}:{target_height}:flags=lanczos")
+    if frame_rate > SOCIAL_FRAME_RATE + 0.01:
+        filters.append(f"fps={SOCIAL_FRAME_RATE}")
+
+    output_frame_rate = min(frame_rate, float(SOCIAL_FRAME_RATE)) if frame_rate > 0 else 30.0
+    gop_size = max(24, round(output_frame_rate * 3))
+    crf = _social_crf(str(info.get("codec") or "").lower())
+    return VideoEncode(
+        source, dest,
+        cpu_codec=[
+            "-c:v", "libx264",
+            "-preset", "slow",
+            "-crf", str(crf),
+            "-maxrate", "25M",
+            "-bufsize", "50M",
+            "-keyint_min", str(max(12, gop_size // 2)),
+            "-x264-params", "open-gop=0:scenecut=40:aq-mode=3:aq-strength=1.0",
+        ],
+        # NVENC needs a slightly higher number for a similar size.
+        nvenc_rate=["-cq", str(crf + 3), "-b:v", "0", "-maxrate", "25M", "-bufsize", "50M"],
+        filters=filters,
+        downscale=width / target_width if target_width else 1.0,
+        maps=["-map", "0:v:0", "-map", "0:a:0?"],
+        shared=[
+            "-profile:v", "high",
+            "-level:v", "4.2",
+            "-pix_fmt", "yuv420p",
+            "-g", str(gop_size),
+            "-flags", "+cgop",
+            "-fps_mode", "cfr",
+        ],
+        output=["-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart"],
+    )
 
 
 def _run_ffmpeg_with_progress(cmd: list[str], duration: float, timeout: int, progress=None) -> int:
