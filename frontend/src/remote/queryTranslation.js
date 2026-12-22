@@ -201,8 +201,10 @@ function orMember(site, token) {
   if (token.kind === 'or') return [token.value]
   if (token.key === 'safety' || token.key === 'rating') {
     const named = token.op ? null : safetiesFor(site, token.value)
-    return named && SAFETY_ORDER.filter((safety) => named.has(safety))
-      .flatMap((safety) => RATING_VALUES[site][safety].map((value) => `rating:${value}`))
+    if (!named) return null
+    const values = SAFETY_ORDER.filter((safety) => named.has(safety)).flatMap((safety) => RATING_VALUES[site][safety])
+    // Danbooru takes a list, which its term limit counts once.
+    return site === 'danbooru' ? [`rating:${values.join(',')}`] : values.map((value) => `rating:${value}`)
   }
   const hash = token.key === 'md5' || token.key === 'hash'
   if (NEKOBOORU_ONLY.has(token.key) || !OR_META[site].has(hash ? 'md5' : token.key)) return null

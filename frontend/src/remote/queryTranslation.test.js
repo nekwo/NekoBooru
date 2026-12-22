@@ -234,6 +234,8 @@ describe('translateQuery: Danbooru two-term budget', () => {
       ignored: ['~cat', '~dog'],
       note: 'Danbooru allows 2 search terms without an account; ignored: ~cat, ~dog',
     })
+    // Sketchy is two Danbooru ratings but one term, or the group would never fit.
+    expect(run('rating:sketchy OR cat')).toMatchObject({ terms: ['~rating:s,q', '~cat'], ignored: [] })
     expect(run('cat OR dog fox OR wolf')).toMatchObject({ terms: ['~cat', '~dog'], ignored: ['~fox', '~wolf'] })
   })
 
