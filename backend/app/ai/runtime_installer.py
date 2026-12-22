@@ -96,7 +96,7 @@ def _venv_bootstrap_python() -> list[str]:
     raise RuntimeError("Python was not found. Install Python 3.10+ or set NEKO_PYTHON before installing the AI runtime.")
 
 
-def _python_in_venv() -> Path:
+def ai_venv_python() -> Path:
     if platform.system().lower() == "windows":
         return runtime_paths.ai_venv_dir / "Scripts" / "python.exe"
     return runtime_paths.ai_venv_dir / "bin" / "python"
@@ -243,7 +243,7 @@ def _run_install(job_id: str, profile_id: str) -> None:
     try:
         _next_step(job_id, status="running", progress=5, message="Creating managed AI virtual environment")
         runtime_paths.ai_venv_dir.mkdir(parents=True, exist_ok=True)
-        py = _python_in_venv()
+        py = ai_venv_python()
         if not py.exists():
             _run(job_id, [*_venv_bootstrap_python(), "-m", "venv", str(runtime_paths.ai_venv_dir)], 15)
 
@@ -350,7 +350,7 @@ def _python_for_runtime_install() -> Path:
     if not runtime_paths.packaged:
         return Path(sys.executable)
     runtime_paths.ai_venv_dir.mkdir(parents=True, exist_ok=True)
-    py = _python_in_venv()
+    py = ai_venv_python()
     if not py.exists():
         subprocess.run([*_venv_bootstrap_python(), "-m", "venv", str(runtime_paths.ai_venv_dir)], check=True)
     return py
@@ -425,7 +425,7 @@ def _verify_runtime(py: Path) -> dict:
 
 def _verify_llama_cpp_available() -> bool:
     # In the packaged app sys.executable is NekoBooru itself, not a Python.
-    py = _python_in_venv() if runtime_paths.packaged else Path(sys.executable)
+    py = ai_venv_python() if runtime_paths.packaged else Path(sys.executable)
     if not py.exists():
         return False
     try:
@@ -469,7 +469,7 @@ def _write_receipt(profile_id: str, extra: dict) -> dict:
     receipt = {
         "profile": profile_id,
         "installedAt": time.time(),
-        "python": str(_python_in_venv()),
+        "python": str(ai_venv_python()),
         **extra,
     }
     runtime_paths.ai_venv_dir.mkdir(parents=True, exist_ok=True)

@@ -9,6 +9,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
+from ..ai import ai_venv_python, installed_receipt, load_options, model_statuses
 from ..core import APP_VERSION, settings
 from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
@@ -46,24 +47,6 @@ def _tool_version(command: str, args: list[str]) -> dict:
     return {"available": True, "path": path, "version": version}
 
 
-def _ai_python() -> Path:
-    if platform.system().lower() == "windows":
-        return runtime_paths.ai_venv_dir / "Scripts" / "python.exe"
-    return runtime_paths.ai_venv_dir / "bin" / "python"
-
-
-def _ai_receipt() -> dict | None:
-    receipt = runtime_paths.ai_venv_dir / "nekobooru-ai-runtime.json"
-    if not receipt.exists():
-        return None
-    try:
-        import json
-
-        return json.loads(receipt.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        return {"error": str(exc)}
-
-
 def _native_host_status() -> dict:
     system = platform.system().lower()
     name = "com.nekobooru.launcher.json"
@@ -98,8 +81,6 @@ def _native_host_status() -> dict:
 
 def _model_counts() -> dict:
     try:
-        from ..ai import model_statuses
-
         models = model_statuses()
         return {
             "modelsDownloaded": len([m for m in models if m.get("downloaded")]),
@@ -116,13 +97,11 @@ def _model_counts() -> dict:
 
 
 def runtime_status() -> dict:
-    ai_python = _ai_python()
-    ai_receipt = _ai_receipt()
+    ai_python = ai_venv_python()
+    ai_receipt = installed_receipt()
     model_counts = _model_counts()
     ai_mode = "local"
     try:
-        from ..ai import load_options
-
         opts = load_options()
         ai_mode = "remote" if opts.remoteEnabled else ("local" if opts.enabled else "disabled")
     except Exception:

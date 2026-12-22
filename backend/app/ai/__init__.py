@@ -17,14 +17,17 @@ from .auto_tagger import (
     promote_safety,
 )
 from .post_tagging import apply_post, preview_post, tag_media_async
+from .runtime_installer import ai_venv_python, installed_receipt
 from .similar_tags import merge_similar_post_tags
 from .vocabularies import vocabulary_names
 
 __all__ = [
     "MIRRORED_MODEL_FLAGS",
     "MODEL_FLAG_KEYS",
+    "ai_venv_python",
     "apply_post",
     "delete_post_analysis",
+    "installed_receipt",
     "list_post_analysis",
     "load_options",
     "merge_similar_post_tags",
