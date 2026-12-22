@@ -6,6 +6,12 @@ import vue from '@vitejs/plugin-vue'
 // into a dozen small files holds up its own data. Smaller ones are joined to
 // another file wherever that changes nothing else.
 const SMALLEST_FILE = 20000
+// What the two post pages share, partly with a few other screens: one file, not six.
+const POST_PARTS = new RegExp([
+  '/src/(media|ai)/',
+  '/src/tags/(TagInput|TagSearchMenu|TagSidebar)\\.vue',
+  '/src/post/(PostPageFrame\\.vue|PostInfoSection\\.vue|usePostFrameLayout\\.js|usePostPageFormat\\.js|sourceLinks\\.js)',
+].join('|'))
 
 // The screens a visit usually opens on, by the address that opens them.
 const OPENING_SCREENS = [
@@ -77,7 +83,14 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       assetsDir: 'assets',
-      rollupOptions: { output: { experimentalMinChunkSize: SMALLEST_FILE } },
+      rollupOptions: {
+        output: {
+          experimentalMinChunkSize: SMALLEST_FILE,
+          manualChunks: (id) => (POST_PARTS.test(id.replaceAll('\\', '/')) ? 'post-parts' : undefined),
+          // Without this, Vue itself would move into post-parts with the files that import it.
+          onlyExplicitManualChunks: true,
+        },
+      },
     },
     server: {
       // src/boorus/sites/importRules.js imports browser-extension/shared/booru-import-rules.js,
