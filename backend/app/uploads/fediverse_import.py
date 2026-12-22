@@ -8,24 +8,15 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
-import aiofiles
 import httpx
 
 from ..core import settings
 from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
 from .public_fetch import public_client
+from .remote_files import ImportFailed, file_name, parse_web_url, save_response
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
-
-
-class FediverseImportError(Exception):
-    """An import that cannot go on; status_code is the HTTP status a route answers with."""
-
-    def __init__(self, status_code: int, detail: str):
-        super().__init__(f"{status_code}: {detail}")
-        self.status_code = status_code
-        self.detail = detail
 
 
 async def _detect_fediverse_platform(host: str, client: httpx.AsyncClient) -> str:
@@ -53,7 +44,7 @@ async def _fetch_misskey_attachments(host: str, path: str, client: httpx.AsyncCl
     """Return (attachments, tags, title) for a Misskey note."""
     m = re.search(r'/notes/([a-zA-Z0-9]+)', path)
     if not m:
-        raise FediverseImportError(status_code=400, detail="Could not extract note ID from Misskey URL")
+        raise ImportFailed(status_code=400, detail="Could not extract note ID from Misskey URL")
     note_id = m.group(1)
 
     resp = await client.post(
@@ -62,7 +53,7 @@ async def _fetch_misskey_attachments(host: str, path: str, client: httpx.AsyncCl
         timeout=15,
     )
     if resp.status_code != 200:
-        raise FediverseImportError(status_code=400, detail=f"Failed to fetch Misskey note: HTTP {resp.status_code}")
+        raise ImportFailed(status_code=400, detail=f"Failed to fetch Misskey note: HTTP {resp.status_code}")
 
     note = resp.json()
     files = note.get("files", [])
@@ -92,7 +83,7 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
 
     resp = await client.get(f"https://{host}/api/v1/statuses/{status_id}", timeout=15)
     if resp.status_code != 200:
-        raise FediverseImportError(status_code=400, detail=f"Failed to fetch status: HTTP {resp.status_code}")
+        raise ImportFailed(status_code=400, detail=f"Failed to fetch status: HTTP {resp.status_code}")
 
     status = resp.json()
     media_attachments = status.get("media_attachments", [])
@@ -127,34 +118,11 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
     return attachments, tags, clean
 
 
-async def _save(response: httpx.Response, path: Path) -> int:
-    size = 0
-    try:
-        async with aiofiles.open(path, "wb") as f:
-            async for chunk in response.aiter_bytes(256 * 1024):
-                size += len(chunk)
-                if size > settings.max_direct_upload_size:
-                    raise FediverseImportError(status_code=413, detail="The attachment is too large")
-                await f.write(chunk)
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-    return size
-
-
 async def import_fediverse_post(url: str, owner_id: int) -> dict:
     """Download a post's attachments, with an upload token of ``owner_id``'s for each and suggested tags."""
     url = url.strip()
 
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme not in ('http', 'https'):
-            raise ValueError("Invalid scheme")
-        if not parsed.netloc:
-            raise ValueError("Invalid URL")
-    except Exception:
-        raise FediverseImportError(status_code=400, detail="Invalid URL")
-
+    parsed = parse_web_url(url)
     host = parsed.netloc
     path = parsed.path
 
@@ -173,13 +141,13 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                 attachments, tags, title = await _fetch_misskey_attachments(host, path, client)
             else:
                 attachments, tags, title = await _fetch_pleroma_attachments(host, path, client)
-        except FediverseImportError:
+        except ImportFailed:
             raise
         except Exception as e:
-            raise FediverseImportError(status_code=400, detail=f"Failed to fetch post: {str(e)}")
+            raise ImportFailed(status_code=400, detail=f"Failed to fetch post: {str(e)}")
 
         if not attachments:
-            raise FediverseImportError(status_code=404, detail="No media attachments found in this post")
+            raise ImportFailed(status_code=404, detail="No media attachments found in this post")
 
         # Download every attachment and register a token for each
         uploads_result = []
@@ -200,24 +168,19 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
 
                     token = str(uuid.uuid4())
                     temp_path = settings.uploads_dir / f"{token}{actual_ext}"
-                    size = await _save(media_resp, temp_path)
+                    size = await save_response(media_resp, temp_path)
 
                 register_upload(token, temp_path, owner_id)
-                url_path = Path(urlparse(media_url).path)
-                filename = url_path.name if url_path.name else f"media{actual_ext}"
-                if Path(filename).suffix.lower() != actual_ext:
-                    filename = f"{Path(filename).stem}{actual_ext}"
-
                 uploads_result.append({
                     "token": token,
-                    "filename": filename,
+                    "filename": file_name(urlparse(media_url).path, "media", actual_ext),
                     "size": size,
                 })
             except Exception:
                 continue  # Skip individual failed attachments
 
         if not uploads_result:
-            raise FediverseImportError(status_code=500, detail="Failed to download any media attachments")
+            raise ImportFailed(status_code=500, detail="Failed to download any media attachments")
 
         return {
             "uploads": uploads_result,

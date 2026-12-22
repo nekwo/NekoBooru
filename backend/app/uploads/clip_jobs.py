@@ -9,13 +9,8 @@ import re
 import shutil
 import subprocess
 import threading
-from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
-
-from ..core import async_session
-from ..models import UploadJob
 from ..media import (
     check_ffmpeg_available,
     get_video_info,
@@ -35,9 +30,9 @@ from .clip_encode import (
 )
 from .job_stages import completed_stages, new_stages
 from .job_state import (
-    JOB_TTL,
     JobCancelled,
     JobError,
+    create_job,
     dumps,
     fail,
     get_job,
@@ -45,6 +40,7 @@ from .job_state import (
     network_slots,
     register_artifact,
     remove_artifacts,
+    require_job,
     set_progress,
     snapshot,
     start,
@@ -86,41 +82,26 @@ def validate_selection(start_ms: int, end_ms: int, duration_seconds: float, prof
 
 
 async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False, *, owner_id: int) -> dict:
-    provider = provider_for_url(source_url)
+    provider_for_url(source_url)
     if profile not in RENDER_PROFILES:
         raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
     if whole_video:
         # Nothing to trim, so nothing to preview: the probe goes straight to the render.
         selection = {"startMs": 0}
-    async with async_session() as session:
-        if idempotency_key:
-            # Per account: the same key from someone else is a different job.
-            idempotency_key = f"{owner_id}:{idempotency_key}"
-            existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
-            job = existing.scalars().first()
-            if job:
-                await session.refresh(job, ["artifacts"])
-                return job.to_dict()
-        job = UploadJob(
-            owner_id=owner_id,
-            kind="remote_clip",
-            status="created",
-            message="Created remote clip job",
-            source_url=source_url.strip(),
-            profile=profile,
-            selection_start_ms=(selection or {}).get("startMs"),
-            selection_end_ms=(selection or {}).get("endMs"),
-            source_metadata_json=dumps({"wholeVideo": True} if whole_video else {}),
-            idempotency_key=idempotency_key,
-            expires_at=datetime.utcnow() + JOB_TTL,
-        )
-        session.add(job)
-        await session.commit()
-        job_id = job.id
-    await start(job_id, run_probe)
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    job_id, new = await create_job(
+        owner_id,
+        idempotency_key,
+        kind="remote_clip",
+        message="Created remote clip job",
+        source_url=source_url.strip(),
+        profile=profile,
+        selection_start_ms=(selection or {}).get("startMs"),
+        selection_end_ms=(selection or {}).get("endMs"),
+        source_metadata_json=dumps({"wholeVideo": True} if whole_video else {}),
+    )
+    if new:
+        await start(job_id, run_probe)
+    return await snapshot(job_id)
 
 
 async def run_probe(job_id: str, cancel: threading.Event) -> None:
@@ -203,9 +184,7 @@ def _ffmpeg_progress_bridge(loop, job_id, operation, stage, base, span, label=No
 
 
 async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int) -> dict:
-    job = await get_job(job_id)
-    if not job:
-        raise JobError("job_not_found", "Upload job not found.")
+    job = await require_job(job_id)
     if revision != job.revision:
         raise JobError("stale_revision", "The editor changed; refresh before sampling again.")
     source = json.loads(job.source_metadata_json or "{}")
@@ -214,9 +193,7 @@ async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int)
     source.pop("wholeVideo", None)
     await update_job(job_id, source_metadata=source, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1, status="awaiting_selection", ready_for=None)
     await start(job_id, run_sample)
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    return await snapshot(job_id)
 
 
 async def _measure_preview_source(job_id: str, source: dict, downloaded: Path, context_start: int, context_end: int, end_ms: int) -> tuple[int, int, float]:
@@ -313,9 +290,7 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
 
 
 async def request_render(job_id: str, revision: int, profile: str) -> dict:
-    job = await get_job(job_id)
-    if not job:
-        raise JobError("job_not_found", "Upload job not found.")
+    job = await require_job(job_id)
     if revision != job.revision:
         raise JobError("stale_revision", "The sampled selection changed; render the latest revision.")
     if job.status != "sample_ready":
@@ -327,9 +302,7 @@ async def request_render(job_id: str, revision: int, profile: str) -> dict:
     await remove_artifacts(job_id, {"render"})
     await update_job(job_id, profile=profile)
     await start(job_id, run_render)
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    return await snapshot(job_id)
 
 
 async def run_render(job_id: str, cancel: threading.Event) -> None:

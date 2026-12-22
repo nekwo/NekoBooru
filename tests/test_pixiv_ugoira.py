@@ -6,7 +6,6 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
 from PIL import Image
@@ -82,7 +81,7 @@ class PixivUgoiraTests(unittest.TestCase):
             self.assertAlmostEqual(float(duration), 1.0, delta=0.1)
 
     def test_upload_endpoint_registers_converted_mp4(self):
-        from app.uploads.routes import files as uploads
+        from app.uploads import pixiv_ugoira as uploads
         from app.media import pending_uploads
 
         class FakeResponse:
@@ -117,15 +116,13 @@ class PixivUgoiraTests(unittest.TestCase):
             def fake_convert(_archive, _frames, destination):
                 destination.write_bytes(b"mp4")
 
-            request = uploads.PixivUgoiraRequest(
-                url="https://i.pximg.net/img-zip-ugoira/original.zip",
-                frames=[{"file": "000000.jpg", "delay": 60}],
-            )
+            url = "https://i.pximg.net/img-zip-ugoira/original.zip"
+            frames = [{"file": "000000.jpg", "delay": 60}]
             with patch.object(type(uploads.settings), "uploads_dir", new_callable=PropertyMock, return_value=upload_dir), \
                     patch.object(uploads, "check_ffmpeg_available", return_value=True), \
                     patch.object(uploads, "convert_ugoira_zip_to_mp4", side_effect=fake_convert), \
                     patch.object(uploads, "public_client", return_value=FakeClient()):
-                result = asyncio.run(uploads.upload_from_pixiv_ugoira(request, SimpleNamespace(id=1)))
+                result = asyncio.run(uploads.import_pixiv_ugoira(url, frames, 1))
 
             token = result["token"]
             self.assertEqual(result["frameCount"], 1)

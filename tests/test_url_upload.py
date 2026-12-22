@@ -332,13 +332,13 @@ class UrlUploadTests(unittest.TestCase):
 
     def test_signed_sankaku_links_to_one_file_count_as_the_same_download(self):
         from urllib.parse import urlparse
-        from app.uploads.routes.from_url import _download_key
+        from app.uploads.media_sites import download_key
 
         first = urlparse("https://v.sankakucomplex.com/data/ae/65/ae65.mp4?e=1&expires=1&m=a&token=x")
         second = urlparse("https://v.sankakucomplex.com/data/ae/65/ae65.mp4?e=2&expires=2&m=b&token=y")
         other = urlparse("https://example.com/a.mp4?v=1")
-        self.assertEqual(_download_key(first), _download_key(second))
-        self.assertNotEqual(_download_key(other), _download_key(urlparse("https://example.com/a.mp4?v=2")))
+        self.assertEqual(download_key(first), download_key(second))
+        self.assertNotEqual(download_key(other), download_key(urlparse("https://example.com/a.mp4?v=2")))
 
     def test_unknown_or_unfollowed_download_has_no_progress(self):
         self.assertEqual(self.client.get("/api/uploads/from-url/progress/not-a-real-id").status_code, 404)

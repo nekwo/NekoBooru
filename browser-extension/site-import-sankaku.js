@@ -44,7 +44,7 @@
   }
 
   // Sankaku's front-ends; every other *.sankakucomplex.com host serves media.
-  // Mirrors _SANKAKU_FRONTEND_HOSTS in backend/app/uploads/routes/from_url.py.
+  // Mirrors _SANKAKU_FRONTEND_HOSTS in backend/app/uploads/media_sites.py.
   const SANKAKU_FRONTEND_HOSTS = new Set(['chan', 'www', 'idol', 'login', 'beta', 'legacy', 'black', 'white'])
 
   function isSankakuMediaHost(hostname) {

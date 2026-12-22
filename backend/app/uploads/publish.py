@@ -16,7 +16,18 @@ from ..accounts import visible_owner_ids
 from ..models import UploadArtifact, User
 from ..library import DuplicatePost, NewPost, create_post
 from .job_stages import completed_stages, new_stages
-from .job_state import JobCancelled, JobError, artifact_path, fail, get_job, set_progress, snapshot, start, update_job
+from .job_state import (
+    JobCancelled,
+    JobError,
+    artifact_path,
+    fail,
+    get_job,
+    require_job,
+    set_progress,
+    snapshot,
+    start,
+    update_job,
+)
 
 
 class PublishRequest(BaseModel):
@@ -34,9 +45,7 @@ class PublishRequest(BaseModel):
 
 async def start_publishing(job_id: str, request: PublishRequest, owner_id: int) -> dict:
     """Publish in the background; the job's own progress says how it went."""
-    job = await get_job(job_id)
-    if not job:
-        raise JobError("job_not_found", "Upload job not found.")
+    job = await require_job(job_id)
     if job.status == "publishing" or (job.status == "completed" and job.result_post_id):
         return job.to_dict()
     if job.status != ("render_ready" if job.kind == "remote_clip" else "content_ready"):

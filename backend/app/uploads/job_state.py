@@ -78,6 +78,30 @@ async def get_job(job_id: str) -> UploadJob | None:
         return result.scalars().first()
 
 
+async def require_job(job_id: str) -> UploadJob:
+    job = await get_job(job_id)
+    if not job:
+        raise JobError("job_not_found", "Upload job not found.")
+    return job
+
+
+async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tuple[str, bool]:
+    """The new job's id and True, or the id of the one this key already made and False."""
+    # Per account: the same key from someone else is a different job.
+    key = f"{owner_id}:{idempotency_key}" if idempotency_key else None
+    async with async_session() as session:
+        if key:
+            existing = await session.scalar(select(UploadJob.id).where(UploadJob.idempotency_key == key))
+            if existing:
+                return existing, False
+        job = UploadJob(
+            owner_id=owner_id, idempotency_key=key, status="created", expires_at=datetime.utcnow() + JOB_TTL, **fields
+        )
+        session.add(job)
+        await session.commit()
+        return job.id, True
+
+
 async def snapshot(job_id: str) -> dict | None:
     job = await get_job(job_id)
     return job.to_dict() if job else None
@@ -201,13 +225,21 @@ def _task_finished(job_id: str) -> None:
     end_cancellable(job_id)
 
 
-async def fail(job_id: str, exc: Exception) -> None:
+def _remove_partial_files(job_id: str) -> None:
     directory = settings.cache_dir / "upload-jobs" / job_id
-    if directory.exists():
-        for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
-            for partial in directory.glob(pattern):
-                if partial.is_file():
+    for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
+        for partial in directory.glob(pattern):
+            if partial.is_file():
+                try:
                     partial.unlink(missing_ok=True)
+                except OSError:
+                    # Still held by a downloader; the job's folder is removed
+                    # when it expires or is deleted.
+                    pass
+
+
+async def fail(job_id: str, exc: Exception) -> None:
+    _remove_partial_files(job_id)
     if isinstance(exc, JobCancelled):
         await update_job(job_id, status="cancelled", ready_for=None, overall_progress=100, message="Cancelled", error=None)
         return
@@ -216,9 +248,7 @@ async def fail(job_id: str, exc: Exception) -> None:
 
 
 async def cancel(job_id: str) -> dict:
-    job = await get_job(job_id)
-    if not job:
-        raise JobError("job_not_found", "Upload job not found.")
+    job = await require_job(job_id)
     event = _cancel_events.get(job_id)
     if event:
         event.set()
@@ -227,9 +257,7 @@ async def cancel(job_id: str) -> dict:
         await fail(job_id, JobCancelled())
     else:
         raise JobError("cancel_not_allowed", "This upload job is not active.")
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    return await snapshot(job_id)
 
 
 async def delete_job(job_id: str) -> None:
@@ -314,17 +342,7 @@ async def recover_and_cleanup(*, recover_active: bool = True) -> None:
         expired_ids = [job.id for job in expired.scalars().all()]
         await session.commit()
     for job_id in interrupted_ids:
-        directory = settings.cache_dir / "upload-jobs" / job_id
-        if directory.exists():
-            for pattern in ("*.part*", "*.ytdl", "sample-source*", "render-source*", "x-pass*"):
-                for partial in directory.glob(pattern):
-                    if partial.is_file():
-                        try:
-                            partial.unlink(missing_ok=True)
-                        except OSError:
-                            # Still held by a downloader from before the restart; the
-                            # job's folder is removed when it expires or is deleted.
-                            pass
+        _remove_partial_files(job_id)
     for job_id in expired_ids:
         directory = settings.cache_dir / "upload-jobs" / job_id
         if directory.exists():

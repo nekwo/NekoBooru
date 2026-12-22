@@ -5,22 +5,19 @@ import json
 import mimetypes
 import threading
 import time
-from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
 import aiofiles
-from sqlalchemy import select
 
-from ..core import async_session, settings
-from ..models import UploadJob
+from ..core import settings
 from ..media import MIME_TO_EXT, get_upload_path, normalize_upload_extension, remove_upload_token
 from .fediverse_import import import_fediverse_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
-    JOB_TTL,
     JobCancelled,
     JobError,
+    create_job,
     dumps,
     end_cancellable,
     fail,
@@ -28,6 +25,7 @@ from .job_state import (
     job_dir,
     network_slots,
     register_artifact,
+    require_job,
     set_progress,
     snapshot,
     start,
@@ -62,40 +60,24 @@ async def create_ingest_job(
     else:
         clean_name = None
 
-    async with async_session() as session:
-        if idempotency_key:
-            # Per account: the same key from someone else is a different job.
-            idempotency_key = f"{owner_id}:{idempotency_key}"
-            existing = await session.execute(select(UploadJob).where(UploadJob.idempotency_key == idempotency_key))
-            job = existing.scalars().first()
-            if job:
-                await session.refresh(job, ["artifacts"])
-                return job.to_dict()
-        operation = "upload" if kind == "local" else "direct" if kind == "direct_url" else "fediverse"
-        metadata = {"filename": clean_name, "size": size, "mimeType": mime_type} if kind == "local" else {}
-        job = UploadJob(
-            owner_id=owner_id,
-            kind=kind,
-            status="created",
-            operation=operation,
-            ready_for="content" if kind == "local" else None,
-            message="Ready for file content" if kind == "local" else "Queued for import",
-            source_url=(source_url or "").strip() or None,
-            source_metadata_json=dumps(metadata),
-            stages_json=dumps(new_stages(operation)),
-            idempotency_key=idempotency_key,
-            expires_at=datetime.utcnow() + JOB_TTL,
-        )
-        session.add(job)
-        await session.commit()
-        job_id = job.id
-    if kind == "direct_url":
+    operation = "upload" if kind == "local" else "direct" if kind == "direct_url" else "fediverse"
+    metadata = {"filename": clean_name, "size": size, "mimeType": mime_type} if kind == "local" else {}
+    job_id, new = await create_job(
+        owner_id,
+        idempotency_key,
+        kind=kind,
+        operation=operation,
+        ready_for="content" if kind == "local" else None,
+        message="Ready for file content" if kind == "local" else "Queued for import",
+        source_url=(source_url or "").strip() or None,
+        source_metadata_json=dumps(metadata),
+        stages_json=dumps(new_stages(operation)),
+    )
+    if new and kind == "direct_url":
         await start(job_id, run_direct)
-    elif kind == "fediverse":
+    elif new and kind == "fediverse":
         await start(job_id, run_fediverse)
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    return await snapshot(job_id)
 
 
 def _media_extension(filename: str | None, content_type: str | None) -> str:
@@ -109,9 +91,7 @@ def _media_extension(filename: str | None, content_type: str | None) -> str:
 
 
 async def store_local_content(job_id: str, stream, content_length: int | None) -> dict:
-    job = await get_job(job_id)
-    if not job:
-        raise JobError("job_not_found", "Upload job not found.")
+    job = await require_job(job_id)
     if job.kind != "local" or job.status != "created":
         raise JobError("content_not_allowed", "This job is not waiting for local file content.")
     metadata = json.loads(job.source_metadata_json or "{}")
@@ -175,9 +155,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
         raise JobError("upload_failed", str(exc), retryable=True) from exc
     finally:
         end_cancellable(job_id)
-    result = await snapshot(job_id)
-    assert result is not None
-    return result
+    return await snapshot(job_id)
 
 
 async def run_direct(job_id: str, cancel: threading.Event) -> None:
