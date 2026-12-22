@@ -43,7 +43,7 @@
         >
           {{ post.isFavorited ? '&#x1F494; Unfavorite' : '&#x1F43E; Favorite' }}
         </button>
-        <button class="btn btn-secondary" @click="showPoolModal = true">
+        <button class="btn btn-secondary" @click="openPoolModal">
           Add to Pool
         </button>
         <button class="btn btn-danger" @click="deletePost">
@@ -149,7 +149,6 @@ const autoTag = usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
 const {
   showAutoTagModal,
   showAutoProcessModal,
-  loadAutoTagControls,
   stopAutoLoadPolling,
   stopAutoTagTimer,
 } = autoTag
@@ -175,8 +174,6 @@ onMounted(() => {
   window.scrollTo?.(0, 0)
   showPost()
   window.addEventListener('keydown', onKeydown)
-  loadPools()
-  loadAutoTagControls()
   refreshExtensionAvailable()
 })
 
@@ -282,6 +279,11 @@ function untilLoaded() {
       resolve()
     })
   })
+}
+
+function openPoolModal() {
+  showPoolModal.value = true
+  loadPools()
 }
 
 async function loadPools() {

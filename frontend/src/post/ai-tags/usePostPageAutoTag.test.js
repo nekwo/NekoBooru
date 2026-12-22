@@ -4,7 +4,15 @@ import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api', () => ({
-  default: { applyAutoTags: vi.fn(), getAutoTagStatus: vi.fn(), loadAutoTagModelById: vi.fn(), previewAutoTags: vi.fn() },
+  default: {
+    getAutoTagSettings: vi.fn(async () => ({ generalThreshold: 0.9 })),
+    getAiModelDefaults: vi.fn(async () => ({})),
+    getAutoTagRegistry: vi.fn(async () => ({})),
+    applyAutoTags: vi.fn(),
+    getAutoTagStatus: vi.fn(),
+    loadAutoTagModelById: vi.fn(),
+    previewAutoTags: vi.fn(),
+  },
 }))
 
 import api from '../../api'
@@ -36,7 +44,7 @@ describe('usePostPageAutoTag', () => {
     expect(body.displayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
   })
 
-  it('previews tags for a regular account without loading the models by hand', async () => {
+  it('previews tags with the saved settings, for a regular account without loading the models by hand', async () => {
     api.getAutoTagStatus.mockResolvedValue({
       enabled: true,
       dependencies: {},
@@ -53,6 +61,8 @@ describe('usePostPageAutoTag', () => {
 
     await autoTag.previewAutoTags()
 
+    // Even when the run starts before the settings asked for with the AI tab are here.
+    expect(api.previewAutoTags.mock.calls[0][1].settings.generalThreshold).toBe(0.9)
     expect(api.loadAutoTagModelById).not.toHaveBeenCalled()
     expect(autoTag.autoTagEditedTags.value).toEqual(['cat'])
   })

@@ -4,7 +4,7 @@ import { ref, computed, watch } from 'vue'
 import { usePostFrameLayout } from './usePostFrameLayout.js'
 
 export function usePostPageLayout({ autoTag, search, optimize }) {
-  const { autoTagControlsVisible, autoTagLoading } = autoTag
+  const { autoTagControlsVisible, autoTagLoading, loadAutoTagControls } = autoTag
   const { similarLoading, onlineExactLoading, onlineSearchBusy, refreshExtensionAvailable } = search
   const { optimizeBusy } = optimize
 
@@ -28,6 +28,7 @@ export function usePostPageLayout({ autoTag, search, optimize }) {
 
   watch(activePostToolTab, (tab) => {
     if (tab === 'search') refreshExtensionAvailable()
+    if (tab === 'ai') loadAutoTagControls()
   })
   return {
     ...frame,

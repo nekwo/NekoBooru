@@ -208,7 +208,14 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
     modelTooltip.value.visible = false
   }
 
-  async function loadAutoTagControls() {
+  // Asked for when the AI tab is first opened; most posts are only looked at.
+  let controls = null
+  function loadAutoTagControls() {
+    controls ||= readAutoTagControls()
+    return controls
+  }
+
+  async function readAutoTagControls() {
     try {
       const [settingsResult, statusResult, defaultsResult] = await Promise.all([
         api.getAutoTagSettings(),
@@ -233,6 +240,7 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
       savedAutoTagSettings.value = { ...postAutoTagSettings.value }
       autoTagStatus.value = statusResult
     } catch (e) {
+      controls = null // The next look at the tab tries again.
       console.error('Failed to load AI tag controls:', e)
     }
   }
@@ -241,6 +249,7 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
     autoTagLoading.value = true
     activeAutoTagProfile.value = profileId
     previewAutoTagProfile.value = profileId
+    await loadAutoTagControls() // The run uses the saved settings, so not before they are here.
     applyAutoTagProfile(profileId)
     beginAutoTagProcess('checking', 'Checking settings, selected models, and local runtime packages.')
     try {
