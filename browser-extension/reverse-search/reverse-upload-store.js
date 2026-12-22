@@ -1,3 +1,8 @@
+// The image on its way to a reverse-search site: the service worker saves it,
+// and the page it opens (reverse-form-upload.html) takes it.
+//
+// Plain script sharing the scope of whatever loads it.
+
 const DB_NAME = 'nekobooruReverseSearch'
 const STORE_NAME = 'reverseSearchUploads'
 
@@ -12,6 +17,20 @@ function openReverseUploadDb() {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error || new Error('Could not open temporary upload storage.'))
   })
+}
+
+async function saveReverseUpload(key, payload) {
+  const db = await openReverseUploadDb()
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      tx.objectStore(STORE_NAME).put(payload, key)
+      tx.oncomplete = resolve
+      tx.onerror = () => reject(tx.error || new Error('Could not save temporary reverse-search upload.'))
+    })
+  } finally {
+    db.close()
+  }
 }
 
 async function takeReverseUpload(key) {

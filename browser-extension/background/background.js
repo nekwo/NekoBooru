@@ -19,8 +19,6 @@ const REVERSE_OPEN_ALL_ID = 'nekobooru-reverse-all'
 const REVERSE_PAGE_OPEN_ALL_ID = 'nekobooru-reverse-page-all'
 const REVERSE_FRAME_ID = 'nekobooru-reverse-frame'
 const REVERSE_PAGE_FRAME_ID = 'nekobooru-reverse-page-frame'
-const REVERSE_UPLOAD_DB = 'nekobooruReverseSearch'
-const REVERSE_UPLOAD_STORE = 'reverseSearchUploads'
 const POPUP_WIDTH = 500
 const POPUP_HEIGHT = 680
 const X_MEDIA_CACHE_KEY = 'nekobooruXMediaCache'
@@ -101,7 +99,7 @@ const xMediaCache = new Map()
 // The rest of the worker, split by functionality: plain scripts sharing this
 // global scope. Imported here, after the constants and state above, because
 // capture/x-media-cache.js reads them at load time (loadXMediaCache).
-importScripts('/capture/x-media-cache.js', '/site-import/worker.js', '/reverse-search/worker.js')
+importScripts('/capture/x-media-cache.js', '/site-import/worker.js', '/reverse-search/reverse-upload-store.js', '/reverse-search/worker.js')
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === 'nekobooru-cursor') {

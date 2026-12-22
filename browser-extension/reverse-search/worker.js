@@ -389,33 +389,6 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mime })
 }
 
-function openReverseUploadDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(REVERSE_UPLOAD_DB, 2)
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(REVERSE_UPLOAD_STORE)) {
-        request.result.createObjectStore(REVERSE_UPLOAD_STORE)
-      }
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error || new Error('Could not open temporary upload storage.'))
-  })
-}
-
-async function saveReverseUpload(key, payload) {
-  const db = await openReverseUploadDb()
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(REVERSE_UPLOAD_STORE, 'readwrite')
-      tx.objectStore(REVERSE_UPLOAD_STORE).put(payload, key)
-      tx.oncomplete = resolve
-      tx.onerror = () => reject(tx.error || new Error('Could not save temporary reverse-search upload.'))
-    })
-  } finally {
-    db.close()
-  }
-}
-
 function notifyReverseSearch(message) {
   NekoBooruNotify.notify('NekoBooru reverse image search', message)
 }
