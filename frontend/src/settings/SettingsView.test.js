@@ -11,6 +11,8 @@ const MODELS = [
 
 vi.mock('../api', () => {
   const api = {
+    getStorage: vi.fn(async () => ({ used: 1536, limit: null })),
+    exportLibraryUrl: '/api/account/export',
     getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
     getUsers: vi.fn(async () => [{ id: 1, username: 'neko' }, { id: 2, username: 'gallery' }, { id: 3, username: 'gone', isActive: false }]),
     getSettings: vi.fn(async () => ({ data_dir: '/srv/neko', host: '127.0.0.1', port: 8000, database_path: '/srv/neko/db.sqlite' })),
@@ -40,6 +42,9 @@ import api from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
+const push = vi.fn()
+vi.mock('vue-router', async (original) => ({ ...await original(), useRouter: () => ({ push }) }))
+
 async function mountSettings({ isAdmin = true, ...rest } = {}) {
   const pinia = createPinia()
   useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin, ...rest }
@@ -66,6 +71,7 @@ describe('SettingsView', () => {
     expect(sectionTitles(wrapper)).toEqual([
       'Account and sharing',
       'Access tokens',
+      'Your data',
       'Search box',
       'Smart search and booru sites',
       'Browser extension uploads',
@@ -153,6 +159,7 @@ describe('SettingsView', () => {
     expect(sectionTitles(wrapper)).toEqual([
       'Account and sharing',
       'Access tokens',
+      'Your data',
       'Search box',
       'Tag your existing library',
       'About this server',
@@ -246,6 +253,44 @@ describe('SettingsView', () => {
       expect(shownSettings(wrapper), word).toEqual([])
       expect(wrapper.text()).toContain('No setting matches')
     }
+  })
+
+  it('shows your space, and lets you take your library along', async () => {
+    const free = await mountSettings({ isAdmin: false })
+    expect(setting(free, 'storage-used').text()).toContain('1.50 KB used. Your account has no limit.')
+    expect(setting(free, 'export-library').get('a').attributes('href')).toBe('/api/account/export')
+    api.getStorage.mockResolvedValueOnce({ used: 2048, limit: 2048 })
+    const full = setting(await mountSettings({ isAdmin: false }), 'storage-used')
+    expect(full.text()).toContain('2.00 KB of 2.00 KB used.')
+    expect(full.text()).toContain('Your space is full')
+    api.getStorage.mockRejectedValueOnce(new Error('offline'))
+    expect(setting(await mountSettings(), 'storage-used').text()).toContain('Could not load this.')
+  })
+
+  it('deletes your account only with your password, and says why it cannot go', async () => {
+    const refusal = (code, message) => Object.assign(new Error(message), { status: 409, detail: { code } })
+    api.deleteAccount = vi.fn()
+      .mockRejectedValueOnce(refusal('wrong_password', 'That is not your password.'))
+      .mockRejectedValueOnce(refusal('last_admin', 'last_admin'))
+      .mockResolvedValue({ ok: true })
+    const wrapper = await mountSettings()
+    const row = setting(wrapper, 'delete-account')
+    await row.get('button').trigger('click')
+    expect(row.text()).toContain('What you added to the server library')
+    expect(row.get('[type="submit"]').attributes('disabled')).toBeDefined()
+    const tryWith = async (password) => {
+      await row.get('#leave-password').setValue(password)
+      await row.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await tryWith('wrong')
+    expect(row.get('[role="alert"]').text()).toContain('That is not your password.')
+    await tryWith('secret')
+    expect(row.get('[role="alert"]').text()).toContain('You are the only admin here.')
+    expect(push).not.toHaveBeenCalled()
+    await tryWith('secret')
+    expect(api.deleteAccount).toHaveBeenLastCalledWith('secret')
+    expect(push).toHaveBeenCalledWith({ name: 'login' })
   })
 
   it('says how many posts become visible before a server library is chosen', async () => {

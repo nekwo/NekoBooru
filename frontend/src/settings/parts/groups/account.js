@@ -2,7 +2,7 @@
 export const account = {
   id: 'account',
   title: 'Account',
-  hint: 'Password, sharing, access tokens',
+  hint: 'Password, sharing, your data',
   sections: [
     {
       id: 'sharing',
@@ -47,6 +47,32 @@ export const account = {
           title: 'API tokens',
           description: 'A token lets the browser extension or a script sign in as you without your password. Revoke one you no longer use.',
           words: 'key secret password login extension connect script generate revoke bearer',
+        },
+      ],
+    },
+    {
+      id: 'own-data',
+      title: 'Your data',
+      scope: 'account',
+      settings: [
+        {
+          id: 'storage-used',
+          title: 'Space used',
+          description: 'What the files you added take on this server, also those in the server library.',
+          words: 'storage limit quota full room size gb mb how much',
+        },
+        {
+          id: 'export-library',
+          title: 'Download my library',
+          description: 'One ZIP with your files and their tags, ratings, sources, notes and pools.',
+          more: 'The ZIP is made while it downloads, so a large library takes a while. Keep this page open until it is done.',
+          words: 'export backup zip archive save copy take out files move leave',
+        },
+        {
+          id: 'delete-account',
+          title: 'Delete my account',
+          description: 'Removes your account and your library from this server for good.',
+          words: 'remove close leave erase quit goodbye wipe',
         },
       ],
     },

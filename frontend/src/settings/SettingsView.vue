@@ -32,7 +32,10 @@
       >
         <h2 :id="`group-${group.id}`">{{ group.title }}</h2>
 
-        <SettingsAccountSharing v-if="group.id === 'account'" :account="account" />
+        <template v-if="group.id === 'account'">
+          <SettingsAccountSharing :account="account" />
+          <SettingsOwnData />
+        </template>
         <SettingsSearch v-else-if="group.id === 'search'" :prefs="prefs" :auto-tag="autoTag" />
         <template v-else-if="group.id === 'uploads'">
           <SettingsExtensionDefaults :prefs="prefs" />
@@ -88,6 +91,7 @@ import {
 } from './ai'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsNav from './SettingsNav.vue'
+import SettingsOwnData from './SettingsOwnData.vue'
 import SettingsSearch from './SettingsSearch.vue'
 import {
   SettingsSearchBox,

@@ -1,3 +1,4 @@
+import { accountApi } from './account.js'
 import { postsApi } from './posts.js'
 import { uploadsApi } from './uploads.js'
 import { autoTagsApi } from './autoTags.js'
@@ -11,6 +12,7 @@ import { serverLibraryApi } from './serverLibrary.js'
 // Every call to our own server, as one object over the per-area files. This is
 // the package's door: other packages import from here only.
 export const api = {
+  ...accountApi,
   ...postsApi,
   ...uploadsApi,
   ...autoTagsApi,
