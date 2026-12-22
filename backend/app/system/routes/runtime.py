@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import get_current_admin, get_current_user, hide_server_paths
-from ...core import get_db, refuse_when_managed
+from ...core import disk_status, get_db, refuse_when_managed
 from ...models import User
 from ..background_failures import background_failures
 from ..restart import request_restart
@@ -23,6 +23,7 @@ async def get_runtime_status(current_user: User = Depends(get_current_user), db:
     status = await asyncio.to_thread(runtime_status)
     if current_user.is_admin:
         status["backgroundFailures"] = await background_failures(db)
+        status["disk"] = disk_status()
     return hide_server_paths(status, current_user)
 
 

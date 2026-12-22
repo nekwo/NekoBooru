@@ -273,6 +273,9 @@ class AuthApiTests(unittest.TestCase):
                     answer = self.client.get(path)
                     self.assertEqual(answer.status_code, 200, answer.text)
                     seen[name, path] = Path(self.tmp.name).name in answer.text
+                    if path == "/api/runtime/status":
+                        for_admins = {"disk", "backgroundFailures"}
+                        self.assertEqual(answer.json().keys() & for_admins, for_admins if name == "admin" else set())
             self.client.post("/api/auth/logout")
         for (name, path), shown in seen.items():
             self.assertEqual(shown, name == "admin", (name, path))
