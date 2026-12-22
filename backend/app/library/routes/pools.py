@@ -30,6 +30,17 @@ class ReorderRequest(BaseModel):
     postIds: list[int]  # New order of post IDs
 
 
+async def _own_pool(db: AsyncSession, user: User, pool_id: int) -> Pool:
+    """This user's own pool with its entries: a shared library's pools are read-only."""
+    result = await db.execute(
+        select(Pool).options(selectinload(Pool.posts)).where(Pool.id == pool_id, Pool.owner_id == user.id)
+    )
+    pool = result.scalars().first()
+    if not pool:
+        raise HTTPException(status_code=404, detail="Pool not found")
+    return pool
+
+
 @router.get("")
 async def list_pools(
     q: str = Query("", description="Search query"),
@@ -39,24 +50,19 @@ async def list_pools(
     db: AsyncSession = Depends(get_db),
 ):
     """List pools with search and pagination."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    stmt = select(Pool).options(selectinload(Pool.posts)).where(Pool.owner_id.in_(owner_ids))
-
-    # Apply search filter
+    conditions = [Pool.owner_id.in_(await visible_owner_ids(db, current_user))]
     if q:
-        stmt = stmt.where(Pool.name.ilike(f"%{q}%"))
+        conditions.append(Pool.name.ilike(f"%{q}%"))
 
-    # Get total count
-    count_stmt = select(func.count(Pool.id)).where(Pool.owner_id.in_(owner_ids))
-    if q:
-        count_stmt = count_stmt.where(Pool.name.ilike(f"%{q}%"))
-    total_result = await db.execute(count_stmt)
-    total = total_result.scalar() or 0
-
-    # Apply ordering and pagination
-    stmt = stmt.order_by(Pool.updated_at.desc()).offset((page - 1) * limit).limit(limit)
-
-    result = await db.execute(stmt)
+    total = (await db.execute(select(func.count(Pool.id)).where(*conditions))).scalar() or 0
+    result = await db.execute(
+        select(Pool)
+        .options(selectinload(Pool.posts))
+        .where(*conditions)
+        .order_by(Pool.updated_at.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+    )
     pools = list(result.scalars().all())
 
     return {
@@ -103,18 +109,10 @@ async def create_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new pool."""
-    pool = Pool(owner_id=current_user.id, name=request.name, description=request.description)
+    # Setting posts marks it loaded, so to_dict() can count them.
+    pool = Pool(owner_id=current_user.id, name=request.name, description=request.description, posts=[])
     db.add(pool)
-    await db.flush()  # Get pool ID
     await db.commit()
-
-    # Reload with relationships for response (avoids lazy loading issues)
-    result = await db.execute(
-        select(Pool)
-        .options(selectinload(Pool.posts))
-        .where(Pool.id == pool.id)
-    )
-    pool = result.scalars().first()
     return pool.to_dict()
 
 
@@ -126,11 +124,7 @@ async def update_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a pool."""
-    result = await db.execute(select(Pool).where(Pool.id == pool_id, Pool.owner_id == current_user.id))
-    pool = result.scalars().first()
-
-    if not pool:
-        raise HTTPException(status_code=404, detail="Pool not found")
+    pool = await _own_pool(db, current_user, pool_id)
 
     if request.name is not None:
         pool.name = request.name
@@ -138,14 +132,6 @@ async def update_pool(
         pool.description = request.description
 
     await db.commit()
-
-    # Reload with relationships for response (avoids lazy loading issues)
-    result = await db.execute(
-        select(Pool)
-        .options(selectinload(Pool.posts))
-        .where(Pool.id == pool_id)
-    )
-    pool = result.scalars().first()
     return pool.to_dict()
 
 
@@ -154,11 +140,7 @@ async def delete_pool(
     pool_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a pool."""
-    result = await db.execute(select(Pool).where(Pool.id == pool_id, Pool.owner_id == current_user.id))
-    pool = result.scalars().first()
-
-    if not pool:
-        raise HTTPException(status_code=404, detail="Pool not found")
+    pool = await _own_pool(db, current_user, pool_id)
 
     await db.delete(pool)
     await db.commit()
@@ -173,29 +155,19 @@ async def add_posts_to_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Add posts to a pool."""
-    result = await db.execute(
-        select(Pool).options(selectinload(Pool.posts)).where(Pool.id == pool_id, Pool.owner_id == current_user.id)
-    )
-    pool = result.scalars().first()
-
-    if not pool:
-        raise HTTPException(status_code=404, detail="Pool not found")
+    pool = await _own_pool(db, current_user, pool_id)
 
     # Get current max order
     max_order = max((pp.order for pp in pool.posts), default=-1)
 
     # Add new posts (only ones this user actually owns - a pool can't curate
     # someone else's private content, shared-visible or not).
-    existing_post_ids = {pp.post_id for pp in pool.posts}
+    result = await db.execute(select(Post.id).where(Post.id.in_(request.postIds), Post.owner_id == current_user.id))
+    addable = set(result.scalars()) - {pp.post_id for pp in pool.posts}
     for post_id in request.postIds:
-        if post_id not in existing_post_ids:
-            post_result = await db.execute(
-                select(Post).where(Post.id == post_id, Post.owner_id == current_user.id)
-            )
-            if post_result.scalars().first():
-                max_order += 1
-                pool_post = PoolPost(pool_id=pool_id, post_id=post_id, order=max_order)
-                db.add(pool_post)
+        if post_id in addable:
+            max_order += 1
+            db.add(PoolPost(pool_id=pool_id, post_id=post_id, order=max_order))
 
     await db.commit()
     return {"success": True}
@@ -232,13 +204,7 @@ async def reorder_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Reorder posts in a pool."""
-    result = await db.execute(
-        select(Pool).options(selectinload(Pool.posts)).where(Pool.id == pool_id, Pool.owner_id == current_user.id)
-    )
-    pool = result.scalars().first()
-
-    if not pool:
-        raise HTTPException(status_code=404, detail="Pool not found")
+    pool = await _own_pool(db, current_user, pool_id)
 
     # Create mapping of post_id to PoolPost
     pool_posts = {pp.post_id: pp for pp in pool.posts}
