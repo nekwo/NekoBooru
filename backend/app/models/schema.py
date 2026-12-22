@@ -393,9 +393,10 @@ def _index_ai_analysis(conn) -> None:
     )
     # Search used to need the exact spacing of the text; such rows do not start with a space.
     older = conn.exec_driver_sql("SELECT id, search_text FROM post_ai_analysis WHERE search_text NOT LIKE ' %'").fetchall()
-    for row_id, words in older:
+    if older:
         conn.exec_driver_sql(
-            "UPDATE post_ai_analysis SET search_text = ? WHERE id = ?", (searchable_words(words), row_id)
+            "UPDATE post_ai_analysis SET search_text = ? WHERE id = ?",
+            [(searchable_words(words), row_id) for row_id, words in older],
         )
     try:
         # Written by older versions and never read.
