@@ -17,7 +17,7 @@
     </div>
 
     <PostAiTagPanel
-      v-if="autoTagControlsVisible"
+      v-if="editable && autoTagControlsVisible"
       v-show="activePostToolTab === 'ai'"
       :auto-tag="autoTag"
       :media-type="mediaType"
@@ -50,6 +50,7 @@
     />
 
     <PostOptimizePanel
+      v-if="editable"
       v-show="activePostToolTab === 'optimize'"
       :post="post"
       :optimize="optimize"
@@ -70,6 +71,11 @@ const props = defineProps({
   mediaType: {
     type: String,
     default: 'image',
+  },
+  // Leaves out the tools that change the post.
+  editable: {
+    type: Boolean,
+    default: true,
   },
   // The objects returned by usePostPageLayout(), usePostPageAutoTag(),
   // usePostPageSearch() and usePostPageOptimize().

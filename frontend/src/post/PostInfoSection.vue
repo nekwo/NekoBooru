@@ -18,7 +18,9 @@
       </template>
     </div>
 
-    <p v-if="post.sharedBy" class="post-info-owner">Shared by <strong>{{ post.sharedBy }}</strong></p>
+    <p v-if="post.sharedBy" class="post-info-owner">
+      Shared by <strong>{{ post.sharedBy }}</strong><template v-if="!mayEdit(post)">. You can look at it, but not change it.</template>
+    </p>
 
     <div v-if="tweetUrl || pixivUrl || booruSourceLink || videoSourceLink || links.length" class="post-info-sources">
       <a
@@ -100,6 +102,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { mayEdit } from '../posts'
 import { formatFileSize } from '../ui'
 import { pixivArtworkUrlFromPost } from './sourceLinks.js'
 import {
@@ -120,7 +123,7 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  // Shows the rating without letting it change (a booru post not in the library).
+  // Shows the rating without letting it change (a booru post not in the library, somebody else's post).
   readonlyRating: {
     type: Boolean,
     default: false,

@@ -8,7 +8,7 @@
           <small>{{ semanticSidebarAnalysis.profile }}{{ semanticSidebarAnalysis.timing ? ` · ${semanticSidebarAnalysis.timing}` : '' }}</small>
         </div>
         <button
-          v-if="editingAiAnalysisId !== semanticSidebarAnalysis.id"
+          v-if="editable && editingAiAnalysisId !== semanticSidebarAnalysis.id"
           type="button"
           class="semantic-description-edit"
           @click="startEditAiAnalysis(semanticSidebarAnalysis)"
@@ -51,7 +51,7 @@
       </div>
     </div>
   </div>
-  <div v-else class="sidebar-section semantic-description-section semantic-description-empty">
+  <div v-else-if="editable" class="sidebar-section semantic-description-section semantic-description-empty">
     <h3>Semantic Description</h3>
     <template v-if="editingAiAnalysisId === 'new'">
       <textarea
@@ -84,6 +84,10 @@ const props = defineProps({
   analysis: {
     type: Object,
     required: true,
+  },
+  editable: {
+    type: Boolean,
+    default: true,
   },
 })
 

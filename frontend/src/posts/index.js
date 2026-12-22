@@ -23,6 +23,7 @@ export {
   savePerPage,
   saveSafetyFilter,
 } from './librarySearch.js'
+export { mayEdit } from './mayEdit.js'
 export { usePostsStore } from './posts.js'
 export { mediaRatio, thumbFrameStyle } from './thumbFrame.js'
 export { useThumbFrame } from './useThumbFrame.js'

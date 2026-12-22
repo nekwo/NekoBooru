@@ -2,7 +2,7 @@
   <div class="comment-section">
     <h3>Comments<template v-if="state === 'ready'"> ({{ comments.length }})</template></h3>
 
-    <form @submit.prevent="addComment" class="comment-form">
+    <form v-if="editable" @submit.prevent="addComment" class="comment-form">
       <textarea
         v-model="newComment"
         placeholder="Write a comment..."
@@ -23,7 +23,7 @@
           <p>{{ comment.text }}</p>
           <div class="comment-meta">
             <span>{{ formatDate(comment.createdAt) }}</span>
-            <button @click="deleteComment(comment.id)" class="delete-btn">
+            <button v-if="editable" @click="deleteComment(comment.id)" class="delete-btn">
               Delete
             </button>
           </div>
@@ -54,6 +54,11 @@ const props = defineProps({
   waiting: {
     type: Boolean,
     default: false,
+  },
+  // Only a post's owner may write and delete here; others read.
+  editable: {
+    type: Boolean,
+    default: true,
   },
 })
 

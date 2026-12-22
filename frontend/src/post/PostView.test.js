@@ -106,12 +106,21 @@ describe('PostView', () => {
     expect(wrapper.get('.ai-profile-actions').text()).toContain('Anime / Booru')
   })
 
-  it('says whose post it is when another account shares it', async () => {
+  it('offers only what works on a post another account shares', async () => {
     const { api } = await import('../api')
     api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
     api.getPost.mockImplementationOnce(async () => ({ ...POST, sharedBy: 'alice', canEdit: false }))
+    api.getComments.mockImplementationOnce(async () => [{ id: 1, text: 'What a cat', createdAt: POST.createdAt }])
     const wrapper = await mountPost()
-    expect(wrapper.get('.post-info').text()).toContain('Shared by alice')
+    expect(wrapper.get('.post-info').text()).toContain('Shared by alice. You can look at it, but not change it.')
+    expect(wrapper.text()).toContain('A cat on a sofa.')
+    expect(wrapper.text()).toContain('What a cat')
+    expect(wrapper.findAll('.safety-btn').every((rating) => rating.element.disabled)).toBe(true)
+    const buttons = wrapper.findAll('.post-sidebar button:not(.safety-btn):not(.tag-name)').map((button) => button.text()).filter(Boolean)
+    expect(buttons.slice(0, 3)).toEqual(['🐾 Favorite', 'Similar', 'Search'])
+    for (const refused of ['Edit', 'Edit Tags', 'Add to Pool', 'Delete', 'AI Tags', 'Optimize', 'Post Comment']) {
+      expect(buttons).not.toContain(refused)
+    }
   })
 
   it('opens with what the grid shows, and never puts a late answer on a later post', async () => {

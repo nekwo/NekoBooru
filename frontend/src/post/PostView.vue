@@ -21,16 +21,16 @@
     @toggle-sidebar-hidden="toggleSidebarHidden"
   >
     <template #sidebar>
-      <PostInfoSection :post="post" @set-safety="setSafety" />
+      <PostInfoSection :post="post" :readonly-rating="!editable" @set-safety="setSafety" />
 
-      <PostSemanticDescription :analysis="analysis" />
+      <PostSemanticDescription :analysis="analysis" :editable="editable" />
 
       <div class="sidebar-section">
         <h3>Tags</h3>
         <div :class="{ 'tag-scroll-box': tagListScrolls }">
           <TagSidebar :tags="post.tagDetails || post.tags" :library="postsStore.library" />
         </div>
-        <button class="btn btn-secondary edit-tags-btn" @click="editTags">
+        <button v-if="editable" class="btn btn-secondary edit-tags-btn" @click="editTags">
           Edit Tags
         </button>
       </div>
@@ -43,25 +43,28 @@
         >
           {{ post.isFavorited ? '&#x1F494; Unfavorite' : '&#x1F43E; Favorite' }}
         </button>
-        <button class="btn btn-secondary" @click="openPoolModal">
-          Add to Pool
-        </button>
-        <button class="btn btn-danger" @click="deletePost">
-          Delete
-        </button>
+        <template v-if="editable">
+          <button class="btn btn-secondary" @click="openPoolModal">
+            Add to Pool
+          </button>
+          <button class="btn btn-danger" @click="deletePost">
+            Delete
+          </button>
+        </template>
       </div>
 
       <!-- Per-post tools, one tab each, below the post actions. -->
       <PostToolsSection
         :post="post"
         :media-type="mediaType"
+        :editable="editable"
         :layout="layout"
         :auto-tag="autoTag"
         :search="search"
         :optimize="optimize"
       />
 
-      <CommentSection :post-id="post.id" :waiting="waiting" />
+      <CommentSection :post-id="post.id" :waiting="waiting" :editable="editable" />
     </template>
 
     <template #default>
@@ -98,7 +101,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { postUrl, takeEarlyAnswer, usePostsStore } from '../posts'
+import { mayEdit, postUrl, takeEarlyAnswer, usePostsStore } from '../posts'
 import { TagSidebar } from '../tags'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
@@ -122,6 +125,8 @@ const router = useRouter()
 const postsStore = usePostsStore()
 
 const post = ref(null)
+// Of a post somebody shares, only what works is offered: looking, favouriting, searching.
+const editable = computed(() => mayEdit(post.value))
 const { prevId, nextId, showNeighbors, stayAtNeighbors, leaveNeighbors } = usePostNeighbors()
 const loading = ref(true)
 // The server has not been asked about the post on the page yet.
@@ -161,7 +166,7 @@ const { resetSearch, refreshExtensionAvailable } = search
 const optimize = usePostPageOptimize({ post, router, loadPost })
 const { controls: optimizeControls, resetOptimize, stopOptimizePolling } = optimize
 
-const layout = usePostPageLayout({ autoTag, search, optimize })
+const layout = usePostPageLayout({ editable, autoTag, search, optimize })
 const {
   wideFrame,
   sidebarHidden,

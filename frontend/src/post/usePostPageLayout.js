@@ -3,16 +3,16 @@
 import { ref, computed, watch } from 'vue'
 import { usePostFrameLayout } from './usePostFrameLayout.js'
 
-export function usePostPageLayout({ autoTag, search, optimize }) {
+export function usePostPageLayout({ editable, autoTag, search, optimize }) {
   const { autoTagControlsVisible, autoTagLoading, loadAutoTagControls } = autoTag
   const { similarLoading, onlineExactLoading, onlineSearchBusy, refreshExtensionAvailable } = search
   const { optimizeBusy } = optimize
 
   const postToolTabs = computed(() => [
-    ...(autoTagControlsVisible.value ? [{ id: 'ai', label: 'AI Tags', busy: autoTagLoading.value }] : []),
+    ...(editable.value && autoTagControlsVisible.value ? [{ id: 'ai', label: 'AI Tags', busy: autoTagLoading.value }] : []),
     { id: 'similar', label: 'Similar', busy: similarLoading.value },
     { id: 'search', label: 'Search', busy: onlineExactLoading.value || onlineSearchBusy.value !== '' },
-    { id: 'optimize', label: 'Optimize', busy: optimizeBusy.value },
+    ...(editable.value ? [{ id: 'optimize', label: 'Optimize', busy: optimizeBusy.value }] : []),
   ])
   const frame = usePostFrameLayout()
 
