@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     # Upload settings
     max_upload_size: int = 100 * 1024 * 1024  # 100MB
+    # Links users paste are fetched from public hosts only. Set
+    # NEKO_ALLOW_PRIVATE_FETCH=true to import from this machine or your network.
+    allow_private_fetch: bool = False
     allowed_extensions: set = {".jpg", ".jpeg", ".png", ".gif", ".webm", ".webp", ".mp4"}
 
     # Optional auto-tagging. Disabled by default because the WD-Tagger stack is

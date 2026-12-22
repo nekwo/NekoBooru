@@ -13,6 +13,7 @@ import httpx
 
 from ..core import settings
 from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
+from .public_fetch import public_client
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
@@ -149,7 +150,7 @@ async def import_fediverse_post(url: str) -> dict:
         ),
     }
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as client:
+    async with public_client(30.0) as client:
         try:
             platform = await _detect_fediverse_platform(host, client)
 

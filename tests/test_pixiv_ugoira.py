@@ -123,7 +123,7 @@ class PixivUgoiraTests(unittest.TestCase):
             with patch.object(type(uploads.settings), "uploads_dir", new_callable=PropertyMock, return_value=upload_dir), \
                     patch.object(uploads, "check_ffmpeg_available", return_value=True), \
                     patch.object(uploads, "convert_ugoira_zip_to_mp4", side_effect=fake_convert), \
-                    patch.object(uploads.httpx, "AsyncClient", return_value=FakeClient()):
+                    patch.object(uploads, "public_client", return_value=FakeClient()):
                 result = asyncio.run(uploads.upload_from_pixiv_ugoira(request))
 
             token = result["token"]

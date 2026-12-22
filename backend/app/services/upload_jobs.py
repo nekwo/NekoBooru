@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
 from ..media import check_ffmpeg_available
+from .public_fetch import public_youtube_dl
 from .upload_job_runners import (
     RENDER_PROFILES,
     _register_artifact,
@@ -330,7 +331,7 @@ def _resolve_reddit_link(url: str) -> str:
 
 def _probe_source(url: str, expected_provider: str) -> dict:
     try:
-        import yt_dlp
+        import yt_dlp  # noqa: F401
     except ImportError as exc:
         raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
     if expected_provider == "reddit":
@@ -348,7 +349,7 @@ def _probe_source(url: str, expected_provider: str) -> dict:
     if cookiefile:
         opts["cookiefile"] = cookiefile
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with public_youtube_dl(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:
         raise JobError("probe_failed", f"Could not read this video: {exc}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc

@@ -21,6 +21,7 @@ from ..core import settings
 from ..accounts import get_current_user
 from ..models import User
 from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..services.public_fetch import public_client, public_youtube_dl
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,7 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
     token = str(uuid.uuid4())
 
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as client:
+        async with public_client(30.0) as client:
             # Use common browser headers to avoid blocks
             referer = f"{parsed.scheme}://{parsed.netloc}/"
             if request.referer:
@@ -341,7 +342,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
     # If the URL points directly to a media file (e.g. a GIF), skip yt-dlp
     # and download it as-is to preserve the original format.
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10.0) as check_client:
+        async with public_client(10.0) as check_client:
             head_resp = await check_client.head(url, headers={
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
             })
@@ -356,9 +357,6 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
     request_cookie_file: Path | None = None
 
     try:
-        # Import yt-dlp here to avoid startup issues if not installed
-        import yt_dlp
-
         # Configure yt-dlp options
         ydl_opts = {
             # The last two alternatives take a stream that ships video and
@@ -400,7 +398,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
                 return _run_ytdlp(anonymous)
 
         def _run_ytdlp(opts):
-            with yt_dlp.YoutubeDL(opts) as ydl:
+            with public_youtube_dl(opts) as ydl:
                 # First extract info without downloading
                 info = ydl.extract_info(url, download=False)
                 if info is None:

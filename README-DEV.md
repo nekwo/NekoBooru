@@ -128,6 +128,7 @@ Backend configuration can be set via environment variables with the `NEKO_` pref
 - `NEKO_PORT` - Backend port (default: 8772)
 - `NEKO_HOST` - Backend host (default: `127.0.0.1`, loopback-only — reachable only from this machine). Set to `0.0.0.0` to expose it on your LAN; the app has **no authentication**, so only do this on a trusted network (ideally behind a reverse proxy with auth).
 - `NEKO_CORS_ORIGINS` - Comma-separated browser origins allowed to call the API (default: `http://localhost:8772,http://127.0.0.1:8772,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000`). Widen only if you serve the web UI to another device's browser.
+- `NEKO_ALLOW_PRIVATE_FETCH` - Set to `true` to let pasted links point at this machine or your own network (default: off, because any account could then read your router or other devices through the server).
 - `NEKO_DEBUG` - Debug mode (default: True)
 
 Example:

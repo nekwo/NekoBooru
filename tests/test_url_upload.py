@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 class _ImageHandler(http.server.BaseHTTPRequestHandler):
@@ -68,10 +69,14 @@ class UrlUploadTests(unittest.TestCase):
         _ImageHandler.body = image.getvalue()
         cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ImageHandler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        # The stand-in site is on this machine, which pasted links may not reach.
+        cls.allow_private = mock.patch("app.core.settings.allow_private_fetch", True)
+        cls.allow_private.start()
         cls.image_url = f"http://127.0.0.1:{cls.server.server_address[1]}/picture.png"
 
     @classmethod
     def tearDownClass(cls):
+        cls.allow_private.stop()
         cls.server.shutdown()
         cls.client.__exit__(None, None, None)
         from app.core import get_engine
@@ -107,12 +112,7 @@ class UrlUploadTests(unittest.TestCase):
         import httpx
         from unittest.mock import patch
 
-        real_client = httpx.AsyncClient
-
-        def client(**kwargs):
-            return real_client(transport=httpx.MockTransport(handler), **kwargs)
-
-        with patch.object(httpx, "AsyncClient", client):
+        with patch("app.services.public_fetch._test_transport", httpx.MockTransport(handler)):
             return self.client.post("/api/uploads/from-url", json={"url": url, **body})
 
     def test_each_media_host_is_asked_the_way_it_accepts(self):
@@ -164,6 +164,35 @@ class UrlUploadTests(unittest.TestCase):
         asked.clear()
         for url in ("file:///etc/passwd", "ftp://example.com/a.png", "https:///a.png", "not a url"):
             self.assertEqual(self._from_url(url, hotlink).status_code, 400, url)
+        self.assertEqual(asked, [])
+
+    def test_a_link_cannot_make_the_server_read_its_own_network(self):
+        import socket
+
+        port = self.server.server_address[1]
+        resolve = socket.getaddrinfo
+        lookups = []
+
+        def rebinding(host, *args, **kwargs):
+            # A public address when checked, this machine when connected to.
+            if host not in ("rebind.test", b"rebind.test"):
+                return resolve(host, *args, **kwargs)
+            lookups.append(host)
+            return resolve("93.184.215.14" if len(lookups) == 1 else "127.0.0.1", *args, **kwargs)
+
+        asked = []
+        real_get = _ImageHandler.do_GET
+        with mock.patch("app.core.settings.allow_private_fetch", False), \
+                mock.patch("socket.getaddrinfo", rebinding), \
+                mock.patch.object(_ImageHandler, "do_GET", lambda handler: (asked.append(handler.path), real_get(handler))), \
+                mock.patch.object(_ImageHandler, "do_HEAD", lambda handler: asked.append(handler.path), create=True):
+            for route in ("from-url", "from-ytdlp"):
+                for host in ("127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "rebind.test"):
+                    with self.subTest(route=route, host=host):
+                        lookups.clear()
+                        response = self.client.post(f"/api/uploads/{route}", json={"url": f"http://{host}:{port}/a.png"})
+                        self.assertIn(response.status_code, (400, 500), response.text)
+                        self.assertIn("not a public address", response.text)
         self.assertEqual(asked, [])
 
     def test_the_same_file_cannot_download_twice_at_once(self):

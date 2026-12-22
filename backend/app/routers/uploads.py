@@ -22,6 +22,7 @@ from ..media import (
     register_upload,
     validate_pixiv_ugoira_url,
 )
+from ..services.public_fetch import public_client
 from . import uploads_fediverse, uploads_fetch
 
 logger = logging.getLogger(__name__)
@@ -272,7 +273,7 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
     registered = False
     try:
         timeout = httpx.Timeout(120.0, connect=20.0)
-        async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
+        async with public_client(timeout) as client:
             async with client.stream("GET", url, headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
                 "Accept": "application/zip,application/octet-stream,*/*",

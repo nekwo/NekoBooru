@@ -422,12 +422,7 @@ class UploadJobApiTests(unittest.TestCase):
     def _run_fediverse_job(self, handler):
         import httpx
 
-        real_client = httpx.AsyncClient
-
-        def client(*_args, **_kwargs):
-            return real_client(transport=httpx.MockTransport(handler), follow_redirects=True)
-
-        with patch("httpx.AsyncClient", side_effect=client):
+        with patch("app.services.public_fetch._test_transport", httpx.MockTransport(handler)):
             response = self.client.post(
                 "/api/upload-jobs",
                 json={"kind": "fediverse", "sourceUrl": "https://social.test/@neko/123"},

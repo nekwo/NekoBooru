@@ -21,12 +21,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import aiofiles
-import httpx
 from sqlalchemy import select
 
 from ..core import async_session, calculate_sha256, settings
 from ..models import UploadArtifact
 from .fediverse_import import import_fediverse_post
+from .public_fetch import public_client, public_youtube_dl
 from ..media import (
     get_upload_path,
     get_video_info,
@@ -50,7 +50,7 @@ async def _run_direct(job_id: str, cancel: threading.Event) -> None:
         await jobs.set_progress(job_id, "direct", "resolve", 5, "Resolving direct media URL")
         directory = jobs._job_dir(job_id)
         async with jobs._network_slots:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=60) as client:
+            async with public_client(60) as client:
                 async with client.stream("GET", job.source_url or "", headers={"User-Agent": "NekoBooru/4 remote-ingest", "Accept": "image/*,video/*,*/*"}) as response:
                     response.raise_for_status()
                     content_type = response.headers.get("content-type", "").split(";", 1)[0]
@@ -191,7 +191,7 @@ def _download_section(
     source_duration: float | None = None,
 ) -> Path:
     try:
-        import yt_dlp
+        import yt_dlp  # noqa: F401
     except ImportError as exc:
         raise jobs.JobError("ytdlp_missing", "yt-dlp is not installed.") from exc
     for old in dest_dir.glob(f"{prefix}*"):
@@ -250,7 +250,7 @@ def _download_section(
         opts["cookiefile"] = cookiefile
     done = threading.Event()
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with public_youtube_dl(opts) as ydl:
             info = ydl.extract_info(url, download=False)
             expected_total = _estimated_range_bytes(info, float(info.get("duration") or 0))
             if not whole:
