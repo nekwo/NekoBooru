@@ -259,9 +259,9 @@ describe('SettingsView', () => {
     api.getRuntimeStatus.mockResolvedValueOnce({ disk })
     const roomy = setting(await mountSettings(), 'disk-room')
     expect(roomy.text()).toContain('3.00 GB of 500.0 GB are free.')
-    expect(roomy.text()).not.toContain('To make room')
+    expect(roomy.text()).not.toContain('bigger disk')
     api.getRuntimeStatus.mockResolvedValueOnce({ disk: { ...disk, warning: 'The disk is nearly full.' } })
-    expect(setting(await mountSettings(), 'disk-room').text()).toMatch(/The disk is nearly full. To make room/)
+    expect(setting(await mountSettings(), 'disk-room').text()).toMatch(/The disk is nearly full. Give the server a bigger disk/)
   })
 
   it('offers no update, restart, install or folder change on a server run by a container', async () => {
