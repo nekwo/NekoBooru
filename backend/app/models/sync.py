@@ -8,7 +8,7 @@ class SyncLog(Base):
     """Append-only change log driving two-way sync.
 
     Every meaningful write (from the web UI or the API) appends a row here via
-    SQLAlchemy ORM event listeners (see ``app/services/sync.py``). The
+    SQLAlchemy ORM event listeners (see ``app/sync/change_log.py``). The
     autoincrement ``id`` is a strictly increasing cursor the client uses to ask
     "what changed since N?".
 
@@ -28,6 +28,5 @@ class SyncLog(Base):
     entity_key = Column(String(255), nullable=False, index=True)
     op = Column(String(10), nullable=False)  # "upsert" | "delete"
     ts = Column(DateTime, default=datetime.utcnow, nullable=False)
-    # NULL = a global/shared-vocabulary change (tags), visible to every
-    # syncing client. Non-NULL scopes the row to that user's own library.
+    # Whose library changed. NULL only until the first account exists, which then takes the history over.
     user_id = Column(Integer, nullable=True, index=True)

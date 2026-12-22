@@ -119,6 +119,13 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertEqual(search.status_code, 200, search.text)
         self.assertEqual(search.json()["total"], 1)
         self.assertEqual(search.json()["results"][0]["id"], post["id"])
+        for query, found in (
+            ("a red banner", 1),
+            ("political edit with a red banner in the background", 1),
+            ("political edit with a red banner in the foreground", 0),
+            ("red banner x", 0),
+        ):
+            self.assertEqual(self.client.get("/api/posts", params={"q": query}).json()["total"], found, query)
 
     def test_semantic_search_does_not_match_inside_compound_words(self):
         cowboy_post = self._upload_image_post(tags=["cowboy_shot"], safety="safe")

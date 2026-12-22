@@ -76,12 +76,11 @@ async def _semantic_expansion_conditions(
     ``owner_ids`` scopes tag/alias lookups to what the caller can see (own
     library plus anything shared with them).
     """
-    words = plain_words(query)
-    if not words:
+    normalized_words = [n for n in map(normalize_tag, plain_words(query)) if n]
+    # "a red banner" is about a red banner.
+    normalized_words = [n for n in normalized_words if n not in {"a", "i"}] or normalized_words
+    if not normalized_words:
         return []
-
-    normalized_words = [normalize_tag(word) for word in words[:6]]
-    normalized_words = [n for n in normalized_words if n]
     alias_map = await _alias_target_map(session, set(normalized_words), owner_ids)
 
     groups = []

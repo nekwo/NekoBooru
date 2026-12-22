@@ -7,10 +7,10 @@ import re
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Post, PostAiAnalysis
+from ..models import Post, PostAiAnalysis, searchable_words
 from .auto_tagger import DEFAULT_SEMANTIC_PROMPT, normalize_safety_label
 
 
@@ -155,27 +155,6 @@ def _analysis_payloads(preview_or_result: Any, *, opts: Any | None = None, profi
     return payloads
 
 
-async def _sync_fts_row(db: AsyncSession, analysis: PostAiAnalysis) -> None:
-    try:
-        await db.execute(
-            text("DELETE FROM post_ai_analysis_fts WHERE rowid = :rowid"),
-            {"rowid": analysis.id},
-        )
-        await db.execute(
-            text(
-                "INSERT INTO post_ai_analysis_fts(rowid, post_id, search_text) "
-                "VALUES (:rowid, :post_id, :search_text)"
-            ),
-            {
-                "rowid": analysis.id,
-                "post_id": analysis.post_id,
-                "search_text": analysis.search_text or "",
-            },
-        )
-    except Exception:
-        pass
-
-
 async def _analysis_row(db: AsyncSession, post_id: int, model_id: str, profile: str) -> PostAiAnalysis:
     """The post's saved row for this model and profile, or a new one."""
     result = await db.execute(
@@ -216,7 +195,6 @@ async def save_analysis_from_result(
         analysis.duration_ms = payload["duration_ms"]
         analysis.updated_at = datetime.utcnow()
         await db.flush()
-        await _sync_fts_row(db, analysis)
         saved.append(analysis)
     return saved
 
@@ -228,7 +206,7 @@ def _analysis_search_text(analysis: PostAiAnalysis) -> str:
         semantic_tags = []
     if not isinstance(semantic_tags, list):
         semantic_tags = []
-    return _clean_text(
+    return searchable_words(_clean_text(
         " ".join(
             part
             for part in [
@@ -244,7 +222,7 @@ def _analysis_search_text(analysis: PostAiAnalysis) -> str:
             if part
         ),
         limit=20000,
-    )
+    ))
 
 
 async def update_post_analysis_description(
@@ -269,7 +247,6 @@ async def update_post_analysis_description(
     analysis.search_text = _analysis_search_text(analysis)
     analysis.updated_at = datetime.utcnow()
     await db.flush()
-    await _sync_fts_row(db, analysis)
     return analysis
 
 
@@ -297,7 +274,6 @@ async def set_manual_description(
     analysis.search_text = _analysis_search_text(analysis)
     analysis.updated_at = datetime.utcnow()
     await db.flush()
-    await _sync_fts_row(db, analysis)
     return analysis
 
 
@@ -313,50 +289,13 @@ async def list_post_analysis(db: AsyncSession, post_id: int) -> list[dict]:
 
 
 async def delete_post_analysis(db: AsyncSession, post_id: int) -> int:
-    rows = (
-        await db.execute(select(PostAiAnalysis.id).where(PostAiAnalysis.post_id == post_id))
-    ).scalars().all()
-    if rows:
-        try:
-            for row_id in rows:
-                await db.execute(text("DELETE FROM post_ai_analysis_fts WHERE rowid = :rowid"), {"rowid": row_id})
-        except Exception:
-            pass
     result = await db.execute(delete(PostAiAnalysis).where(PostAiAnalysis.post_id == post_id))
     return int(result.rowcount or 0)
 
 
 def semantic_analysis_condition(word: str):
-    normalized = re.sub(r"[^\w:.-]+", " ", str(word or "").lower()).strip()
-    if len(normalized) < 2:
+    """Posts with an analysis that has this word, or these words side by side; None when it names none."""
+    words = searchable_words(word)
+    if not words.strip():
         return None
-    escaped = (
-        normalized
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-
-    def boundary_match(column):
-        lowered = func.lower(column)
-        return or_(
-            lowered == normalized,
-            lowered.like(f"{escaped} %", escape="\\"),
-            lowered.like(f"% {escaped}", escape="\\"),
-            lowered.like(f"% {escaped} %", escape="\\"),
-            lowered.like(f"{escaped}\\_%", escape="\\"),
-            lowered.like(f"%\\_{escaped}", escape="\\"),
-            lowered.like(f"%\\_{escaped}\\_%", escape="\\"),
-        )
-
-    return Post.id.in_(
-        select(PostAiAnalysis.post_id).where(
-            or_(
-                boundary_match(PostAiAnalysis.search_text),
-                boundary_match(PostAiAnalysis.summary),
-                boundary_match(PostAiAnalysis.rationale),
-                boundary_match(PostAiAnalysis.raw_output),
-                boundary_match(PostAiAnalysis.semantic_tags_json),
-            )
-        )
-    )
+    return Post.id.in_(select(PostAiAnalysis.post_id).where(PostAiAnalysis.search_text.contains(words, autoescape=True)))

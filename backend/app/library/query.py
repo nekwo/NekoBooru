@@ -153,9 +153,7 @@ def plain_words(query: str) -> list[str]:
         if token.type in {TokenType.FILTER, TokenType.NEGATED_FILTER} and token.filter_key == "safety":
             continue
         return []
-    if not words:
-        return []
-    return [word for word in words if len(word) >= 2]
+    return words
 
 
 def fuzzy_name_match(column, normalized: str):

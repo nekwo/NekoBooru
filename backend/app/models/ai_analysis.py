@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
@@ -5,6 +6,11 @@ from sqlalchemy.orm import relationship
 
 from ..core import Base
 from .json_column import load_json
+
+
+def searchable_words(value: str) -> str:
+    """The words of a text, lower case, with one space around each, so " red banner " finds whole words."""
+    return f" {' '.join(re.findall(r'[^\W_]+', str(value or '').lower()))} "
 
 
 class PostAiAnalysis(Base):
@@ -26,6 +32,7 @@ class PostAiAnalysis(Base):
     safety = Column(String(10), nullable=True)
     raw_output = Column(Text, nullable=True)
     evidence_json = Column(Text, nullable=False, default="{}")
+    # searchable_words() of everything above; semantic search looks nowhere else.
     search_text = Column(Text, nullable=False, default="")
     duration_ms = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)

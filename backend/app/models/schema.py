@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy.exc import DBAPIError
+
 from ..core import Base, get_engine
+from .ai_analysis import searchable_words
 from .data_repairs import USAGE_RECOUNTED, data_repair_done, mark_data_repair_done
 
 # SQLite cannot alter a table's constraints, so these two are rebuilt from here.
@@ -56,12 +59,11 @@ def _migrate(conn) -> None:
         _add_column(conn, table, "owner_id", "INTEGER REFERENCES users(id)", index=True)
     _make_tags_private(conn)
     _repoint_stale_tag_references(conn)
-    _assign_unowned_tags(conn)
-
     # sync_log: NULL user_id = a pre-bootstrap change from before any user
     # existed; non-NULL = scoped to that user's own library (every entity,
     # tags included, is per-user now).
     _add_column(conn, "sync_log", "user_id", "INTEGER REFERENCES users(id)", index=True)
+    _assign_unowned_rows(conn)
     _make_favorites_per_user(conn)
 
     # How Sankaku and e621 spell a tag they name differently. Added after
@@ -310,10 +312,11 @@ def _references_tags_old(conn, table: str) -> bool:
     return bool(row) and "tags_old" in row[0]
 
 
-def _assign_unowned_tags(conn) -> None:
+def _assign_unowned_rows(conn) -> None:
     # Legacy backfill: an install that already had users before this
     # migration ran left its tags/categories/aliases owner_id NULL (they
-    # used to be one instance-wide vocabulary). Assign them to the earliest
+    # used to be one instance-wide vocabulary), and its sync history without a
+    # user. Assign them to the earliest
     # admin, mirroring what add_first_admin() does for posts/pools on a
     # single-user install's first-ever bootstrap. A no-op once applied (and
     # a no-op before any user exists - add_first_admin() seeds fresh rows then).
@@ -329,6 +332,7 @@ def _assign_unowned_tags(conn) -> None:
                 conn.exec_driver_sql(
                     f"UPDATE {table} SET owner_id = {int(legacy_owner)} WHERE owner_id IS NULL"
                 )
+            conn.exec_driver_sql(f"UPDATE sync_log SET user_id = {int(legacy_owner)} WHERE user_id IS NULL")
 
 
 def _make_favorites_per_user(conn) -> None:
@@ -389,14 +393,14 @@ def _index_ai_analysis(conn) -> None:
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_model_id ON post_ai_analysis(model_id)"
     )
-    try:
+    # Search used to need the exact spacing of the text; such rows do not start with a space.
+    older = conn.exec_driver_sql("SELECT id, search_text FROM post_ai_analysis WHERE search_text NOT LIKE ' %'").fetchall()
+    for row_id, words in older:
         conn.exec_driver_sql(
-            """
-            CREATE VIRTUAL TABLE IF NOT EXISTS post_ai_analysis_fts
-            USING fts5(post_id UNINDEXED, search_text, tokenize='unicode61')
-            """
+            "UPDATE post_ai_analysis SET search_text = ? WHERE id = ?", (searchable_words(words), row_id)
         )
-    except Exception:
-        # Some SQLite builds omit FTS5. Search falls back to the regular
-        # post_ai_analysis.search_text column, so startup should keep working.
+    try:
+        # Written by older versions and never read.
+        conn.exec_driver_sql("DROP TABLE IF EXISTS post_ai_analysis_fts")
+    except DBAPIError:  # this SQLite has no FTS5, so it cannot open the table to drop it
         pass

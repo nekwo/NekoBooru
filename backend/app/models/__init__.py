@@ -7,7 +7,7 @@ from .comment import Comment
 from .favorite import Favorite
 from .sync import SyncLog
 from .auto_tag import AutoTagJob, AutoTagSuggestion
-from .ai_analysis import PostAiAnalysis
+from .ai_analysis import PostAiAnalysis, searchable_words
 from .upload_job import UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, LibraryShare
 from .data_repairs import SIZES_UPRIGHT, data_repair_done, mark_data_repair_done
@@ -41,5 +41,6 @@ __all__ = [
     "data_repair_done",
     "ensure_default_categories",
     "mark_data_repair_done",
+    "searchable_words",
     "tag_detail_dict",
 ]
