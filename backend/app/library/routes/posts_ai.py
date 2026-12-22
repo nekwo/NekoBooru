@@ -11,6 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import async_session, get_db
 from ...accounts import get_current_user
+from ...ai import (
+    apply_post,
+    delete_post_analysis,
+    list_post_analysis,
+    load_options,
+    preview_post,
+    save_analysis_from_result,
+    set_manual_description,
+    update_post_analysis_description,
+    validate_options,
+)
 from ...models import User
 from .access import require_own_post, require_visible_post
 
@@ -37,8 +48,6 @@ async def get_post_ai_analysis(
 ):
     """Return saved semantic/Qwen analysis for a post."""
     await require_visible_post(db, current_user, post_id)
-    from ...ai import list_post_analysis
-
     return {"postId": post_id, "results": await list_post_analysis(db, post_id)}
 
 
@@ -51,8 +60,6 @@ async def save_post_ai_analysis(
 ):
     """Persist Qwen semantic evidence from an AI preview for later search."""
     await require_own_post(db, current_user, post_id)
-
-    from ...ai import list_post_analysis, load_options, save_analysis_from_result, validate_options
 
     opts = validate_options({**load_options().__dict__, **(request.settings or {})})
     saved = await save_analysis_from_result(
@@ -78,8 +85,6 @@ async def update_saved_post_ai_analysis(
     """Edit the saved semantic description for a post analysis."""
     await require_own_post(db, current_user, post_id)
 
-    from ...ai import update_post_analysis_description
-
     analysis = await update_post_analysis_description(db, post_id, analysis_id, request.description)
     if not analysis:
         raise HTTPException(status_code=404, detail="AI analysis not found")
@@ -97,8 +102,6 @@ async def add_manual_post_ai_analysis(
 ):
     """Write a semantic description by hand, for a post the AI never described."""
     await require_own_post(db, current_user, post_id)
-    from ...ai import list_post_analysis, set_manual_description
-
     analysis = await set_manual_description(db, post_id, request.description)
     if not analysis:
         raise HTTPException(status_code=422, detail="Enter a description.")
@@ -112,8 +115,6 @@ async def delete_saved_post_ai_analysis(
 ):
     """Remove saved semantic analysis for a post."""
     await require_own_post(db, current_user, post_id)
-    from ...ai import delete_post_analysis
-
     deleted = await delete_post_analysis(db, post_id)
     await db.commit()
     return {"postId": post_id, "deleted": deleted}
@@ -136,7 +137,6 @@ async def preview_auto_tags(
     current_user: User = Depends(get_current_user),
 ):
     """Preview AI tag suggestions for a single post without applying."""
-    from ...ai import preview_post
     await _check_own_post(post_id, current_user)
     body = body or {}
     try:
@@ -152,7 +152,6 @@ async def apply_auto_tags(
     current_user: User = Depends(get_current_user),
 ):
     """Apply AI tag suggestions, or edited suggestions, to a single post."""
-    from ...ai import apply_post
     await _check_own_post(post_id, current_user)
     body = body or {}
     try:
