@@ -47,21 +47,25 @@
           {{ submitting ? 'Logging in…' : 'Log in' }}
         </button>
       </form>
-      <p v-if="authStore.hasTerms" class="links"><router-link to="/terms">Terms of use</router-link></p>
+      <p v-if="authStore.signUpMode !== 'off' || authStore.hasTerms" class="links">
+        <router-link v-if="authStore.signUpMode !== 'off'" :to="{ path: '/sign-up', query: route.query }">Make an account</router-link>
+        <router-link v-if="authStore.hasTerms" to="/terms">Terms of use</router-link>
+      </p>
     </template>
   </SignInFrame>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
+import { useAfterSignIn } from './afterSignIn.js'
 import { useAuthStore } from './auth.js'
 import { signInError } from './signInError.js'
 import SignInFrame from './SignInFrame.vue'
 
 const authStore = useAuthStore()
-const router = useRouter()
 const route = useRoute()
+const redirectAfterLogin = useAfterSignIn()
 
 const username = ref('')
 const password = ref('')
@@ -97,11 +101,6 @@ async function handleLogin() {
   } finally {
     submitting.value = false
   }
-}
-
-function redirectAfterLogin() {
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-  router.replace(redirect)
 }
 </script>
 

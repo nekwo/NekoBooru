@@ -26,6 +26,14 @@ export const authApi = {
     })
   },
 
+  // Answers as login() does: whoever made the account is signed in.
+  async signUp(username, password, code) {
+    return request('/auth/sign-up', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, code }),
+    })
+  },
+
   async logout() {
     return request('/auth/logout', { method: 'POST' })
   },

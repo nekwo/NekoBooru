@@ -11,6 +11,12 @@ const routes = [
     meta: { public: true },
   },
   {
+    path: '/sign-up',
+    name: 'sign-up',
+    component: () => import('../account/SignUpView.vue'),
+    meta: { public: true, signedOutOnly: true },
+  },
+  {
     path: '/terms',
     name: 'terms',
     component: () => import('../account/TermsView.vue'),
@@ -86,7 +92,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.public) {
-    return true
+    return to.meta.signedOutOnly && authStore.isAuthenticated ? { name: 'home' } : true
   }
 
   if (!authStore.isAuthenticated) {

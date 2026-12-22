@@ -56,8 +56,10 @@ it('asks for the setup code only when the server wants one, and shows why it was
   expect(wrapper.get('[role="alert"]').text()).toBe('That is not the setup code.')
 })
 
-it('links the terms only when the server has some', async () => {
-  expect(linksOf(await open())).not.toContain('/terms')
-  answers['/api/auth/status'] = [200, { hasUsers: true, hasTerms: true }]
-  expect(linksOf(await open())).toContain('/terms')
+it('links the terms and the sign-up page only when the server has them', async () => {
+  expect(linksOf(await open())).toEqual([])
+  answers['/api/auth/status'] = [200, { hasUsers: true, hasTerms: true, signUp: 'off' }]
+  expect(linksOf(await open())).toEqual(['/terms'])
+  answers['/api/auth/status'] = [200, { hasUsers: true, hasTerms: false, signUp: 'open' }]
+  expect(linksOf(await open())).toEqual([{ path: '/sign-up', query: {} }])
 })

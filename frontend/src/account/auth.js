@@ -7,6 +7,8 @@ export const useAuthStore = defineStore('auth', () => {
   const hasUsers = ref(true)
   // The first account on a server others can reach needs the code it wrote to its log.
   const setupCodeNeeded = ref(false)
+  // Who may make their own account: nobody ('off'), who has a code from the admin ('code'), anyone ('open').
+  const signUpMode = ref('off')
   // Whether this server's admin wrote terms; null until fetchStatus() has asked.
   const hasTerms = ref(null)
   // The server's rule wherever a password is set, asked for with fetchStatus().
@@ -29,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
     const status = await api.getAuthStatus()
     hasUsers.value = status.hasUsers
     setupCodeNeeded.value = status.setupCodeNeeded === true
+    signUpMode.value = ['code', 'open'].includes(status.signUp) ? status.signUp : 'off'
     hasTerms.value = status.hasTerms === true
     if (status.minPasswordLength > 0) minPasswordLength.value = status.minPasswordLength
     return status
@@ -84,6 +87,10 @@ export const useAuthStore = defineStore('auth', () => {
     return adoptSignedInUser(await api.bootstrapAdmin(username, password, setupCode))
   }
 
+  async function signUp(username, password, code) {
+    return adoptSignedInUser(await api.signUp(username, password, code))
+  }
+
   async function logout() {
     try {
       await api.logout()
@@ -100,6 +107,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     hasUsers,
     setupCodeNeeded,
+    signUpMode,
     hasTerms,
     minPasswordLength,
     resolved,
@@ -112,6 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
     init,
     login,
     bootstrapAdmin,
+    signUp,
     logout,
     clear,
   }
