@@ -73,7 +73,7 @@ stop reaching the sync log.
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
 | library | `posts` (creating a post, replacing its file), `stored_files`, `optimize`, `optimize_previews`, `lookup`, `search`, `similarity`, `content_md5`, `backfill`, `stats`, `routes/` |
-| uploads | fetching: `public_fetch` and `public_proxy` (public hosts only), `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
+| uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `tray`, `routes/` |
 | web | `frontend` |
