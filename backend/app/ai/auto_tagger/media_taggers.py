@@ -135,15 +135,17 @@ class WhisperTagger:
         with self._lock:
             if self._loaded:
                 return True
-            pipeline = _transformers_pipeline()
+            from huggingface_hub import snapshot_download
 
-            self._pipeline = pipeline(
-                "automatic-speech-recognition",
-                model=MODEL_REGISTRY["whisper"]["repoId"],
-                token=huggingface_token(),
+            pipeline = _transformers_pipeline()
+            # A folder, not the repo id: pipeline() has no cache options of its
+            # own and hands unknown ones to the model, which then refuses to run.
+            folder = snapshot_download(
+                MODEL_REGISTRY["whisper"]["repoId"],
                 local_files_only=True,
                 cache_dir=_hf_cache_dir(),
             )
+            self._pipeline = pipeline("automatic-speech-recognition", model=folder)
             self._loaded = True
             return True
 

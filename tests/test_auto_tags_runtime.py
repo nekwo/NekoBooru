@@ -473,6 +473,22 @@ class AutoTagRuntimeTests(unittest.TestCase):
         pipeline.assert_called_once_with(str(extract_audio.call_args.args[1]), return_timestamps=False)
         self.assertEqual(set(result.tags), {"has_speech", "political_audio", "music", "edit"})
 
+    def test_whisper_loads_from_the_downloaded_folder(self):
+        from app.ai.auto_tagger.media_taggers import WhisperTagger
+
+        hub = Mock(snapshot_download=Mock(return_value="downloaded-folder"))
+
+        # Like the real pipeline(), which passes anything else on to the model.
+        def pipeline(task, model=None, **model_options):
+            self.assertEqual((model, model_options), ("downloaded-folder", {}))
+            return Mock(return_value={"text": "hello there"})
+
+        tagger = WhisperTagger()
+        with patch.dict("sys.modules", {"huggingface_hub": hub}), \
+             patch("app.ai.auto_tagger.media_taggers._transformers_pipeline", return_value=pipeline):
+            tagger.ensure_loaded()
+        self.assertTrue(hub.snapshot_download.call_args.kwargs["local_files_only"])
+
     def test_fatal_cuda_error_rebuilds_the_tagger_on_cpu(self):
         from app.ai import auto_tagger
         from app.ai.auto_tagger import AutoTagResult
