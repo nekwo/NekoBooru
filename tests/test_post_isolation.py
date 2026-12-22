@@ -10,8 +10,8 @@ from pathlib import Path
 class PostIsolationTests(unittest.TestCase):
     """Phase 3: posts/favorites are private per-owner unless shared.
 
-    Exercises the owner_id scoping added to routers/posts.py and
-    services/search.py - a second user must not be able to see, edit, or
+    Exercises the owner_id scoping added to library/routes/posts.py and
+    library/search.py - a second user must not be able to see, edit, or
     favorite-as-someone-else another user's content, and sharing a library
     only grants read access.
     """

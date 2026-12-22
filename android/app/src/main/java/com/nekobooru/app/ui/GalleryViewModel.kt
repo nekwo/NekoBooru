@@ -115,7 +115,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Local search mirroring the website's query syntax (see backend
-     * `services/search.py`): whitespace-separated terms are AND-ed, `OR` groups
+     * `library/search.py`): whitespace-separated terms are AND-ed, `OR` groups
      * adjacent terms, `-tag` excludes, and `rating:`/`safety:` filter by level.
      * Tag matching is case-insensitive. The safety chips gate the results first.
      */
