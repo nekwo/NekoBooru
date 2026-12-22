@@ -78,7 +78,7 @@ describe('SettingsView', () => {
       'Where AI runs',
       'Models for each tagging style',
       'Updates and restart',
-      'Terms of use',
+      'Sign-up and terms',
       'Storage folder',
       'Network address',
       'About this server',

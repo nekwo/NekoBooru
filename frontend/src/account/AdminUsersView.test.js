@@ -15,6 +15,8 @@ import { useAuthStore } from './auth.js'
 beforeEach(() => {
   api.getUsers = vi.fn(async () => [{ id: 1, username: 'neko', isAdmin: true, isActive: true }, { id: 2, username: 'alice', isActive: true }])
   api.getAuthStatus = vi.fn(async () => ({ hasUsers: true, setupCodeNeeded: false, minPasswordLength: 12 }))
+  api.getSignUp = vi.fn(async () => ({ mode: 'code' }))
+  api.getSignUpCodes = vi.fn(async () => [])
   api.updateUser = vi.fn(async (id, patch) => ({ id, ...patch }))
 })
 
@@ -90,4 +92,27 @@ it('deletes an account only after its name was typed, and says why when it canno
   expect(api.deleteUser).toHaveBeenLastCalledWith(2)
   expect(wrapper.find('.modal').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('alice')
+})
+
+it('makes a sign-up code, shows it once, and withdraws it', async () => {
+  const made = { id: 5, label: 'Friends', usesLeft: 3, expiresAt: null, createdAt: '2026-12-22T10:00:00' }
+  api.createSignUpCode = vi.fn(async () => ({ ...made, code: 'NEKO-1234' }))
+  api.deleteSignUpCode = vi.fn(async () => ({ ok: true }))
+  const wrapper = await open()
+  const [label, uses, days] = wrapper.findAll('.new-code input')
+  await label.setValue('Friends')
+  await uses.setValue('3')
+  await days.setValue('')
+  await wrapper.get('.new-code').trigger('submit')
+  await flushPromises()
+  expect(api.createSignUpCode).toHaveBeenCalledWith({ label: 'Friends', uses: 3, days: null })
+  expect(wrapper.get('#fresh-code').element.value).toBe('NEKO-1234')
+  expect(wrapper.get('.codes').text()).toContain('Makes 3 more accounts, with no end')
+
+  await button(wrapper, 'Done').trigger('click')
+  expect(wrapper.html()).not.toContain('NEKO-1234')
+  await button(wrapper, 'Withdraw').trigger('click')
+  await flushPromises()
+  expect(api.deleteSignUpCode).toHaveBeenCalledWith(5)
+  expect(wrapper.find('.codes').exists()).toBe(false)
 })

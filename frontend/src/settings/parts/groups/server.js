@@ -48,17 +48,22 @@ export const server = {
     },
     {
       id: 'terms',
-      title: 'Terms of use',
+      title: 'Sign-up and terms',
       scope: 'server',
       saves: 'button',
       adminOnly: true,
       collapsed: true,
-      intro: 'Having an account means agreeing to them. Nobody is asked to confirm, and nothing is locked.',
       settings: [
         {
+          id: 'sign-up',
+          title: 'Who can make an account',
+          description: 'Only admins, people with a code, or anyone. It is set on the Users page, together with the codes.',
+          words: 'register registration join invite invitation signup new accounts users open closed',
+        },
+        {
           id: 'terms-enabled',
-          title: 'Show the terms',
-          description: 'Links them where people sign in or make an account, and under About this server.',
+          title: 'Show the terms of use',
+          description: 'Links them where people sign in or make an account, and under About this server. Having an account means agreeing to them. Nobody is asked to confirm.',
           words: 'rules conditions legal agreement policy publish accounts join',
         },
         {

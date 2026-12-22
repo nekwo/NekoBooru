@@ -5,6 +5,8 @@
       <button type="button" class="btn" @click="adding = true">Add user</button>
     </div>
 
+    <AdminSignUp />
+
     <p v-if="state === 'loading'" class="note" role="status">Loading…</p>
     <div v-else-if="state === 'failed'" class="row">
       <p class="problem" role="alert">The accounts could not be loaded.</p>
@@ -31,6 +33,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import AdminSignUp from './AdminSignUp.vue'
 import AdminUserAdd from './AdminUserAdd.vue'
 import AdminUserRow from './AdminUserRow.vue'
 import { useAuthStore } from './auth.js'

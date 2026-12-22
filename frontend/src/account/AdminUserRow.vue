@@ -37,7 +37,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { formatBytes } from '../ui'
+import { formatBytes, serverTime } from '../ui'
 import AdminUserDelete from './AdminUserDelete.vue'
 import AdminUserMay from './AdminUserMay.vue'
 import AdminUserPassword from './AdminUserPassword.vue'
@@ -87,7 +87,7 @@ function toggleActive() {
 }
 
 function formatDate(value) {
-  return value ? new Date(value).toLocaleDateString() : ''
+  return value ? serverTime(value).toLocaleDateString() : ''
 }
 </script>
 

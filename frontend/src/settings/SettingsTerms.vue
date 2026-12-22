@@ -1,5 +1,8 @@
 <template>
   <SettingsSection id="terms">
+    <SettingItem id="sign-up" kind="group">
+      <router-link to="/admin/users">Open the Users page</router-link>
+    </SettingItem>
     <div v-if="state === 'failed'" class="settings-inline">
       <p class="settings-note" role="alert">Could not load the terms.</p>
       <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
