@@ -224,13 +224,17 @@ def _reconcile_download_job_locked() -> None:
             changed = True
 
     if changed:
-        completed = sum(1 for row in _at._download_job["models"].values() if row.get("status") == "completed")
-        failed = sum(1 for row in _at._download_job["models"].values() if row.get("status") == "failed")
-        _at._download_job["completed"] = completed
-        _at._download_job["failed"] = failed
-        _at._download_job["updatedAt"] = time.time()
-        if completed + failed >= int(_at._download_job.get("total") or 0):
+        _count_finished_downloads_locked()
+        failed = _at._download_job["failed"]
+        if _at._download_job["completed"] + failed >= int(_at._download_job.get("total") or 0):
             _at._download_job["status"] = "failed" if failed else "completed"
+
+
+def _count_finished_downloads_locked() -> None:
+    statuses = [row.get("status") for row in _at._download_job["models"].values()]
+    _at._download_job["completed"] = statuses.count("completed")
+    _at._download_job["failed"] = statuses.count("failed")
+    _at._download_job["updatedAt"] = time.time()
 
 
 def start_model_download(model_ids: list[str]) -> dict:
@@ -268,20 +272,7 @@ def start_model_download(model_ids: list[str]) -> dict:
             "error": None,
             "createdAt": time.time(),
             "updatedAt": time.time(),
-            "models": {
-                model_id: {
-                    "id": model_id,
-                    "name": MODEL_REGISTRY[model_id]["name"],
-                    "repoId": MODEL_REGISTRY[model_id]["repoId"],
-                    "status": "queued",
-                    "bytesDownloaded": 0,
-                    "bytesTotal": _expected_download_total(model_id),
-                    "current": "",
-                    "error": None,
-                    "updatedAt": time.time(),
-                }
-                for model_id in model_ids
-            },
+            "models": {model_id: _new_download_row(model_id) for model_id in model_ids},
         }
         snapshot = json.loads(json.dumps(_at._download_job))
     if runtime_job:
@@ -290,6 +281,20 @@ def start_model_download(model_ids: list[str]) -> dict:
     thread = threading.Thread(target=_run_model_download_job, args=(job_id,), daemon=True)
     thread.start()
     return snapshot
+
+
+def _new_download_row(model_id: str) -> dict:
+    return {
+        "id": model_id,
+        "name": MODEL_REGISTRY[model_id]["name"],
+        "repoId": MODEL_REGISTRY[model_id]["repoId"],
+        "status": "queued",
+        "bytesDownloaded": 0,
+        "bytesTotal": _expected_download_total(model_id),
+        "current": "",
+        "error": None,
+        "updatedAt": time.time(),
+    }
 
 
 def _enqueue_download_models_locked(model_ids: list[str]) -> list[str]:
@@ -303,25 +308,13 @@ def _enqueue_download_models_locked(model_ids: list[str]) -> list[str]:
         # failed model is just another download click.
         if row and row.get("status") in {"queued", "running", "completed"}:
             continue
-        if row and row.get("status") == "failed":
-            _at._download_job["failed"] = max(0, int(_at._download_job.get("failed") or 0) - 1)
-        _at._download_job["models"][model_id] = {
-            "id": model_id,
-            "name": MODEL_REGISTRY[model_id]["name"],
-            "repoId": MODEL_REGISTRY[model_id]["repoId"],
-            "status": "queued",
-            "bytesDownloaded": 0,
-            "bytesTotal": _expected_download_total(model_id),
-            "current": "",
-            "error": None,
-            "updatedAt": time.time(),
-        }
+        _at._download_job["models"][model_id] = _new_download_row(model_id)
         if model_id not in _at._download_job["modelIds"]:
             _at._download_job["modelIds"].append(model_id)
         added.append(model_id)
     if added:
         _at._download_job["total"] = len(_at._download_job["modelIds"])
-        _at._download_job["updatedAt"] = time.time()
+        _count_finished_downloads_locked()
     return added
 
 
@@ -354,7 +347,6 @@ def download_all_model_ids() -> list[str]:
 def _run_model_download_job(job_id: str) -> None:
     from huggingface_hub import snapshot_download  # type: ignore
 
-    token = huggingface_token()
     with _download_lock:
         if _at._download_job and _at._download_job.get("id") == job_id:
             _at._download_job["status"] = "running"
@@ -438,8 +430,7 @@ def _run_model_download_job(job_id: str) -> None:
                 row["files"] = cache["files"]
                 row["current"] = "Downloaded"
                 row["updatedAt"] = time.time()
-                _at._download_job["completed"] += 1
-                _at._download_job["updatedAt"] = time.time()
+                _count_finished_downloads_locked()
         except DownloadCancelled as exc:
             with _download_lock:
                 if _at._download_job and _at._download_job.get("id") == job_id:
@@ -460,8 +451,7 @@ def _run_model_download_job(job_id: str) -> None:
                 row["status"] = "failed"
                 row["error"] = str(exc)
                 row["updatedAt"] = time.time()
-                _at._download_job["failed"] += 1
-                _at._download_job["updatedAt"] = time.time()
+                _count_finished_downloads_locked()
         finally:
             _download_context["job_id"] = None
             _download_context["model_id"] = None
