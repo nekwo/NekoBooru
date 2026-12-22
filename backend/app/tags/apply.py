@@ -10,10 +10,10 @@ from datetime import datetime
 
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from ..models import Tag, TagAlias, TagCategory, TagImplication, PostTag
+from ..models import Tag, TagCategory, TagImplication, PostTag
 from ..core import normalize_tag, qualified_display_name
+from .lookup import alias_named, tag_named
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted
 # the media, not what it shows. Filed under "user" unless the caller names a
@@ -61,12 +61,7 @@ async def process_tags_for_post(
         if not tag_name:
             continue
 
-        alias_result = await db.execute(
-            select(TagAlias)
-            .options(selectinload(TagAlias.target))
-            .where(TagAlias.alias_name == tag_name, TagAlias.owner_id == owner_id)
-        )
-        alias = alias_result.scalars().first()
+        alias = await alias_named(db, owner_id, tag_name)
         if alias and alias.target:
             tag_name = alias.target.name
 
@@ -74,8 +69,7 @@ async def process_tags_for_post(
         category = category_by_name.get(category_name) or category_by_name.get("general")
         category_id = category.id if category else default_cat_id
 
-        tag_result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id == owner_id))
-        tag = tag_result.scalars().first()
+        tag = await tag_named(db, owner_id, tag_name)
 
         display_name = display_names.get(tag_name)
         # An alias's own spelling says nothing about the tag it stands for.

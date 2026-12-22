@@ -6,10 +6,10 @@ from datetime import datetime
 
 from sqlalchemy import delete, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from ..core import booru_spelling, normalize_tag, qualified_display_name
 from ..models import Post, PostTag, SyncLog, Tag, TagAlias, TagImplication
+from .lookup import alias_named, tag_named
 
 
 def tag_spelling(tag: Tag) -> str:
@@ -60,43 +60,25 @@ async def alias_tag(
     if alias_name == target_name:
         raise ValueError("A tag cannot be an alias of itself")
 
-    existing_alias = (
-        await db.execute(
-            select(TagAlias)
-            .options(selectinload(TagAlias.target))
-            .where(TagAlias.alias_name == alias_name, TagAlias.owner_id == owner_id)
-        )
-    ).scalars().first()
+    # Point at the end of an existing alias rather than building a chain.
+    forwarded = await alias_named(db, owner_id, target_name)
+    if forwarded and forwarded.target:
+        target_name = forwarded.target.name
+
+    existing_alias = await alias_named(db, owner_id, alias_name)
     if existing_alias:
-        target_alias_name = (
-            await db.execute(
-                select(TagAlias)
-                .options(selectinload(TagAlias.target))
-                .where(TagAlias.alias_name == target_name, TagAlias.owner_id == owner_id)
-            )
-        ).scalars().first()
-        wanted = target_alias_name.target.name if target_alias_name and target_alias_name.target else target_name
-        if not existing_alias.target or existing_alias.target.name != wanted:
+        if not existing_alias.target or existing_alias.target.name != target_name:
             raise TagAliasConflict(f"{alias_name} is already an alias of another tag")
         if sankaku_name and not existing_alias.target.sankaku_name:
             existing_alias.target.sankaku_name = booru_spelling(sankaku_name)
             await db.commit()
         return TagAliasResult(alias=existing_alias)
 
-    # Point at the end of an existing alias rather than building a chain.
-    target_alias = await db.execute(
-        select(TagAlias)
-        .options(selectinload(TagAlias.target))
-        .where(TagAlias.alias_name == target_name, TagAlias.owner_id == owner_id)
-    )
-    forwarded = target_alias.scalars().first()
-    if forwarded and forwarded.target:
-        target_name = forwarded.target.name
-        if target_name == alias_name:
-            raise ValueError(f"{target_raw} is already an alias of {alias_name}")
+    if target_name == alias_name:
+        raise ValueError(f"{target_raw} is already an alias of {alias_name}")
 
-    source = await _owned_tag(db, owner_id, alias_name)
-    target = await _owned_tag(db, owner_id, target_name)
+    source = await tag_named(db, owner_id, alias_name)
+    target = await tag_named(db, owner_id, target_name)
     result = TagAliasResult(alias=None)  # type: ignore[arg-type]
 
     # The merged-away tag's spelling, when its posts came from Sankaku.
@@ -138,11 +120,6 @@ async def _tag_has_sankaku_posts(db: AsyncSession, tag: Tag) -> bool:
         .limit(1)
     )
     return found.first() is not None
-
-
-async def _owned_tag(db: AsyncSession, owner_id: int, name: str) -> Tag | None:
-    found = await db.execute(select(Tag).where(Tag.name == name, Tag.owner_id == owner_id))
-    return found.scalars().first()
 
 
 def log_posts_with_tag(tag_id: int):

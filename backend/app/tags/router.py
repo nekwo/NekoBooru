@@ -20,6 +20,7 @@ from ..boorus import (
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
+from .lookup import alias_named, category_named, tag_named
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -82,15 +83,24 @@ def _stored_name(raw: str) -> tuple[str, str | None]:
 
 async def _refuse_alias_name(db: AsyncSession, owner_id: int, name: str) -> None:
     """A tag under an alias's name could never be used: tagging resolves the alias first."""
-    alias = (
-        await db.execute(
-            select(TagAlias)
-            .options(selectinload(TagAlias.target))
-            .where(TagAlias.alias_name == name, TagAlias.owner_id == owner_id)
-        )
-    ).scalars().first()
+    alias = await alias_named(db, owner_id, name)
     if alias:
         raise HTTPException(status_code=409, detail=f"{name} is already an alias of {alias.target.name}")
+
+
+async def _own_tag(db: AsyncSession, user: User, name: str) -> Tag:
+    """This user's own tag: a shared library's tags are read-only."""
+    tag = await tag_named(db, user.id, name)
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    return tag
+
+
+async def _own_category(db: AsyncSession, user: User, name: str) -> TagCategory:
+    category = await category_named(db, user.id, name)
+    if not category:
+        raise HTTPException(status_code=400, detail=f"Unknown category: {name}")
+    return category
 
 
 class CreateTagRequest(BaseModel):
@@ -269,22 +279,10 @@ async def create_tag(
 ):
     """Create a new tag in this user's own library."""
     name, display_name = _stored_name(request.name)
-    # Check if tag already exists
-    existing = await db.execute(
-        select(Tag).where(Tag.name == name, Tag.owner_id == current_user.id)
-    )
-    if existing.scalars().first():
+    if await tag_named(db, current_user.id, name):
         raise HTTPException(status_code=409, detail="Tag already exists")
     await _refuse_alias_name(db, current_user.id, name)
-
-    # Get category
-    cat_result = await db.execute(
-        select(TagCategory).where(TagCategory.name == request.category, TagCategory.owner_id == current_user.id)
-    )
-    category = cat_result.scalars().first()
-
-    if not category:
-        raise HTTPException(status_code=400, detail=f"Unknown category: {request.category}")
+    category = await _own_category(db, current_user, request.category)
 
     tag = Tag(owner_id=current_user.id, name=name, display_name=display_name, category_id=category.id)
     db.add(tag)
@@ -349,24 +347,13 @@ async def update_tag(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a tag in this user's own library."""
-    result = await db.execute(
-        select(Tag)
-        .options(selectinload(Tag.category))
-        .where(Tag.name == tag_name, Tag.owner_id == current_user.id)
-    )
-    tag = result.scalars().first()
-
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
+    tag = await _own_tag(db, current_user, tag_name)
 
     if request.name is not None:
         new_name, display_name = _stored_name(request.name)
         # Check for conflicts
         if new_name != tag.name:
-            existing = await db.execute(
-                select(Tag).where(Tag.name == new_name, Tag.owner_id == current_user.id)
-            )
-            if existing.scalars().first():
+            if await tag_named(db, current_user.id, new_name):
                 raise HTTPException(status_code=409, detail="Tag name already taken")
             await _refuse_alias_name(db, current_user.id, new_name)
             tag.name = new_name
@@ -375,13 +362,7 @@ async def update_tag(
             tag.display_name = display_name
 
     if request.category is not None:
-        cat_result = await db.execute(
-            select(TagCategory).where(TagCategory.name == request.category, TagCategory.owner_id == current_user.id)
-        )
-        category = cat_result.scalars().first()
-        if not category:
-            raise HTTPException(status_code=400, detail=f"Unknown category: {request.category}")
-        tag.category_id = category.id
+        tag.category_id = (await _own_category(db, current_user, request.category)).id
 
     await db.commit()
     await db.refresh(tag, ["category"])
@@ -393,11 +374,7 @@ async def delete_tag(
     tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a tag from this user's own library."""
-    result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id == current_user.id))
-    tag = result.scalars().first()
-
-    if not tag:
-        raise HTTPException(status_code=404, detail="Tag not found")
+    tag = await _own_tag(db, current_user, tag_name)
 
     await db.execute(log_posts_with_tag(tag.id))
     await db.delete(tag)
@@ -448,19 +425,10 @@ async def create_implication(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a tag implication between two of this user's own tags."""
-    # Get source tag
-    ant_result = await db.execute(
-        select(Tag).where(Tag.name == normalize_tag(request.antecedent), Tag.owner_id == current_user.id)
-    )
-    antecedent = ant_result.scalars().first()
+    antecedent = await tag_named(db, current_user.id, normalize_tag(request.antecedent))
     if not antecedent:
         raise HTTPException(status_code=404, detail=f"Tag not found: {request.antecedent}")
-
-    # Get target tag
-    con_result = await db.execute(
-        select(Tag).where(Tag.name == normalize_tag(request.consequent), Tag.owner_id == current_user.id)
-    )
-    consequent = con_result.scalars().first()
+    consequent = await tag_named(db, current_user.id, normalize_tag(request.consequent))
     if not consequent:
         raise HTTPException(status_code=404, detail=f"Tag not found: {request.consequent}")
 
