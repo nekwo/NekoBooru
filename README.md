@@ -185,6 +185,12 @@ NEKO_DEBUG=True     # Debug mode
 NEKO_SETUP_CODE=...  # Asked for when creating the first account on a server others can reach (default: see the log)
 NEKO_TRUSTED_PROXIES=127.0.0.1  # Reverse proxies or CDN in front, believed about the visitor's address and HTTPS
 NEKO_MAX_DIRECT_UPLOAD_SIZE=4294967296  # Largest file one upload or link may bring, in bytes
+NEKO_MAX_MEDIA_PIXELS=200000000         # Largest picture or video frame, width x height
+NEKO_MAX_VIDEO_SECONDS=43200            # Longest video
+NEKO_MAX_MEDIA_STREAMS=32               # Most tracks in one video
+NEKO_MEDIA_TOOL_MEMORY_MB=8192          # Memory one FFmpeg may use (Windows and Linux; 0: no limit)
+NEKO_MAX_UNFINISHED_UPLOAD_JOBS=100     # Unfinished uploads one account may have
+NEKO_MIN_FREE_DISK_MB=1024              # Uploads and downloads are refused below this much free disk (0: never)
 ```
 
 ### Settings
