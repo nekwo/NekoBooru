@@ -16,8 +16,9 @@ logger = logging.getLogger(__name__)
 # The first CUDA use on a machine compiles its scaling kernels, which takes seconds.
 PROBE_TIMEOUT_SECONDS = 30
 
-# For whatever converts a video: FFmpeg uses every core there is.
-transcode_slots = FairSlots(1)
+# For whatever converts a video. FFmpeg uses every core there is, so one at a time for each
+# account, and a second so that a long one does not keep everybody else waiting.
+transcode_slots = FairSlots(2, each=1)
 
 
 def encode_seconds(duration: float) -> float:

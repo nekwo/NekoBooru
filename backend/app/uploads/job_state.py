@@ -30,7 +30,8 @@ _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
 _subscribers: dict[str, set[asyncio.Queue]] = {}
 _task_lock = asyncio.Lock()
-network_slots = FairSlots(2)
+# Downloads, of jobs and of imports that answer at once. No account can take them all.
+network_slots = FairSlots(4, each=2)
 
 
 class JobError(Exception):

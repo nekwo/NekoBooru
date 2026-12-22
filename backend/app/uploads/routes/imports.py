@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from ...accounts import check_may, get_current_user, require_links, require_storage_left
 from ...models import User
 from ..fediverse_import import import_fediverse_post
+from ..job_state import network_slots
 from ..pixiv_ugoira import import_pixiv_ugoira
 from ..remote_files import ImportFailed, require_room, tick_for
 from ..url_download import download_progress, download_url
@@ -34,10 +35,12 @@ class FediverseRequest(BaseModel):
 
 
 async def _answer(importing, user: User) -> dict:
+    """What the import returns, once it is this account's turn."""
     try:
         require_room()
         await require_storage_left(user)
-        return await importing
+        async with network_slots.turn_for_request(user.id):
+            return await importing
     except ImportFailed as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     finally:

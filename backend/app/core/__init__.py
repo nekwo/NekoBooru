@@ -12,7 +12,7 @@ from .public_fetch import public_client
 from .public_proxy import public_proxy_url
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
-from .turns import FairSlots
+from .turns import FairSlots, ServerBusy
 from .version import APP_VERSION
 from .visitor import (
     bound_to_loopback,
@@ -30,6 +30,7 @@ __all__ = [
     "DiskFull",
     "FairSlots",
     "PrivateAddressError",
+    "ServerBusy",
     "SettingsManager",
     "async_session",
     "backup_before_upgrade",
