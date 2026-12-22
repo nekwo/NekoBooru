@@ -16,10 +16,13 @@ export const useAdminNoticesStore = defineStore('adminNotices', () => {
   async function refresh() {
     if (Date.now() - askedAt < REFRESH_AFTER_MS) return
     askedAt = Date.now()
-    await Promise.allSettled([
-      api.getReports().then((reports) => { openReports.value = reports.length }),
-      api.getRuntimeStatus().then((status) => { disk.value = status.disk || null }),
-    ])
+    try {
+      const waiting = await api.getAdminNotices()
+      openReports.value = waiting.openReports
+      disk.value = waiting.disk
+    } catch {
+      // Asked again with the next page.
+    }
   }
 
   return { openReports, disk, refresh }

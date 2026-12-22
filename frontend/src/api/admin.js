@@ -10,6 +10,9 @@ export const adminApi = {
   // What admins did, newest first; `before` is the id of the last one known.
   async getAdminLog(before) { return request(`/admin/log${before ? `?before=${before}` : ''}`) },
 
+  // What waits for an admin: how many open reports, and the room on the disk.
+  async getAdminNotices() { return request('/admin/notices') },
+
   // What accounts reported. The file is there for as long as the report is open.
   async getReports() { return request('/admin/reports') },
   reportFileUrl(id) { return `${API_BASE}/admin/reports/${id}/file` },
