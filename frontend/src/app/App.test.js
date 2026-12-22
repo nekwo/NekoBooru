@@ -75,6 +75,22 @@ describe('App notices', () => {
   })
 })
 
+describe('App header', () => {
+  // It asks for things only an account may have, and the refusal would open the sign-in page
+  // over the terms or the sign-up page.
+  it('is not there for someone who is not signed in, not even while the first page opens', async () => {
+    globalThis.fetch = vi.fn()
+    const pinia = createPinia()
+    useAuthStore(pinia).resolved = true
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<p />' } }] })
+    const wrapper = mount(App, { global: { plugins: [pinia, router], stubs: { BackendStatus: true } } })
+    await flushPromises()
+    expect(wrapper.find('.app-header').exists()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
 describe('App menu', () => {
   it('names the signed-in user', async () => {
     const wrapper = await mountApp()

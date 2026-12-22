@@ -1,6 +1,6 @@
 <template>
   <div id="app">
-    <AppHeader v-if="!route.meta.public" :dark="isDarkMode" @toggle-theme="toggleDarkMode" />
+    <AppHeader v-if="!route.meta.public && !signedOut" :dark="isDarkMode" @toggle-theme="toggleDarkMode" />
     <BackendStatus v-if="!route.meta.public" />
     <AdminNotices v-if="!route.meta.public && authStore.isAdmin" />
     <main class="app-main">
@@ -13,6 +13,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { AdminNotices, useAuthStore } from '../account'
 import AppHeader from './AppHeader.vue'
@@ -22,6 +23,8 @@ import { useTheme } from './useTheme.js'
 
 const route = useRoute()
 const authStore = useAuthStore()
+// Known to be; the first page may still be opening then.
+const signedOut = computed(() => authStore.resolved && !authStore.isAuthenticated)
 const { isDarkMode, toggleDarkMode } = useTheme()
 </script>
 

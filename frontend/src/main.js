@@ -17,7 +17,7 @@ const authStore = useAuthStore()
 
 window.addEventListener('neko:unauthorized', () => {
   authStore.clear()
-  if (router.currentRoute.value.name !== 'login') {
+  if (!router.currentRoute.value.meta.public) {
     router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
   }
 })
