@@ -11,13 +11,12 @@ from ..models import ApiToken, User
 from .auth import (
     create_session,
     generate_api_token,
-    hash_password,
     revoke_session,
     sign_out_everywhere,
-    verify_password,
 )
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
+from .passwords import hash_password, verify_password
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from .users import add_first_admin, add_user, has_any_user
 

@@ -17,7 +17,7 @@ from ..models import (
     User,
     ensure_default_categories,
 )
-from .auth import hash_password
+from .passwords import hash_password
 
 # Whose something is. Empty only in a database from before there were accounts.
 _OWNER_COLUMNS = (

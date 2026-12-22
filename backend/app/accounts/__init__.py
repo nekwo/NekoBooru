@@ -1,7 +1,7 @@
 """Who is asking, and what they may see or do."""
-from .auth import hash_password
 from .booru_access import booru_search_allowed, require_booru_search
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
+from .passwords import hash_password
 from .server_paths import hide_server_paths
 from .sharing import read_visible_owner_ids, visible_owner_ids, visible_to
 

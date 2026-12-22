@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
-import os
 import secrets
 from datetime import datetime, timedelta
 
@@ -14,33 +12,12 @@ from sqlalchemy.orm import Session as DbSession
 from ..core import settings
 from ..models import ApiToken, Session, User
 
-_PBKDF2_ITERATIONS = 600_000
-_PBKDF2_ALGO = "sha256"
 # How stale Session.last_seen_at / ApiToken.last_used_at may get before a
 # request rewrites it. Bumping them on every request turned each
 # authenticated GET - every search, autocomplete keystroke and thumbnail -
 # into a write transaction, serialized with every other writer and queued
 # behind any background job's write lock for up to busy_timeout (30 s).
 _ACTIVITY_WRITE_INTERVAL = timedelta(minutes=1)
-
-
-def hash_password(raw: str) -> str:
-    salt = os.urandom(16)
-    digest = hashlib.pbkdf2_hmac(_PBKDF2_ALGO, raw.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
-    return f"pbkdf2_{_PBKDF2_ALGO}${_PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
-
-
-def verify_password(raw: str, stored: str) -> bool:
-    try:
-        algo_label, iterations_str, salt_hex, digest_hex = stored.split("$")
-        algo = algo_label.split("_", 1)[1]
-        iterations = int(iterations_str)
-        salt = bytes.fromhex(salt_hex)
-        expected = bytes.fromhex(digest_hex)
-    except (ValueError, IndexError):
-        return False
-    candidate = hashlib.pbkdf2_hmac(algo, raw.encode("utf-8"), salt, iterations)
-    return hmac.compare_digest(candidate, expected)
 
 
 async def create_session(db: AsyncSession, user_id: int, user_agent: str | None = None) -> str:
