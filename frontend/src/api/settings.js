@@ -48,13 +48,6 @@ export const settingsApi = {
     })
   },
 
-  async migrateData(dataDir) {
-    return request('/settings/migrate', {
-      method: 'POST',
-      body: JSON.stringify({ data_dir: dataDir, migrate: true }),
-    })
-  },
-
   async uploadYtdlpCookies(file) {
     const formData = new FormData()
     formData.append('file', file)
