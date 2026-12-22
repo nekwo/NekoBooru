@@ -22,8 +22,7 @@ def _version_tuple(value: str) -> tuple[int, ...]:
     return tuple(int(part) for part in parts[:4]) if parts else (0,)
 
 
-def load_settings() -> dict:
-    raw = SettingsManager(settings.config_file).get_update_settings()
+def _clean(raw: dict) -> dict:
     owner = str(raw.get("owner") or raw.get("githubOwner") or DEFAULT_OWNER).strip() or DEFAULT_OWNER
     repo = str(raw.get("repo") or raw.get("githubRepo") or DEFAULT_REPO).strip() or DEFAULT_REPO
     channel = str(raw.get("channel") or "stable").strip().lower()
@@ -38,29 +37,23 @@ def load_settings() -> dict:
         "includePrereleases": bool(raw.get("includePrereleases", channel == "prerelease")),
         "releasesApiUrl": f"https://api.github.com/repos/{owner}/{repo}/releases",
         "releasesPageUrl": f"https://github.com/{owner}/{repo}/releases",
-        "lastCheckedAt": raw.get("lastCheckedAt"),
-        "lastCheckError": raw.get("lastCheckError"),
     }
+
+
+def load_settings() -> dict:
+    raw = SettingsManager(settings.config_file).get_update_settings()
+    return {**_clean(raw), "lastCheckedAt": raw.get("lastCheckedAt"), "lastCheckError": raw.get("lastCheckError")}
 
 
 def save_settings(raw: dict) -> dict:
-    owner = str(raw.get("owner") or DEFAULT_OWNER).strip() or DEFAULT_OWNER
-    repo = str(raw.get("repo") or DEFAULT_REPO).strip() or DEFAULT_REPO
-    channel = str(raw.get("channel") or "stable").strip().lower()
-    if channel not in VALID_CHANNELS:
-        channel = "stable"
-    cleaned = {
-        "owner": owner,
-        "repo": repo,
-        "channel": channel,
-        "autoCheck": bool(raw.get("autoCheck", True)),
-        "autoDownload": bool(raw.get("autoDownload", False)),
-        "includePrereleases": bool(raw.get("includePrereleases", channel == "prerelease")),
-        "releasesApiUrl": f"https://api.github.com/repos/{owner}/{repo}/releases",
-        "releasesPageUrl": f"https://github.com/{owner}/{repo}/releases",
-    }
-    SettingsManager(settings.config_file).set_update_settings(cleaned)
+    SettingsManager(settings.config_file).set_update_settings(_clean(raw))
     return status()
+
+
+def _record_check(at: str, error: str) -> None:
+    SettingsManager(settings.config_file).set_update_settings(
+        {**load_settings(), "lastCheckedAt": at, "lastCheckError": error}
+    )
 
 
 def _fetch_releases(cfg: dict) -> list[dict]:
@@ -152,10 +145,7 @@ def check_now() -> dict:
                 "message": "Update available." if available else "NekoBooru is up to date.",
             }
         _last_check = result
-        saved = load_settings()
-        saved["lastCheckedAt"] = now
-        saved["lastCheckError"] = ""
-        SettingsManager(settings.config_file).set_update_settings(saved)
+        _record_check(now, "")
     except (HTTPError, URLError, TimeoutError, RuntimeError, json.JSONDecodeError) as exc:
         _last_check = {
             "checkedAt": now,
@@ -163,10 +153,7 @@ def check_now() -> dict:
             "error": str(exc),
             "message": f"Update check failed: {exc}",
         }
-        saved = load_settings()
-        saved["lastCheckedAt"] = now
-        saved["lastCheckError"] = str(exc)
-        SettingsManager(settings.config_file).set_update_settings(saved)
+        _record_check(now, str(exc))
     return status()
 
 

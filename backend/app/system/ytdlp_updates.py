@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..core import settings, SettingsManager
+from ..media import subprocess_options
 
 
 VALID_POLICIES = {"manual", "startup_latest", "startup_pinned"}
@@ -35,12 +36,6 @@ class YtdlpUpdateJob:
 
 _job = YtdlpUpdateJob()
 _lock = asyncio.Lock()
-
-
-def _hidden_window() -> dict:
-    if sys.platform != "win32":
-        return {}
-    return {"creationflags": subprocess.CREATE_NO_WINDOW}
 
 
 def _reload_ytdlp() -> dict:
@@ -143,7 +138,8 @@ def _record_startup_update(target: str) -> None:
         pass
 
 
-async def maybe_update_on_startup() -> None:
+async def update_ytdlp_if_due() -> None:
+    """The update a start may bring, as the saved policy says."""
     cfg = load_settings()
     if cfg["updatePolicy"] == "manual":
         return
@@ -204,7 +200,7 @@ async def _run_update(target: str, *, delay: float = 0) -> None:
         # Output goes to a file: an unread pipe could fill and stall pip.
         _pip_log().parent.mkdir(parents=True, exist_ok=True)
         with _pip_log().open("w", encoding="utf-8", errors="replace") as log:
-            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, **_hidden_window())
+            proc = subprocess.Popen(cmd, **subprocess_options(stdout=log, stderr=subprocess.STDOUT))
         while proc.poll() is None:
             await asyncio.sleep(1)
         _job.output = (await asyncio.to_thread(_read_pip_log))[-12000:]

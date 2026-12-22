@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_runtime_link import link_ai_runtime
-from .core import APP_VERSION, settings
+from .core import APP_VERSION, get_engine, settings
 
 # Every launcher imports this module, including run.py's reload worker and a
 # bare `uvicorn app.main:app`, which never pass through run_prod.py or
@@ -15,11 +15,16 @@ link_ai_runtime()
 
 from .accounts import router as auth_router
 from .ai.routes import auto_tags, runtime_install
+from .boorus import close_media_client
 from .boorus.routes import search as booru_search, site_imports
+from .library import run_backfill
 from .library.routes import comments, notes, pools, posts, stats
+from .media import prefer_unshimmed_media_tools
 from .tags import router as tags_router
+from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
+from .system import exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import runtime, settings as settings_router, updates
 from .web import install_frontend
 from .startup import init_db
@@ -36,20 +41,14 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
-    from .media import prefer_unshimmed_media_tools
-
     # Before anything (yt-dlp included) starts ffmpeg.
     prefer_unshimmed_media_tools()
     # Initialize database
     await init_db()
-    from .system import maybe_update_on_startup
-    from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 
-    await maybe_update_on_startup()
+    await update_ytdlp_if_due()
     await recover_and_cleanup()
     cleanup_task = asyncio.create_task(cleanup_loop())
-    from .library import run_backfill
-
     md5_task = asyncio.create_task(run_backfill())
     try:
         yield
@@ -61,12 +60,7 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         await stop_active_jobs()
-        from .boorus import close_media_client
-
         await close_media_client()
-        from .core import get_engine
-        from .system import exit_if_restarting, restart_pending
-
         if restart_pending():
             # Close the database cleanly; the process ends without the usual teardown.
             await get_engine().dispose()
