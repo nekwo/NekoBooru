@@ -164,12 +164,18 @@ async def start_update(target: str = "latest", *, delay: float = 0) -> dict:
         _job.target = target
         _job.started_at = None
         _job.finished_at = None
-        _job.before_version = (await asyncio.to_thread(installed_info)).get("version")
+        # Asking imports yt-dlp, which takes seconds: an update that waits asks after its wait,
+        # so that the server's start does not.
+        _job.before_version = None if delay else await _installed_version()
         _job.after_version = None
         _job.error = None
         _job.output = ""
         asyncio.create_task(_run_update(target, delay=delay))
         return asdict(_job)
+
+
+async def _installed_version() -> str | None:
+    return (await asyncio.to_thread(installed_info)).get("version")
 
 
 def _pip_log() -> Path:
@@ -186,6 +192,7 @@ def _read_pip_log() -> str:
 async def _run_update(target: str, *, delay: float = 0) -> None:
     if delay:
         await asyncio.sleep(delay)
+        _job.before_version = await _installed_version()
     _job.status = "running"
     _job.started_at = datetime.utcnow().isoformat()
     package = "yt-dlp" if target == "latest" else f"yt-dlp=={target}"
