@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from .tool_run import run_media_tool
 from .tools import OWN_FRAME_LIST_ONLY
+from .upload_check import check_media
 
 
 MAX_FRAME_COUNT = 2000
@@ -73,6 +74,7 @@ def convert_ugoira_zip_to_mp4(archive_path: Path, frames: list[dict], destinatio
                 target = temp_dir / frame["file"]
                 with archive.open(member) as source, target.open("wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
+                check_media(target)
 
         concat_path = temp_dir / "frames.ffconcat"
         lines = ["ffconcat version 1.0"]

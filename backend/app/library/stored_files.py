@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..core import calculate_md5, calculate_sha256, settings
-from ..media import convert_video_to_gif, create_thumbnail, get_media_info, move_to_storage
+from ..media import check_media, convert_video_to_gif, create_thumbnail, move_to_storage
 from ..models import Post
 from .similarity import phash_for_media
 
@@ -35,16 +35,16 @@ class FileFacts:
 
 
 def inspect_file(path: Path) -> FileFacts:
-    extension = path.suffix.lower()
-    media = get_media_info(path, extension)
+    """What a post records about a file. Raises MediaRefused for one that no library may hold."""
+    media = check_media(path)
     return FileFacts(
         sha256=calculate_sha256(path),
         md5=calculate_md5(path),
-        extension=extension,
+        extension=media.extension,
         file_size=path.stat().st_size,
-        width=media.get("width"),
-        height=media.get("height"),
-        duration=media.get("duration"),
+        width=media.width,
+        height=media.height,
+        duration=media.duration,
     )
 
 

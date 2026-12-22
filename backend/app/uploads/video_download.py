@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..media import get_video_info
+from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError
 from .ytdlp import cookie_file, public_youtube_dl
 
@@ -100,7 +100,11 @@ def download_section(
     if not candidates:
         raise JobError("range_download_missing", "The range download finished without a media file.", retryable=True)
     result = max(candidates, key=lambda item: item.stat().st_size)
-    downloaded_info = get_video_info(result)
+    try:
+        downloaded_info = check_video(result)
+    except MediaRefused as exc:
+        result.unlink(missing_ok=True)
+        raise JobError("unsupported_file_type", str(exc)) from exc
     downloaded_duration = float(downloaded_info.get("duration") or 0)
     requested_duration = end_seconds - start_seconds
     if downloaded_duration <= 0 or downloaded_duration > requested_duration + 2:

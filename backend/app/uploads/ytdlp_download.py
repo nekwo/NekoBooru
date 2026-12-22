@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ..core import settings
-from ..media import MIME_TO_EXT, register_upload
+from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
 from .remote_files import ImportFailed, parse_web_url
@@ -145,14 +145,14 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
         # Rename to correct extension if needed
         actual_ext = downloaded_file.suffix.lower()
         if actual_ext not in settings.allowed_extensions:
-            # Try to find a compatible extension or convert
+            downloaded_file.unlink(missing_ok=True)
             raise ImportFailed(
                 status_code=400,
                 detail=f"Downloaded format {actual_ext} not supported. Allowed: {settings.allowed_extensions}"
             )
 
-        # Store token mapping
-        register_upload(token, downloaded_file, owner_id)
+        downloaded_file = await asyncio.to_thread(accept_upload, token, downloaded_file, owner_id)
+        actual_ext = downloaded_file.suffix
 
         # Generate filename from title
         safe_title = "".join(c for c in info['title'] if c.isalnum() or c in ' -_').strip()[:100]
@@ -169,6 +169,8 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
 
     except ImportFailed:
         raise
+    except MediaRefused as exc:
+        raise ImportFailed(status_code=400, detail=str(exc)) from exc
     except ImportError:
         raise ImportFailed(
             status_code=500,

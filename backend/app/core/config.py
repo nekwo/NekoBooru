@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # Links users paste are fetched from public hosts only. Set
     # NEKO_ALLOW_PRIVATE_FETCH=true to import from this machine or your network.
     allow_private_fetch: bool = False
+    # What a file may be before anything decodes it: the largest phone cameras take 200 megapixels.
+    max_media_pixels: int = 200_000_000
+    max_video_seconds: int = 12 * 3600
+    max_media_streams: int = 32
     # How much memory one FFmpeg may use, on Windows and Linux. 0: as much as it wants.
     media_tool_memory_mb: int = 8192
     allowed_extensions: set = {".jpg", ".jpeg", ".png", ".gif", ".webm", ".webp", ".mp4"}

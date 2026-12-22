@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 from ..core import settings
+from .upload_check import check_media
 
 # In-memory store for upload tokens (maps token -> temp file path)
 # In production, you might want to use Redis or a database table
@@ -71,10 +72,22 @@ def get_upload_path(token: str) -> Path | None:
     return recovered
 
 
-def register_upload(token: str, path: Path, owner_id: int) -> None:
-    """Remember where an upload's file is, and whose it is, until it becomes a post."""
+def accept_upload(token: str, path: Path, owner_id: int) -> Path:
+    """Check a file that has arrived and remember it, and whose it is, until it becomes a post.
+
+    Every upload that gets a token comes through here. The file gets the
+    extension of what it really is; one that is refused (MediaRefused) is
+    removed. Blocks, so call it in a worker thread.
+    """
+    try:
+        facts = check_media(path)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    path = path.replace(path.with_name(f"{token}{facts.extension}"))
     _owner_file(token).write_text(str(owner_id), encoding="ascii")
     upload_tokens[token] = path
+    return path
 
 
 def remove_upload_token(token: str):

@@ -10,6 +10,8 @@ from unittest.mock import PropertyMock, patch
 
 from PIL import Image
 
+from media_files import MP4_START, read_as_a_video
+
 
 class PixivUgoiraTests(unittest.TestCase):
     @classmethod
@@ -114,14 +116,14 @@ class PixivUgoiraTests(unittest.TestCase):
             upload_dir = Path(raw)
 
             def fake_convert(_archive, _frames, destination):
-                destination.write_bytes(b"mp4")
+                destination.write_bytes(MP4_START)
 
             url = "https://i.pximg.net/img-zip-ugoira/original.zip"
             frames = [{"file": "000000.jpg", "delay": 60}]
             with patch.object(type(uploads.settings), "uploads_dir", new_callable=PropertyMock, return_value=upload_dir), \
                     patch.object(uploads, "check_ffmpeg_available", return_value=True), \
                     patch.object(uploads, "convert_ugoira_zip_to_mp4", side_effect=fake_convert), \
-                    patch.object(uploads, "public_client", return_value=FakeClient()):
+                    patch.object(uploads, "public_client", return_value=FakeClient()), read_as_a_video():
                 result = asyncio.run(uploads.import_pixiv_ugoira(url, frames, 1))
 
             token = result["token"]

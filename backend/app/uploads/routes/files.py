@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from ...core import settings
 from ...accounts import get_current_user
 from ...models import User
-from ...media import content_type, normalize_upload_extension, own_upload_path, register_upload
+from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
 from . import imports
 
@@ -103,8 +104,9 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
         async with aiofiles.open(temp_path, "wb") as f:
             while chunk := await content.read(1024 * 1024):  # 1MB chunks
                 await f.write(chunk)
-        # Store token mapping
-        register_upload(token, temp_path, owner_id)
+        await asyncio.to_thread(accept_upload, token, temp_path, owner_id)
+    except MediaRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except BaseException as e:
         temp_path.unlink(missing_ok=True)
         if not isinstance(e, Exception):

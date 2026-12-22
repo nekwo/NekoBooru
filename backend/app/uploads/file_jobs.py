@@ -1,8 +1,8 @@
 """Jobs that bring in whole files: from the browser, a direct address or a Fediverse post."""
 from __future__ import annotations
 
+import asyncio
 import json
-import mimetypes
 import threading
 import time
 from pathlib import Path
@@ -11,7 +11,14 @@ from urllib.parse import urlparse
 import aiofiles
 
 from ..core import settings
-from ..media import get_upload_path, normalize_upload_extension, remove_upload_token
+from ..media import (
+    MediaRefused,
+    check_media,
+    content_type,
+    get_upload_path,
+    normalize_upload_extension,
+    remove_upload_token,
+)
 from .fediverse_import import import_fediverse_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
@@ -33,7 +40,7 @@ from .job_state import (
     update_job,
 )
 from .public_fetch import public_client
-from .remote_files import ImportFailed, media_extension, parse_web_url
+from .remote_files import ImportFailed, file_name, media_extension, parse_web_url
 
 
 async def create_ingest_job(
@@ -89,6 +96,18 @@ def _extension(filename: str | None, content_type: str | None) -> str:
     return extension
 
 
+async def _register_source(job_id: str, part: Path, name: str, fallback: str, metadata: dict) -> tuple[str, str]:
+    """Check a file that has arrived and register it as what it really is; returns its name and content type."""
+    try:
+        extension = (await asyncio.to_thread(check_media, part)).extension
+    except MediaRefused as exc:
+        raise JobError("unsupported_file_type", str(exc)) from exc
+    final = part.replace(part.with_name(f"source{extension}"))
+    filename = file_name(name, fallback, extension)
+    await register_artifact(job_id, "source", final, filename, {"mimeType": content_type(extension), **metadata})
+    return filename, content_type(extension)
+
+
 async def store_local_content(job_id: str, stream, content_length: int | None) -> dict:
     job = await require_job(job_id)
     if job.kind != "local" or job.status != "created":
@@ -100,7 +119,6 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
     extension = _extension(metadata.get("filename"), metadata.get("mimeType"))
     directory = job_dir(job_id)
     part = directory / f"source.part{extension}"
-    final = directory / f"source{extension}"
     transferred = 0
     last_emit = 0.0
     cancel_event = track_cancellable(job_id)
@@ -135,14 +153,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
         if expected_size and transferred != expected_size:
             raise JobError("upload_size_mismatch", "The uploaded byte count does not match the declared file size.", retryable=True)
         await set_progress(job_id, "upload", "register", 95, "Registering local upload")
-        part.replace(final)
-        await register_artifact(
-            job_id,
-            "source",
-            final,
-            Path(metadata.get("filename") or f"upload{extension}").name,
-            {"mimeType": metadata.get("mimeType") or mimetypes.guess_type(final.name)[0]},
-        )
+        await _register_source(job_id, part, metadata.get("filename") or "", "upload", {})
         await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Local file ready", stages=completed_stages("upload"), metrics={"downloadedBytes": transferred, "totalBytes": transferred})
     except Exception as exc:
         part.unlink(missing_ok=True)
@@ -170,13 +181,11 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
             async with public_client(60) as client:
                 async with client.stream("GET", job.source_url or "", headers={"User-Agent": "NekoBooru/4 remote-ingest", "Accept": "image/*,video/*,*/*"}) as response:
                     response.raise_for_status()
-                    content_type = response.headers.get("content-type", "").split(";", 1)[0]
-                    extension = _extension(urlparse(str(response.url)).path, content_type)
+                    extension = _extension(urlparse(str(response.url)).path, response.headers.get("content-type"))
                     total = int(response.headers.get("content-length") or 0)
                     if total > settings.max_upload_size:
                         raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
                     part = directory / f"source.part{extension}"
-                    final = directory / f"source{extension}"
                     transferred = 0
                     await set_progress(job_id, "direct", "download", 10, "Downloading remote media")
                     async with aiofiles.open(part, "wb") as handle:
@@ -192,10 +201,10 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
         if transferred == 0:
             raise JobError("empty_download", "The remote server returned an empty file.")
         await set_progress(job_id, "direct", "register", 95, "Registering remote upload")
-        part.replace(final)
-        filename = Path(urlparse(job.source_url or "").path).name or f"download{extension}"
-        await register_artifact(job_id, "source", final, filename, {"mimeType": content_type, "sourceUrl": str(response.url)})
-        await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Remote media ready", source_metadata={"canonicalUrl": str(response.url), "filename": filename, "mimeType": content_type}, stages=completed_stages("direct"), metrics={"downloadedBytes": transferred, "totalBytes": total or transferred})
+        filename, mime_type = await _register_source(
+            job_id, part, urlparse(job.source_url or "").path, "download", {"sourceUrl": str(response.url)}
+        )
+        await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Remote media ready", source_metadata={"canonicalUrl": str(response.url), "filename": filename, "mimeType": mime_type}, stages=completed_stages("direct"), metrics={"downloadedBytes": transferred, "totalBytes": total or transferred})
     except Exception as exc:
         if part:
             part.unlink(missing_ok=True)
@@ -223,15 +232,17 @@ async def run_fediverse(job_id: str, cancel: threading.Event) -> None:
             source_path = get_upload_path(token)
             if not source_path or not source_path.exists():
                 raise JobError("attachment_missing", "A resolved Fediverse attachment was unavailable.", retryable=True)
-            extension = _extension(item.get("filename"), mimetypes.guess_type(source_path.name)[0])
+            extension = source_path.suffix
             final = directory / f"source-{index}{extension}"
             source_path.replace(final)
             remove_upload_token(token)
             pending_tokens.discard(token)
             await set_progress(job_id, "fediverse", "download", 30 + int(index / len(imported) * 55), f"Downloaded attachment {index} of {len(imported)}")
-            await register_artifact(job_id, "source", final, Path(item.get("filename") or final.name).name, {"mimeType": mimetypes.guess_type(final.name)[0], "attachmentIndex": index})
+            await register_artifact(job_id, "source", final, Path(item.get("filename") or final.name).name, {"mimeType": content_type(extension), "attachmentIndex": index})
         await set_progress(job_id, "fediverse", "register", 95, "Registering Fediverse media")
         await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message=f"{len(imported)} attachment(s) ready", source_metadata={"canonicalUrl": result.get("source") or job.source_url, "tags": result.get("tags") or [], "title": result.get("title"), "platform": result.get("platform")}, stages=completed_stages("fediverse"), metrics={"attachmentCount": len(imported)})
+    except ImportFailed as exc:
+        await fail(job_id, JobError("import_failed", str(exc.detail), retryable=True))
     except Exception as exc:
         await fail(job_id, exc)
     finally:

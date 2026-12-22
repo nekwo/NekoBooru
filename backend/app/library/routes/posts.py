@@ -12,7 +12,7 @@ from ...accounts import LIBRARY_PATTERN, get_current_user, visible_libraries, vi
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
-from ...media import own_upload_path, remove_upload_token
+from ...media import MediaRefused, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_page_dicts
@@ -116,6 +116,8 @@ async def create_post_from_upload(
         response = created.post.to_dict(current_user_id)
     except DuplicatePost as exc:
         raise _duplicate_post_answer(exc, current_user_id)
+    except MediaRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     finally:

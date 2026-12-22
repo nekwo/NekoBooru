@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from media_files import MP4_START, picture, read_as_a_video
+
 
 class UploadJobApiTests(unittest.TestCase):
     @classmethod
@@ -217,7 +219,7 @@ class UploadJobApiTests(unittest.TestCase):
             directory = Path(tmp)
             self.assertIsNone(cached_source(directory, 0, 1_000))
             download = directory / "sample-source.mp4"
-            download.write_bytes(b"video")
+            download.write_bytes(MP4_START)
             keep_source_cache(directory, download, 5_000, 65_000)
 
             self.assertFalse(download.exists())
@@ -268,12 +270,12 @@ class UploadJobApiTests(unittest.TestCase):
         def download(_url, directory, prefix, start, end, max_height, *_args, **_kwargs):
             self.assertEqual((start, end, max_height), (0, 300, 4320))
             path = directory / f"{prefix}.mp4"
-            path.write_bytes(b"video")
+            path.write_bytes(MP4_START)
             return path
 
         def ffmpeg(cmd, *_args):
             commands.append(cmd)
-            Path(cmd[-1]).write_bytes(b"video")
+            Path(cmd[-1]).write_bytes(MP4_START)
 
         # The provider said 300s; the file is a little shorter.
         info = {"width": 3840, "height": 2160, "duration": 299.6, "frameRate": 30.0, "codec": "av1"}
@@ -286,7 +288,7 @@ class UploadJobApiTests(unittest.TestCase):
              patch(f"{runners}.run_ffmpeg", side_effect=ffmpeg), \
              patch(f"{runners}.get_video_info", return_value=info), \
              patch("app.uploads.clip_encode.get_video_info", return_value=info), \
-             patch("app.uploads.clip_encode.subprocess.run") as decode_check:
+             patch("app.uploads.clip_encode.run_media_tool") as decode_check:
             response = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/test", "profile": "original", "wholeVideo": True})
             self.assertEqual(response.status_code, 202, response.text)
             job = self._wait_for(response.json()["id"], {"render_ready", "failed"})
@@ -303,8 +305,9 @@ class UploadJobApiTests(unittest.TestCase):
         run_sample.assert_not_awaited()
         decode_check.assert_not_called()
 
-        self.client.post(f"/api/upload-jobs/{job['id']}/publish", json={"artifactId": job["artifacts"][0]["id"], "revision": job["revision"]})
-        published = self._wait_for(job["id"], {"completed", "failed"})
+        with read_as_a_video():
+            self.client.post(f"/api/upload-jobs/{job['id']}/publish", json={"artifactId": job["artifacts"][0]["id"], "revision": job["revision"]})
+            published = self._wait_for(job["id"], {"completed", "failed"})
         self.assertEqual(published["status"], "completed", published)
         analysis = self.client.get(f"/api/posts/{published['resultPostId']}/ai-analysis").json()
         self.assertIn(self._metadata()["title"], str(analysis))
@@ -320,13 +323,13 @@ class UploadJobApiTests(unittest.TestCase):
 
                 def download(_url, directory, prefix, *_args, **_kwargs):
                     path = directory / f"{prefix}.mp4"
-                    path.write_bytes(b"video")
+                    path.write_bytes(MP4_START)
                     return path
 
                 def ffmpeg(cmd, *_args):
                     commands.append(cmd)
                     if cmd[-1] != os.devnull:
-                        Path(cmd[-1]).write_bytes(b"video")
+                        Path(cmd[-1]).write_bytes(MP4_START)
 
                 metadata = {**self._metadata(), "duration": reported, "durationMs": round(reported * 1000)}
                 with patch("app.uploads.clip_jobs.probe_source", return_value=metadata), \
@@ -402,7 +405,7 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "invalid_artifact")
 
     def test_local_job_streams_content_and_supports_range_reads(self):
-        content = b"\x89PNG\r\n\x1a\n" + (b"test" * 64)
+        content = picture((3, 50, 9))
         created = self.client.post(
             "/api/upload-jobs",
             headers={"Idempotency-Key": "local-stream"},
@@ -490,6 +493,10 @@ class UploadJobApiTests(unittest.TestCase):
         import httpx
         from app.core import settings
 
+        pictures = {
+            f"/media/{name}.png": picture((40, 41, 42), size) for name, size in (("one", (8, 8)), ("two", (9, 9)), ("far-too-large", (900, 900)))
+        }
+
         def handler(request):
             path = request.url.path
             if path == "/api/v1/statuses/123":
@@ -503,11 +510,11 @@ class UploadJobApiTests(unittest.TestCase):
                     ],
                 })
             if path.startswith("/media/"):
-                return httpx.Response(200, content=path.encode(), headers={"content-type": "image/png"})
+                return httpx.Response(200, content=pictures[path], headers={"content-type": "image/png"})
             return httpx.Response(404)
 
         before = set(settings.uploads_dir.glob("*"))
-        with patch.object(settings, "max_direct_upload_size", 20):
+        with patch.object(settings, "max_direct_upload_size", 200):
             completed = self._run_link_job(handler)
 
         self.assertEqual(completed["status"], "content_ready", completed)
@@ -517,14 +524,14 @@ class UploadJobApiTests(unittest.TestCase):
             self.client.get(f"/api/upload-artifacts/{artifact['id']}/content").content
             for artifact in completed["artifacts"]
         }
-        self.assertEqual(contents, {b"/media/one.png", b"/media/two.png"})
+        self.assertEqual(contents, {pictures["/media/one.png"], pictures["/media/two.png"]})
         self.assertEqual(set(settings.uploads_dir.glob("*")), before)
 
     def test_a_direct_link_takes_the_types_the_url_upload_takes(self):
         import httpx
 
         def handler(_request):
-            return httpx.Response(200, content=b"jpeg", headers={"content-type": "image/jfif"})
+            return httpx.Response(200, content=picture(kind="JPEG"), headers={"content-type": "image/jfif"})
 
         ready = self._run_link_job(handler, kind="direct_url", url="https://img.test/view")
         self.assertEqual(ready["status"], "content_ready", ready)

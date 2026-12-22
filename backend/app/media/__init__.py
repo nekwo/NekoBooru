@@ -9,9 +9,9 @@ from .file_types import (
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
+    accept_upload,
     get_upload_path,
     own_upload_path,
-    register_upload,
     remove_abandoned_uploads,
     remove_upload_token,
 )
@@ -30,13 +30,18 @@ from .tools import (
     subprocess_options,
 )
 from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
+from .upload_check import MediaRefused, check_media, check_video
 
 __all__ = [
     "EXTENSIONS_BY_TYPE",
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
+    "MediaRefused",
     "VIDEO_EXTENSIONS",
+    "accept_upload",
     "check_ffmpeg_available",
+    "check_media",
+    "check_video",
     "content_type",
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",
@@ -59,7 +64,6 @@ __all__ = [
     "prefer_unshimmed_media_tools",
     "preview_command",
     "preview_decodes",
-    "register_upload",
     "remove_abandoned_uploads",
     "remove_upload_token",
     "run_media_tool",

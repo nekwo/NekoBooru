@@ -9,10 +9,10 @@ import httpx
 
 from ..core import settings
 from ..media import (
+    accept_upload,
     check_ffmpeg_available,
     convert_ugoira_zip_to_mp4,
     normalize_frames,
-    register_upload,
     validate_pixiv_ugoira_url,
 )
 from .media_sites import BROWSER_USER_AGENT
@@ -50,7 +50,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
                 )
 
         await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
-        register_upload(token, output_path, owner_id)
+        await asyncio.to_thread(accept_upload, token, output_path, owner_id)
         registered = True
         return {
             "token": token,

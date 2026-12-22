@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
+from media_files import MP4_START, read_as_a_video
 
 
 class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
@@ -148,10 +149,10 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
                 return {"title": "locked video", "ext": "mp4"}
 
             def download(self, urls):
-                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
+                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},
@@ -191,10 +192,10 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
                 return {"title": "public video", "ext": "mp4"}
 
             def download(self, urls):
-                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
+                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception):
+        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},

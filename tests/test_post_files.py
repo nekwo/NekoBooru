@@ -97,12 +97,7 @@ class PostFileTests(support.AutoTagApiTestCase):
             upload = self.client.post(
                 "/api/uploads", files={"content": ("clip.mp4", manifest.encode(), "video/mp4")}
             )
-            self.assertEqual(upload.status_code, 200, upload.text)
-            created = self.client.post(
-                "/api/posts", json={"contentToken": upload.json()["token"], "tags": [], "autoTag": False}
-            )
-        self.assertEqual(created.status_code, 200, created.text)
-        self.assertFalse(created.json()["width"], created.json())
+        self.assertEqual(upload.status_code, 400, upload.text)
 
     def _turned_video(self, seconds=1):
         with tempfile.TemporaryDirectory() as raw:

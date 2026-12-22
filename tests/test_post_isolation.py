@@ -6,6 +6,8 @@ import time
 import unittest
 from pathlib import Path
 
+from media_files import picture
+
 
 class PostIsolationTests(unittest.TestCase):
     """Phase 3: posts/favorites are private per-owner unless shared.
@@ -441,7 +443,8 @@ class PostIsolationTests(unittest.TestCase):
         from app.media import pending_uploads
 
         self._login("alice", "alicepassword1")
-        token = self.client.post("/api/uploads", files={"content": ("a.png", b"alice's picture")}).json()["token"]
+        content = picture()
+        token = self.client.post("/api/uploads", files={"content": ("a.png", content)}).json()["token"]
         started = self.client.post(f"/api/uploads/{token}/auto-tags/preview/start", json={}).json()
         poll = f"/api/uploads/auto-tags/preview-jobs/{started['jobId']}"
         self.assertEqual(self.client.get(poll).status_code, 200)
@@ -467,15 +470,15 @@ class PostIsolationTests(unittest.TestCase):
         self._logout()
 
         self._login("alice", "alicepassword1")
-        content = f"/api/uploads/{token}/content"
+        uploaded = f"/api/uploads/{token}/content"
         pending_uploads.upload_tokens.clear()
-        self.assertEqual(self.client.get(content).content, b"alice's picture")
+        self.assertEqual(self.client.get(uploaded).content, content)
         # A file whose uploader is not on record is nobody's.
         pending_uploads.upload_tokens.clear()
         for path in settings.uploads_dir.glob(f"{token}.*"):
             if path.suffix != ".png":
                 path.unlink()
-        self.assertEqual(self.client.get(content).status_code, 404)
+        self.assertEqual(self.client.get(uploaded).status_code, 404)
         self._logout()
 
 

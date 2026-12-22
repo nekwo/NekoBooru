@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html as html_module
 import re
 import uuid
@@ -11,7 +12,7 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core import settings
-from ..media import MIME_TO_EXT, register_upload
+from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
@@ -141,6 +142,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
 
         # Download every attachment and register a token for each
         uploads_result = []
+        refused = None
         for att in attachments:
             media_url = att["url"]
             ext = att["ext"]
@@ -160,15 +162,19 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                     temp_path = settings.uploads_dir / f"{token}{actual_ext}"
                     size = await save_response(media_resp, temp_path)
 
-                register_upload(token, temp_path, owner_id)
+                stored = await asyncio.to_thread(accept_upload, token, temp_path, owner_id)
                 uploads_result.append({
                     "token": token,
-                    "filename": file_name(urlparse(media_url).path, "media", actual_ext),
+                    "filename": file_name(urlparse(media_url).path, "media", stored.suffix),
                     "size": size,
                 })
+            except MediaRefused as exc:
+                refused = exc
             except Exception:
                 continue  # Skip individual failed attachments
 
+        if not uploads_result and refused:
+            raise ImportFailed(status_code=400, detail=str(refused))
         if not uploads_result:
             raise ImportFailed(status_code=500, detail="Failed to download any media attachments")
 

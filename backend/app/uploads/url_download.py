@@ -1,6 +1,7 @@
 """One file downloaded from its own address, with progress the caller can follow."""
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import uuid
@@ -9,7 +10,7 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core import settings
-from ..media import register_upload
+from ..media import MediaRefused, accept_upload
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
 from .public_fetch import public_client
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
@@ -57,6 +58,8 @@ async def download_url(url: str, owner_id: int, *, referer: str | None = None, p
         return await _download(url, parsed, owner_id, referer, progress_id)
     except ImportFailed:
         raise
+    except MediaRefused as exc:
+        raise ImportFailed(400, str(exc)) from exc
     except httpx.HTTPStatusError as exc:
         raise ImportFailed(400, f"Failed to fetch URL: HTTP {exc.response.status_code}") from exc
     except httpx.RequestError as exc:
@@ -94,8 +97,8 @@ async def _download(url: str, parsed, owner_id: int, referer: str | None, progre
         finally:
             if progress is not None:
                 progress["done"] = True
-    register_upload(token, path, owner_id)
-    return {"token": token, "filename": file_name(parsed.path, "image", extension), "size": size, "url": url}
+    path = await asyncio.to_thread(accept_upload, token, path, owner_id)
+    return {"token": token, "filename": file_name(parsed.path, "image", path.suffix), "size": size, "url": url}
 
 
 def _usable_referer(referer: str | None) -> str | None:

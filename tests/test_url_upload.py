@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from media_files import MP4_START, picture, read_as_a_video
+
 
 class _ImageHandler(http.server.BaseHTTPRequestHandler):
     body = b""
@@ -124,7 +126,8 @@ class UrlUploadTests(unittest.TestCase):
 
         def serve(request):
             seen.append(request)
-            return httpx.Response(200, content=b"image", headers={"content-type": "image/png"})
+            video = request.url.path.endswith(".mp4")
+            return httpx.Response(200, content=MP4_START if video else picture(), headers={"content-type": "video/mp4" if video else "image/png"})
 
         chan = "https://chan.sankakucomplex.com/en/posts/e8M5Yy3XpMz"
         twimg = "https://pbs.twimg.com/media/HKSUfpEa0AALL8x"
@@ -143,7 +146,8 @@ class UrlUploadTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 seen.clear()
-                response = self._from_url(url, serve, referer=page)
+                with read_as_a_video():
+                    response = self._from_url(url, serve, referer=page)
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(str(seen[0].url), fetched or url)
                 self.assertEqual(seen[0].headers["referer"], referer)
@@ -324,7 +328,7 @@ class UrlUploadTests(unittest.TestCase):
                     for route in ("from-url", "from-ytdlp") for name in ("sized.png", "unsized.png")
                 },
             }
-            small = self.client.post("/api/uploads", files={"content": ("a.png", b"x" * 1000)})
+            small = self.client.post("/api/uploads", files={"content": ("a.png", picture())})
         for name, answer in answers.items():
             with self.subTest(name):
                 self.assertEqual(answer.status_code, 413, answer.text)
