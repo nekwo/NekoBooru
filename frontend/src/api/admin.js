@@ -7,6 +7,9 @@ export const adminApi = {
   // The account and everything only it owns.
   async deleteUser(id) { return request(`/admin/users/${id}`, { method: 'DELETE' }) },
 
+  // What admins did, newest first; `before` is the id of the last one known.
+  async getAdminLog(before) { return request(`/admin/log${before ? `?before=${before}` : ''}`) },
+
   // Who can make an account themselves, and the codes for it. A code is told once, when it is made.
   async getSignUp() { return request('/admin/sign-up') },
   async updateSignUp(mode) { return request('/admin/sign-up', send('PUT', { mode })) },
