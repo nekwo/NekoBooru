@@ -1,14 +1,15 @@
 // Date and source-link helpers for the post page.
+import { serverTime } from '../ui'
 
 export function formatFullDate(dateStr) {
-  const date = new Date(dateStr)
+  const date = serverTime(dateStr)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 // "2h ago" for recent uploads; older ones fall back to the short date.
 export function formatRelativeDate(dateStr) {
-  const date = new Date(dateStr)
+  const date = serverTime(dateStr)
   if (Number.isNaN(date.getTime())) return ''
   const seconds = Math.round((Date.now() - date.getTime()) / 1000)
   if (seconds < 60) return 'just now'

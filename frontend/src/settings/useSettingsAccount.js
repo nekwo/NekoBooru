@@ -1,7 +1,7 @@
 // Account & Sharing: who this library is shared with, and API tokens.
 import { ref } from 'vue'
 import api from '../api'
-import { useSavedCopy } from '../ui'
+import { serverTime, useSavedCopy } from '../ui'
 
 export function useSettingsAccount() {
   const accountState = ref('loading') // 'loading', 'ready' or 'failed'
@@ -91,7 +91,7 @@ export function useSettingsAccount() {
 
   function formatDate(value) {
     if (!value) return ''
-    return new Date(value).toLocaleDateString()
+    return serverTime(value).toLocaleDateString()
   }
   return {
     accountState,

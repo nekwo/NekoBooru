@@ -51,6 +51,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
+import { serverTime } from '../ui'
 
 const router = useRouter()
 
@@ -89,7 +90,7 @@ async function createPool() {
 }
 
 function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleDateString()
+  return serverTime(dateStr).toLocaleDateString()
 }
 </script>
 

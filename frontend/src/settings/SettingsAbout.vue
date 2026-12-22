@@ -66,6 +66,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { serverTime } from '../ui'
 import { SettingItem, SettingsSection } from './parts'
 import { useAuthStore } from '../account'
 
@@ -86,10 +87,7 @@ const { runtimeStatus, runtimeAiSummary, runtimeToolSummary, loadRuntimeStatus }
 const { currentSettings } = props.server
 const authStore = useAuthStore()
 
-// The server writes UTC, mostly without saying so.
-function localTime(at) {
-  return new Date(/(Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}Z`).toLocaleString()
-}
+const localTime = (at) => serverTime(at).toLocaleString()
 
 const folders = computed(() => {
   const paths = runtimeStatus.value.paths || {}

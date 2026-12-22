@@ -43,6 +43,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api'
+import { serverTime } from '../ui'
 import { useCommentDraftsStore } from './commentDrafts.js'
 
 const props = defineProps({
@@ -125,7 +126,7 @@ async function deleteComment(id) {
 }
 
 function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleString()
+  return serverTime(dateStr).toLocaleString()
 }
 </script>
 

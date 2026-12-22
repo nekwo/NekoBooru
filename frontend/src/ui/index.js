@@ -3,4 +3,5 @@
 export { default as CollapsibleSection } from './CollapsibleSection.vue'
 export { default as Pagination } from './Pagination.vue'
 export { formatBytes, formatDurationMs, formatFileSize } from './format.js'
+export { serverTime } from './serverTime.js'
 export { useSavedCopy } from './useSavedCopy.js'
