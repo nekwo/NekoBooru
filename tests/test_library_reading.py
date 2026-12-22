@@ -305,6 +305,19 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self.assertLess(time.monotonic() - started, 4)  # did not wait for the writer
             other.execute("ROLLBACK")
 
+    def test_an_update_of_the_web_app_is_seen_while_its_scripts_are_kept(self):
+        import re
+
+        page = self.client.get("/")
+        self.assertEqual(page.headers["cache-control"], "no-cache")
+        kept = {"If-None-Match": page.headers["etag"]}
+        self.assertEqual(self.client.get("/posts/1", headers=kept).status_code, 304)
+
+        script = re.search(r'src="(/assets/[^"]+[.]js)"', page.text)[1]
+        answer = self.client.get(script)
+        self.assertIn("immutable", answer.headers["cache-control"])
+        self.assertIn("javascript", answer.headers["content-type"])
+
     def test_converting_a_video_to_gif_leaves_the_server_answering(self):
         video = b"not really a video"
         sha256 = hashlib.sha256(video).hexdigest()

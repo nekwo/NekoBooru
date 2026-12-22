@@ -5,12 +5,12 @@ import logging
 import sys
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from ..accounts import get_current_admin
 from ..core import get_bundle_dir, settings
+from .static_files import AssetFiles, PageFiles
 
 logger = logging.getLogger(__name__)
 
@@ -101,14 +101,16 @@ def install_frontend(app: FastAPI) -> None:
         # Serve static assets
         assets_dir = frontend_dist / "assets"
         if assets_dir.exists():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+            app.mount("/assets", AssetFiles(directory=str(assets_dir)), name="assets")
             logger.info(f"Serving static assets from: {assets_dir}")
         else:
             logger.warning(f"Assets directory not found at: {assets_dir}")
 
+        pages = PageFiles(directory=str(frontend_dist))
+
         # Serve index.html for all non-API routes (must be last route)
         @app.get("/{full_path:path}")
-        async def serve_frontend(full_path: str):
+        async def serve_frontend(full_path: str, request: Request):
             """Serve frontend for all non-API routes."""
             # Don't interfere with API or media routes
             if full_path.startswith("api/") or full_path.startswith("media/"):
@@ -118,9 +120,9 @@ def install_frontend(app: FastAPI) -> None:
             if full_path:
                 static_file = (frontend_dist / full_path).resolve()
                 if static_file.is_relative_to(frontend_dist) and static_file.is_file():
-                    return FileResponse(str(static_file))
+                    return pages.file_response(static_file, static_file.stat(), request.scope)
             # Fall back to index.html for SPA routing
             index_path = frontend_dist / "index.html"
             if index_path.exists():
-                return FileResponse(str(index_path))
+                return pages.file_response(index_path, index_path.stat(), request.scope)
             raise HTTPException(status_code=404)
