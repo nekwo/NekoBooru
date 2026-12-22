@@ -335,6 +335,15 @@ def _health_ok(port: int) -> bool:
         return False
 
 
+def _own_unpacked_copy_env() -> dict[str, str]:
+    """Make a packaged child unpack itself.
+
+    By default it shares this process's unpacked folder, which is deleted when
+    this process ends, and a restart outlives it.
+    """
+    return {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+
+
 def _restart_waiter(argv: list[str]) -> int:
     """Wait for the current app to exit, then relaunch it."""
     try:
@@ -362,7 +371,7 @@ def _restart_waiter(argv: list[str]) -> int:
     kwargs = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
-    subprocess.Popen([executable], cwd=str(runtime_paths.app_dir), **kwargs)
+    subprocess.Popen([executable], cwd=str(runtime_paths.app_dir), env=_own_unpacked_copy_env(), **kwargs)
     return 0
 
 
@@ -373,6 +382,7 @@ def _spawn_restart_waiter() -> None:
     subprocess.Popen(
         [sys.executable, _RESTART_WAITER_ARG, str(settings.port), sys.executable, str(os.getpid())],
         cwd=str(runtime_paths.app_dir),
+        env=_own_unpacked_copy_env(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
