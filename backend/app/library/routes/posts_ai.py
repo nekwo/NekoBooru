@@ -7,12 +7,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import async_session, get_db
-from ...accounts import get_current_user, visible_owner_ids
-from ...models import Post, User
+from ...accounts import get_current_user
+from ...models import User
+from .access import require_own_post, require_visible_post
 
 router = APIRouter()
 
@@ -36,12 +36,7 @@ async def get_post_ai_analysis(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Return saved semantic/Qwen analysis for a post."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids))
-    )
-    if not result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_visible_post(db, current_user, post_id)
     from ...ai import list_post_analysis
 
     return {"postId": post_id, "results": await list_post_analysis(db, post_id)}
@@ -55,11 +50,7 @@ async def save_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Persist Qwen semantic evidence from an AI preview for later search."""
-    result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id == current_user.id)
-    )
-    if not result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_own_post(db, current_user, post_id)
 
     from ...ai import list_post_analysis, load_options, save_analysis_from_result, validate_options
 
@@ -85,11 +76,7 @@ async def update_saved_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Edit the saved semantic description for a post analysis."""
-    result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id == current_user.id)
-    )
-    if not result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_own_post(db, current_user, post_id)
 
     from ...ai import update_post_analysis_description
 
@@ -109,11 +96,7 @@ async def add_manual_post_ai_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     """Write a semantic description by hand, for a post the AI never described."""
-    result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id == current_user.id)
-    )
-    if not result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_own_post(db, current_user, post_id)
     from ...ai import list_post_analysis, set_manual_description
 
     analysis = await set_manual_description(db, post_id, request.description)
@@ -128,11 +111,7 @@ async def delete_saved_post_ai_analysis(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Remove saved semantic analysis for a post."""
-    result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None), Post.owner_id == current_user.id)
-    )
-    if not result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_own_post(db, current_user, post_id)
     from ...ai import delete_post_analysis
 
     deleted = await delete_post_analysis(db, post_id)
@@ -140,18 +119,14 @@ async def delete_saved_post_ai_analysis(
     return {"postId": post_id, "deleted": deleted}
 
 
-async def _require_own_post(post_id: int, current_user: User) -> None:
+async def _check_own_post(post_id: int, current_user: User) -> None:
     # A short-lived session of its own, not the request's Depends(get_db)
     # session: preview_post/apply_post below open their own separate
     # connection to do their actual work, and holding this request's session
     # open with an uncommitted read transaction while that second connection
     # tries to write causes "database is locked" on SQLite.
     async with async_session() as session:
-        result = await session.execute(
-            select(Post.id).where(Post.id == post_id, Post.owner_id == current_user.id, Post.deleted_at.is_(None))
-        )
-        if not result.scalars().first():
-            raise HTTPException(status_code=404, detail="Post not found")
+        await require_own_post(session, current_user, post_id)
 
 
 @router.post("/posts/{post_id}/auto-tags/preview")
@@ -162,7 +137,7 @@ async def preview_auto_tags(
 ):
     """Preview AI tag suggestions for a single post without applying."""
     from ...ai import preview_post
-    await _require_own_post(post_id, current_user)
+    await _check_own_post(post_id, current_user)
     body = body or {}
     try:
         return await preview_post(post_id, overrides=body.get("settings") or {})
@@ -178,7 +153,7 @@ async def apply_auto_tags(
 ):
     """Apply AI tag suggestions, or edited suggestions, to a single post."""
     from ...ai import apply_post
-    await _require_own_post(post_id, current_user)
+    await _check_own_post(post_id, current_user)
     body = body or {}
     try:
         return await apply_post(

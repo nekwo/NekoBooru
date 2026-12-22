@@ -42,6 +42,65 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
                 self.assertEqual(self.client.get(path).json(), guests.json())
                 self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
 
+    def _status(self, method, path, body=None):
+        return self.client.request(method, path, json=body).status_code
+
+    def test_a_shared_library_can_be_read_but_not_changed(self):
+        post, other = self._upload_image_post(), self._upload_image_post()
+        note = self.client.post(
+            f"/api/posts/{post['id']}/notes", json={"x": 1, "y": 1, "width": 5, "height": 5, "text": "here"}
+        ).json()
+        comment = self.client.post(f"/api/posts/{post['id']}/comments", json={"text": "nice"}).json()
+        pool = self.client.post("/api/pools", json={"name": "set"}).json()
+        self.assertEqual(self._status("POST", f"/api/pools/{pool['id']}/posts", {"postIds": [post["id"]]}), 200)
+
+        reads = [
+            f"/api/posts/{post['id']}/notes",
+            f"/api/posts/{post['id']}/comments",
+            f"/api/posts/{post['id']}/ai-analysis",
+            f"/api/pools/{pool['id']}",
+            post["contentUrl"],
+        ]
+        note_body = {"x": 2, "y": 2, "width": 5, "height": 5, "text": "mine now"}
+        writes = [
+            ("POST", f"/api/posts/{post['id']}/notes", note_body),
+            ("PUT", f"/api/notes/{note['id']}", note_body),
+            ("DELETE", f"/api/notes/{note['id']}", None),
+            ("POST", f"/api/posts/{post['id']}/comments", {"text": "mine now"}),
+            ("PUT", f"/api/comments/{comment['id']}", {"text": "mine now"}),
+            ("DELETE", f"/api/comments/{comment['id']}", None),
+            ("POST", f"/api/posts/{post['id']}/ai-analysis/manual", {"description": "mine now"}),
+            ("DELETE", f"/api/posts/{post['id']}/ai-analysis", None),
+            ("POST", f"/api/posts/{post['id']}/auto-tags/preview", {}),
+            ("PUT", f"/api/pools/{pool['id']}", {"name": "mine now"}),
+            ("POST", f"/api/pools/{pool['id']}/posts", {"postIds": [other["id"]]}),
+            ("PUT", f"/api/pools/{pool['id']}/reorder", {"postIds": [post["id"]]}),
+            ("DELETE", f"/api/pools/{pool['id']}/posts/{post['id']}", None),
+            ("DELETE", f"/api/pools/{pool['id']}", None),
+        ]
+        for shared, read_status in ((False, 404), (True, 200)):
+            self._sign_in("test-admin")
+            self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"] if shared else []})
+            self._sign_in("guest")
+            for path in reads:
+                with self.subTest(shared=shared, path=path):
+                    self.assertEqual(self._status("GET", path), read_status)
+            for method, path, body in writes:
+                with self.subTest(shared=shared, method=method, path=path):
+                    self.assertEqual(self._status(method, path, body), 404)
+
+        # A guest's own pool cannot collect posts of a library shared with them.
+        guest_pool = self.client.post("/api/pools", json={"name": "guest set"}).json()
+        self.client.post(f"/api/pools/{guest_pool['id']}/posts", json={"postIds": [post["id"]]})
+        self.assertEqual(self.client.get(f"/api/pools/{guest_pool['id']}").json()["posts"], [])
+
+        self._sign_in("test-admin")
+        self.client.put("/api/auth/shares", json={"granteeUsernames": []})
+        kept = self.client.get(f"/api/pools/{pool['id']}").json()
+        self.assertEqual((kept["name"], [p["id"] for p in kept["posts"]]), ("set", [post["id"]]))
+        self.assertEqual(self.client.get(f"/api/posts/{post['id']}/notes").json()[0]["text"], "here")
+        self.assertEqual(self.client.get(f"/api/posts/{post['id']}/comments").json()[0]["text"], "nice")
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)

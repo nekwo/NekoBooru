@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
-from ...accounts import get_current_user, visible_owner_ids
+from ...accounts import get_current_user
 from ...models import Note, Post, User
+from .access import require_own_post, require_visible_post
 
 router = APIRouter(prefix="/api", tags=["notes"])
 
@@ -27,17 +28,22 @@ class UpdateNoteRequest(BaseModel):
     text: Optional[str] = None
 
 
+async def _own_note(db: AsyncSession, user: User, note_id: int) -> Note:
+    result = await db.execute(
+        select(Note).join(Post, Post.id == Note.post_id).where(Note.id == note_id, Post.owner_id == user.id)
+    )
+    note = result.scalars().first()
+    if not note:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return note
+
+
 @router.get("/posts/{post_id}/notes")
 async def list_notes(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """List all notes on a post."""
-    owner_ids = await visible_owner_ids(db, current_user)
-    post_result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.owner_id.in_(owner_ids))
-    )
-    if not post_result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_visible_post(db, current_user, post_id, include_deleted=True)
 
     result = await db.execute(select(Note).where(Note.post_id == post_id))
     notes = list(result.scalars().all())
@@ -54,11 +60,7 @@ async def create_note(
     """Create a note on a post."""
     # Annotating requires owning the post - a shared-library viewer can read
     # but not annotate (sharing is read-only).
-    post_result = await db.execute(
-        select(Post.id).where(Post.id == post_id, Post.owner_id == current_user.id)
-    )
-    if not post_result.scalars().first():
-        raise HTTPException(status_code=404, detail="Post not found")
+    await require_own_post(db, current_user, post_id, include_deleted=True)
 
     # Validate bounds
     if not (0 <= request.x <= 100 and 0 <= request.y <= 100):
@@ -88,13 +90,7 @@ async def update_note(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a note."""
-    result = await db.execute(
-        select(Note).join(Post, Post.id == Note.post_id).where(Note.id == note_id, Post.owner_id == current_user.id)
-    )
-    note = result.scalars().first()
-
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
+    note = await _own_note(db, current_user, note_id)
 
     if request.x is not None:
         if not 0 <= request.x <= 100:
@@ -129,13 +125,7 @@ async def delete_note(
     note_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Delete a note."""
-    result = await db.execute(
-        select(Note).join(Post, Post.id == Note.post_id).where(Note.id == note_id, Post.owner_id == current_user.id)
-    )
-    note = result.scalars().first()
-
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
+    note = await _own_note(db, current_user, note_id)
 
     await db.delete(note)
     await db.commit()

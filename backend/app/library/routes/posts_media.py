@@ -12,12 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from ...core import get_db, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...models import Favorite, Post, User
 from ...media import convert_video_to_gif
+from .access import require_visible_post
 
 router = APIRouter()
 
@@ -48,16 +48,11 @@ async def toggle_favorite(
     of the post's owner - so this looks up *this user's* favorite row, not
     just whether the post has one at all.
     """
-    owner_ids = await visible_owner_ids(db, current_user)
+    await require_visible_post(db, current_user, post_id, include_deleted=True)
     result = await db.execute(
-        select(Post).options(selectinload(Post.favorites)).where(Post.id == post_id, Post.owner_id.in_(owner_ids))
+        select(Favorite).where(Favorite.post_id == post_id, Favorite.user_id == current_user.id)
     )
-    post = result.scalars().first()
-
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
-
-    existing = next((f for f in post.favorites if f.user_id == current_user.id), None)
+    existing = result.scalars().first()
     if existing:
         await db.delete(existing)
         is_favorited = False
