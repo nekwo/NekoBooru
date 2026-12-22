@@ -9,6 +9,7 @@ import {
 } from '../sites'
 import { retryAfterSeconds } from './budget.js'
 import { browserDownload } from './browserDownload.js'
+import { DANBOORU_FETCH_OPTIONS as FETCH_OPTIONS, DANBOORU_ORIGIN as BASE, readJson } from './danbooruApi.js'
 import { translateQuery } from '../spelling'
 import { timeoutSignal } from './timeoutSignal.js'
 
@@ -17,7 +18,6 @@ import { timeoutSignal } from './timeoutSignal.js'
 // request stays a simple CORS GET with nothing but an Accept header.
 
 const SITE = 'danbooru'
-const BASE = 'https://danbooru.donmai.us'
 // Anonymous callers may not page past 1000 (docs).
 export const DANBOORU_PAGE_CAP = 1000
 // counts/posts.json can be slow on broad queries; the page count is a courtesy.
@@ -35,8 +35,6 @@ const TAG_FIELDS = [
 
 // booruImportSafety in the extension: unknown ratings count as safe.
 const RATING_SAFETY = { g: 'safe', s: 'sketchy', q: 'sketchy', e: 'unsafe' }
-
-const FETCH_OPTIONS = { headers: { Accept: 'application/json' }, credentials: 'omit', referrerPolicy: 'no-referrer' }
 
 function httpsUrl(value) {
   const url = String(value ?? '').trim()
@@ -122,14 +120,6 @@ export function normalizeDanbooruPost(row) {
     createdAt: isoOrNull(row.created_at),
     unavailable: fileUrl ? null : unavailableReason(row),
     referer: siteById(SITE).referer,
-  }
-}
-
-async function readJson(response) {
-  try {
-    return await response.json()
-  } catch {
-    return null
   }
 }
 
@@ -247,9 +237,6 @@ async function refresh(post, { signal, fetch } = {}) {
 function download(post, { signal, fetch, onProgress } = {}) {
   return browserDownload(post.fileUrl, { signal, fetch, onProgress, referrerPolicy: siteById(SITE).imageReferrerPolicy })
 }
-
-// Shared with ../danbooruCategories.js, the import-time tag category lookup.
-export { BASE as DANBOORU_ORIGIN, FETCH_OPTIONS as DANBOORU_FETCH_OPTIONS, readJson }
 
 const site = siteById(SITE)
 

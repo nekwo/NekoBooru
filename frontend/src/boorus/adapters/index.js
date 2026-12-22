@@ -1,6 +1,6 @@
 // Asking each booru for its posts, at a pace it accepts.
 // This folder's door: the rest of the package imports from here only.
 export { createBudget } from './budget.js'
-export { DANBOORU_FETCH_OPTIONS, DANBOORU_ORIGIN, readJson } from './danbooru.js'
+export { DANBOORU_FETCH_OPTIONS, DANBOORU_ORIGIN, readJson } from './danbooruApi.js'
 export { adapterFor, ADAPTERS } from './registry.js'
 export { timeoutSignal } from './timeoutSignal.js'
