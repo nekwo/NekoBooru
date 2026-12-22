@@ -3,7 +3,7 @@ package com.nekobooru.app.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
-/** Response of GET /api/sync/changes (see backend/app/routers/sync.py). */
+/** Response of GET /api/sync/changes (see backend/app/sync/pull.py). */
 @Serializable
 data class SyncChangesResponse(
     val cursor: Long = 0,

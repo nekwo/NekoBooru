@@ -84,7 +84,7 @@ runs on a real device.
 **A2 — sync_log backfill**: the change log only captured *new* writes, so a library
 created before the sync layer had an empty `sync_log` and a fresh client's `since=0`
 pull returned nothing. `init_db` now seeds one upsert per existing entity when the log
-is empty (idempotent). See `backend/app/services/sync.py::backfill_sync_log_if_empty`.
+is empty (idempotent). See `backend/app/sync/change_log.py::backfill_sync_log_if_empty`.
 
 ---
 
@@ -111,7 +111,7 @@ untouched.
 
 ## Architecture cheat-sheet
 
-**Backend sync API** (committed in Part A — `backend/app/routers/sync.py`):
+**Backend sync API** (committed in Part A — `backend/app/sync/router.py`):
 - `GET /api/sync/changes?since=<cursor>&limit=N` → `{cursor, hasMore, changes:[{type,op,key,data?}]}`.
   Types: `post` (data = Post.to_dict incl. `deletedAt`, `tags`, `thumbUrl`…), `tag`,
   `pool` (data has `uuid`, `name`, `description`, `postSha256s[]`), `note`/`comment`
