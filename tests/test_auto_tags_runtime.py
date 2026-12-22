@@ -305,6 +305,23 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(result.safety, "unsafe")
         self.assertEqual(result.evidence["kind"], "haruka")
 
+    def test_the_packaged_app_never_runs_itself_to_look_for_llama_cpp(self):
+        import subprocess
+        import sys
+        from types import SimpleNamespace
+
+        from app.ai import runtime_installer
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(runtime_installer, "runtime_paths", SimpleNamespace(packaged=True, ai_venv_dir=Path(tmp))), \
+             patch.object(runtime_installer, "_job", None), \
+             patch.object(runtime_installer, "_run_llama_cpp_install"), \
+             patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, stdout="")) as run:
+            job = runtime_installer.start_llama_cpp_install()
+
+        self.assertEqual(job["status"], "queued")
+        self.assertNotIn(sys.executable, [call.args[0][0] for call in run.call_args_list])
+
     def test_cl_vocabulary_reader_handles_version_prefixed_keys(self):
         import tempfile
         from app.ai.auto_tagger import _read_cl_vocabulary

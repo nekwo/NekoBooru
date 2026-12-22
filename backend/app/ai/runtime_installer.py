@@ -409,8 +409,12 @@ def _verify_runtime(py: Path) -> dict:
 
 
 def _verify_llama_cpp_available() -> bool:
+    # In the packaged app sys.executable is NekoBooru itself, not a Python.
+    py = _python_in_venv() if runtime_paths.packaged else Path(sys.executable)
+    if not py.exists():
+        return False
     try:
-        return bool(_verify_llama_cpp_runtime(Path(sys.executable)).get("llamaCpp"))
+        return bool(_verify_llama_cpp_runtime(py).get("llamaCpp"))
     except Exception:
         return False
 
