@@ -35,6 +35,29 @@ class DataDirectoryApiTests(support.AutoTagApiTestCase):
         self.assertEqual(refused.status_code, 400, refused.text)
         self.assertTrue((new_dir / "nekobooru.db").exists())
 
+    def test_until_the_restart_everything_stays_in_the_old_folder(self):
+        """The folder is chosen in the settings file here, as in the installed app."""
+        import os
+        from unittest.mock import patch
+
+        from app.core import SettingsManager, settings
+        from app.system.restart import clear_restart_handler, register_restart_handler
+
+        old_dir, new_dir = settings.data_dir, Path(self.tmp.name) / "chosen"
+        SettingsManager(settings.config_file).set_data_dir(str(old_dir))
+        restarts = []
+        register_restart_handler(lambda: restarts.append(1) or {})
+        self.addCleanup(clear_restart_handler)
+        with patch.dict(os.environ):
+            del os.environ["NEKO_DATA_DIR"]
+            self.assertEqual(settings.data_dir, old_dir)
+            moved = self.client.put("/api/settings/data-dir", json={"data_dir": str(new_dir), "migrate": True})
+            self.assertEqual(moved.status_code, 200, moved.text)
+            self.assertEqual((moved.json()["restarting"], len(restarts)), (True, 1))
+            # The open database is still the old one, so files have to go beside it.
+            self.assertEqual(settings.posts_dir, old_dir / "posts")
+        self.assertEqual(SettingsManager(settings.config_file).get_data_dir(), str(new_dir))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@
           <div><dt>From</dt><dd><code>{{ migrationPrompt.old_path }}</code></dd></div>
           <div><dt>To</dt><dd><code>{{ migrationPrompt.new_path }}</code></dd></div>
         </dl>
-        <p>A large library can take a long time. Keep NekoBooru running until it is done.</p>
+        <p>A large library can take a long time. Keep NekoBooru running until it is done. It restarts by itself at the end.</p>
         <div class="settings-inline">
           <button type="button" class="btn" @click="performMigration">Copy and switch</button>
           <button type="button" class="btn btn-secondary" @click="cancelMigration">Cancel</button>

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import api from '../api/client'
 import { useSavedCopy } from './useSavedCopy'
+import { waitForBackendAfterRestart } from './waitForRestart'
 
 export function useSettingsServer() {
   const currentSettings = ref({})
@@ -103,13 +104,22 @@ export function useSettingsServer() {
         }
       } else {
         // Successfully updated
-        await loadSettings()
-        migrationStatus.value = { show: true, success: true, message: 'Data folder saved.' }
+        migrationStatus.value = { show: true, success: true, message: result.message }
+        await afterFolderChange(result)
       }
     } catch (e) {
       migrationStatus.value = { show: true, success: false, message: 'Could not change the data folder: ' + e.message }
     } finally {
       saving.value = false
+    }
+  }
+
+  async function afterFolderChange({ restarting }) {
+    if (restarting) {
+      await waitForBackendAfterRestart()
+      window.location.reload()
+    } else {
+      await loadSettings()
     }
   }
 
@@ -129,13 +139,7 @@ export function useSettingsServer() {
         directories_copied: result.migration?.directories_copied,
       }
 
-      if (result.success) {
-        await loadSettings()
-        // Reload page after a moment to ensure everything is updated
-        setTimeout(() => {
-          window.location.reload()
-        }, 2000)
-      }
+      if (result.success) await afterFolderChange(result)
     } catch (e) {
       migrationStatus.value = {
         show: true,

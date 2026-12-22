@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 
 from ..core import SettingsManager, settings
+from .restart import request_restart
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +23,13 @@ def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
     old_dir, new_dir = old_dir.resolve(), new_dir.resolve()
     if new_dir.is_relative_to(old_dir):
         raise ValueError("The new folder is inside the present data folder")
-    if new_dir.exists() and any(new_dir.iterdir()):
-        raise ValueError(f"Destination directory is not empty: {new_dir}")
     if not _copying.acquire(blocking=False):
         raise ValueError("The data folder is already being copied")
     try:
+        if new_dir.exists() and any(new_dir.iterdir()):
+            raise ValueError(f"Destination directory is not empty: {new_dir}")
         new_dir.mkdir(parents=True, exist_ok=True)
-        database = settings.database_path
+        database = old_dir / settings.database_path.name
         if database.exists():
             with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(new_dir / database.name)) as copy:
                 source.backup(copy)
@@ -41,6 +42,8 @@ def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
             elif item.name not in live:
                 shutil.copy2(item, new_dir)
                 files += 1
+    except ValueError:
+        raise
     except Exception as exc:
         logger.exception("Copying the data folder failed")
         for item in new_dir.iterdir() if new_dir.exists() else ():
@@ -56,6 +59,20 @@ def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
         "files_copied": files + database.exists(),
         "directories_copied": folders,
     }
+
+
+def _start_using_it(changed: bool) -> dict:
+    """The open database only moves with a restart, and until then new posts go to the old folder."""
+    if not changed:
+        return {"restarting": False, "message": "Data folder saved."}
+    try:
+        request_restart()
+    except RuntimeError:
+        return {
+            "restarting": False,
+            "message": "Data folder saved. Restart NekoBooru now: posts added before that stay in the old folder.",
+        }
+    return {"restarting": True, "message": "Data folder saved. NekoBooru is restarting to use it."}
 
 
 def change_data_directory(raw_path: str, migrate: bool) -> dict:
@@ -83,5 +100,5 @@ def change_data_directory(raw_path: str, migrate: bool) -> dict:
     manager.set_data_dir(new_path)
     for folder in ("posts", "thumbs", "uploads"):
         (new_dir / folder).mkdir(parents=True, exist_ok=True)
-    result = {"success": True, "message": "Data directory updated successfully", "new_path": new_path}
+    result = {"success": True, "new_path": new_path, **_start_using_it(new_dir != old_dir)}
     return {**result, "migration": copied} if copied else result

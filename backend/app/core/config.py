@@ -21,6 +21,10 @@ def get_bundle_dir() -> Path:
     return runtime_paths.bundle_dir
 
 
+# The data folder each settings file named when it was first asked.
+_chosen_data_dirs: dict[Path, Path] = {}
+
+
 class Settings(BaseSettings):
     app_name: str = "NekoBooru"
     # Only toggles SQLAlchemy echo (logs every SQL statement). That's very
@@ -157,11 +161,12 @@ class Settings(BaseSettings):
             # classes) would otherwise silently keep resolving to whichever
             # directory was current the first time this module loaded.
             return Path(env_override).expanduser().resolve()
-        settings_manager = SettingsManager(self.config_file)
-        configured_dir = settings_manager.get_data_dir()
-        if configured_dir:
-            return Path(configured_dir).resolve()
-        return runtime_paths.data_dir
+        # Fixed for the life of the process: the open database stays where it is, so
+        # files must not follow a newly chosen folder before the restart.
+        if self.config_file not in _chosen_data_dirs:
+            configured_dir = SettingsManager(self.config_file).get_data_dir()
+            _chosen_data_dirs[self.config_file] = Path(configured_dir).resolve() if configured_dir else runtime_paths.data_dir
+        return _chosen_data_dirs[self.config_file]
     
     @property
     def database_path(self) -> Path:
