@@ -1,12 +1,18 @@
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request
+from collections.abc import Callable
+from typing import TypeVar
 
-from ..core import async_session
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy.orm import Session as DbSession
+
 from ..models import User
 from .auth import get_api_token_user, get_session_user
+from .lookup_db import in_lookup_session
 
 SESSION_COOKIE_NAME = "neko_session"
+
+T = TypeVar("T")
 
 
 async def get_current_user(request: Request) -> User:
@@ -20,23 +26,27 @@ async def get_current_user(request: Request) -> User:
     which deadlocks SQLite with "database is locked". Closing this one before
     the endpoint body runs avoids ever holding two connections open at once.
     """
+    return await for_signed_in_user(request, lambda _db, user: user)
+
+
+async def for_signed_in_user(request: Request, work: Callable[[DbSession, User], T]) -> T:
+    """What ``work`` returns for whoever is asking, found in the same trip that checks who that is.
+
+    For the requests a page makes by the hundred. ``work`` runs in a worker
+    thread, must be quick and must not write.
+    """
     session_id = request.cookies.get(SESSION_COOKIE_NAME)
-    if session_id:
-        async with async_session() as db:
-            user = await get_session_user(db, session_id)
-            if user is not None and user.is_active:
-                await db.commit()  # persist the last_seen_at bump
-                return user
-
     auth_header = request.headers.get("authorization", "")
-    if auth_header.lower().startswith("bearer "):
-        async with async_session() as db:
-            user = await get_api_token_user(db, auth_header[7:].strip())
-            if user is not None and user.is_active:
-                await db.commit()  # persist the last_used_at bump
-                return user
 
-    raise HTTPException(status_code=401, detail="Not authenticated")
+    def check_then_work(db: DbSession) -> T:
+        user = get_session_user(db, session_id) if session_id else None
+        if user is None and auth_header.lower().startswith("bearer "):
+            user = get_api_token_user(db, auth_header[7:].strip())
+        if user is None:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        return work(db, user)
+
+    return await in_lookup_session(check_then_work)
 
 
 async def get_current_admin(current_user: User = Depends(get_current_user)) -> User:

@@ -281,6 +281,20 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             climbing = f"/api/media/{kind}/{subdir}/{post['sha256']}%5c..%5c..%5c..%5cnekobooru.db"
             self.assertEqual(self.client.get(climbing).status_code, 404, kind)
 
+    def test_a_request_is_answered_while_something_else_writes(self):
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+
+        with closing(sqlite3.connect(settings.database_path, isolation_level=None)) as other:
+            other.execute("UPDATE sessions SET last_seen_at = '2020-01-01 00:00:00.000000'")
+            other.execute("BEGIN IMMEDIATE")
+            started = time.monotonic()
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+            self.assertLess(time.monotonic() - started, 4)  # did not wait for the writer
+            other.execute("ROLLBACK")
+
     def test_converting_a_video_to_gif_leaves_the_server_answering(self):
         video = b"not really a video"
         sha256 = hashlib.sha256(video).hexdigest()

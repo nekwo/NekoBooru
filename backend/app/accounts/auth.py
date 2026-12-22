@@ -6,8 +6,10 @@ import os
 import secrets
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import Update, delete, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as DbSession
 
 from ..core import settings
 from ..models import ApiToken, Session, User
@@ -56,18 +58,17 @@ async def create_session(db: AsyncSession, user_id: int, user_agent: str | None 
     return session_id
 
 
-async def get_session_user(db: AsyncSession, session_id: str) -> User | None:
-    if not session_id:
-        return None
-    result = await db.execute(select(Session).where(Session.id == session_id))
-    session = result.scalars().first()
+def get_session_user(db: DbSession, session_id: str) -> User | None:
+    # One query: this runs before every request, each thumbnail's included.
+    row = db.execute(
+        select(User, Session).join(Session, Session.user_id == User.id).where(Session.id == session_id)
+    ).first()
     now = datetime.utcnow()
-    if session is None or session.expires_at < now:
+    if row is None or not row.User.is_active or row.Session.expires_at < now:
         return None
-    if session.last_seen_at is None or now - session.last_seen_at >= _ACTIVITY_WRITE_INTERVAL:
-        session.last_seen_at = now
-    user_result = await db.execute(select(User).where(User.id == session.user_id))
-    return user_result.scalars().first()
+    if _is_stale(row.Session.last_seen_at, now):
+        _record_activity(db, update(Session).where(Session.id == session_id).values(last_seen_at=now))
+    return row.User
 
 
 async def revoke_session(db: AsyncSession, session_id: str) -> None:
@@ -95,16 +96,32 @@ async def generate_api_token(db: AsyncSession, user_id: int, label: str) -> tupl
     return token, raw_token
 
 
-async def get_api_token_user(db: AsyncSession, raw_token: str) -> User | None:
-    if not raw_token:
-        return None
-    token_hash = _hash_token(raw_token)
-    result = await db.execute(select(ApiToken).where(ApiToken.token_hash == token_hash))
-    token = result.scalars().first()
-    if token is None:
-        return None
+def get_api_token_user(db: DbSession, raw_token: str) -> User | None:
+    row = db.execute(
+        select(User, ApiToken)
+        .join(ApiToken, ApiToken.user_id == User.id)
+        .where(ApiToken.token_hash == _hash_token(raw_token))
+    ).first()
     now = datetime.utcnow()
-    if token.last_used_at is None or now - token.last_used_at >= _ACTIVITY_WRITE_INTERVAL:
-        token.last_used_at = now
-    user_result = await db.execute(select(User).where(User.id == token.user_id))
-    return user_result.scalars().first()
+    if row is None or not row.User.is_active:
+        return None
+    if _is_stale(row.ApiToken.last_used_at, now):
+        _record_activity(db, update(ApiToken).where(ApiToken.id == row.ApiToken.id).values(last_used_at=now))
+    return row.User
+
+
+def _is_stale(recorded: datetime | None, now: datetime) -> bool:
+    return recorded is None or now - recorded >= _ACTIVITY_WRITE_INTERVAL
+
+
+def _record_activity(db: DbSession, change: Update) -> None:
+    """Best effort: while something else is writing, a later request records it instead."""
+    db.expunge_all()  # or a rollback would forget the user just read
+    db.execute(text("PRAGMA busy_timeout=0"))
+    try:
+        db.execute(change.execution_options(synchronize_session=False))
+        db.commit()
+    except OperationalError:
+        db.rollback()
+    finally:
+        db.execute(text("PRAGMA busy_timeout=5000"))
