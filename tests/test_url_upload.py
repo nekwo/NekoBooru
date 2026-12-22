@@ -2,6 +2,8 @@ import asyncio
 import http.server
 import io
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -194,6 +196,83 @@ class UrlUploadTests(unittest.TestCase):
                         self.assertIn(response.status_code, (400, 500), response.text)
                         self.assertIn("not a public address", response.text)
         self.assertEqual(asked, [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
+        from app.services import public_fetch
+
+        with tempfile.TemporaryDirectory() as raw:
+            site, private = Path(raw) / "site", Path(raw) / "private"
+            site.mkdir()
+            private.mkdir()
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=4", "-pix_fmt", "yuv420p",
+                 "-g", "10", "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_filename", "part%d.ts", "clean.m3u8"],
+                check=True, timeout=60, cwd=site,
+            )
+            shutil.copy(site / "part1.ts", private / "part1.ts")
+            asked = []
+
+            class Private(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args):
+                    super().__init__(*args, directory=str(private))
+
+                def do_GET(self):  # noqa: N802 - http.server naming
+                    asked.append(self.path)
+                    super().do_GET()
+
+                def log_message(self, *_args):
+                    pass
+
+            try:
+                inside = http.server.ThreadingHTTPServer(("127.0.0.2", 0), Private)
+            except OSError:
+                self.skipTest("this machine has only one loopback address")
+            secret = f"http://127.0.0.2:{inside.server_address[1]}/part1.ts"
+
+            class Site(Private):
+                def __init__(self, *args):
+                    http.server.SimpleHTTPRequestHandler.__init__(self, *args, directory=str(site))
+
+                def do_GET(self):  # noqa: N802 - http.server naming
+                    if self.path == "/moved.ts":
+                        self.send_response(302)
+                        self.send_header("Location", secret)
+                        self.end_headers()
+                    else:
+                        http.server.SimpleHTTPRequestHandler.do_GET(self)
+
+            outside = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+            clean = (site / "clean.m3u8").read_text(encoding="utf-8")
+            (site / "entry.m3u8").write_text(clean.replace("part1.ts", secret), encoding="utf-8")
+            (site / "redirect.m3u8").write_text(clean.replace("part1.ts", "moved.ts"), encoding="utf-8")
+            for server in (inside, outside):
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                self.addCleanup(server.server_close)
+                self.addCleanup(server.shutdown)
+
+            def clip(name):
+                options = {
+                    "quiet": True, "noprogress": True, "outtmpl": str(Path(raw) / f"{name}.%(ext)s"),
+                    "force_keyframes_at_cuts": True, "download_ranges": lambda *_: [{"start_time": 0.5, "end_time": 2.5}],
+                }
+                try:
+                    with public_fetch.public_youtube_dl(options) as ydl:
+                        ydl.download([f"http://127.0.0.1:{outside.server_address[1]}/{name}.m3u8"])
+                except Exception:  # noqa: BLE001 - a refused part may also just leave a hole
+                    pass
+                return [path for path in Path(raw).glob(f"{name}.*") if path.suffix != ".part" and path.stat().st_size]
+
+            # 127.0.0.1 stands in for a public site, 127.0.0.2 for the server's own network.
+            with mock.patch("app.core.settings.allow_private_fetch", False), \
+                    mock.patch.object(public_fetch, "_is_public", lambda address: address == "127.0.0.1"), \
+                    mock.patch.dict(os.environ, {"no_proxy": "127.0.0.2"}):
+                self.assertTrue(clip("clean"), "a clip of a public stream was not saved")
+                for name in ("entry", "redirect"):
+                    with self.subTest(name):
+                        clip(name)
+                        self.assertEqual(asked, [])
+                        asked.clear()
 
     def test_a_file_over_the_limit_is_refused_and_not_kept(self):
         import httpx

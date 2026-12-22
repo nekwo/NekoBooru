@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import ipaddress
+import os
 import socket
 from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
@@ -23,6 +24,8 @@ from ..core import settings
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 # Local VPN and proxy tools answer every DNS query from this range.
 _FAKE_DNS = ipaddress.ip_network("198.18.0.0/15")
+
+_PROXY_VARIABLES = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
 
 _test_transport: httpx.AsyncBaseTransport | None = None  # tests swap in an httpx.MockTransport
 
@@ -42,12 +45,12 @@ def _is_public(address: str) -> bool:
     return (ip.is_global and not ip.is_multicast) or (ip.version == 4 and ip in _FAKE_DNS)
 
 
-def _refuse_private(host: str, addresses) -> None:
+def refuse_private(host: str, addresses) -> None:
     if not settings.allow_private_fetch and not all(_is_public(address) for address in addresses):
         raise PrivateAddressError(host)
 
 
-def _proxy_for(scheme: str, host: str) -> str | None:
+def proxy_for(scheme: str, host: str) -> str | None:
     proxies = getproxies()
     proxy = proxies.get(scheme) or proxies.get("all")
     return proxy if proxy and not proxy_bypass(host) else None
@@ -61,7 +64,7 @@ def check_public_url(url: str) -> None:
         found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except (OSError, UnicodeError):
         return  # The connection fails by itself, or a proxy knows the name.
-    _refuse_private(host, [entry[4][0] for entry in found])
+    refuse_private(host, [entry[4][0] for entry in found])
 
 
 class _PublicBackend(httpcore.AsyncNetworkBackend):
@@ -73,7 +76,7 @@ class _PublicBackend(httpcore.AsyncNetworkBackend):
     async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         stream = await self._backend.connect_tcp(host, port, timeout, local_address, socket_options)
         try:
-            _refuse_private(host, [stream.get_extra_info("server_addr")[0]])
+            refuse_private(host, [stream.get_extra_info("server_addr")[0]])
         except PrivateAddressError as exc:
             await stream.aclose()
             raise httpcore.ConnectError(str(exc)) from exc
@@ -104,7 +107,7 @@ class _PublicTransport(httpx.AsyncBaseTransport):
             await asyncio.to_thread(check_public_url, str(request.url))
         except PrivateAddressError as exc:
             raise httpx.ConnectError(str(exc), request=request) from exc
-        transport = self._transport(_proxy_for(request.url.scheme, request.url.host))
+        transport = self._transport(proxy_for(request.url.scheme, request.url.host))
         return await transport.handle_async_request(request)
 
     async def aclose(self):
@@ -121,6 +124,7 @@ def public_client(timeout: float | httpx.Timeout) -> httpx.AsyncClient:
 @functools.cache
 def _ytdlp_class():
     import yt_dlp
+    from yt_dlp.downloader import external
     from yt_dlp.networking import _urllib
     from yt_dlp.networking.exceptions import RequestError
 
@@ -130,13 +134,26 @@ def _ytdlp_class():
         sock = connect(address, *args, **kwargs)
         try:
             if not getproxies():  # else this is the connection to the proxy
-                _refuse_private(address[0], [sock.getpeername()[0]])
+                refuse_private(address[0], [sock.getpeername()[0]])
         except PrivateAddressError:
             sock.close()
             raise
         return sock
 
     _urllib.create_connection = create_connection
+
+    class PublicPopen(external.Popen):
+        """FFmpeg opens addresses itself, redirects and playlist entries too, so it gets a proxy that checks them."""
+
+        def __init__(self, args, *remaining, env=None, **kwargs):
+            if not settings.allow_private_fetch:
+                from .public_proxy import public_proxy_url
+
+                env = {key: value for key, value in (env or os.environ).items() if key.lower() not in _PROXY_VARIABLES}
+                env["http_proxy"] = public_proxy_url()  # FFmpeg reads this one for https too
+            super().__init__(args, *remaining, env=env, **kwargs)
+
+    external.Popen = PublicPopen
 
     class PublicYoutubeDL(yt_dlp.YoutubeDL):
         def build_request_director(self, handlers, preferences=None):
@@ -151,7 +168,7 @@ def _ytdlp_class():
             return super().urlopen(req)
 
         def dl(self, name, info, subtitle=False, test=False):
-            # FFmpeg may do the download, and it opens the address itself.
+            # FFmpeg may do the download. Its proxy covers http and https; this is all there is for rtmp and ftp.
             for part in info.get("requested_formats") or [info]:
                 if part.get("url"):
                     check_public_url(part["url"])

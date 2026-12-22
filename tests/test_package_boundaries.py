@@ -23,7 +23,7 @@ PACKAGES = {
     "ai": "ai",
     "library": "library",
     "uploads": (
-        "services.public_fetch services.fediverse_import services.upload_jobs services.upload_job_runners routers.uploads "
+        "services.public_fetch services.public_proxy services.fediverse_import services.upload_jobs services.upload_job_runners routers.uploads "
         "routers.uploads_fetch routers.uploads_fediverse routers.upload_jobs"
     ),
     "sync": "services.sync routers.sync",
