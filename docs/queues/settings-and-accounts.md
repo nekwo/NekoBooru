@@ -7,4 +7,4 @@ API tokens, instance-wide admin switches. Rows: one line and a pointer
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
-
+- [ ] **`POST /api/updates/check` lets any account rewrite the saved update status; gate it to admins** · settings · `backend/app/routers/updates.py` · UNCLAIMED
