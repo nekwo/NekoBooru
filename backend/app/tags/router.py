@@ -11,7 +11,7 @@ from ..core import booru_spelling, get_db, normalize_tag
 from ..accounts import get_current_user, visible_owner_ids
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
-from .aliases import TagAliasConflict, alias_tag, tag_spelling
+from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag, tag_spelling
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -403,6 +403,7 @@ async def delete_tag(
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
 
+    await db.execute(log_posts_with_tag(tag.id))
     await db.delete(tag)
     await db.commit()
     return {"success": True}

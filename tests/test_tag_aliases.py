@@ -202,6 +202,12 @@ class TagAliasMergeTests(unittest.TestCase):
             self.assertEqual(feed[("post", post["sha256"])]["data"]["tags"], ["sync_merge_new"])
         self.assertNotIn(("post", untouched["sha256"]), feed)
 
+    def test_a_deleted_tag_leaves_its_posts_for_sync_clients(self):
+        post = self._post(["sync_delete_me", "sync_delete_keep"])
+        feed = self._synced_by(lambda: self.client.delete("/api/tags/sync_delete_me"))
+        self.assertEqual(feed[("tag", "sync_delete_me")]["op"], "delete")
+        self.assertEqual(feed[("post", post["sha256"])]["data"]["tags"], ["sync_delete_keep"])
+
     def test_a_rename_reaches_sync_clients(self):
         post = self._post(["sync_rename_old"])
         feed = self._synced_by(
