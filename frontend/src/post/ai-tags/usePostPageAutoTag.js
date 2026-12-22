@@ -13,7 +13,7 @@ import {
   normalizeAiModelDefaults,
   normalizeAiProfileDefaults,
 } from './usePostPageAiModels.js'
-import { useAuthStore } from '../../account'
+import { mayDo, useAuthStore } from '../../account'
 import { loadAiModelRegistry } from '../../ai'
 import { semanticParsedEvidence } from './usePostPageAiAnalysis.js'
 
@@ -190,7 +190,8 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
       statusLabel: model.downloaded === true ? 'downloaded' : model.downloaded === false ? 'not downloaded' : 'checking',
     }))
   })
-  const autoTagControlsVisible = computed(() => autoTagStatus.value?.enabled !== false || autoTagStatus.value?.models?.length)
+  const autoTagControlsVisible = computed(() => mayDo('useAi')
+    && (autoTagStatus.value?.enabled !== false || autoTagStatus.value?.models?.length))
 
   function showModelTooltip(event, text) {
     const rect = event.currentTarget.getBoundingClientRect()

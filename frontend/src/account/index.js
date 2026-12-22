@@ -4,6 +4,7 @@ import { defineAsyncComponent } from 'vue'
 
 export { useAuthStore } from './auth.js'
 export { HOW_TO_MAKE_ROOM, diskRoomText } from './diskRoom.js'
+export { mayDo } from './mayDo.js'
 export { signInError } from './signInError.js'
 // Fetched when an admin is signed in: nobody else needs it.
 export const AdminNotices = /* @__PURE__ */ defineAsyncComponent(() => import('./AdminNotices.vue'))

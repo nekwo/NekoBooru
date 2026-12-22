@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -64,7 +65,7 @@ function item(post, status, message, extra = {}) {
 async function mountCard(props) {
   const wrapper = mount(ImportCard, {
     props,
-    global: { stubs: { TagInput: TagInputStub, RouterLink: RouterLinkStub } },
+    global: { plugins: [createPinia()], stubs: { TagInput: TagInputStub, RouterLink: RouterLinkStub } },
   })
   await flushPromises()
   return wrapper

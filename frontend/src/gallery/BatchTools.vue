@@ -21,7 +21,7 @@
     <template v-if="counts.remote > 0 || importer.queue.items.length" #remote>
       <ImportCard :queue="importer.importQueue" :selected-remote="selectedRemotePosts" />
     </template>
-    <AiTagCard :ai="ai" :selected-count="changeableIds.length" :busy="busy" />
+    <AiTagCard v-if="mayDo('useAi')" :ai="ai" :selected-count="changeableIds.length" :busy="busy" />
     <PostInspectorCard
       :post="inspectedLibraryPost"
       :remote-post="inspectedRemotePost"
@@ -50,6 +50,7 @@
 
 <script setup>
 import { onMounted } from 'vue'
+import { mayDo } from '../account'
 import { ImportCard } from './booru'
 import {
   AddToPoolModal,

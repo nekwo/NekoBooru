@@ -38,9 +38,9 @@ import api from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
-async function mountSettings({ isAdmin = true, managed } = {}) {
+async function mountSettings({ isAdmin = true, ...rest } = {}) {
   const pinia = createPinia()
-  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin, managed }
+  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin, ...rest }
   const wrapper = mount(SettingsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
   await flushPromises()
   return wrapper
@@ -243,6 +243,12 @@ describe('SettingsView', () => {
       expect(shownSettings(wrapper), word).toEqual([])
       expect(wrapper.text()).toContain('No setting matches')
     }
+  })
+
+  it('offers no bulk tagging to an account that may not use AI, and says why', async () => {
+    const wrapper = await mountSettings({ isAdmin: false, may: { useAi: false } })
+    expect(wrapper.find('[data-setting="ai-bulk"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('AI tagging is not switched on for your account.')
   })
 
   it('shows the admin what failed in the background', async () => {

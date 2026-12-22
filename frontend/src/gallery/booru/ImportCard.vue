@@ -6,7 +6,7 @@
     :open="open"
   >
     <fieldset class="import-options" :disabled="running">
-      <label class="batch-check">
+      <label v-if="mayDo('useAi')" class="batch-check">
         <input v-model="options.autoTag" type="checkbox" data-test="auto-tag" />
         <span>
           <strong>Auto-tag after import</strong>
@@ -153,6 +153,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, unref, watch } from 'vue'
+import { mayDo } from '../../account'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
 import { BatchCard } from '../batch'

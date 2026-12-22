@@ -3,6 +3,7 @@
     <p v-if="!autoTagSettings.enabled" class="settings-note">
       {{ isAdmin ? 'Turn on AI features first.' : 'An admin has not turned on AI features for this server.' }}
     </p>
+    <p v-else-if="!mayDo('useAi')" class="settings-note">AI tagging is not switched on for your account. An admin can allow it.</p>
     <SettingItem v-else id="ai-bulk" kind="group" :status="bulkStatus" v-slot="{ control }">
       <label class="settings-sublabel" :for="control.id">Which posts</label>
       <div class="settings-inline">
@@ -61,6 +62,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { mayDo } from '../../account'
 import { SettingItem, SettingsSection } from '../parts'
 
 const props = defineProps({

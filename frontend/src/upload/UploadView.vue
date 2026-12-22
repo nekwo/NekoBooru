@@ -4,7 +4,7 @@
 
     <UploadLibraryChoice class="upload-to" :disabled="uploading" />
 
-    <RemoteClipEditor ref="remoteClipEditor" />
+    <RemoteClipEditor v-if="linksAllowed" ref="remoteClipEditor" />
 
     <div
       class="drop-zone"
@@ -28,8 +28,8 @@
         <p v-if="fetchingVideo">Fetching video... hold on, nyaa~</p>
         <p v-else-if="fetchingFediverse">Fetching from fediverse post...</p>
         <p v-else-if="fetchingUrl">Fetching image from URL...</p>
-        <p v-else>Drop files here, click to browse, or paste images/URLs</p>
-        <p class="hint">Supported: JPG/JFIF, PNG, GIF, WebP, WebM, MP4 + video links (X, YouTube, TikTok, etc.) + Pleroma/Misskey posts</p>
+        <p v-else>Drop files here, click to browse, or paste {{ linksAllowed ? 'images/URLs' : 'images' }}</p>
+        <p class="hint">Supported: JPG/JFIF, PNG, GIF, WebP, WebM, MP4<template v-if="linksAllowed"> + video links (X, YouTube, TikTok, etc.) + Pleroma/Misskey posts</template></p>
       </div>
     </div>
 
@@ -40,10 +40,11 @@
         @click="pasteFromClipboard"
         :disabled="fetchingUrl || fetchingVideo || fetchingFediverse"
       >
-        &#x1F4CB; Paste link or image
+        &#x1F4CB; Paste {{ linksAllowed ? 'link or image' : 'image' }}
       </button>
-      <span class="paste-hint">Tap to paste a copied video link or image (handy on mobile)</span>
+      <span class="paste-hint">Tap to paste a copied {{ linksAllowed ? 'video link or image' : 'image' }} (handy on mobile)</span>
     </div>
+    <p v-if="!linksAllowed" class="paste-hint links-off">{{ LINKS_OFF }}</p>
 
     <div v-if="aiEnabled" class="upload-options">
       <label class="checkbox-row">
@@ -78,16 +79,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { mayDo } from '../account'
 import { UploadLibraryChoice } from '../posts'
 import RemoteClipEditor from './RemoteClipEditor.vue'
 import UploadQueue from './UploadQueue.vue'
 import { useUploadAiProfiles } from './useUploadAiProfiles.js'
 import { useUploadQueue } from './useUploadQueue.js'
-import { useUploadSources } from './useUploadSources.js'
+import { LINKS_OFF, useUploadSources } from './useUploadSources.js'
 
 const remoteClipEditor = ref(null)
 const isDragging = ref(false)
+const linksAllowed = computed(() => mayDo('downloadLinks'))
 
 const ai = useUploadAiProfiles()
 const { autoTagUploads, aiEnabled, loadAiEnabled } = ai
@@ -210,6 +213,10 @@ function onFileSelect(e) {
 .paste-hint {
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+.links-off {
+  margin-top: 0.5rem;
 }
 
 .upload-to {

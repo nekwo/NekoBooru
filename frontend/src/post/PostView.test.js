@@ -125,6 +125,13 @@ describe('PostView', () => {
     }
   })
 
+  it('offers no AI tagging to an account that may not use it', async () => {
+    const wrapper = await mountPost()
+    useAuthStore().user = { id: 1, username: 'neko', may: { useAi: false } }
+    await flushPromises()
+    expect(wrapper.findAll('.post-tools-tab').map((b) => b.text())).toEqual(['Similar', 'Search', 'Optimize'])
+  })
+
   it('opens with what the grid shows, and never puts a late answer on a later post', async () => {
     const { api } = await import('../api')
     const answers = {}

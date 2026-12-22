@@ -131,4 +131,13 @@ describe('UploadView', () => {
     expect(wrapper.text()).toContain('Everyone on this server will see this.')
     expect(wrapper.get('.upload-queue h2').text()).toBe('Queue (2 pending)')
   })
+
+  it('offers neither links nor AI to an account that may not use them', async () => {
+    const wrapper = await mountUpload({ username: 'neko', may: { downloadLinks: false, useAi: false } })
+    expect(wrapper.text()).toContain('Adding from links is not switched on for your account.')
+    expect(wrapper.find('.clip-editor').exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/auto-tag/i)
+    await selectFile(wrapper)
+    expect(wrapper.find('.ai-profile-btn').exists()).toBe(false)
+  })
 })

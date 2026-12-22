@@ -1,8 +1,9 @@
 // Upload-page AI tagging: the per-upload preview profiles and the settings
 // each preview run sends. The model keys and the Anime / Realistic stacks come
 // from the shared registry (useAiModelRegistry.js).
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import api from '../api'
+import { mayDo } from '../account'
 import { isVideoUpload } from './useUploadQueue.js'
 import {
   AI_PROFILE_BUTTONS,
@@ -23,12 +24,17 @@ export const aiProfiles = [
 
 export function useUploadAiProfiles() {
   const autoTagUploads = ref(false)
-  const aiEnabled = ref(false)
+  const aiOnHere = ref(false)
+  // Switched on for the server, and for this account.
+  const aiEnabled = computed(() => aiOnHere.value && mayDo('useAi'))
+  // Never request tagging when AI is off, even if a stale value lingers.
+  watch(aiEnabled, (on) => { if (!on) autoTagUploads.value = false })
   const autoTagSettings = ref({})
   const savedAutoTagSettings = ref({})
   const savedAutoTagProfileDefaults = ref({ custom: {}, anime: {}, realistic: {} })
 
   async function loadAiEnabled() {
+    if (!mayDo('useAi')) return
     try {
       const [settings, status, defaultsResult] = await Promise.all([
         api.getAutoTagSettings(),
@@ -48,12 +54,10 @@ export function useUploadAiProfiles() {
         autoTagSettings.value.semanticPoliticalEnabled = modelDefaults.semanticPoliticalEnabled ?? modelDefaults.qwenEnabled
       }
       savedAutoTagSettings.value = { ...autoTagSettings.value }
-      aiEnabled.value = Boolean(status?.enabled)
+      aiOnHere.value = Boolean(status?.enabled)
     } catch (e) {
-      aiEnabled.value = false
+      aiOnHere.value = false
     }
-    // Never request tagging when AI is off, even if a stale value lingers.
-    if (!aiEnabled.value) autoTagUploads.value = false
   }
 
   async function ensureUploadToken(upload) {

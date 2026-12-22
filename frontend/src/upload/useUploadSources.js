@@ -3,6 +3,9 @@
 // yt-dlp video pages, fediverse posts, clip-editor video links).
 import { ref, reactive } from 'vue'
 import api from '../api'
+import { mayDo } from '../account'
+
+export const LINKS_OFF = 'Adding from links is not switched on for your account. An admin can allow it.'
 
 function isClipEditorUrl(text) {
   try {
@@ -159,6 +162,10 @@ export function useUploadSources({ queue, remoteClipEditor }) {
 
   // Route a pasted/clipboard string to the right fetcher. Returns true if handled.
   async function processPastedText(text) {
+    if (!mayDo('downloadLinks')) {
+      showToast(LINKS_OFF)
+      return true
+    }
     if (isClipEditorUrl(text)) {
       remoteClipEditor.value?.setUrl(text)
       showToast('Video link added to the clip editor.')

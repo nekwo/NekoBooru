@@ -133,8 +133,8 @@
         <label>Source
           <input v-model="postSource" type="url" :disabled="busy" />
         </label>
-        <label class="loop-toggle"><input v-model="autoTag" type="checkbox" :disabled="busy" /> Auto-tag after publishing</label>
-        <label v-if="autoTag">AI profile
+        <label v-if="aiAllowed" class="loop-toggle"><input v-model="autoTag" type="checkbox" :disabled="busy" /> Auto-tag after publishing</label>
+        <label v-if="aiAllowed && autoTag">AI profile
           <select v-model="autoTagProfile" :disabled="busy">
             <option value="anime">Anime / Booru</option>
             <option value="realistic">Realistic</option>
@@ -155,6 +155,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api'
+import { mayDo } from '../account'
 import { useUploadLibraryStore } from '../posts'
 import { TagInput, useTagsStore } from '../tags'
 import { formatBytes } from '../ui'
@@ -188,6 +189,7 @@ const tags = ref([])
 const safety = ref('safe')
 const postSource = ref('')
 const autoTag = ref(false)
+const aiAllowed = computed(() => mayDo('useAi'))
 const autoTagProfile = ref('anime')
 let events = null
 // The job whose uploader tag was already offered, so a removed tag stays removed.
@@ -308,8 +310,8 @@ async function publishClip() {
       tagDisplayNames: tagMeta.displayNames,
       safety: safety.value,
       source: postSource.value || job.value.source?.canonicalUrl || sourceUrl.value,
-      autoTag: autoTag.value,
-      autoTagProfile: autoTag.value ? autoTagProfile.value : null,
+      autoTag: aiAllowed.value && autoTag.value,
+      autoTagProfile: aiAllowed.value && autoTag.value ? autoTagProfile.value : null,
       library: uploadLibrary.library,
     }, crypto.randomUUID())
   } catch (error) {
