@@ -32,9 +32,22 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value
   }
 
-  async function init() {
-    await fetchStatus()
-    await fetchMe()
+  // Who is signed in, asked once however many wait for it at start-up (main.js
+  // and the router's first navigation). Only the sign-in page needs to know
+  // whether any account exists, so a signed-in user does not wait for that.
+  let starting = null
+  function init() {
+    starting ||= (async () => {
+      try {
+        if (!await fetchMe()) await fetchStatus()
+      } catch (error) {
+        // No answer from the server: the next navigation asks again.
+        resolved.value = false
+        starting = null
+        throw error
+      }
+    })()
+    return starting
   }
 
   // The login answers carry the bare user; /me adds the capabilities

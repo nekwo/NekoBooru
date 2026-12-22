@@ -26,6 +26,22 @@ describe('useAuthStore', () => {
     expect(store.isAuthenticated).toBe(true)
   })
 
+  it('asks who is signed in once at start-up, and about accounts only when nobody is', async () => {
+    mocks.api.getAuthStatus = vi.fn(async () => ({ hasUsers: false }))
+    const store = useAuthStore()
+    await Promise.all([store.init(), store.init()])
+    expect(store.isAuthenticated).toBe(true)
+    expect(mocks.api.getMe).toHaveBeenCalledTimes(1)
+    expect(mocks.api.getAuthStatus).not.toHaveBeenCalled()
+
+    setActivePinia(createPinia())
+    mocks.api.getMe = vi.fn(async () => { throw new Error('Not signed in') })
+    const signedOut = useAuthStore()
+    await signedOut.init()
+    expect(signedOut.isAuthenticated).toBe(false)
+    expect(signedOut.hasUsers).toBe(false)
+  })
+
   it('stays signed in without capabilities when /me fails', async () => {
     mocks.api.getMe = vi.fn(async () => { throw new Error('offline') })
     const store = useAuthStore()
