@@ -170,14 +170,13 @@ export function usePostPageAiAnalysis({ post }) {
     return null
   })
 
-  // Another post is on the page: nothing here is about it. Its own analyses can
-  // be asked for before the post itself has arrived.
+  // Another post is on the page: nothing here is about it. Its own analyses
+  // come with loadPostAiAnalysis(), which need not wait for the post itself.
   let shownPostId = null
   function showPostAiAnalysis(postId) {
     shownPostId = postId
     postAiAnalyses.value = []
     cancelEditAiAnalysis()
-    return loadPostAiAnalysis()
   }
 
   async function loadPostAiAnalysis() {

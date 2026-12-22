@@ -121,7 +121,7 @@ describe('PostView', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
     await flushPromises()
     expect(wrapper.get('.post-info-id').text()).toContain('#8')
-    expect(wrapper.text()).toContain('about 8')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('about 8'))
     earlierPicture.dispatchEvent(new Event('load'))
     await flushPromises()
     expect(wrapper.get('.media-wrapper img').attributes('style')).toContain('/thumb/8.jpg')
@@ -130,6 +130,67 @@ describe('PostView', () => {
     await flushPromises()
     expect(wrapper.get('.post-info-id').text()).toContain('#8')
     expect(wrapper.get('.post-info-meta').text()).toContain('1111')
+  })
+
+  describe('while an arrow key is held', () => {
+    const onGrid = (id) => ({ ...POST, id, contentUrl: `/content/${id}.png`, thumbUrl: `/thumb/${id}.jpg` })
+    const next = async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+      await flushPromises()
+      vi.advanceTimersByTime(30)
+    }
+    const rest = async () => {
+      vi.advanceTimersByTime(1000)
+      await flushPromises()
+    }
+    const askedAbout = (call) => call.mock.calls.map(([id]) => Number(id))
+    let api
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      ;({ api } = await import('../api'))
+      for (const call of [api.getPost, api.getPostNeighbors, api.getPostAiAnalysis, api.getComments]) call.mockClear()
+      api.getPost.mockImplementation(async (id) => onGrid(Number(id)))
+      api.getPostNeighbors.mockImplementation(async (id) => ({ prev: Number(id) - 1, next: Number(id) + 1 }))
+      api.getComments.mockImplementation(async (id) => [{ id, text: `about ${id}`, createdAt: POST.createdAt }])
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      api.getPost.mockImplementation(async () => structuredClone(POST))
+      api.getPostNeighbors.mockImplementation(async () => ({ prev: null, next: 8 }))
+      api.getComments.mockImplementation(async () => [])
+    })
+
+    it('shows every post passed, and asks the server only about the one stopped at', async () => {
+      const wrapper = await mountPost({ gridPosts: [6, 7, 8, 9, 10, 11].map(onGrid) })
+      expect(wrapper.text()).toContain('about 7')
+      for (const id of [8, 9, 10]) {
+        await next()
+        expect(wrapper.get('.post-info-id').text()).toContain(`#${id}`)
+        expect(wrapper.text()).toContain('No comments yet')
+      }
+      await rest()
+      expect(wrapper.text()).toContain('about 10')
+      for (const call of [api.getPost, api.getPostNeighbors, api.getPostAiAnalysis, api.getComments]) {
+        expect(askedAbout(call)).toEqual([7, 10])
+      }
+    })
+
+    it('keeps an edit made before the server was asked', async () => {
+      const wrapper = await mountPost({ gridPosts: [6, 7, 8, 9].map(onGrid) })
+      await next()
+      let saved
+      api.updatePost.mockImplementationOnce(() => new Promise((resolve) => { saved = resolve }))
+      await wrapper.get('.safety-btn.unsafe').trigger('click')
+      await rest()
+      expect(wrapper.get('.safety-btn.unsafe').classes()).toContain('active')
+      api.getPost.mockImplementation(async (id) => ({ ...onGrid(Number(id)), safety: 'unsafe' }))
+      saved({})
+      await rest()
+      expect(wrapper.get('.safety-btn.unsafe').classes()).toContain('active')
+      expect(askedAbout(api.getPost)).toEqual([7, 8])
+    })
   })
 
   it('keeps an edit made while the server was still answering', async () => {

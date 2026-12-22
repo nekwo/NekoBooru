@@ -45,17 +45,23 @@ const props = defineProps({
     type: Number,
     required: true,
   },
+  // The post is only being passed: its comments are asked for if the page stays.
+  waiting: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const comments = ref([])
 const newComment = ref('')
 
 // The post page stays open from one post to the next.
-watch(() => props.postId, loadComments, { immediate: true })
+watch([() => props.postId, () => props.waiting], loadComments, { immediate: true })
 
 async function loadComments() {
   const postId = props.postId
   comments.value = []
+  if (props.waiting) return
   try {
     const found = await api.getComments(postId)
     if (postId === props.postId) comments.value = found

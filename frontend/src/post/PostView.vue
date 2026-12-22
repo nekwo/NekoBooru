@@ -61,7 +61,7 @@
         :optimize="optimize"
       />
 
-      <CommentSection :post-id="post.id" />
+      <CommentSection :post-id="post.id" :waiting="waiting" />
     </template>
 
     <template #default>
@@ -122,8 +122,10 @@ const router = useRouter()
 const postsStore = usePostsStore()
 
 const post = ref(null)
-const { prevId, nextId, showNeighbors, leaveNeighbors } = usePostNeighbors()
+const { prevId, nextId, showNeighbors, stayAtNeighbors, leaveNeighbors } = usePostNeighbors()
 const loading = ref(true)
+// The server has not been asked about the post on the page yet.
+const waiting = ref(true)
 // Short tag lists stay inline; only longer ones get their own scroll box.
 const TAG_SCROLL_THRESHOLD = 12
 const tagListScrolls = computed(() => (post.value?.tagDetails || post.value?.tags || []).length > TAG_SCROLL_THRESHOLD)
@@ -181,6 +183,7 @@ onUnmounted(() => {
   stopAutoLoadPolling()
   stopAutoTagTimer()
   stopOptimizePolling()
+  clearTimeout(restTimer)
   leaveNeighbors()
   window.removeEventListener('keydown', onKeydown)
 })
@@ -193,10 +196,28 @@ watch(() => route.params.id, () => {
   if (route.name === ownRouteName) showPost()
 })
 
+// Holding an arrow key passes posts faster than the server answers. A known post
+// that follows the previous one this soon is shown as it is known; the server is
+// only asked about the one the page rests on.
+const PASSING_MS = 300
+const REST_MS = 200
+let shownAt = -Infinity
+let restTimer = null
+
+// Raised by every post shown, every load and every edit here: an answer asked for
+// earlier is about another post, or from before the edit, and is not used.
+let latest = 0
+let loadInterrupted = false
+
 // The post at this address: at once if the grid or a preload knows it, and in
 // any case as the server has it now.
 function showPost() {
   const id = route.params.id
+  clearTimeout(restTimer)
+  latest += 1
+  loadInterrupted = false
+  loading.value = true
+  waiting.value = true
   showTagEditor.value = false
   showPoolModal.value = false
   resetSearch()
@@ -205,7 +226,10 @@ function showPost() {
   if (post.value) optimizeControls.refreshProfile()
   showPostAiAnalysis(id)
   showNeighbors(id)
-  return loadPost()
+  const passing = post.value && performance.now() - shownAt < PASSING_MS
+  shownAt = performance.now()
+  if (passing) restTimer = setTimeout(loadPost, REST_MS)
+  else loadPost()
 }
 
 // Replace, not push: stepping through posts must not stack history entries,
@@ -232,13 +256,9 @@ function onKeydown(e) {
   }
 }
 
-// Raised by every load and every edit here: an answer asked for earlier is about
-// another post, or from before the edit, and is not used.
-let latest = 0
-let loadInterrupted = false
-
 async function loadPost() {
   const id = route.params.id
+  askAboutSurroundings()
   const asked = ++latest
   loadInterrupted = false
   loading.value = true
@@ -258,12 +278,23 @@ async function loadPost() {
   }
 }
 
+// What is shown around a post, once for each post the page rests on. The comments
+// follow `waiting`.
+function askAboutSurroundings() {
+  clearTimeout(restTimer)
+  if (!waiting.value) return
+  waiting.value = false
+  loadPostAiAnalysis()
+  stayAtNeighbors()
+}
+
 // `target` was changed on the server; by now another post may be on the page.
 function applyEdit(target, changes) {
   if (post.value?.id !== target.id) {
     postsStore.rememberPost({ ...(postsStore.knownPost(target.id) || target), ...changes })
     return
   }
+  clearTimeout(restTimer) // resumeLoading() asks instead, once the edit is saved.
   latest += 1
   loadInterrupted = loading.value
   post.value = { ...post.value, ...changes }
