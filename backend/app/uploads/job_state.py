@@ -9,13 +9,15 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..core import async_session, calculate_sha256, settings
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
+from .turns import FairSlots
 
 
 JOB_TTL = timedelta(hours=24)
@@ -25,8 +27,8 @@ _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
 _subscribers: dict[str, set[asyncio.Queue]] = {}
 _task_lock = asyncio.Lock()
-network_slots = asyncio.Semaphore(2)
-transcode_slots = asyncio.Semaphore(1)
+network_slots = FairSlots(2)
+transcode_slots = FairSlots(1)
 
 
 class JobError(Exception):
@@ -98,8 +100,29 @@ async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tu
             owner_id=owner_id, idempotency_key=key, status="created", expires_at=datetime.utcnow() + JOB_TTL, **fields
         )
         session.add(job)
+        await session.flush()  # from here on this is the only writer, so the count is right
+        await _refuse_too_many(session, owner_id)
         await session.commit()
         return job.id, True
+
+
+async def _refuse_too_many(session: AsyncSession, owner_id: int, about_to_add: int = 0) -> None:
+    """Raise when this account has more unfinished jobs than it may."""
+    unfinished = await session.scalar(
+        select(func.count(UploadJob.id)).where(UploadJob.owner_id == owner_id, UploadJob.status.not_in(TERMINAL_STATES))
+    )
+    if unfinished + about_to_add > settings.max_unfinished_upload_jobs:
+        raise JobError(
+            "too_many_jobs",
+            f"You already have {settings.max_unfinished_upload_jobs} unfinished uploads. "
+            "Publish or remove some of them first.",
+        )
+
+
+async def refuse_another_job(owner_id: int) -> None:
+    """Raise when this account has as many unfinished jobs as it may, before an ended one starts again."""
+    async with async_session() as session:
+        await _refuse_too_many(session, owner_id, about_to_add=1)
 
 
 async def snapshot(job_id: str) -> dict | None:

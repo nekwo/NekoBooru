@@ -62,9 +62,19 @@ class RenderRequest(BaseModel):
     profile: str = "x-standard"
 
 
+_STATUS_CODES = {
+    "job_not_found": 404,
+    "artifact_not_found": 404,
+    "job_busy": 409,
+    "stale_revision": 409,
+    "preview_required": 409,
+    "artifact_not_ready": 409,
+    "too_many_jobs": 429,
+}
+
+
 def _http_error(exc: JobError) -> HTTPException:
-    status = 404 if exc.code in {"job_not_found", "artifact_not_found"} else 409 if exc.code in {"job_busy", "stale_revision", "preview_required", "artifact_not_ready"} else 400
-    return HTTPException(status_code=status, detail=exc.to_dict())
+    return HTTPException(status_code=_STATUS_CODES.get(exc.code, 400), detail=exc.to_dict())
 
 
 @router.post("/upload-jobs", status_code=202)

@@ -177,7 +177,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
         await update_job(job_id, status="downloading", operation="direct", ready_for=None, stages=new_stages("direct"), overall_progress=0, message="Resolving direct media URL", error=None, cancel_requested=False)
         await set_progress(job_id, "direct", "resolve", 5, "Resolving direct media URL")
         directory = job_dir(job_id)
-        async with network_slots:
+        async with network_slots.turn(job.owner_id):
             async with public_client(60) as client:
                 async with client.stream("GET", job.source_url or "", headers={"User-Agent": "NekoBooru/4 remote-ingest", "Accept": "image/*,video/*,*/*"}) as response:
                     response.raise_for_status()
@@ -219,7 +219,7 @@ async def run_fediverse(job_id: str, cancel: threading.Event) -> None:
             return
         await update_job(job_id, status="downloading", operation="fediverse", ready_for=None, stages=new_stages("fediverse"), overall_progress=0, message="Resolving Fediverse post", error=None, cancel_requested=False)
         await set_progress(job_id, "fediverse", "resolve", 5, "Resolving Fediverse post")
-        async with network_slots:
+        async with network_slots.turn(job.owner_id):
             result = await import_fediverse_post(job.source_url or "", job.owner_id)
         if cancel.is_set():
             raise JobCancelled()

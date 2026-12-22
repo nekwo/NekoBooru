@@ -5,7 +5,7 @@ from __future__ import annotations
 from .job_stages import new_stages
 from .clip_jobs import run_probe, run_render, run_sample
 from .file_jobs import run_direct, run_fediverse
-from .job_state import JobError, require_job, snapshot, start, update_job
+from .job_state import JobError, refuse_another_job, require_job, snapshot, start, update_job
 
 _RUNNERS = {
     "probe": run_probe,
@@ -20,6 +20,7 @@ async def retry(job_id: str) -> dict:
     job = await require_job(job_id)
     if job.status not in {"failed", "cancelled", "interrupted"}:
         raise JobError("retry_not_allowed", "Only failed, cancelled, or interrupted jobs can be retried.")
+    await refuse_another_job(job.owner_id)
     operation = job.operation or "probe"
     if operation == "publish":
         stable_status = "render_ready" if job.kind == "remote_clip" else "content_ready"

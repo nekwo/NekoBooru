@@ -536,6 +536,66 @@ class UploadJobApiTests(unittest.TestCase):
         ready = self._run_link_job(handler, kind="direct_url", url="https://img.test/view")
         self.assertEqual(ready["status"], "content_ready", ready)
 
+    def _other_account(self, username):
+        from fastapi.testclient import TestClient
+
+        login = {"username": username, "password": f"{username}-password1"}
+        self.assertEqual(self.client.post("/api/auth/users", json=login).status_code, 200)
+        token = self.client.post("/api/auth/token-login", json=login).json()["token"]
+        other = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        other.portal = self.client.portal  # one event loop for both, as on a server
+        return other
+
+    def test_a_free_slot_goes_to_the_account_that_waits_not_to_the_longest_queue(self):
+        import asyncio
+        import threading
+
+        import httpx
+        from app.uploads.turns import FairSlots
+
+        everyone_waits, served = threading.Event(), []
+
+        async def site(request):
+            served.append(request.url.path[1:-4])
+            await asyncio.to_thread(everyone_waits.wait, 10)
+            return httpx.Response(200, content=picture(), headers={"content-type": "image/png"})
+
+        other, jobs = self._other_account("waiting"), []
+        with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
+                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)):
+            for client, name in ((self.client, "mine1"), (self.client, "mine2"), (self.client, "mine3"), (other, "theirs1"), (other, "theirs2")):
+                job = client.post("/api/upload-jobs", json={"kind": "direct_url", "sourceUrl": f"https://a.test/{name}.png"})
+                self.assertEqual(job.status_code, 202, job.text)
+                jobs.append((client, job.json()["id"]))
+                time.sleep(0.3)  # in line before the next one comes
+            self.assertEqual(served, ["mine1"])
+            everyone_waits.set()
+            for client, job_id in jobs:
+                for _ in range(200):
+                    if client.get(f"/api/upload-jobs/{job_id}").json()["status"] == "content_ready":
+                        break
+                    time.sleep(0.02)
+        self.assertEqual(served, ["mine1", "theirs1", "mine2", "theirs2", "mine3"])
+
+    def test_an_account_has_only_so_many_unfinished_uploads(self):
+        from app.core import settings
+
+        first, second = self._other_account("collector"), self._other_account("bystander")
+        body = {"kind": "local", "filename": "a.png"}
+        with patch.object(settings, "max_unfinished_upload_jobs", 2):
+            jobs = [first.post("/api/upload-jobs", json=body).json()["id"] for _ in range(2)]
+            refused = first.post("/api/upload-jobs", json=body)
+            self.assertEqual(refused.status_code, 429, refused.text)
+            self.assertIn("2 unfinished uploads", refused.json()["detail"]["message"])
+            self.assertEqual(second.post("/api/upload-jobs", json=body).status_code, 202)
+
+            # One that ended leaves its place, and is refused when it wants it back too late.
+            first.put(f"/api/upload-jobs/{jobs[0]}/content", content=b"no picture")
+            self.assertEqual(first.post("/api/upload-jobs", json=body).status_code, 202)
+            self.assertEqual(first.post(f"/api/upload-jobs/{jobs[0]}/retry").status_code, 429)
+            first.delete(f"/api/upload-jobs/{jobs[1]}")
+            self.assertEqual(first.post(f"/api/upload-jobs/{jobs[0]}/retry").status_code, 202)
+
     def test_fediverse_job_reports_a_post_without_media(self):
         import httpx
 

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
 
     # Upload settings
     max_upload_size: int = 100 * 1024 * 1024  # 100MB, for upload jobs
+    max_unfinished_upload_jobs: int = 100  # for each account; they end by themselves after a day
     # One file sent to POST /api/uploads or to a tagger worker, or fetched by
     # /from-url or a fediverse import. These never
     # had a limit, so this only keeps a single request from filling the disk;
