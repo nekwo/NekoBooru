@@ -489,6 +489,28 @@ class UploadJobApiTests(unittest.TestCase):
         with TestClient(app, cookies=self.client.cookies) as restarted:
             self.assertEqual(restarted.get(f"/api/upload-jobs/{job['id']}").json()["status"], "interrupted")
 
+    def test_a_failed_hourly_clean_up_is_recorded_and_tried_again(self):
+        import asyncio
+
+        from app.core import recorded_failures
+        from app.uploads import cleanup_loop, job_state
+
+        attempts = []
+
+        async def clean_up(**_):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise OSError("disk I/O error")
+            raise asyncio.CancelledError  # as when the server stops
+
+        with (
+            patch.object(job_state, "CLEAN_UP_EVERY_SECONDS", 0),
+            patch.object(job_state, "recover_and_cleanup", clean_up),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            asyncio.run(cleanup_loop())
+        self.assertIn("Clearing out old uploads", [failure["what"] for failure in recorded_failures()])
+
     def test_fediverse_job_registers_every_attachment(self):
         import httpx
         from app.core import settings

@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings
+from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings, watched
 from ..accounts import may_still
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
@@ -23,6 +23,7 @@ from .turns import FairSlots
 
 
 JOB_TTL = timedelta(hours=24)
+CLEAN_UP_EVERY_SECONDS = 60 * 60
 ACTIVE_STATES = {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"}
 TERMINAL_STATES = {"completed", "failed", "cancelled", "interrupted"}
 _tasks: dict[str, asyncio.Task] = {}
@@ -415,5 +416,6 @@ async def recover_and_cleanup(*, recover_active: bool = True) -> None:
 async def cleanup_loop() -> None:
     """Run bounded cache cleanup for the lifetime of the backend."""
     while True:
-        await asyncio.sleep(60 * 60)
-        await recover_and_cleanup(recover_active=False)
+        await asyncio.sleep(CLEAN_UP_EVERY_SECONDS)
+        # A failed one, say for a full disk, must not be the last until the next start.
+        await watched("Clearing out old uploads", recover_and_cleanup(recover_active=False))
