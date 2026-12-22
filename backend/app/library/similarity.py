@@ -14,7 +14,7 @@ from itertools import groupby
 from pathlib import Path
 
 from PIL import Image
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Libraries
@@ -112,9 +112,10 @@ async def find_similar(
         Post.phash != "",
         Post.deleted_at.is_(None),
         Post.id != post_id,
-        Post.sha256 != sha256,
         Post.owner_id.in_(libraries),
         distance <= max_distance,
+        # The hash is read from an index; the file's name would take every post's row.
+        or_(distance > 0, Post.sha256 != sha256),
     )
     scored = (await session.execute(nearest.order_by("distance", Post.id).limit(limit))).all()
     if not scored:
