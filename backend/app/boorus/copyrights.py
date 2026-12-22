@@ -25,7 +25,7 @@ from collections import Counter
 import httpx
 
 from .dapi import read_json, request_sync, rows, tag_types, UpstreamThrottled
-from .outbound import _cool_down, _cooling_down, DANBOORU, DEFAULT_COOLDOWN_SECONDS, retry_after
+from .outbound import cool_down, cooling_down, DANBOORU, DEFAULT_COOLDOWN_SECONDS, retry_after
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class LookupFailed(RuntimeError):
 
 
 def _check_available(board: str) -> None:
-    if _cooling_down(board) or time.monotonic() < _paused_until.get(board, 0.0):
+    if cooling_down(board) or time.monotonic() < _paused_until.get(board, 0.0):
         raise LookupFailed(f"{board} is not being asked right now")
 
 
@@ -61,7 +61,7 @@ def _failed(board: str, reason: object) -> LookupFailed:
 
 
 def _throttled(board: str, seconds: float | None) -> LookupFailed:
-    _cool_down(board, seconds)
+    cool_down(board, seconds)
     return LookupFailed(f"{board} is rate limiting requests")
 
 

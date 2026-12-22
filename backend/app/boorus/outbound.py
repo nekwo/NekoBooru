@@ -71,7 +71,7 @@ if not any(isinstance(item, _HttpxCredentialFilter) for item in _httpx_logger.fi
     _httpx_logger.addFilter(_HttpxCredentialFilter())
 
 
-def _cooling_down(board: str) -> bool:
+def cooling_down(board: str) -> bool:
     until = _cooldowns.get(board)
     if until is None:
         return False
@@ -81,10 +81,10 @@ def _cooling_down(board: str) -> bool:
     return True
 
 
-def _cool_down(board: str, seconds: float | None) -> None:
+def cool_down(board: str, seconds: float | None) -> None:
     seconds = max(1.0, min(float(seconds or DEFAULT_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS))
     _cooldowns[board] = max(_cooldowns.get(board, 0.0), time.monotonic() + seconds)
-    logger.warning("%s is rate limiting tag suggestions; backing off for %.0fs", board, seconds)
+    logger.warning("%s is rate limiting requests; backing off for %.0fs", board, seconds)
 
 
 def retry_after(value: str | None) -> float | None:
@@ -109,7 +109,7 @@ def clear_cooldowns() -> None:
 
 
 async def get_json(client: httpx.AsyncClient, url: str, board: str):
-    if _cooling_down(board):
+    if cooling_down(board):
         return None
     try:
         response = await client.get(url)
@@ -119,7 +119,7 @@ async def get_json(client: httpx.AsyncClient, url: str, board: str):
     # 429 is the explicit answer and 503 the one an overloaded board gives
     # instead; both mean stop asking, not retry on the next keystroke.
     if response.status_code in (429, 503):
-        _cool_down(board, retry_after(response.headers.get("retry-after")))
+        cool_down(board, retry_after(response.headers.get("retry-after")))
         return None
     if response.status_code >= 400:
         logger.debug(
