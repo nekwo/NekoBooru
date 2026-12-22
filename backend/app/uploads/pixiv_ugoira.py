@@ -7,7 +7,7 @@ import zipfile
 
 import httpx
 
-from ..core import settings
+from ..core import public_client, settings
 from ..media import (
     accept_upload,
     check_ffmpeg_available,
@@ -16,7 +16,6 @@ from ..media import (
     validate_pixiv_ugoira_url,
 )
 from .media_sites import BROWSER_USER_AGENT
-from .public_fetch import public_client
 from .remote_files import ImportFailed, save_response
 
 

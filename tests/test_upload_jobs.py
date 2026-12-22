@@ -450,7 +450,7 @@ class UploadJobApiTests(unittest.TestCase):
     def _run_link_job(self, handler, kind="fediverse", url="https://social.test/@neko/123"):
         import httpx
 
-        with patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(handler)):
+        with patch("app.core.public_fetch._test_transport", httpx.MockTransport(handler)):
             response = self.client.post("/api/upload-jobs", json={"kind": kind, "sourceUrl": url})
             self.assertEqual(response.status_code, 202, response.text)
             return self._wait_for(response.json()["id"], {"content_ready", "failed"})
@@ -584,7 +584,7 @@ class UploadJobApiTests(unittest.TestCase):
 
         other, jobs = self._other_account("waiting"), []
         with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
-                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)):
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
             for client, name in ((self.client, "mine1"), (self.client, "mine2"), (self.client, "mine3"), (other, "theirs1"), (other, "theirs2")):
                 job = client.post("/api/upload-jobs", json={"kind": "direct_url", "sourceUrl": f"https://a.test/{name}.png"})
                 self.assertEqual(job.status_code, 202, job.text)

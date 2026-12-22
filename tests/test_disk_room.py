@@ -30,7 +30,7 @@ class DiskRoomTests(support.AutoTagApiTestCase):
         waiting = self.client.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
         before = set(settings.uploads_dir.iterdir())
         frames = {"url": "https://i.pximg.net/a.zip", "frames": [{"file": "0.jpg", "delay": 60}]}
-        with disk_with(GB - 1), patch("app.uploads.public_fetch._test_transport", site):
+        with disk_with(GB - 1), patch("app.core.public_fetch._test_transport", site):
             answers = {
                 "file": self._upload(),
                 "waiting job": self.client.put(f"/api/upload-jobs/{waiting['id']}/content", content=picture()),
@@ -61,7 +61,7 @@ class DiskRoomTests(support.AutoTagApiTestCase):
 
         site = httpx.MockTransport(lambda _request: httpx.Response(200, content=body(), headers={"content-type": "image/png"}))
         before = set(settings.uploads_dir.iterdir())
-        with patch("app.uploads.public_fetch._test_transport", site), \
+        with patch("app.core.public_fetch._test_transport", site), \
                 patch("app.core.disk_room.shutil.disk_usage", side_effect=lambda _folder: next(frees, Usage(100 * GB, 0, 0))):
             answer = self.client.post("/api/uploads/from-url", json={"url": "https://a.test/a.png"})
         self.assertEqual(answer.status_code, 507, answer.text)

@@ -11,7 +11,7 @@ import socket
 from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
-from ..core import settings
+from .config import settings
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 # Local VPN and proxy tools answer every DNS query from this range.

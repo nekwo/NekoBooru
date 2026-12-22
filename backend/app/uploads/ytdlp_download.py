@@ -8,10 +8,9 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ..core import settings
+from ..core import public_client, settings
 from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
-from .public_fetch import public_client
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
 from .ytdlp import cookie_file, public_youtube_dl

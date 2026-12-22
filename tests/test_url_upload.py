@@ -116,7 +116,7 @@ class UrlUploadTests(unittest.TestCase):
         import httpx
         from unittest.mock import patch
 
-        with patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(handler)):
+        with patch("app.core.public_fetch._test_transport", httpx.MockTransport(handler)):
             return self.client.post("/api/uploads/from-url", json={"url": url, **body})
 
     def test_each_media_host_is_asked_the_way_it_accepts(self):
@@ -223,7 +223,8 @@ class UrlUploadTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
-        from app.uploads import public_addresses, ytdlp
+        from app.core import public_addresses
+        from app.uploads import ytdlp
 
         with tempfile.TemporaryDirectory() as raw:
             site, private = Path(raw) / "site", Path(raw) / "private"
@@ -317,7 +318,7 @@ class UrlUploadTests(unittest.TestCase):
 
         before = set(settings.uploads_dir.iterdir())
         with mock.patch("app.core.settings.max_direct_upload_size", 3000), \
-                mock.patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(serve)):
+                mock.patch("app.core.public_fetch._test_transport", httpx.MockTransport(serve)):
             answers = {
                 "file": self.client.post("/api/uploads", files={"content": ("a.png", b"x" * 5000)}),
                 "file without a length": self.client.post(

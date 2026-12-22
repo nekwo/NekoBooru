@@ -11,10 +11,9 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..core import settings
+from ..core import public_client, settings
 from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
-from .public_fetch import public_client
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}

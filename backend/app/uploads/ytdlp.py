@@ -4,10 +4,8 @@ from __future__ import annotations
 import functools
 import os
 
-from ..core import settings
+from ..core import PrivateAddressError, check_public_url, proxy_hosts, public_proxy_url, refuse_private, settings
 from ..media import SINGLE_FILE_ONLY, limit_memory
-from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
-from .public_proxy import public_proxy_url
 
 # How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
 TOOL_SECONDS = 6 * 3600

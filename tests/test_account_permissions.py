@@ -85,7 +85,7 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             ("POST", "/api/upload-jobs", {"kind": "remote_clip", "sourceUrl": "https://youtu.be/a"}),
         )
         site = httpx.MockTransport(lambda _: httpx.Response(200, content=picture(), headers={"content-type": "image/png"}))
-        with patch("app.uploads.public_fetch._test_transport", site):
+        with patch("app.core.public_fetch._test_transport", site):
             imported = theirs.post("/api/uploads/from-url", json={"url": "https://cdn.donmai.us/original/a.png"})
         self.assertEqual(imported.status_code, 200, imported.text)
         self.assertEqual(theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).status_code, 202)
@@ -106,7 +106,7 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             return httpx.Response(200, content=picture(), headers={"content-type": "image/png"})
 
         with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
-                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)):
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
             jobs = []
             for name in ("first", "second"):
                 job = theirs.post("/api/upload-jobs", json={"kind": "direct_url", "sourceUrl": f"https://a.test/{name}.png"})

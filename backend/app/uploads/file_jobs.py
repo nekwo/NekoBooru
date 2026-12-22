@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import aiofiles
 
-from ..core import settings
+from ..core import public_client, settings
 from ..media import (
     MediaRefused,
     check_media,
@@ -41,7 +41,6 @@ from .job_state import (
     track_cancellable,
     update_job,
 )
-from .public_fetch import public_client
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url
 
 

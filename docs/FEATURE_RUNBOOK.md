@@ -66,7 +66,7 @@ the default you would take. [shared-boorus-plan.md](shared-boorus-plan.md) is an
 | A new endpoint | A sign-in rule (step 4) and a call in the web app's `api` package |
 | A setting | A row in `settings/parts/groups/`, or search cannot find it |
 | Something only an admin may do | `get_current_admin` on the server. Hiding the button is not enough |
-| A link or address the user gives | The public-address check (`uploads/public_fetch.py`): never a plain fetch |
+| A link or address the user gives | The public-address check (`core/public_fetch.py`): never a plain fetch |
 | A new kind of source or import | The booru rules in CLAUDE.md, shared by web app and extension |
 | A new AI model | "Adding a new tagger model" in CLAUDE.md |
 | An optional or heavy package | CLAUDE.md rule 4: imported inside the function, and the app starts without it |

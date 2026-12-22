@@ -45,7 +45,7 @@ moderated or kept free of spam. Importing a post stays something a person does.
 | Several sources in one search, paging, mixed feed, import queue | `frontend/src/boorus/`, `gallery/booru/` |
 | One switch for who may browse boorus | `accounts/booru_access.booru_search_allowed` |
 | Streaming someone else's pictures through our server | `boorus/gelbooru_media.py` |
-| Refusing links into the home network, also after a redirect or a DNS change | `uploads/public_addresses.py`, `uploads/public_fetch.py` |
+| Refusing links into the home network, also after a redirect or a DNS change | `core/public_addresses.py`, `core/public_fetch.py` |
 | Read-only sharing between accounts of one server | `accounts/sharing.py`, `LibraryShare` |
 
 | In the way | What changes |

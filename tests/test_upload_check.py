@@ -62,7 +62,7 @@ class UploadCheckTests(support.AutoTagApiTestCase):
         local = self.client.post("/api/upload-jobs", json={"kind": "local", "filename": name, "mimeType": mime}).json()
         sent = self.client.put(f"/api/upload-jobs/{local['id']}/content", content=content)
         ways["file job"] = None if sent.status_code == 200 else (sent.status_code, sent.json()["detail"]["message"])
-        with patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)), \
+        with patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)), \
                 patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL):
             ways["link"] = answer(self.client.post("/api/uploads/from-url", json={"url": f"https://a.test/{name}"}))
             ways["fediverse"] = answer(self.client.post("/api/uploads/from-fediverse", json={"url": "https://a.test/@neko/1"}))

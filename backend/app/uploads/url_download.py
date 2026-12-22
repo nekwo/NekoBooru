@@ -9,10 +9,9 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..core import settings
+from ..core import public_client, settings
 from ..media import MediaRefused, accept_upload
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
-from .public_fetch import public_client
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
 # Bytes received so far for downloads a caller asked to follow. A slow source
