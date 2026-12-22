@@ -146,6 +146,23 @@ class TagAliasMergeTests(unittest.TestCase):
         self.assertIn("honoka_doa", later["tags"])
         self.assertNotIn("honoka_dead_or_alive", later["tags"])
 
+    def test_a_typed_name_keeps_its_punctuation_wherever_it_is_typed(self):
+        for typed, stored, shown in (
+            ("girls'_{}", "girls_{}", "girls' {}"),
+            ("{}_no_uta!", "{}_no_uta", "{} no uta!"),
+            ("{}_(blue_archive)", "{}_blue_archive", "{} (blue archive)"),
+            ("plain__{}", "plain_{}", "plain {}"),
+        ):
+            with self.subTest(typed=typed):
+                self._post([typed.format("post")])
+                self.client.post("/api/tags", json={"name": typed.format("page")})
+                for place in ("post", "page"):
+                    self.assertEqual(self._tag(stored.format(place))["displayName"], shown.format(place))
+        # ">:d" is stored as ":d", a tag of its own, and must not relabel it.
+        self._post([":d"])
+        self._post([">:d"])
+        self.assertEqual(self._tag(":d")["displayName"], ":d")
+
     def test_typing_an_alias_does_not_rename_what_its_target_shows(self):
         self._post(["typed_target"])
         self.client.post("/api/tag-aliases", json={"alias": "typed_(old_name)", "target": "typed_target"})

@@ -7,7 +7,7 @@ from sqlalchemy import select, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import booru_spelling, get_db, normalize_tag
+from ..core import get_db, normalize_tag, qualified_display_name
 from ..accounts import get_current_user, visible_owner_ids
 from ..boorus import (
     SourceThrottled,
@@ -73,12 +73,11 @@ def _tag_name_autocomplete_condition(q: str, name_parts: bool = False):
 
 
 def _stored_name(raw: str) -> tuple[str, str | None]:
-    """The name a tag is stored and searched under, and the spelling that loses."""
+    """The name a tag is stored and searched under, and the spelling to show."""
     name = normalize_tag(raw)
     if not name:
         raise HTTPException(status_code=400, detail="Tag name is empty")
-    spelling = booru_spelling(raw)
-    return name, spelling.replace("_", " ") if spelling != name else None
+    return name, qualified_display_name(raw)
 
 
 async def _refuse_alias_name(db: AsyncSession, owner_id: int, name: str) -> None:

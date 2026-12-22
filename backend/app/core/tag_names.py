@@ -17,14 +17,18 @@ def booru_spelling(raw: str) -> str:
 
 
 def qualified_display_name(raw: str) -> str | None:
-    """The readable spelling of a ``name_(qualifier)`` tag, or None for a plain one.
+    """The readable spelling of a tag whose punctuation the stored name loses, or None.
 
-    normalize_tag() flattens ``nami_(one_piece)`` to ``nami_one_piece``. That
-    makes both spellings find each other in search, but the UI's fallback
-    (underscores become spaces) cannot put the parentheses back. A plain tag's
-    fallback already reads correctly, so storing one for it is noise.
+    The one rule for typed names, booru names and tagger vocabularies.
+    normalize_tag() flattens ``nami_(one_piece)`` to ``nami_one_piece`` and
+    ``girls'_frontline`` to ``girls_frontline``. That makes both spellings find
+    each other in search, but the UI's fallback (underscores become spaces)
+    cannot put the punctuation back. A plain tag's fallback already reads
+    correctly, so storing one for it is noise.
+
+    An emoticon gets none: ``>:d`` flattens to ``:d``, which is another tag.
     """
-    text = re.sub(r"\s+", " ", str(raw or "").strip().lower())
-    if "(" not in text or ")" not in text:
+    text = re.sub(r"[\s_]+", " ", str(raw or "").lower()).strip()
+    if not re.search(r"[^\w\s:.-]", text) or not re.search(r"[^\W_]{2}", text):
         return None
-    return text.replace("_", " ").strip()
+    return text
