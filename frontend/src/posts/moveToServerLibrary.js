@@ -7,6 +7,7 @@ const REASONS = {
   file_blocked: 'blocked by an admin',
   file_refused: 'the file could not be prepared',
   server_library_closed: 'you may not add there any more',
+  storage_limit_reached: 'no room left in the storage limit',
   failed: 'something went wrong',
 }
 

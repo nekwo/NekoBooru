@@ -23,6 +23,12 @@ const WORDS = {
   server_library_ended: (about) => `ended the server library, which was that of ${about}`,
   everyone_shares_on: () => 'turned on that everyone shares their uploads',
   everyone_shares_off: () => 'turned off that everyone shares their uploads',
+  post_removed: (about) => `removed post ${about}`,
+  file_blocked: (about) => `blocked a file (${about})`,
+  file_unblocked: (about) => `allowed a blocked file again (${about})`,
+  report_dismissed: (about) => `dismissed a report (${about})`,
+  server_posts_deleted: (about) => `deleted posts of the server library (${about})`,
+  server_tags_changed: (about) => `changed the server library's tags (${about})`,
   remove_metadata_on: () => 'turned on removing metadata from what is added to the server library',
   remove_metadata_off: () => 'turned off removing metadata from what is added to the server library',
 }
