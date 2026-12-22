@@ -94,7 +94,7 @@ def _hide_worker_address(answer: dict, user: User) -> dict:
 @router.get("/models")
 async def get_auto_tag_models(current_user: User = Depends(get_current_user)):
     return {
-        "models": hide_server_paths(model_statuses(), current_user),
+        "models": hide_server_paths(await asyncio.to_thread(model_statuses), current_user),
         "downloadJob": current_download_job(),
     }
 
