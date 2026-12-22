@@ -164,7 +164,7 @@ async def add_posts_to_pool(
     # someone else's private content, shared-visible or not).
     result = await db.execute(select(Post.id).where(Post.id.in_(request.postIds), Post.owner_id == current_user.id))
     addable = set(result.scalars()) - {pp.post_id for pp in pool.posts}
-    for post_id in request.postIds:
+    for post_id in dict.fromkeys(request.postIds):
         if post_id in addable:
             max_order += 1
             db.add(PoolPost(pool_id=pool_id, post_id=post_id, order=max_order))

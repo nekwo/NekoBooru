@@ -101,6 +101,26 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/notes").json()[0]["text"], "here")
         self.assertEqual(self.client.get(f"/api/posts/{post['id']}/comments").json()[0]["text"], "nice")
 
+    def test_a_pool_holds_each_post_once_in_the_order_given(self):
+        first, second = self._upload_image_post(), self._upload_image_post()
+        created = self.client.post("/api/pools", json={"name": "comic", "description": "pages"}).json()
+        self.assertEqual((created["name"], created["postCount"]), ("comic", 0))
+        path = f"/api/pools/{created['id']}"
+
+        def posts():
+            return [post["id"] for post in self.client.get(path).json()["posts"]]
+
+        self.client.post(f"{path}/posts", json={"postIds": [first["id"], second["id"], first["id"]]})
+        self.assertEqual(posts(), [first["id"], second["id"]])
+        self.client.put(f"{path}/reorder", json={"postIds": [second["id"], first["id"]]})
+        self.assertEqual(posts(), [second["id"], first["id"]])
+        renamed = self.client.put(path, json={"name": "comic 2"}).json()
+        self.assertEqual((renamed["name"], renamed["description"], renamed["postCount"]), ("comic 2", "pages", 2))
+        self.client.delete(f"{path}/posts/{second['id']}")
+        self.assertEqual(posts(), [first["id"]])
+        listed = self.client.get("/api/pools", params={"q": "comic 2"}).json()
+        self.assertEqual((listed["total"], [pool["postCount"] for pool in listed["results"]]), (1, [1]))
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)
