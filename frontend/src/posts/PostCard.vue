@@ -15,7 +15,9 @@
       <img
         :src="post.thumbUrl"
         :alt="post.filename"
-        loading="lazy"
+        :loading="first ? 'eager' : 'lazy'"
+        :fetchpriority="first ? 'high' : undefined"
+        decoding="async"
         @load="onThumbLoad"
         @error="onImageError"
       />
@@ -47,6 +49,11 @@ const props = defineProps({
     default: false,
   },
   selected: {
+    type: Boolean,
+    default: false,
+  },
+  // On the first screen: its picture is asked for ahead of the others.
+  first: {
     type: Boolean,
     default: false,
   },

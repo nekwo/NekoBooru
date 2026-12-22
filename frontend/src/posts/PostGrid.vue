@@ -1,11 +1,12 @@
 <template>
   <div class="post-grid" :class="{ 'is-loading': loading && posts.length > 0 }">
     <PostCard
-      v-for="post in visiblePosts"
+      v-for="(post, index) in visiblePosts"
       :key="post.id"
       :post="post"
       :select-mode="selectMode"
-      :selected="selectedIds.includes(post.id)"
+      :selected="selectedSet.has(post.id)"
+      :first="index < FIRST_ON_SCREEN"
       @toggle="$emit('toggle', $event)"
       @hold-select="$emit('hold-select', $event)"
       @hover-post="$emit('hover-post', $event)"
@@ -58,6 +59,8 @@ const props = defineProps({
 
 defineEmits(['toggle', 'hold-select', 'hover-post'])
 
+// About the first screen of cards: their pictures are asked for first.
+const FIRST_ON_SCREEN = 12
 const INITIAL_RENDER_LIMIT = 100
 const RENDER_BATCH_SIZE = 100
 
@@ -65,6 +68,7 @@ const visibleCount = ref(INITIAL_RENDER_LIMIT)
 const renderSentinel = ref(null)
 let observer = null
 
+const selectedSet = computed(() => new Set(props.selectedIds))
 const visiblePosts = computed(() => props.posts.slice(0, visibleCount.value))
 
 watch(
