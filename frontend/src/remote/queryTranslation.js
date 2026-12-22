@@ -231,7 +231,9 @@ function orGroupSafeties(site, members) {
 
 /**
  * translateQuery(site, q, options)
- *   -> { tags: string, terms: string[], ignored: string[], clientSafetyFilter: boolean, note: string|null }
+ *   -> { tags: string, terms: string[], ignored: string[], clientSafetyFilter: boolean, note: string|null, nothingLeft: boolean }
+ *
+ * `nothingLeft`: the site can use no part of what was asked for, so it would answer with unrelated posts.
  *
  * `options` = { safety: { safe, sketchy, unsafe }, sort: 'date'|'id'|'size', order: 'asc'|'desc' };
  * missing safety keys count as ticked. `q` must not carry the -safety:
@@ -314,5 +316,10 @@ export function translateQuery(site, q, options = {}) {
     ignored.push(...cut)
     note = `${budget.label} allows ${budget.limit} search terms without an account; ignored: ${cut.join(', ')}`
   }
-  return { tags: terms.join(' '), terms, ignored, clientSafetyFilter: true, note }
+  // Ratings and sorting narrow or order a search, they are not one.
+  const asked = tokens.some((token) => !['sort', 'rating', 'safety'].includes(token.key))
+  const sent = new Set(terms)
+  const nothingLeft = asked && ![...plain, ...negations, ...others].some((term) => sent.has(term))
+    && !terms.some((term) => term.startsWith('~') || term.startsWith('( '))
+  return { tags: terms.join(' '), terms, ignored, clientSafetyFilter: true, note, nothingLeft }
 }

@@ -43,6 +43,7 @@ function newSection(site, limit, canJump) {
     ignoredTerms: [],
     note: null,
     exhausted: false,        // the last page has been seen
+    nothingLeft: false,      // the booru can use no part of the query
     waitingMs: 0,            // budget deferral or throttle cooldown still to wait
     fetched: 0,              // posts the booru returned for the shown page
     ratingFiltered: 0,       // of those, dropped by the rating checkboxes
@@ -181,6 +182,11 @@ export function useRemoteResults(config = {}) {
     const section = sections[site]
     if (!rt || !section) return
     clearTimers(rt)
+    if (section.nothingLeft) {
+      // It would answer with its newest posts, which nobody searched for.
+      fail(site, rt, cursor, page, new RemoteSearchError({ site, kind: 'query', message: `${section.label} cannot search for this.` }))
+      return
+    }
     section.loading = true
     const budget = budgetFor(site)
     if (!budget.take()) {
@@ -397,6 +403,7 @@ export function useRemoteResults(config = {}) {
       if (translation) {
         section.ignoredTerms = translation.ignored || []
         section.note = translation.note ?? null
+        section.nothingLeft = Boolean(translation.nothingLeft)
       }
     } catch {
       // The search itself will report the problem.

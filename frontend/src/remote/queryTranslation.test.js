@@ -31,7 +31,7 @@ describe('translateQuery: rating checkboxes', () => {
   it('treats missing checkbox keys as ticked and always asks for the client filter', () => {
     for (const site of SITES) {
       const result = translateQuery(site, 'cat', {})
-      expect(result).toEqual({ tags: 'cat', terms: ['cat'], ignored: [], clientSafetyFilter: true, note: null })
+      expect(result).toEqual({ tags: 'cat', terms: ['cat'], ignored: [], clientSafetyFilter: true, note: null, nothingLeft: false })
     }
   })
 })
@@ -79,6 +79,15 @@ describe('translateQuery: terms', () => {
     expect(terms('e621', 'cat OR dog solo')).toEqual(['solo', '~cat', '~dog'])
     expect(terms('e621', 'OR cat')).toEqual(['OR', 'cat'])
     expect(translateQuery('gelbooru', 'cat OR dog solo', { safety: ALL }).ignored).toEqual(['cat', 'dog'])
+  })
+
+  it('says when a site can use no part of the query', () => {
+    const left = (site, q) => translateQuery(site, q, { safety: { ...ALL, unsafe: false } }).nothingLeft
+    expect(left('gelbooru', 'cat OR dog')).toBe(true)
+    expect(left('danbooru', 'a OR b OR c')).toBe(true)
+    expect(left('e621', 'pool:3 rating:safe')).toBe(true)
+    for (const q of ['', 'rating:safe', 'sort:size', 'cat OR dog solo', '-cat', 'width:>=9']) expect(left('gelbooru', q), q).toBe(false)
+    expect(left('e621', 'a OR b c OR d')).toBe(false)
   })
 
   it('keeps several OR groups apart on e621', () => {
@@ -199,7 +208,7 @@ describe('translateQuery: Danbooru two-term budget', () => {
   const run = (q, options = {}) => translateQuery('danbooru', q, { safety: ALL, sort: 'date', order: 'desc', ...options })
 
   it('sends everything when it fits', () => {
-    expect(run('')).toEqual({ tags: '', terms: [], ignored: [], clientSafetyFilter: true, note: null })
+    expect(run('')).toEqual({ tags: '', terms: [], ignored: [], clientSafetyFilter: true, note: null, nothingLeft: false })
     expect(run('cat')).toMatchObject({ terms: ['cat'], note: null })
     expect(run('cat dog')).toMatchObject({ tags: 'cat dog', terms: ['cat', 'dog'], ignored: [], note: null })
     expect(run('', { safety: noUnsafe, order: 'asc' })).toMatchObject({ terms: ['rating:g,s,q', 'order:id'], note: null })

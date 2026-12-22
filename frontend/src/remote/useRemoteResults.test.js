@@ -127,6 +127,14 @@ describe('useRemoteResults', () => {
     expect(results.sections.danbooru).toMatchObject({ ignoredTerms: ['fox'], note: 'Danbooru allows 2' })
   })
 
+  it('does not ask a booru that can use no part of the query', () => {
+    const { adapters, results } = setup(['danbooru'])
+    adapters.danbooru.translate.mockReturnValue({ ignored: ['a', 'b'], note: null, nothingLeft: true })
+    results.search({ query: 'a OR b', options: ALL, sites: ['danbooru'] })
+    expect(adapters.danbooru.calls).toHaveLength(0)
+    expect(results.sections.danbooru).toMatchObject({ loading: false, error: { message: 'Danbooru cannot search for this.' } })
+  })
+
   it('aborts a superseded search and discards its late answer', async () => {
     const { adapters, results } = setup(['danbooru'])
     results.search({ query: 'cat', options: ALL, sites: ['danbooru'] })
