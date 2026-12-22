@@ -26,14 +26,7 @@ class Pool(Base):
 
     posts = relationship("PoolPost", back_populates="pool", cascade="all, delete-orphan", order_by="PoolPost.order")
 
-    def to_dict(self):
-        # Safely get post count - handle case where posts relationship isn't loaded
-        try:
-            post_count = len(self.posts) if self.posts else 0
-        except (AttributeError, RuntimeError):
-            # Relationship not loaded or lazy loading failed
-            post_count = 0
-        
+    def to_dict(self, post_count: int):
         return {
             "id": self.id,
             "uuid": self.uuid,

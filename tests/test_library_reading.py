@@ -120,6 +120,27 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         listed = self.client.get("/api/pools", params={"q": "comic 2"}).json()
         self.assertEqual((listed["total"], [pool["postCount"] for pool in listed["results"]]), (1, [1]))
 
+    def test_a_deleted_post_leaves_its_pools_until_it_is_restored(self):
+        kept, deleted = self._upload_image_post(), self._upload_image_post()
+        pool = self.client.post("/api/pools", json={"name": "with a gap"}).json()
+        path = f"/api/pools/{pool['id']}"
+        self.client.post(f"{path}/posts", json={"postIds": [kept["id"], deleted["id"]]})
+
+        def shown():
+            one = self.client.get(path).json()
+            listed = self.client.get("/api/pools", params={"q": "with a gap"}).json()["results"][0]
+            renamed = self.client.put(path, json={"description": "x"}).json()
+            return [post["id"] for post in one["posts"]], {one["postCount"], listed["postCount"], renamed["postCount"]}
+
+        self.client.delete(f"/api/posts/{deleted['id']}")
+        self.assertEqual(shown(), ([kept["id"]], {1}))
+        # The phone app sends a pool's whole list back when it edits one, so it is still told of both.
+        changes = self.client.get("/api/sync/changes", params={"limit": 2000}).json()["changes"]
+        synced = next(change["data"] for change in changes if change["key"] == pool["uuid"])
+        self.assertEqual(synced["postSha256s"], [kept["sha256"], deleted["sha256"]])
+        self.client.post(f"/api/posts/{deleted['id']}/restore")
+        self.assertEqual(shown(), ([kept["id"], deleted["id"]], {2}))
+
     def test_a_deleted_post_is_not_found(self):
         post = self._upload_image_post()
         self.client.delete(f"/api/posts/{post['id']}")

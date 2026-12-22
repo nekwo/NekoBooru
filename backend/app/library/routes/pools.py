@@ -41,6 +41,17 @@ async def _own_pool(db: AsyncSession, user: User, pool_id: int) -> Pool:
     return pool
 
 
+async def _post_counts(db: AsyncSession, pool_ids: list[int]) -> dict[int, int]:
+    """How many posts each pool shows: a deleted post keeps its place, but is not counted until restored."""
+    counts = await db.execute(
+        select(PoolPost.pool_id, func.count(PoolPost.id))
+        .join(Post, Post.id == PoolPost.post_id)
+        .where(PoolPost.pool_id.in_(pool_ids), Post.deleted_at.is_(None))
+        .group_by(PoolPost.pool_id)
+    )
+    return dict(counts.tuples().all())
+
+
 @router.get("")
 async def list_pools(
     q: str = Query("", description="Search query"),
@@ -57,16 +68,16 @@ async def list_pools(
     total = (await db.execute(select(func.count(Pool.id)).where(*conditions))).scalar() or 0
     result = await db.execute(
         select(Pool)
-        .options(selectinload(Pool.posts))
         .where(*conditions)
         .order_by(Pool.updated_at.desc())
         .offset((page - 1) * limit)
         .limit(limit)
     )
     pools = list(result.scalars().all())
+    counts = await _post_counts(db, [pool.id for pool in pools])
 
     return {
-        "results": [p.to_dict() for p in pools],
+        "results": [pool.to_dict(counts.get(pool.id, 0)) for pool in pools],
         "total": total,
         "page": page,
         "limit": limit,
@@ -95,11 +106,12 @@ async def get_pool(
     if not pool:
         raise HTTPException(status_code=404, detail="Pool not found")
 
-    data = pool.to_dict()
-    data["posts"] = [
-        pp.post.to_dict(current_user.id) for pp in sorted(pool.posts, key=lambda x: x.order) if pp.post
+    posts = [
+        pp.post.to_dict(current_user.id)
+        for pp in sorted(pool.posts, key=lambda x: x.order)
+        if pp.post and pp.post.deleted_at is None
     ]
-    return data
+    return {**pool.to_dict(len(posts)), "posts": posts}
 
 
 @router.post("")
@@ -109,11 +121,10 @@ async def create_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new pool."""
-    # Setting posts marks it loaded, so to_dict() can count them.
-    pool = Pool(owner_id=current_user.id, name=request.name, description=request.description, posts=[])
+    pool = Pool(owner_id=current_user.id, name=request.name, description=request.description)
     db.add(pool)
     await db.commit()
-    return pool.to_dict()
+    return pool.to_dict(0)
 
 
 @router.put("/{pool_id}")
@@ -132,7 +143,7 @@ async def update_pool(
         pool.description = request.description
 
     await db.commit()
-    return pool.to_dict()
+    return pool.to_dict((await _post_counts(db, [pool.id])).get(pool.id, 0))
 
 
 @router.delete("/{pool_id}")
