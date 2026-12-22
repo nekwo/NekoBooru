@@ -52,17 +52,21 @@ async def toggle_favorite(
     return {"isFavorited": is_favorited}
 
 
-async def _require_media_access(filename: str, current_user: User, db: AsyncSession) -> None:
-    """Media/thumb filenames are ``{sha256}{ext}`` - content-addressed, so the
-    URL itself carries no owner info. Look the post up by its hash prefix and
-    404 (not 403) if it's outside what this user can see, same as any other
-    post lookup.
+async def _media_post(filename: str, current_user: User, db: AsyncSession) -> Post:
+    """The post a media/thumb filename belongs to.
+
+    Filenames are ``{sha256}{ext}`` - content-addressed, so the URL itself
+    carries no owner info. Look the post up by its hash prefix and 404 (not
+    403) if it's outside what this user can see, same as any other post lookup.
+    The rest of the name is still the caller's: compare the whole path with the
+    post's own before opening it, or ``<sha256>\\..\\..`` climbs out on Windows.
     """
-    sha256_hex = filename[:64]
     owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(select(Post.id).where(Post.sha256 == sha256_hex, Post.owner_id.in_(owner_ids)))
-    if not result.scalars().first():
+    result = await db.execute(select(Post).where(Post.sha256 == filename[:64], Post.owner_id.in_(owner_ids)))
+    post = result.scalars().first()
+    if not post:
         raise HTTPException(status_code=404, detail="File not found")
+    return post
 
 
 # Media serving routes
@@ -80,9 +84,9 @@ async def serve_post_media(
     transcoded from the video. The conversion is cached so repeat requests are
     cheap. The stored file is never modified.
     """
-    await _require_media_access(filename, current_user, db)
-    file_path = settings.posts_dir / subdir / filename
-    if not file_path.exists():
+    post = await _media_post(filename, current_user, db)
+    file_path = settings.posts_dir / post.content_path
+    if f"{subdir}/{filename}" != post.content_path or not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
 
     ext = Path(filename).suffix.lower()
@@ -122,9 +126,9 @@ async def serve_thumbnail(
     db: AsyncSession = Depends(get_db),
 ):
     """Serve thumbnail files."""
-    await _require_media_access(filename, current_user, db)
-    file_path = settings.thumbs_dir / subdir / filename
-    if not file_path.exists():
+    post = await _media_post(filename, current_user, db)
+    file_path = settings.thumbs_dir / post.thumb_path
+    if f"{subdir}/{filename}" != post.thumb_path or not file_path.exists():
         raise HTTPException(status_code=404, detail="Thumbnail not found")
 
     return FileResponse(file_path, media_type="image/jpeg")
