@@ -5,6 +5,8 @@ import re
 import threading
 from dataclasses import dataclass, field
 
+from ...core import normalize_tag
+
 
 SUPPORTED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 SUPPORTED_VIDEO_EXTS = {".webm", ".mp4"}
@@ -361,13 +363,6 @@ class AutoTagResult:
         return out
 
 
-def normalize_tag(raw: str) -> str:
-    tag = str(raw or "").strip().lower().replace(" ", "_")
-    tag = re.sub(r"[^\w:.-]+", "_", tag)
-    tag = re.sub(r"_+", "_", tag)
-    return tag.strip("_")
-
-
 def qualified_display_name(raw: str) -> str | None:
     """The readable spelling of a tagger vocabulary name, or None if it has none.
 
@@ -379,8 +374,7 @@ def qualified_display_name(raw: str) -> str | None:
     already reads correctly, so storing one for it is noise.
 
     Mirrors services/tagging.qualifier_display_name, which does the same for
-    hand-typed and imported tags; this module deliberately stays free of the DB
-    layer, the way it already keeps its own copy of normalize_tag().
+    hand-typed and imported tags.
     """
     text = re.sub(r"\s+", " ", str(raw or "").strip().lower())
     if "(" not in text or ")" not in text:
