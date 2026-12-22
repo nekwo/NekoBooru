@@ -37,7 +37,7 @@
         v-model="autoTagSettings.semanticPrompt"
         class="prompt"
         rows="12"
-        maxlength="4000"
+        maxlength="8000"
         spellcheck="true"
         :disabled="autoTagSettings.semanticPromptEnabled === false"
         aria-label="Instructions for Qwen"
