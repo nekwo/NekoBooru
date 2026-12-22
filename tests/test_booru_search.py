@@ -82,7 +82,6 @@ class BooruSearchTests(unittest.TestCase):
         from app.core.database import reset_engine_for_tests
         from app.main import app
 
-
         reset_engine_for_tests()
 
         cls.admin = TestClient(app)
@@ -505,11 +504,11 @@ class BooruSearchTests(unittest.TestCase):
         return httpx.MockTransport(handler)
 
     def test_gelbooru_media_is_relayed_with_a_gelbooru_referer(self):
-        from app.boorus import search
+        from app.boorus import gelbooru_media
 
         seen = []
         url = "https://img4.gelbooru.com/thumbnails/1b/c2/thumbnail_1bc2.jpg"
-        with patch.object(search, "_media_transport", self._media_transport(seen)):
+        with patch.object(gelbooru_media, "_media_transport", self._media_transport(seen)):
             resp = self.member.get("/api/booru-search/gelbooru-media", params={"url": url})
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.content, b"jpegbytes")
@@ -522,11 +521,11 @@ class BooruSearchTests(unittest.TestCase):
         # A new AsyncClient costs ~400 ms (CA bundle) and a fresh TLS handshake,
         # and builds on the event loop, so a page of thumbnails queued behind it.
         import httpx
-        from app.boorus import search
+        from app.boorus import gelbooru_media
 
         seen = []
         url = "https://img4.gelbooru.com/thumbnails/1b/c2/thumbnail_1bc2.jpg"
-        with patch.object(search, "_media_transport", self._media_transport(seen)),                 patch.object(search.httpx, "AsyncClient", wraps=httpx.AsyncClient) as made:
+        with patch.object(gelbooru_media, "_media_transport", self._media_transport(seen)),                 patch.object(gelbooru_media.httpx, "AsyncClient", wraps=httpx.AsyncClient) as made:
             # self.admin is the entered TestClient: one event loop, as under uvicorn.
             for _ in range(3):
                 resp = self.admin.get("/api/booru-search/gelbooru-media", params={"url": url})
@@ -535,7 +534,7 @@ class BooruSearchTests(unittest.TestCase):
         self.assertEqual(made.call_count, 1)
 
     def test_gelbooru_media_passes_video_ranges_through(self):
-        from app.boorus import search
+        from app.boorus import gelbooru_media
 
         seen = []
         transport = self._media_transport(
@@ -545,17 +544,17 @@ class BooruSearchTests(unittest.TestCase):
             headers={"content-type": "video/mp4", "content-range": "bytes 0-3/100", "accept-ranges": "bytes"},
         )
         url = "https://video-cdn3.gelbooru.com/images/aa/bb/clip.mp4"
-        with patch.object(search, "_media_transport", transport):
+        with patch.object(gelbooru_media, "_media_transport", transport):
             resp = self.member.get("/api/booru-search/gelbooru-media", params={"url": url}, headers={"Range": "bytes=0-3"})
         self.assertEqual(resp.status_code, 206, resp.text)
         self.assertEqual(resp.headers["content-range"], "bytes 0-3/100")
         self.assertEqual(seen[0].headers["range"], "bytes=0-3")
 
     def test_gelbooru_media_refuses_anything_but_gelbooru_media(self):
-        from app.boorus import search
+        from app.boorus import gelbooru_media
 
         seen = []
-        with patch.object(search, "_media_transport", self._media_transport(seen)):
+        with patch.object(gelbooru_media, "_media_transport", self._media_transport(seen)):
             for url in (
                 "https://evil.example/thumbnails/a.jpg",
                 "http://img4.gelbooru.com/images/a.jpg",

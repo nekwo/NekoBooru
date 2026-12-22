@@ -2,8 +2,8 @@
 from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
+from .gelbooru_media import close_media_client
 from .outbound import gelbooru_credentials
-from .search import close_media_client
 from .suggest import booru_suggest_enabled, suggest_tags
 from .tag_names import (
     MAX_NAME_LOOKUPS,

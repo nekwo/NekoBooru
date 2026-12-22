@@ -129,6 +129,24 @@ async def tag_categories(tags: list[str], auth: dict[str, str], timeout: float |
     return categories
 
 
+MAX_CATEGORY_TAGS = 500
+
+
+async def gelbooru_categories(
+    tags: list[str],
+    *,
+    timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
+) -> dict:
+    names = list(dict.fromkeys(str(tag or "").strip() for tag in tags or []))
+    names = [name for name in names if name]
+    if not names:
+        raise ValueError("No tags to categorise")
+    if len(names) > MAX_CATEGORY_TAGS:
+        raise ValueError(f"At most {MAX_CATEGORY_TAGS} tags can be categorised at once")
+    categories = await tag_categories(names, gelbooru_auth(), timeout)
+    return {"categories": categories}
+
+
 def _import_payload(post: dict, post_id: int, file_url: str, tags: list[str], categories: dict[str, str]) -> dict:
     tags = list(tags)
     categories = {tag: categories.get(tag, "general") for tag in tags}
