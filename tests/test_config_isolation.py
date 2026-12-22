@@ -87,6 +87,11 @@ class ConfigPathsFollowTheEnvironmentTests(unittest.TestCase):
             self.assertEqual(file.read_text(encoding="utf-8"), broken)
             self.assertEqual([item.name for item in Path(folder).iterdir()], ["settings.json"])
 
+            # Only NULs, as a power cut can leave it: there is nothing in it to lose.
+            file.write_bytes(b"\0" * 64)
+            SettingsManager(file).set_server_settings({"port": 10})
+            self.assertEqual(SettingsManager(file).get_server_settings(), {"port": 10})
+
 
 if __name__ == "__main__":
     unittest.main()

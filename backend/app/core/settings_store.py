@@ -1,6 +1,7 @@
 """The settings file: the choices made in the app, kept as JSON."""
 import json
 import logging
+import shutil
 import threading
 import time
 import uuid
@@ -21,10 +22,18 @@ class SettingsManager:
     
     def _read(self) -> dict:
         """The saved settings; raises when the file is there but cannot be read."""
-        try:
-            return json.loads(self.config_file.read_text(encoding="utf-8-sig"))
-        except FileNotFoundError:
-            return {}
+        for attempt in range(20):
+            try:
+                text = self.config_file.read_text(encoding="utf-8-sig")
+                break
+            except FileNotFoundError:
+                return {}
+            except PermissionError:  # Windows, while the file is being replaced
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
+        # Nothing, or only NULs, is what a power cut during an older version's save leaves.
+        return json.loads(text) if text.strip("\0 \t\r\n") else {}
 
     def load_settings(self) -> dict:
         """The saved settings, or none when they cannot be read."""
@@ -37,12 +46,16 @@ class SettingsManager:
     def save_settings(self, settings: dict) -> None:
         """Replace the file in one step, so nobody ever reads half of it."""
         text = json.dumps(settings, indent=2, ensure_ascii=False)
-        new = self.config_file.with_name(f"{self.config_file.name}.{uuid.uuid4().hex}.tmp")
+        target = self.config_file.resolve()  # a link stays a link
+        new = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
         try:
+            new.touch(mode=0o600)
             new.write_text(text, encoding="utf-8")
+            if target.exists():
+                shutil.copymode(target, new)
             for attempt in range(20):
                 try:
-                    new.replace(self.config_file)
+                    new.replace(target)
                     return
                 except PermissionError:  # Windows, while someone reads the file
                     if attempt == 19:
