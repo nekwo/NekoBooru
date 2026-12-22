@@ -89,8 +89,9 @@ async function login() {
       body: JSON.stringify({ username, password, label: 'Browser Extension' }),
     })
     if (!res.ok) {
-      const detail = await res.json().catch(() => null)
-      throw new Error(detail?.detail || `HTTP ${res.status}`)
+      const detail = (await res.json().catch(() => null))?.detail
+      if (res.status === 429) throw new Error(tooManyAttempts(res.headers.get('Retry-After') || detail?.retryAfter))
+      throw new Error(detail?.message || detail || `HTTP ${res.status}`)
     }
     const data = await res.json()
     await chrome.storage.sync.set({ instanceUrl: url, apiToken: data.token, accountUsername: data.username })
@@ -102,6 +103,12 @@ async function login() {
   } catch (e) {
     setStatus(`Could not log in: ${e.message}`, 'error')
   }
+}
+
+function tooManyAttempts(seconds) {
+  const minutes = Math.ceil(Number(seconds) / 60)
+  const wait = !(minutes > 0) ? 'later' : minutes === 1 ? 'in a minute' : `in ${minutes} minutes`
+  return `too many attempts, try again ${wait}.`
 }
 
 async function logout() {
