@@ -88,6 +88,7 @@ export function useSettingsYtdlp({ server }) {
   }
 
   async function deleteCookiesFile() {
+    if (!window.confirm('Delete the cookies file? Videos that need a login will stop downloading until you upload a new one.')) return
     savingCookies.value = true
     cookiesStatus.value.show = false
 

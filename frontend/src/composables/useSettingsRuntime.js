@@ -103,6 +103,7 @@ export function useSettingsRuntime({ autoTag }) {
 
   async function restartNekoBooru() {
     if (restartBusy.value || !runtimeStatus.value.restart?.available) return
+    if (!window.confirm('Restart NekoBooru now? Everyone is disconnected for a moment, and running jobs stop.')) return
     restartBusy.value = true
     restartMessage.value = {
       show: true,

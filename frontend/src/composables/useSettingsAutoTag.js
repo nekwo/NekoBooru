@@ -243,6 +243,7 @@ export function useSettingsAutoTag() {
   }
 
   async function deleteHuggingFaceToken() {
+    if (!window.confirm('Forget the Hugging Face token? Models with a licence cannot be downloaded without it.')) return
     savingToken.value = true
     modelStatusMessage.value.show = false
     try {
@@ -290,6 +291,7 @@ export function useSettingsAutoTag() {
   }
 
   async function deleteGelbooruCredentials() {
+    if (!window.confirm('Forget the Gelbooru credentials? Gelbooru searches stop working until you enter them again.')) return
     savingGelbooruCredentials.value = true
     gelbooruCredentialsMessage.value.show = false
     try {
@@ -328,6 +330,7 @@ export function useSettingsAutoTag() {
   }
 
   async function deleteWorkerToken() {
+    if (!window.confirm('Forget the worker token? The other computer may refuse to tag until you enter it again.')) return
     savingWorkerToken.value = true
     try {
       autoTagStatus.value = await api.deleteTaggerWorkerToken()

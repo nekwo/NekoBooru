@@ -67,6 +67,7 @@ export function useSettingsAccount() {
   }
 
   async function revokeToken(token) {
+    if (!window.confirm(`Revoke "${token.label}"? Whatever uses this token is signed out and needs a new one.`)) return
     tokenStatus.value = null
     try {
       await api.deleteApiToken(token.id)

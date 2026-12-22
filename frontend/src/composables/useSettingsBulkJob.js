@@ -58,6 +58,7 @@ export function useSettingsBulkJob({ autoTag, models, isAdmin }) {
   }
 
   async function startAutoTagJob(dryRun) {
+    if (!dryRun && !window.confirm('Tag posts without a preview? New tags and ratings are written as each post finishes, and there is no undo.')) return
     bulkStatus.value = null
     try {
       // Anyone can tag their own library; only admins can change what it is tagged with.

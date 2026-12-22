@@ -206,6 +206,7 @@ export function useSettingsModels({ autoTag, runtime }) {
       return
     }
 
+    if (!window.confirm(`Download ${missing.length} model${missing.length === 1 ? '' : 's'}? This can take many gigabytes of disk space.`)) return
 
     modelDownloadJob.value = optimisticDownloadJob(ids)
     modelStatusMessage.value = {
