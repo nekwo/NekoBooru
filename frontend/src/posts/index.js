@@ -25,5 +25,7 @@ export {
 } from './librarySearch.js'
 export { mayEdit, sameLibrary } from './mayEdit.js'
 export { usePostsStore } from './posts.js'
+export { MINE, refusalText, rightsChanged, SERVER, useUploadLibraryStore } from './uploadLibrary.js'
+export { default as UploadLibraryChoice } from './UploadLibraryChoice.vue'
 export { mediaRatio, thumbFrameStyle } from './thumbFrame.js'
 export { useThumbFrame } from './useThumbFrame.js'

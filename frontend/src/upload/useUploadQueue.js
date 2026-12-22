@@ -2,7 +2,9 @@
 // publishing, progress, and the page toasts.
 import { ref, computed, reactive } from 'vue'
 import api from '../api'
+import { rightsChanged, useUploadLibraryStore } from '../posts'
 import { useTagsStore } from '../tags'
+import { jobErrorText } from './jobError.js'
 
 export function getFileIcon(file) {
   if (file.type.startsWith('video/')) return '&#9658;'
@@ -25,6 +27,7 @@ export function pickFor(tags, map) {
 
 export function useUploadQueue({ autoTagUploads }) {
   const tagsStore = useTagsStore()
+  const uploadLibrary = useUploadLibraryStore()
   const uploads = ref([])
   const uploading = ref(false)
   const showSuccessToast = ref(false)
@@ -79,7 +82,7 @@ export function useUploadQueue({ autoTagUploads }) {
       upload.job = current
       if (['content_ready', 'sample_ready', 'render_ready', 'completed'].includes(current.status)) return current
       if (['failed', 'cancelled', 'interrupted'].includes(current.status)) {
-        throw new Error(current.error?.message || current.message)
+        throw new Error(jobErrorText(current))
       }
       await new Promise(resolve => setTimeout(resolve, 500))
     }
@@ -93,7 +96,7 @@ export function useUploadQueue({ autoTagUploads }) {
       if (artifact?.metadata?.resultPostId) return artifact.metadata.resultPostId
       if (current.status === 'completed' && current.resultPostId) return current.resultPostId
       if (['failed', 'cancelled', 'interrupted'].includes(current.status)) {
-        throw new Error(current.error?.message || current.message)
+        throw new Error(jobErrorText(current))
       }
       await new Promise(resolve => setTimeout(resolve, 500))
     }
@@ -192,6 +195,8 @@ export function useUploadQueue({ autoTagUploads }) {
 
     let successCount = 0
     let autoTagWarnings = 0
+    // As shown when the button was pressed, for the whole queue.
+    const library = uploadLibrary.library
 
     for (const upload of pending) {
       upload.uploading = true
@@ -207,6 +212,7 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || upload.job.source?.canonicalUrl || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            library,
             ...tagMetadata(upload),
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
@@ -240,6 +246,7 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            library,
             ...tagMetadata(upload),
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, artifact.id)
@@ -250,6 +257,7 @@ export function useUploadQueue({ autoTagUploads }) {
             safety: upload.safety,
             source: upload.source || null,
             autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            library,
             ...tagMetadata(upload),
           })
           upload.postId = created?.id
@@ -260,6 +268,12 @@ export function useUploadQueue({ autoTagUploads }) {
         successCount++
 
       } catch (e) {
+        // Where these may go has changed: the rest waits for another look, too.
+        if (rightsChanged(e.detail)) {
+          showWarning(e.message)
+          uploadProgress.total = 0
+          break
+        }
         upload.error = e.message
       } finally {
         upload.uploading = false
@@ -267,7 +281,7 @@ export function useUploadQueue({ autoTagUploads }) {
     }
 
     uploading.value = false
-    uploadProgress.done = true
+    uploadProgress.done = uploadProgress.total > 0
 
     if (successCount > 0) {
       showToast(`Successfully uploaded ${successCount} file${successCount > 1 ? 's' : ''}!`)

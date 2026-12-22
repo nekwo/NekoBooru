@@ -155,6 +155,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api'
+import { useUploadLibraryStore } from '../posts'
 import { TagInput, useTagsStore } from '../tags'
 import { formatBytes } from '../ui'
 import UploadJobProgress from './UploadJobProgress.vue'
@@ -182,6 +183,7 @@ const loopSelection = ref(true)
 const selectionDirty = ref(false)
 const restoring = ref(true)
 const tagsStore = useTagsStore()
+const uploadLibrary = useUploadLibraryStore()
 const tags = ref([])
 const safety = ref('safe')
 const postSource = ref('')
@@ -308,6 +310,7 @@ async function publishClip() {
       source: postSource.value || job.value.source?.canonicalUrl || sourceUrl.value,
       autoTag: autoTag.value,
       autoTagProfile: autoTag.value ? autoTagProfile.value : null,
+      library: uploadLibrary.library,
     }, crypto.randomUUID())
   } catch (error) {
     window.alert(error.message)

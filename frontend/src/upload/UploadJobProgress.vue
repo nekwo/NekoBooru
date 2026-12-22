@@ -35,7 +35,7 @@
     </div>
     <div v-if="metricsText" class="metrics">{{ metricsText }}</div>
     <div v-if="job.error" class="job-error">
-      <strong>{{ job.error.message }}</strong>
+      <strong>{{ jobErrorText(job) }}</strong>
       <span v-if="job.error.remediation">{{ job.error.remediation }}</span>
       <router-link v-if="['ytdlp_missing', 'media_tools_missing'].includes(job.error.code)" to="/settings">Open Settings</router-link>
     </div>
@@ -50,6 +50,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatBytes } from '../ui'
+import { jobErrorText } from './jobError.js'
 
 const props = defineProps({
   job: { type: Object, required: true },

@@ -5,21 +5,28 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const READY_JOB = vi.hoisted(() => ({ id: 'job', revision: 1, artifacts: [{ id: 'art', role: 'source' }] }))
+
 vi.mock('../api', () => {
   const api = {
     getAutoTagSettings: vi.fn(async () => ({ semanticModelId: 'qwen' })),
     getAutoTagStatus: vi.fn(async () => ({ enabled: true })),
     getAiModelDefaults: vi.fn(async () => ({ modelDefaults: { pixaiEnabled: true } })),
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
-    getUploadJob: vi.fn(async () => null),
+    createUploadJob: vi.fn(async () => READY_JOB),
+    uploadJobContent: vi.fn(async () => READY_JOB),
+    publishUploadJob: vi.fn(async () => READY_JOB),
+    getUploadJob: vi.fn(async () => ({ ...READY_JOB, status: 'completed', resultPostId: 9 })),
     autocomplete: vi.fn(async () => []),
   }
   return { api, default: api }
 })
 
+import { api } from '../api'
+import { useAuthStore } from '../account/auth.js'
 import UploadView from './UploadView.vue'
 
-async function mountUpload() {
+async function mountUpload(user = null) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -29,9 +36,25 @@ async function mountUpload() {
   })
   router.push('/upload')
   await router.isReady()
-  const wrapper = mount(UploadView, { global: { plugins: [createPinia(), router] } })
+  const pinia = createPinia()
+  useAuthStore(pinia).user = user
+  const wrapper = mount(UploadView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return wrapper
+}
+
+async function selectFile(wrapper) {
+  const input = wrapper.get('input[type="file"]')
+  const file = new File(['abc'], 'cat.png', { type: 'image/png' })
+  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+  await input.trigger('change')
+}
+
+async function uploadOne(wrapper) {
+  await selectFile(wrapper)
+  await wrapper.findAll('.queue-actions button')[1].trigger('click')
+  await flushPromises()
+  return api.publishUploadJob.mock.lastCall[1]
 }
 
 describe('UploadView', () => {
@@ -54,10 +77,7 @@ describe('UploadView', () => {
 
   it('queues selected files with AI profiles and removes them again', async () => {
     const wrapper = await mountUpload()
-    const input = wrapper.get('input[type="file"]')
-    const file = new File(['abc'], 'cat.png', { type: 'image/png' })
-    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
-    await input.trigger('change')
+    await selectFile(wrapper)
 
     const queue = wrapper.get('.upload-queue')
     expect(queue.get('h2').text()).toBe('Queue (1 pending)')
@@ -67,5 +87,48 @@ describe('UploadView', () => {
 
     await queue.findAll('.upload-status button').find((b) => b.text() === 'Remove').trigger('click')
     expect(wrapper.find('.upload-queue').exists()).toBe(false)
+  })
+
+  it('lets who may add to the server library choose, and remembers it', async () => {
+    const may = { username: 'neko', serverLibrary: { name: 'everyone', mayAdd: true, mustAdd: false } }
+    const wrapper = await mountUpload(may)
+    const choice = wrapper.get('[data-test="upload-library"]')
+    expect(choice.element.selectedOptions[0].text).toBe('My library')
+    expect((await uploadOne(wrapper)).library).toBe('mine')
+    await choice.setValue('server')
+    expect(wrapper.text()).toContain('Everyone on this server will see this.')
+    expect((await uploadOne(wrapper)).library).toBe('server')
+
+    expect((await mountUpload(may)).get('[data-test="upload-library"]').element.value).toBe('server')
+    // Neither the choice nor what was remembered reaches an account that may not.
+    const other = await mountUpload({ username: 'kim', serverLibrary: { name: 'everyone', mayAdd: false, mustAdd: false } })
+    expect(other.find('[data-test="upload-library"]').exists()).toBe(false)
+    expect((await uploadOne(other)).library).toBe('mine')
+  })
+
+  it('says that everyone sees what an account that must share adds, and why an upload was refused', async () => {
+    const wrapper = await mountUpload({ username: 'neko', serverLibrary: { name: 'everyone', mayAdd: true, mustAdd: true } })
+    expect(wrapper.find('[data-test="upload-library"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Everyone on this server will see this.')
+    api.getUploadJob.mockResolvedValueOnce({ ...READY_JOB, status: 'failed', error: { code: 'file_blocked', message: 'blocked_sha' } })
+    expect((await uploadOne(wrapper)).library).toBe('server')
+    expect(wrapper.get('.status.error').text()).toContain('An admin has blocked this file on this server.')
+  })
+
+  it('sends nothing more when sharing becomes a must, until you have seen where it goes', async () => {
+    const me = { username: 'neko', serverLibrary: { name: 'everyone', mayAdd: false, mustAdd: false } }
+    const wrapper = await mountUpload(me)
+    await selectFile(wrapper)
+    api.getMe = vi.fn(async () => ({ ...me, serverLibrary: { ...me.serverLibrary, mustAdd: true } }))
+    api.publishUploadJob.mockImplementationOnce(async () => {
+      window.dispatchEvent(new CustomEvent('neko:rights-changed')) // As the refused request does.
+      throw Object.assign(new Error('Everyone shares here.'), { detail: { code: 'must_share' } })
+    })
+    api.publishUploadJob.mockClear()
+    expect((await uploadOne(wrapper)).library).toBe('mine')
+    expect(api.publishUploadJob).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('Everyone shares here.')
+    expect(wrapper.text()).toContain('Everyone on this server will see this.')
+    expect(wrapper.get('.upload-queue h2').text()).toBe('Queue (2 pending)')
   })
 })

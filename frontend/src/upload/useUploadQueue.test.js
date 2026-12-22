@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { ref, reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

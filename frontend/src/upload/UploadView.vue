@@ -2,6 +2,8 @@
   <div class="upload-view">
     <h1>Upload</h1>
 
+    <UploadLibraryChoice class="upload-to" :disabled="uploading" />
+
     <RemoteClipEditor ref="remoteClipEditor" />
 
     <div
@@ -77,6 +79,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { UploadLibraryChoice } from '../posts'
 import RemoteClipEditor from './RemoteClipEditor.vue'
 import UploadQueue from './UploadQueue.vue'
 import { useUploadAiProfiles } from './useUploadAiProfiles.js'
@@ -92,6 +95,7 @@ const { autoTagUploads, aiEnabled, loadAiEnabled } = ai
 const queue = useUploadQueue({ autoTagUploads })
 const {
   uploads,
+  uploading,
   uploadProgress,
   progressPercent,
   showSuccessToast,
@@ -206,6 +210,10 @@ function onFileSelect(e) {
 .paste-hint {
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+.upload-to {
+  margin-bottom: 1rem;
 }
 
 .upload-options {
