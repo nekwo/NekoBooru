@@ -290,7 +290,7 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
 
         url = f"/api/media/posts/{sha256[:2]}/{sha256}.mp4"
         gifs = []
-        with mock.patch("app.library.routes.posts_media.convert_video_to_gif", side_effect=slow_conversion):
+        with mock.patch("app.library.stored_files.convert_video_to_gif", side_effect=slow_conversion):
             download = threading.Thread(target=lambda: gifs.append(self.client.get(url, params={"format": "gif"})))
             download.start()
             self.assertTrue(started.wait(5))

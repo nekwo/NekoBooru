@@ -1,16 +1,21 @@
-"""A post's file: what the post records about it, its place in storage, its thumbnail."""
+"""A post's file: what the post records about it, its place in storage, its thumbnail and GIF copy."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..core import calculate_md5, calculate_sha256, settings
-from ..media import create_thumbnail, get_media_info, move_to_storage
+from ..media import convert_video_to_gif, create_thumbnail, get_media_info, move_to_storage
 from .similarity import phash_for_media
 
 logger = logging.getLogger(__name__)
+
+# One conversion at a time: FFmpeg uses every core, and two requests for the
+# same post would otherwise both make its GIF.
+_gif_lock = asyncio.Lock()
 
 
 @dataclass(frozen=True)
@@ -53,16 +58,36 @@ def place_file(source: Path, thumb: Path, facts: FileFacts) -> None:
         thumb.replace(_thumb_path(facts.sha256))
 
 
+async def gif_copy(video: Path, sha256: str) -> Path | None:
+    """The stored video as an animated GIF, made once and kept; None if the conversion failed."""
+    gif = _gif_path(sha256)
+    if gif.exists():
+        return gif
+    async with _gif_lock:
+        if gif.exists():  # made while this waited
+            return gif
+        # Under another name until it is complete.
+        partial = gif.with_name(f"{gif.stem}.{uuid.uuid4().hex}.gif")
+        if not await asyncio.to_thread(convert_video_to_gif, video, partial):
+            return None
+        partial.replace(gif)
+        return gif
+
+
 def remove_file(sha256: str, extension: str) -> None:
     for path in (
         settings.posts_dir / sha256[:2] / f"{sha256}{extension}",
         _thumb_path(sha256),
-        settings.cache_dir / sha256[:2] / f"{sha256}.gif",
+        _gif_path(sha256),
     ):
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:  # e.g. still being served, on Windows
             logger.warning("Could not remove %s: %s", path, exc)
+
+
+def _gif_path(sha256: str) -> Path:
+    return settings.cache_dir / sha256[:2] / f"{sha256}.gif"
 
 
 def _thumb_path(sha256: str) -> Path:

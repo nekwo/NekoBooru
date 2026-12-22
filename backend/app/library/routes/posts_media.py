@@ -3,8 +3,6 @@
 Included into posts.router.
 """
 
-import asyncio
-import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -16,26 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...core import get_db, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...models import Post, User
-from ...media import convert_video_to_gif
 from ..file_types import VIDEO_EXTENSIONS, content_type
+from ..stored_files import gif_copy
 
 router = APIRouter()
-
-# One conversion at a time: FFmpeg uses every core, and two requests for the
-# same post would otherwise both make its GIF.
-_gif_lock = asyncio.Lock()
-
-
-async def _make_gif(video: Path, gif: Path) -> bool:
-    """Convert ``video`` into ``gif``, which appears only once it is complete."""
-    async with _gif_lock:
-        if gif.exists():
-            return True
-        partial = gif.with_name(f"{gif.stem}.{uuid.uuid4().hex}.gif")
-        if not await asyncio.to_thread(convert_video_to_gif, video, partial):
-            return False
-        partial.replace(gif)
-        return True
 
 
 async def _media_post(filename: str, current_user: User, db: AsyncSession) -> Post:
@@ -79,14 +61,10 @@ async def serve_post_media(
 
     # On-demand video -> GIF conversion (cached by sha/filename).
     if format == "gif" and ext in VIDEO_EXTENSIONS:
-        gif_path = settings.cache_dir / subdir / f"{Path(filename).stem}.gif"
-        if not gif_path.exists() and not await _make_gif(file_path, gif_path):
+        gif = await gif_copy(file_path, post.sha256)
+        if gif is None:
             raise HTTPException(status_code=500, detail="Failed to convert video to GIF")
-        return FileResponse(
-            gif_path,
-            media_type="image/gif",
-            filename=f"{Path(filename).stem}.gif",
-        )
+        return FileResponse(gif, media_type="image/gif", filename=gif.name)
 
     return FileResponse(file_path, media_type=content_type(ext))
 
