@@ -396,7 +396,6 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"NEKO_MODELS_DIR": str(root)}), \
                  patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True), \
-                 patch("app.ai.auto_tagger.local_models.cache.huggingface_token", return_value=None), \
                  patch("huggingface_hub.hf_hub_download"):
                 status = auto_tagger.model_cache_status("whisper")
 

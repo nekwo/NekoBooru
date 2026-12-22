@@ -7,7 +7,6 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from ....core import settings
-from ..options import huggingface_token
 from ..registry import MODEL_REGISTRY, QWEN_GGUF_MMPROJ_FILE
 
 logger = logging.getLogger(__package__)
@@ -175,14 +174,13 @@ def model_cache_status(model_id: str = "wd") -> dict:
             "files": {},
         }
 
-    from huggingface_hub import hf_hub_download  # type: ignore
-
     repo_id = str(meta["repoId"])
     patterns = meta.get("allowPatterns")
     required_files = [str(name) for name in meta.get("requiredFiles") or []]
     required_kinds = [str(name) for name in meta.get("requiredFileKinds") or []]
     snapshot_root = None
     if patterns:
+        snapshot_root = _main_snapshot_dir(repo_id)
         filenames = list(patterns)
     elif required_files:
         snapshot_root = _latest_snapshot_dir(repo_id)
@@ -193,20 +191,11 @@ def model_cache_status(model_id: str = "wd") -> dict:
 
     for filename in filenames:
         try:
-            if patterns:
-                path = hf_hub_download(
-                    repo_id,
-                    filename,
-                    token=huggingface_token(),
-                    local_files_only=True,
-                    cache_dir=hf_cache_dir(),
-                )
-            else:
-                if not snapshot_root:
-                    raise FileNotFoundError(filename)
-                path = str(snapshot_root / filename)
-                if not Path(path).exists():
-                    raise FileNotFoundError(path)
+            if not snapshot_root:
+                raise FileNotFoundError(filename)
+            path = str(snapshot_root / filename)
+            if not Path(path).exists():
+                raise FileNotFoundError(path)
             files[filename] = {"downloaded": True, "path": path}
         except Exception:
             files[filename] = {"downloaded": False, "path": None}
@@ -252,6 +241,15 @@ def _snapshot_file_names(snapshot_root: Path) -> list[str]:
     except OSError as exc:
         logger.warning("Could not scan model cache snapshot %s: %s", snapshot_root, exc)
     return names
+
+
+def _main_snapshot_dir(repo_id: str) -> Path | None:
+    """The snapshot hf_hub_download(local_files_only=True) looks in, without the second or two its import takes."""
+    repo_cache = repo_cache_path(repo_id)
+    try:
+        return repo_cache / "snapshots" / (repo_cache / "refs" / "main").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
 
 
 def _latest_snapshot_dir(repo_id: str) -> Path | None:
