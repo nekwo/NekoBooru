@@ -43,3 +43,29 @@ it('takes a new password only at the length the server asks for', async () => {
   await wrapper.get('.modal input').setValue('twelve chars')
   expect(set.attributes('disabled')).toBeUndefined()
 })
+
+it('changes what an account may do and its storage limit, and takes a refused tick back', async () => {
+  const may = { browseBoorus: true, downloadLinks: true, useAi: false, addToServerLibrary: false }
+  api.getUsers.mockResolvedValue([{ id: 2, username: 'alice', isActive: true, may, storageLimit: null, storageUsed: 3 * 1024 ** 3 }])
+  const wrapper = await open()
+  expect(wrapper.get('.user-head').text()).toContain('no AI')
+  expect(wrapper.get('.user-head').text()).toContain('3.00 GB')
+  await openAlice(wrapper)
+  const tick = (name) => wrapper.findAll('.check').find((label) => label.text().includes(name)).get('input')
+
+  api.updateUser.mockRejectedValueOnce(new Error('Not now.'))
+  await tick('Download from links').setValue(false)
+  await flushPromises()
+  expect(api.updateUser).toHaveBeenLastCalledWith(2, { may: { downloadLinks: false } })
+  expect(wrapper.get('[role="alert"]').text()).toBe('Not now.')
+  expect(tick('Download from links').element.checked).toBe(true)
+
+  await wrapper.get('#limit-2').setValue('2')
+  await wrapper.get('.storage').trigger('submit')
+  await flushPromises()
+  expect(api.updateUser).toHaveBeenLastCalledWith(2, { storageLimit: 2 * 1024 ** 3 })
+  expect(wrapper.get('.user-head').text()).toContain('3.00 GB of 2.00 GB (full)')
+  await wrapper.get('#limit-2').setValue('')
+  await wrapper.get('.storage').trigger('submit')
+  expect(api.updateUser).toHaveBeenLastCalledWith(2, { storageLimit: null })
+})

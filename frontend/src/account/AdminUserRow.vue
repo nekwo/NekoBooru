@@ -7,11 +7,19 @@
         <small v-if="user.id === authStore.user?.id">you</small>
         <small v-if="user.isAdmin">admin</small>
         <small v-if="!user.isActive">deactivated</small>
+        <span v-if="differences" class="user-differences">{{ differences }}</span>
+      </span>
+      <span v-if="user.storageUsed != null" class="user-space" :class="{ full }">
+        {{ formatBytes(user.storageUsed) }}{{ user.storageLimit == null ? '' : ` of ${formatBytes(user.storageLimit)}` }}
+        <span v-if="full">(full)</span>
       </span>
       <span class="user-since">since {{ formatDate(user.createdAt) }}</span>
     </button>
 
     <div v-if="open" class="user-body">
+      <!-- An older server knows neither of the two. -->
+      <AdminUserMay v-if="user.may" :user="user" :saving="saving" :save="save" />
+      <AdminUserStorage v-if="user.storageUsed != null" :user="user" :saving="saving" :save="save" />
       <div class="row">
         <button type="button" class="btn btn-secondary btn-sm" @click="dialog = 'password'">Set a new password</button>
         <button v-if="user.id !== authStore.user?.id" type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="toggleActive">
@@ -26,9 +34,13 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { formatBytes } from '../ui'
+import AdminUserMay from './AdminUserMay.vue'
 import AdminUserPassword from './AdminUserPassword.vue'
+import AdminUserStorage from './AdminUserStorage.vue'
 import { useAuthStore } from './auth.js'
+import { differencesOf } from './userTicks.js'
 
 const props = defineProps({
   user: { type: Object, required: true },
@@ -42,6 +54,8 @@ const dialog = ref('')
 const saving = ref(false)
 const message = ref('')
 const failed = ref(false)
+const differences = computed(() => differencesOf(props.user))
+const full = computed(() => props.user.storageLimit != null && props.user.storageUsed >= props.user.storageLimit)
 
 function say(text, isProblem = false) {
   message.value = text
@@ -136,6 +150,21 @@ function formatDate(value) {
   background: var(--bg-tertiary);
   color: var(--text-secondary);
   font-weight: 500;
+}
+
+.user-differences {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.full {
+  color: color-mix(in srgb, var(--coral) 60%, var(--text-primary));
+}
+
+.user-space {
+  font-size: 0.9rem;
 }
 
 .user-since {
