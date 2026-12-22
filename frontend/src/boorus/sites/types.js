@@ -1,7 +1,8 @@
+import { shallowRef } from 'vue'
 import { normalizeTagName } from './booruSearchTag.js'
 import { booruDisplayNames as sharedDisplayNames, stricterSafety as sharedStricterSafety } from './importRules.js'
 
-// The boorus the home search can aggregate, in display order. `transport`
+// The boorus the home search always knows, in display order. `transport`
 // says who talks to the booru: the browser directly (the API sends CORS
 // headers) or the backend relay under /api/booru-search (no CORS, or a key
 // that must stay on the server). `referer` is what imports send to
@@ -13,15 +14,37 @@ import { booruDisplayNames as sharedDisplayNames, stricterSafety as sharedStrict
 // got a readable answer: Danbooru's Cloudflare at times challenges a whole
 // network, and its challenge page carries no CORS headers, so the browser
 // reports it as a network failure until Cloudflare lifts it (often an hour).
+// `tagSearchUrl` opens a tag's search on the site itself, for the tag menu
+// (e621 and Sankaku look their own name for the tag up first, so not here).
 export const SITES = [
   { id: 'danbooru', label: 'Danbooru', transport: 'browser', homepage: 'https://danbooru.donmai.us', referer: 'https://danbooru.donmai.us/', defaultLimit: 20, maxLimit: 200, imageReferrerPolicy: 'strict-origin-when-cross-origin', unreachableHint: 'Its Cloudflare check may be blocking your network: open danbooru.donmai.us and pass it, or try again later. Extension imports work once the check is passed.' },
   { id: 'e621', label: 'e621 / e926', transport: 'browser', homepage: 'https://e621.net', referer: 'https://e621.net/', defaultLimit: 75, maxLimit: 320, imageReferrerPolicy: 'strict-origin-when-cross-origin' },
   { id: 'sankaku', label: 'Sankaku', transport: 'browser', homepage: 'https://sankaku.app', referer: 'https://sankaku.app/', defaultLimit: 20, maxLimit: 100 },
-  { id: 'gelbooru', label: 'Gelbooru', transport: 'relay', homepage: 'https://gelbooru.com', referer: 'https://gelbooru.com/', defaultLimit: 42, maxLimit: 100 },
-  { id: 'safebooru', label: 'Safebooru', transport: 'relay', homepage: 'https://safebooru.org', referer: 'https://safebooru.org/', defaultLimit: 42, maxLimit: 100 },
+  { id: 'gelbooru', label: 'Gelbooru', transport: 'relay', homepage: 'https://gelbooru.com', tagSearchUrl: gelbooruTagSearch('https://gelbooru.com'), referer: 'https://gelbooru.com/', defaultLimit: 42, maxLimit: 100 },
+  { id: 'safebooru', label: 'Safebooru', transport: 'relay', homepage: 'https://safebooru.org', tagSearchUrl: gelbooruTagSearch('https://safebooru.org'), referer: 'https://safebooru.org/', defaultLimit: 42, maxLimit: 100 },
 ]
 export const LIBRARY_SOURCE = 'nekobooru'
-export const SOURCE_IDS = [LIBRARY_SOURCE, ...SITES.map((s) => s.id)] // display order
+
+// Boorus known only once the account is: entries like those of SITES, added
+// before the first screen opens, because ticks and ratings of a source nobody
+// knows are dropped.
+const addedSites = shallowRef([])
+
+export function setAddedSites(sites) {
+  addedSites.value = [...sites]
+}
+
+// Every booru there is right now, in display order. What asks inside a computed
+// follows a change of the list.
+export function knownSites() {
+  return [...SITES, ...addedSites.value]
+}
+
+// The library and every booru: what can be ticked, and what a key can name.
+export function knownSourceIds() {
+  return [LIBRARY_SOURCE, ...knownSites().map((site) => site.id)]
+}
+
 export const SAFETY_ORDER = ['safe', 'sketchy', 'unsafe']
 export const CATEGORIES = new Set(['general', 'artist', 'copyright', 'character', 'meta'])
 
@@ -31,7 +54,7 @@ export const CATEGORIES = new Set(['general', 'artist', 'copyright', 'character'
  *
  * @typedef {Object} RemotePost
  * @property {string} key                 makeKey(site, id), e.g. 'danbooru:12370916'
- * @property {string} site                a SITES id
+ * @property {string} site                the id of a known site
  * @property {string} id                  always a string (Sankaku ids are alphanumeric)
  * @property {string} postUrl             the post's page on the booru
  * @property {string|null} thumbUrl       grid preview; null -> placeholder card
@@ -63,7 +86,7 @@ export const CATEGORIES = new Set(['general', 'artist', 'copyright', 'character'
  */
 
 export function siteById(site) {
-  return SITES.find((entry) => entry.id === site) || null
+  return knownSites().find((entry) => entry.id === site) || null
 }
 
 // The referrerpolicy for a booru's images in the grid and viewer. Sankaku's
@@ -87,17 +110,22 @@ export function effectiveLimit(site, requested) {
   return Math.min(count, entry.maxLimit)
 }
 
+// Safebooru runs Gelbooru's software.
+function gelbooruTagSearch(origin) {
+  return (tag) => `${origin}/index.php?page=post&s=list&tags=${encodeURIComponent(tag)}`
+}
+
 export function makeKey(site, id) { return `${site}:${id}` } // 'danbooru:123'
 
 // '<site>:<id>' -> { site, id }, or null for anything else. The site must be
-// one of SOURCE_IDS; the id may contain letters (Sankaku), digits, _ and -.
+// a known source; the id may contain letters (Sankaku), digits, _ and -.
 export function splitKey(key) {
   if (typeof key !== 'string') return null
   const colon = key.indexOf(':')
   if (colon <= 0) return null
   const site = key.slice(0, colon)
   const id = key.slice(colon + 1)
-  if (!SOURCE_IDS.includes(site) || !/^[A-Za-z0-9_-]+$/.test(id)) return null
+  if (!knownSourceIds().includes(site) || !/^[A-Za-z0-9_-]+$/.test(id)) return null
   return { site, id }
 }
 

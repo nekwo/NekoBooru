@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { LIBRARY_SOURCE, SAFETY_ORDER, SITES, SOURCE_IDS } from '../sites'
+import { knownSites, knownSourceIds, LIBRARY_SOURCE, SAFETY_ORDER } from '../sites'
 
 // Which sources the home search shows (the library and/or boorus), how
 // remote results are laid out (section 3.8 of docs/booru-search-plan.md),
@@ -13,16 +13,18 @@ export const SOURCES_STORAGE_KEY = 'nekobooru.remoteSources'
 export const LAYOUT_STORAGE_KEY = 'nekobooru.remoteLayout'
 export const RATINGS_STORAGE_KEY = 'nekobooru.remoteRatings'
 export const LAYOUTS = ['grouped', 'interleaved']
-const RATING_SITES = SITES.map((site) => site.id)
 // ?ratings=e621:sq,danbooru:s - a site's allowed ratings, one letter each.
 const RATING_LETTERS = { safe: 's', sketchy: 'q', unsafe: 'e' }
 const DEFAULT_SOURCES = [LIBRARY_SOURCE]
 const HOME_ROUTE = 'home'
 
-// Known ids in SOURCE_IDS order, duplicates and unknowns dropped.
+// Every booru has ratings of its own; the library follows the global filter alone.
+const ratedSites = () => knownSites().map((site) => site.id)
+
+// Known ids in display order, duplicates and unknowns dropped.
 function normalizeSources(list) {
   const wanted = new Set((Array.isArray(list) ? list : []).map((id) => String(id ?? '').trim()))
-  return SOURCE_IDS.filter((id) => wanted.has(id))
+  return knownSourceIds().filter((id) => wanted.has(id))
 }
 
 function sourcesFromParam(value) {
@@ -45,7 +47,7 @@ const allRatings = () => Object.fromEntries(SAFETY_ORDER.map((level) => [level, 
 // keep at least one rating; one that would keep none stays all on.
 function normalizeRatings(partial) {
   const ratings = {}
-  for (const site of RATING_SITES) {
+  for (const site of ratedSites()) {
     const given = partial && typeof partial === 'object' ? partial[site] : null
     const levels = Object.fromEntries(SAFETY_ORDER.map((level) => [level, given?.[level] !== false]))
     ratings[site] = SAFETY_ORDER.some((level) => levels[level]) ? levels : allRatings()
@@ -55,8 +57,8 @@ function normalizeRatings(partial) {
 
 function ratingsToParam(ratings) {
   const parts = []
-  for (const site of RATING_SITES) {
-    const levels = ratings[site]
+  for (const site of ratedSites()) {
+    const levels = ratings[site] || allRatings()
     if (SAFETY_ORDER.every((level) => levels[level])) continue
     parts.push(`${site}:${SAFETY_ORDER.filter((level) => levels[level]).map((level) => RATING_LETTERS[level]).join('')}`)
   }
@@ -68,7 +70,7 @@ function ratingsFromParam(value) {
   const partial = {}
   for (const part of raw.split(',')) {
     const [site, letters = ''] = part.split(':')
-    if (!RATING_SITES.includes(site)) continue
+    if (!ratedSites().includes(site)) continue
     partial[site] = Object.fromEntries(SAFETY_ORDER.map((level) => [level, letters.includes(RATING_LETTERS[level])]))
   }
   return normalizeRatings(partial)
@@ -165,7 +167,7 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
 
   // Switch one rating of one booru. Its last rating cannot be switched off.
   function toggleRating(site, level) {
-    if (!RATING_SITES.includes(site) || !SAFETY_ORDER.includes(level)) return false
+    if (!ratedSites().includes(site) || !SAFETY_ORDER.includes(level)) return false
     const current = siteRatings(site)
     const next = { ...current, [level]: !current[level] }
     if (!SAFETY_ORDER.some((key) => next[key])) return false
@@ -175,7 +177,7 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
 
   // Tick or untick one source. The last ticked source cannot be unticked.
   function toggle(sourceId) {
-    if (!SOURCE_IDS.includes(sourceId)) return false
+    if (!knownSourceIds().includes(sourceId)) return false
     const ticked = sources.value.includes(sourceId)
     if (ticked && sources.value.length === 1) return false
     const next = ticked

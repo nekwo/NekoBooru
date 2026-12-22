@@ -10,6 +10,7 @@ const fakeRouter = vi.hoisted(() => {
   return router
 })
 
+import { isRemoteKey, setAddedSites } from '../sites'
 import { LAYOUT_STORAGE_KEY, RATINGS_STORAGE_KEY, SOURCES_STORAGE_KEY, mirrorSourcesInto, useRemoteSourcesStore } from './remoteSources.js'
 
 function freshStore(query = {}) {
@@ -27,7 +28,7 @@ describe('useRemoteSourcesStore', () => {
     })
   })
 
-  it('keeps ticks in SOURCE_IDS order and never unticks the last source', () => {
+  it('keeps ticks in display order and never unticks the last source', () => {
     const store = freshStore()
     expect(store.toggle('sankaku')).toBe(true)
     expect(store.toggle('danbooru')).toBe(true)
@@ -100,6 +101,23 @@ describe('useRemoteSourcesStore', () => {
     store.fromRoute({ sources: ['sankaku', 'nekobooru'], layout: 'grouped' })
     expect(store.sources).toEqual(['nekobooru', 'sankaku'])
     expect(store.layout).toBe('grouped')
+  })
+
+  it('knows a booru added while the app runs like the built-in ones', () => {
+    localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(['cats', 'e621']))
+    try {
+      setAddedSites([{ id: 'cats', label: 'Cats', defaultLimit: 40, maxLimit: 100 }])
+      const store = freshStore()
+      expect(store.sources).toEqual(['e621', 'cats'])
+      expect(store.toggleRating('cats', 'unsafe')).toBe(true)
+      expect(store.toRouteQuery()).toMatchObject({ sources: 'e621,cats', ratings: 'cats:sq' })
+      expect(isRemoteKey('cats:12')).toBe(true)
+    } finally {
+      setAddedSites([])
+    }
+    const without = freshStore()
+    expect(without.sources).toEqual(['e621'])
+    expect(isRemoteKey('cats:12')).toBe(false)
   })
 
   it('works without localStorage', () => {

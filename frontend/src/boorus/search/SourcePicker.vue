@@ -68,7 +68,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../../api'
 import { useAuthStore } from '../../account'
 import { useRemoteSourcesStore } from './remoteSources.js'
-import { LIBRARY_SOURCE, SAFETY_ORDER, siteById, SOURCE_IDS } from '../sites'
+import { knownSourceIds, LIBRARY_SOURCE, SAFETY_ORDER, siteById } from '../sites'
 
 // The search-source button next to the header search bar (section 4.1 of
 // docs/booru-search-plan.md): NekoBooru plus the boorus as checkboxes, and
@@ -99,7 +99,7 @@ function labelFor(id) {
   return id === LIBRARY_SOURCE ? 'NekoBooru' : siteById(id)?.label || id
 }
 
-const sourceRows = computed(() => SOURCE_IDS.map((id) => {
+const sourceRows = computed(() => knownSourceIds().map((id) => {
   const ticked = store.sources.includes(id)
   const gelbooruMissing = id === 'gelbooru' && status.value?.gelbooruConfigured === false
   const label = labelFor(id)

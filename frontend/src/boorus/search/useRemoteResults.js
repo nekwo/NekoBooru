@@ -5,10 +5,10 @@ import { createInLibraryLookup } from './inLibrary.js'
 import {
   RemoteSearchError,
   effectiveLimit,
+  knownSourceIds,
   LIBRARY_SOURCE,
   SAFETY_ORDER,
   siteById,
-  SOURCE_IDS,
 } from '../sites'
 
 // Remote search results for the home view (section 3.6 of
@@ -460,7 +460,7 @@ export function useRemoteResults(config = {}) {
   /**
    * search({ query, options, sites, hiddenKeys, limit, siteSafety })
    * Runs at once; scheduleSearch() is the debounced form for a watch.
-   * `sites` are ticked SOURCE_IDS (NekoBooru included or not); `limit` is the
+   * `sites` are ticked sources (NekoBooru included or not); `limit` is the
    * per-page choice: null/'default' = each booru's own page size, a number =
    * that many everywhere, capped per booru. Re-running the same query only
    * starts newly ticked sites; unticked ones are aborted and removed.
@@ -471,7 +471,7 @@ export function useRemoteResults(config = {}) {
   function search({ query = '', options = {}, sites = [], hiddenKeys: hidden = null, limit = null, siteSafety = null } = {}) {
     cancelScheduledSearch()
     const ticked = new Set(sites || [])
-    const remote = SOURCE_IDS.filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && (!adapters || adapters[site]))
+    const remote = knownSourceIds().filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && (!adapters || adapters[site]))
     libraryTicked.value = ticked.has(LIBRARY_SOURCE)
     hiddenKeys.value = new Set(hidden || [])
     const normalized = normalizeOptions(options)

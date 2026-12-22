@@ -95,7 +95,7 @@ describe('useRemoteResults', () => {
     expect(adapters.danbooru.calls[0].args.query).toBe('cat')
   })
 
-  it('fans out to every ticked remote site at once, in SOURCE_IDS order', () => {
+  it('fans out to every ticked remote site at once, in display order', () => {
     const { adapters, api, results } = setup(['danbooru', 'e621', 'gelbooru'])
     results.search({ query: 'cat', options: ALL, sites: ['gelbooru', 'nekobooru', 'danbooru'], limit: 60 })
     expect(results.order.value).toEqual(['danbooru', 'gelbooru'])

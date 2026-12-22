@@ -25,6 +25,7 @@ export {
   idTagFor,
   imageReferrerPolicy,
   isRemoteKey,
+  knownSites,
   LIBRARY_SOURCE,
   libraryIdFromKey,
   libraryKey,

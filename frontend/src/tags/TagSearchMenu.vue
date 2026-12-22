@@ -35,24 +35,16 @@
           Search in NekoBooru
         </router-link>
         <a
+          v-for="site in linkedSites"
+          :key="site.id"
           class="tag-search-option"
           role="menuitem"
-          :href="gelbooruUrl"
+          :href="site.tagSearchUrl(externalTag)"
           target="_blank"
           rel="noopener noreferrer"
           @click="closeMenu()"
         >
-          Search on Gelbooru <span aria-hidden="true">&#8599;</span>
-        </a>
-        <a
-          class="tag-search-option"
-          role="menuitem"
-          :href="safebooruUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          @click="closeMenu()"
-        >
-          Search on Safebooru <span aria-hidden="true">&#8599;</span>
+          Search on {{ site.label }} <span aria-hidden="true">&#8599;</span>
         </a>
         <a
           class="tag-search-option"
@@ -95,6 +87,7 @@ import {
   SANKAKU_APP,
   SANKAKU_CHAN,
   booruSearchTag,
+  knownSites,
   sankakuSearchUrl,
   openSankakuSearch,
   e621SearchUrl,
@@ -159,8 +152,7 @@ const menuStyle = computed(() => ({
   left: `${position.value.left}px`,
 }))
 const externalTag = computed(() => booruSearchTag(props.tag, props.displayName))
-const gelbooruUrl = computed(() => booruSearchUrl('https://gelbooru.com', externalTag.value))
-const safebooruUrl = computed(() => booruSearchUrl('https://safebooru.org', externalTag.value))
+const linkedSites = computed(() => knownSites().filter((site) => site.tagSearchUrl))
 // Filled in by a lookup on first use, so later clicks link straight to it.
 const resolvedSankakuName = ref('')
 const sankakuTag = computed(() => props.sankakuName || resolvedSankakuName.value || externalTag.value)
@@ -168,10 +160,6 @@ const sankakuChanUrl = computed(() => sankakuSearchUrl(sankakuTag.value, SANKAKU
 const sankakuAppUrl = computed(() => sankakuSearchUrl(sankakuTag.value, SANKAKU_APP))
 const resolvedE621Name = ref('')
 const e621Url = computed(() => e621SearchUrl(props.e621Name || resolvedE621Name.value || externalTag.value))
-
-function booruSearchUrl(origin, tag) {
-  return `${origin}/index.php?page=post&s=list&tags=${encodeURIComponent(tag)}`
-}
 
 async function searchSankaku(event, origin) {
   closeMenu()

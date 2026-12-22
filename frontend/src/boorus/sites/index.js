@@ -2,4 +2,4 @@
 // This folder's door: the rest of the package imports from here only.
 export { booruSearchTag, normalizeTagName, SANKAKU_APP, SANKAKU_CHAN, sankakuSearchUrl } from './booruSearchTag.js'
 export { DOWNLOAD_GAP_MS, downloadProgressText, duplicateTarget, importPostBody, isDuplicatePost, isInLibrary, mayMerge, mergePostBody, RETRY_DELAYS_MS, rightsChanged, slowDownText, throttleDelayMs } from './importRules.js'
-export { booruDisplayNames, CATEGORIES, effectiveLimit, idTagFor, imageReferrerPolicy, isRemoteKey, LIBRARY_SOURCE, libraryIdFromKey, libraryKey, makeKey, mediaTypeFromExt, RemoteSearchError, SAFETY_ORDER, siteById, SITES, SOURCE_IDS } from './types.js'
+export { booruDisplayNames, CATEGORIES, effectiveLimit, idTagFor, imageReferrerPolicy, isRemoteKey, knownSites, knownSourceIds, LIBRARY_SOURCE, libraryIdFromKey, libraryKey, makeKey, mediaTypeFromExt, RemoteSearchError, SAFETY_ORDER, setAddedSites, siteById, SITES } from './types.js'
