@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
 import PostInfoSection from './PostInfoSection.vue'
@@ -19,6 +20,7 @@ describe('video source link', () => {
   it('shows an Open on YouTube chip on the post', () => {
     const wrapper = mount(PostInfoSection, {
       props: { post: { id: 7, width: 2560, height: 1440, source: 'https://www.youtube.com/watch?v=BdGpTc_VzJw' } },
+      global: { plugins: [createPinia()] },
     })
     const chip = wrapper.get('a[title="Open on YouTube"]')
     expect(chip.attributes('href')).toBe('https://www.youtube.com/watch?v=BdGpTc_VzJw')

@@ -18,8 +18,8 @@
       </template>
     </div>
 
-    <p v-if="post.sharedBy" class="post-info-owner">
-      Shared by <strong>{{ post.sharedBy }}</strong><template v-if="!mayEdit(post)">. You can look at it, but not change it.</template>
+    <p v-if="owner" class="post-info-owner">
+      <strong>{{ owner }}</strong><template v-if="adder">, {{ adder }}</template><template v-if="!mayEdit(post)">. You can look at it, but not change it.</template>
     </p>
 
     <div v-if="tweetUrl || pixivUrl || booruSourceLink || videoSourceLink || links.length" class="post-info-sources">
@@ -102,7 +102,8 @@
 
 <script setup>
 import { computed } from 'vue'
-import { mayEdit } from '../posts'
+import { useAuthStore } from '../account'
+import { adderLabel, mayEdit, ownerLabel } from '../posts'
 import { formatFileSize } from '../ui'
 import { pixivArtworkUrlFromPost } from './sourceLinks.js'
 import {
@@ -131,6 +132,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['set-safety'])
 
+const auth = useAuthStore()
+const owner = computed(() => ownerLabel(props.post))
+const adder = computed(() => adderLabel(props.post, auth.user?.username))
 const tweetUrl = computed(() => {
   const id = tweetIdFromPost(props.post)
   return id ? `https://x.com/i/status/${id}` : ''

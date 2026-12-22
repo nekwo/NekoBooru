@@ -24,6 +24,7 @@ export {
   saveSafetyFilter,
 } from './librarySearch.js'
 export { mayEdit, sameLibrary } from './mayEdit.js'
+export { adderLabel, ownerLabel } from './origin.js'
 export { usePostsStore } from './posts.js'
 export { MINE, refusalText, rightsChanged, SERVER, useUploadLibraryStore } from './uploadLibrary.js'
 export { default as UploadLibraryChoice } from './UploadLibraryChoice.vue'

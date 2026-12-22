@@ -5,8 +5,8 @@
         <h1>{{ pool.name }}</h1>
         <p v-if="pool.description" class="description">{{ pool.description }}</p>
         <div class="meta">{{ pool.postCount }} posts</div>
-        <p v-if="pool.sharedBy" class="meta">
-          Shared by <strong>{{ pool.sharedBy }}</strong><template v-if="!editable">. You can look at it, but not change it.</template>
+        <p v-if="owner" class="meta">
+          <strong>{{ owner }}</strong><template v-if="!editable">. You can look at it, but not change it.</template>
         </p>
       </div>
       <div v-if="editable" class="pool-actions">
@@ -66,7 +66,8 @@
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { mayEdit, mediaRatio, thumbFrameStyle } from '../posts'
+import { useAuthStore } from '../account'
+import { mayEdit, mediaRatio, ownerLabel, thumbFrameStyle } from '../posts'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,6 +75,8 @@ const router = useRouter()
 const pool = ref(null)
 // A pool somebody shares is only to look at.
 const editable = computed(() => mayEdit(pool.value))
+const auth = useAuthStore()
+const owner = computed(() => ownerLabel(pool.value, auth.user?.serverLibrary))
 const loading = ref(true)
 const showEditModal = ref(false)
 const editData = ref({ name: '', description: '' })

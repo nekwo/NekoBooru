@@ -125,6 +125,15 @@ describe('PostView', () => {
     }
   })
 
+  it('says that a post is in the server library, who added it, and that it is yours to change', async () => {
+    const { api } = await import('../api')
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, sharedBy: 'gallery', canEdit: true, inServerLibrary: true, addedBy: 'kim' }))
+    const wrapper = await mountPost()
+    expect(wrapper.get('.post-info-owner').text()).toBe('Server library, added by kim')
+    expect(wrapper.find('.edit-tags-btn').exists()).toBe(true)
+  })
+
   it('offers no AI tagging to an account that may not use it', async () => {
     const wrapper = await mountPost()
     useAuthStore().user = { id: 1, username: 'neko', may: { useAi: false } }

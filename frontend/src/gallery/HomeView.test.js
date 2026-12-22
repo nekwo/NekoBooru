@@ -36,7 +36,7 @@ const POSTS = [1, 2, 3].map((id) => ({
 
 let router
 
-async function mountHome({ sharedWithMe = [] } = {}) {
+async function mountHome({ sharedWithMe = [], serverLibrary } = {}) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -47,7 +47,7 @@ async function mountHome({ sharedWithMe = [] } = {}) {
   router.push('/')
   await router.isReady()
   const pinia = createPinia()
-  useAuthStore(pinia).user = { id: 1, username: 'neko', sharedWithMe }
+  useAuthStore(pinia).user = { id: 1, username: 'neko', sharedWithMe, serverLibrary }
   const wrapper = mount(HomeView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return wrapper
@@ -99,21 +99,26 @@ describe('HomeView library search', () => {
 
   it('names the owner on the posts others share, also for a screen reader', async () => {
     const wrapper = await mountHome()
-    waiting[0](answer([POSTS[0], { ...POSTS[1], sharedBy: 'alice', canEdit: false }]))
+    waiting[0](answer([
+      POSTS[0],
+      { ...POSTS[1], sharedBy: 'alice', canEdit: false },
+      { ...POSTS[2], sharedBy: 'gallery', canEdit: false, inServerLibrary: true, addedBy: 'kim' },
+    ]))
     await flushPromises()
-    const [mine, shared] = wrapper.findAll('.post-card')
+    const [mine, shared, everyones] = wrapper.findAll('.post-card')
     expect(shared.get('[aria-label="Shared by alice"]').text()).toBe('alice')
+    expect(everyones.get('[aria-label="Server library, added by kim"]').text()).toBe('Server library')
     expect(mine.find('[aria-label^="Shared by"]').exists()).toBe(false)
   })
 
   it('searches one library when asked to, offered only to those somebody shares with', async () => {
     expect((await mountHome()).find('.library-choice').exists()).toBe(false)
-    const wrapper = await mountHome({ sharedWithMe: ['alice'] })
+    const wrapper = await mountHome({ sharedWithMe: ['alice', 'gallery'], serverLibrary: { name: 'gallery', mayAdd: false, mustAdd: false } })
     const asked = () => new URL(fetch.mock.lastCall[0], 'http://neko').searchParams.get('library')
     expect(asked()).toBeNull()
     const choice = wrapper.get('.library-choice')
-    expect(choice.findAll('option').map((option) => option.text())).toEqual(['All libraries', 'My library', "alice's library"])
-    for (const library of ['mine', 'user:alice']) {
+    expect(choice.findAll('option').map((option) => option.text())).toEqual(['All libraries', 'My library', 'Server library', "alice's library"])
+    for (const library of ['mine', 'user:gallery', 'user:alice']) {
       await choice.setValue(library)
       await flushPromises()
       expect(asked()).toBe(library)

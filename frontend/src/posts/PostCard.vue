@@ -25,14 +25,14 @@
       <div v-if="isGif" class="badge gif-badge">GIF</div>
       <div v-if="post.isFavorited" class="badge fav-badge">&#9829;</div>
       <div
-        v-if="post.sharedBy"
+        v-if="owner"
         class="badge owner-badge"
         :class="{ 'beside-type': isVideo || isGif }"
         role="img"
-        :aria-label="`Shared by ${post.sharedBy}`"
-        :title="`Shared by ${post.sharedBy}`"
+        :aria-label="owner"
+        :title="owner"
       >
-        {{ post.sharedBy }}
+        {{ post.inServerLibrary ? 'Server library' : post.sharedBy }}
       </div>
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
         <span v-if="selected">&#10003;</span>
@@ -45,6 +45,7 @@
 <script setup>
 import { computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { adderLabel, ownerLabel } from './origin.js'
 import { usePostsStore } from './posts.js'
 import { useThumbFrame } from './useThumbFrame.js'
 import ThumbPreview from './ThumbPreview.vue'
@@ -73,6 +74,7 @@ const emit = defineEmits(['toggle', 'hold-select', 'hover-post'])
 const router = useRouter()
 const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 
+const owner = computed(() => [ownerLabel(props.post), adderLabel(props.post)].filter(Boolean).join(', '))
 const isVideo = computed(() => ['.webm', '.mp4'].includes(props.post.extension))
 const isGif = computed(() => props.post.extension === '.gif')
 let holdTimer = null

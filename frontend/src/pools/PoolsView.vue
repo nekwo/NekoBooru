@@ -16,7 +16,7 @@
         <p class="pool-desc">{{ pool.description || 'No description' }}</p>
         <div class="pool-meta">
           <span>{{ pool.postCount }} posts</span>
-          <span v-if="pool.sharedBy">Shared by {{ pool.sharedBy }}</span>
+          <span v-if="pool.sharedBy">{{ ownerLabel(pool, auth.user?.serverLibrary) }}</span>
           <span>{{ formatDate(pool.createdAt) }}</span>
         </div>
       </router-link>
@@ -53,8 +53,11 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
 import { serverTime } from '../ui'
+import { useAuthStore } from '../account'
+import { ownerLabel } from '../posts'
 
 const router = useRouter()
+const auth = useAuthStore()
 
 const pools = ref([])
 const loading = ref(true)
