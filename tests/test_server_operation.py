@@ -1,3 +1,4 @@
+import asyncio
 import sqlite3
 import unittest
 from contextlib import closing
@@ -85,10 +86,16 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             db.add(UploadJob(kind="remote", status="failed", message="https://example.com/private"))
             db.commit()
         database.dispose()
-        with patch("app.main.cleanup_loop", broken_clean_up), type(self.client)(self.client.app) as started:
-            started.get("/api/health")
+        with (
+            patch("app.main.cleanup_loop", broken_clean_up),
+            patch("app.library.after_start.backfill_md5s", side_effect=OSError("disk I/O error")),
+            type(self.client)(self.client.app) as started,
+        ):
+            started.portal.call(asyncio.sleep, 0.2)
         seen = self.client.get("/api/runtime/status").json()["backgroundFailures"]
-        self.assertLessEqual({"Clearing out old uploads", "Uploads"}, {failure["what"] for failure in seen})
+        self.assertLessEqual(
+            {"Clearing out old uploads", "Uploads", "Bringing older posts up to date"}, {failure["what"] for failure in seen}
+        )
         self.assertNotIn("example.com", str(seen))
 
         made = self.client.post("/api/auth/users", json={"username": "somebody", "password": "a-long-password"})

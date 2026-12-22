@@ -1,13 +1,10 @@
 """What the app does for a library in the background after a start."""
 from __future__ import annotations
 
-import logging
-
+from ..core import record_failure
 from .content_md5 import backfill_md5s
 from .leaving import remove_leaving_accounts
 from .upright_sizes import correct_turned_posts
-
-logger = logging.getLogger(__name__)
 
 
 async def run_backfill() -> None:
@@ -15,5 +12,5 @@ async def run_backfill() -> None:
     for bring_up_to_date in (remove_leaving_accounts, correct_turned_posts, backfill_md5s):
         try:
             await bring_up_to_date()
-        except Exception as exc:  # noqa: BLE001 - background courtesy; retried next start
-            logger.warning("Backfill stopped in %s: %s", bring_up_to_date.__name__, exc)
+        except Exception as exc:  # noqa: BLE001 - the next one can still run; retried next start
+            record_failure("Bringing older posts up to date", exc)
