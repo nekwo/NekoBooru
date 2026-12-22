@@ -11,7 +11,7 @@ if BACKEND not in sys.path:
 
 class SwappedNameTests(unittest.TestCase):
     def test_two_part_names_swap_and_keep_the_qualifier(self):
-        from app.services.e621_names import swapped_name
+        from app.boorus.tag_names import swapped_name
 
         self.assertEqual(swapped_name("hirasawa_yui"), "yui_hirasawa")
         self.assertEqual(swapped_name("yui_hirasawa_(k-on!)"), "hirasawa_yui_(k-on!)")
@@ -35,35 +35,35 @@ def _fake_danbooru(used, aliases=()):
 
 class DanbooruSwapTests(unittest.TestCase):
     def setUp(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
-        site_imports._danbooru_name_cache.clear()
+        tag_names._danbooru_name_cache.clear()
 
     def test_swap_is_kept_only_when_danbooru_uses_it(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
         fake = _fake_danbooru({})
-        with patch.object(site_imports, "_danbooru_get", AsyncMock(side_effect=fake)):
-            renames = asyncio.run(site_imports.danbooru_names(["yui_hirasawa"], {"yui_hirasawa": "character"}))
+        with patch.object(tag_names, "_danbooru_get", AsyncMock(side_effect=fake)):
+            renames = asyncio.run(tag_names.danbooru_names(["yui_hirasawa"], {"yui_hirasawa": "character"}))
         self.assertEqual(renames, {})
 
     def test_swap_keeps_the_qualifier_and_unqualified_copyright_is_skipped(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
         fake = AsyncMock(side_effect=_fake_danbooru({"kasumi_yoshizawa_(persona)": 50}))
         tags = ["yoshizawa_kasumi_(persona)", "big_series"]
         categories = {"yoshizawa_kasumi_(persona)": "character", "big_series": "copyright"}
-        with patch.object(site_imports, "_danbooru_get", fake):
-            renames = asyncio.run(site_imports.danbooru_names(tags, categories))
+        with patch.object(tag_names, "_danbooru_get", fake):
+            renames = asyncio.run(tag_names.danbooru_names(tags, categories))
         self.assertEqual(renames, {"yoshizawa_kasumi_(persona)": "kasumi_yoshizawa_(persona)"})
         self.assertNotIn("big_series", " ".join(str(call.args[2]) for call in fake.await_args_list))
 
     def test_danbooru_alias_beats_the_swap(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
         fake = _fake_danbooru({"hirasawa_yui": 9000, "yui_(k-on!)": 10}, [("yui_hirasawa", "yui_(k-on!)")])
-        with patch.object(site_imports, "_danbooru_get", AsyncMock(side_effect=fake)):
-            renames = asyncio.run(site_imports.danbooru_names(["yui_hirasawa"], {"yui_hirasawa": "character"}))
+        with patch.object(tag_names, "_danbooru_get", AsyncMock(side_effect=fake)):
+            renames = asyncio.run(tag_names.danbooru_names(["yui_hirasawa"], {"yui_hirasawa": "character"}))
         self.assertEqual(renames, {"yui_hirasawa": "yui_(k-on!)"})
 
 
@@ -102,12 +102,12 @@ class FakeE621Client:
 
 class E621NameTests(unittest.TestCase):
     def setUp(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
-        site_imports._qualifier_expansions.clear()
+        tag_names._qualifier_expansions.clear()
 
     def _resolve(self, client, spelling):
-        from app.services.e621_names import e621_name_for
+        from app.boorus.tag_names import e621_name_for
 
         return asyncio.run(e621_name_for(client, spelling))
 
@@ -128,7 +128,7 @@ class E621NameTests(unittest.TestCase):
         self.assertEqual(self._resolve(client, "yoshizawa_kasumi_(p5)"), "kasumi_yoshizawa_(persona_5)")
 
     def test_a_miss_is_none_and_throttling_raises(self):
-        from app.services.site_imports import SourceThrottled
+        from app.boorus import SourceThrottled
 
         self.assertIsNone(self._resolve(FakeE621Client({}), "hirasawa_yui"))
         with self.assertRaises(SourceThrottled):

@@ -90,7 +90,7 @@ def _add_booru_copyrights(result: AutoTagResult, opts: AutoTagOptions) -> None:
     if not result.character_tags:
         return
     try:
-        from ..booru_lookup import copyrights_for_characters
+        from ...boorus import copyrights_for_characters
 
         found = copyrights_for_characters(
             result.character_tags,

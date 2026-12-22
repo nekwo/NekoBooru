@@ -157,6 +157,7 @@ backend/app/
   models/            SQLAlchemy tables, schema and migrations
   accounts/          sign-in, tokens, sharing, current user
   media/             FFmpeg, thumbnails, smaller copies, storage, pending uploads
+  boorus/            every call to an outside booru: search, suggestions, imports, tag names
   routers/           API endpoints not in a package yet (auto_tags, posts, tags, uploads, settings, ...)
   services/          logic not in a package yet (auto_tagger, auto_tag_jobs, search, tagging, ...)
 frontend/src/
@@ -175,7 +176,7 @@ Backend modules are grouped into packages that may only import downwards (order 
 Booru plumbing has single owners; change the rule there, not in a client:
 
 - **Booru import rules** (post body, duplicate merge, display names, progress text, pacing/back-off): [browser-extension/booru-import-rules.js](browser-extension/booru-import-rules.js), loaded by the extension and imported by the web app through `frontend/src/remote/importRules.js`. Both suites run `browser-extension/booru-import-rules.fixture.json`.
-- **Tag-name mapping between boorus**: Danbooru → e621 in [backend/app/services/e621_names.py](backend/app/services/e621_names.py) (also owns the name-order swap the import direction uses in `site_imports._danbooru_spellings`) and, browser-side for the aggregated search, `frontend/src/remote/e621Names.js`. Danbooru → Sankaku stays in `site_imports.sankaku_name_for`.
+- **Tag-name mapping between boorus**: [backend/app/boorus/tag_names.py](backend/app/boorus/tag_names.py) for Danbooru, Sankaku and e621 and, browser-side for the aggregated search, `frontend/src/remote/e621Names.js`.
 
 ---
 

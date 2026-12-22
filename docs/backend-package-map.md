@@ -70,7 +70,7 @@ are fixed.
 | Import | Why it existed | Fix |
 |---|---|---|
 | `booru_search`, `booru_suggest` -> `tagging` | both use `normalize_tag` | `normalize_tag` and `booru_spelling` are in `core/tag_names.py` |
-| `routers/tags` -> `auto_tagger` | read one flag, `booruSuggestEnabled` | `booru_suggest_enabled()` in `booru_suggest` reads the settings store |
+| `routers/tags` -> `auto_tagger` | read one flag, `booruSuggestEnabled` | `booru_suggest_enabled()` in `boorus` reads the settings store |
 | `database` -> `models`, `database` -> `services/sync` | `init_db` ran the whole startup sequence | schema and seeding are in `models/schema.py`; the sequence is in `startup.py` |
 
 The startup sequence must keep its order: create and migrate tables, register the
@@ -78,12 +78,11 @@ sync listeners, seed the sync log, then seed categories. `map_sankaku_tags.py`
 calls `init_db()` too and needs the full sequence, or its alias changes silently
 stop reaching the sync log.
 
-Three import cycles end up inside one package. The door rule allows them, but they
+Two import cycles end up inside one package. The door rule allows them, but they
 are worth removing:
 
 | Cycle | Package | Fix |
 |---|---|---|
-| `site_imports` <-> `e621_names` | boorus | move `swapped_name` into `site_imports` |
 | `posts` <-> `posts_optimize` | library | move `_post_by_sha256` into a library service |
 | `upload_jobs` <-> `upload_job_runners` | uploads | split out the job state both use |
 
@@ -97,7 +96,7 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | models (done) | 11 table modules and `schema` | - |
 | accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `router` | - |
 | media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
-| boorus | `S/booru_search` [378], `S/booru_suggest` [445], `S/booru_lookup` [279], `S/site_imports` [523], `S/e621_names` [100], `S/online_image_search` [208], `R/booru_search` [151], `R/site_imports` [57] | Gelbooru credentials and shared HTTP in `S/booru_suggest` deserve their own files here |
+| boorus (done) | `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags | `S/tagging` [339], `S/danbooru_alias_sync` [207], `S/entity_tag_cleanup` [120], `R/tags` [603] | - |
 | ai | `S/auto_tagger/` (13 files), `S/auto_tag_jobs` [637], `S/ai_analysis` [396], `S/ai_runtime_installer` [470], `R/auto_tags` [386] | - |
 | library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
@@ -123,7 +122,7 @@ light import does not load every route.
 | models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
 | accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
-| boorus | `suggest_tags`, `booru_suggest_enabled` (new), `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `DANBOORU`, `DANBOORU_USER_AGENT`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
+| boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `DANBOORU`, `DANBOORU_USER_AGENT`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
 | ai | tagging: `tag_media`, `tag_media_async` (today `_tag_media_async`), `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
 | library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `phash_for_media`, `run_backfill` |
@@ -150,7 +149,7 @@ How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 - [x] `models`
 - [x] `accounts`
 - [x] `media`
-- [ ] `boorus`
+- [x] `boorus`
 - [ ] `tags`
 - [ ] `ai`
 - [ ] `library`, including one owner for post creation

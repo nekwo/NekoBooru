@@ -1,279 +1,19 @@
-"""Metadata needed by one-click imports from supported source sites."""
+"""One tag, spelled as each booru spells it: Danbooru, Sankaku and e621."""
 from __future__ import annotations
 
-import html
 import re
 import time
 
 import httpx
 
-from .booru_suggest import gelbooru_credentials
+from .outbound import DANBOORU
 
-GELBOORU = "https://gelbooru.com"
-USER_AGENT = "NekoBooru/1.0 (Gelbooru original importer)"
 DEFAULT_TIMEOUT = 10.0
-# Gelbooru can take 20 s and more to answer when it is busy; a host that does
-# not even accept the connection still fails fast. booru_search uses it too.
-GELBOORU_TIMEOUT = httpx.Timeout(30.0, connect=DEFAULT_TIMEOUT)
-TAG_TYPE_TO_CATEGORY = {
-    0: "general",
-    1: "artist",
-    3: "copyright",
-    4: "character",
-    5: "meta",
-    6: "meta",
-}
-
-
-def _rows(payload, key: str) -> list[dict]:
-    if isinstance(payload, list):
-        return [row for row in payload if isinstance(row, dict)]
-    if not isinstance(payload, dict):
-        return []
-    rows = payload.get(key)
-    if isinstance(rows, dict):
-        return [rows]
-    return [row for row in (rows or []) if isinstance(row, dict)]
-
-
-async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout):
-    # booru_suggest installs an httpx logging filter that redacts api_key. Use
-    # params separately as well, so credentials never become a string built or
-    # logged by this service. httpx's CA bundle is also more reliable than the
-    # host Python urllib trust chain on Windows.
-    try:
-        async with httpx.AsyncClient(
-            headers={"User-Agent": USER_AGENT},
-            timeout=timeout,
-            follow_redirects=True,
-        ) as client:
-            response = await client.get(f"{GELBOORU}/index.php", params=params)
-    except httpx.ReadTimeout as exc:
-        raise RuntimeError("Gelbooru is responding too slowly, try again later") from exc
-    except httpx.HTTPError as exc:
-        raise RuntimeError("Gelbooru could not be reached") from exc
-    if response.status_code in {401, 403}:
-        raise PermissionError("Gelbooru rejected the saved API credentials")
-    if response.status_code >= 400:
-        raise RuntimeError(f"Gelbooru returned HTTP {response.status_code}")
-    try:
-        return response.json()
-    except ValueError as exc:
-        raise RuntimeError("Gelbooru returned an invalid response") from exc
-
-
-def _auth_params() -> dict[str, str]:
-    credentials = gelbooru_credentials()
-    if not credentials:
-        raise PermissionError("Gelbooru API credentials are not configured in NekoBooru Settings")
-    user_id, api_key = credentials
-    return {"user_id": user_id, "api_key": api_key}
-
-
-def _safety(rating: str) -> str:
-    value = str(rating or "").strip().lower()
-    if value in {"e", "explicit"}:
-        return "unsafe"
-    if value in {"q", "questionable", "s", "sensitive"}:
-        return "sketchy"
-    return "safe"
-
-
-async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeout = GELBOORU_TIMEOUT) -> dict:
-    """Return the exact file URL and source-provided tags for one Gelbooru post."""
-    if post_id <= 0:
-        raise ValueError("Invalid Gelbooru post ID")
-    auth = _auth_params()
-    payload = await _fetch_json(
-        {
-            "page": "dapi",
-            "s": "post",
-            "q": "index",
-            "json": 1,
-            "id": post_id,
-            **auth,
-        },
-        timeout,
-    )
-    posts = _rows(payload, "post")
-    if not posts:
-        raise LookupError("Gelbooru post was not found")
-    post = posts[0]
-    file_url = str(post.get("file_url") or "").strip()
-    if not file_url.startswith(("http://", "https://")):
-        raise LookupError("Gelbooru did not return an original file URL")
-
-    tags = _post_tags(post)
-    categories = await _tag_categories(tags, auth, timeout)
-    return _import_payload(post, post_id, file_url, tags, categories)
-
-
-def _decoded(value) -> str:
-    # The Gelbooru engine's dapi HTML-escapes text fields (girls&#039;_frontline,
-    # &gt;_&lt;); unescaping text that was never escaped leaves it as it is.
-    return html.unescape(str(value or ""))
-
-
-def _post_tags(post: dict) -> list[str]:
-    return list(dict.fromkeys(_decoded(post.get("tags")).split()))
-
-
-# Tag types change rarely, and a search page repeats most of its tags from
-# post to post and page to page, so they are remembered for a day.
-_TAG_CATEGORY_TTL = 24 * 60 * 60
-_tag_category_cache: dict[str, tuple[float, str]] = {}
-
-
-async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float | httpx.Timeout) -> dict[str, str]:
-    now = time.monotonic()
-    categories = {tag: "general" for tag in tags}
-    unknown = []
-    for tag in categories:
-        cached = _tag_category_cache.get(tag)
-        if cached and now - cached[0] < _TAG_CATEGORY_TTL:
-            categories[tag] = cached[1]
-        else:
-            unknown.append(tag)
-    # Keep each request URL bounded; posts with hundreds of tags still receive
-    # every tag even if category enrichment for a later chunk fails.
-    for offset in range(0, len(unknown), 80):
-        chunk = unknown[offset:offset + 80]
-        try:
-            tag_payload = await _fetch_json(
-                {
-                    "page": "dapi",
-                    "s": "tag",
-                    "q": "index",
-                    "json": 1,
-                    "limit": len(chunk),
-                    "names": " ".join(chunk),
-                    **auth,
-                },
-                timeout,
-            )
-        except RuntimeError:
-            continue
-        for row in _rows(tag_payload, "tag"):
-            name = _decoded(row.get("name") or row.get("tag")).strip()
-            category = TAG_TYPE_TO_CATEGORY.get(int(row.get("type") or 0))
-            if name in categories and category:
-                categories[name] = category
-                _tag_category_cache[name] = (now, category)
-    return categories
-
-
-def _import_payload(post: dict, post_id: int, file_url: str, tags: list[str], categories: dict[str, str]) -> dict:
-    tags = list(tags)
-    categories = {tag: categories.get(tag, "general") for tag in tags}
-    id_tag = f"gelbooru_{post_id}"
-    if id_tag not in tags:
-        tags.append(id_tag)
-    categories[id_tag] = "meta"
-    post_url = f"{GELBOORU}/index.php?page=post&s=view&id={post_id}"
-    return {
-        "kind": "gelbooru",
-        "postId": post_id,
-        "postUrl": post_url,
-        "fileUrl": file_url,
-        "referer": f"{GELBOORU}/",
-        "tags": tags,
-        "tagCategories": categories,
-        "tagDisplayNames": {},
-        "safety": _safety(post.get("rating")),
-        "remoteSource": _decoded(post.get("source")).strip() or None,
-        "width": post.get("width"),
-        "height": post.get("height"),
-    }
-
-
-GELBOORU_SEARCH_PAGE_SIZE = 42
-GELBOORU_SEARCH_MAX_POSTS = 100
-
-
-async def gelbooru_search_for_import(
-    tags: str,
-    offset: int,
-    ids: list[int],
-    *,
-    timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
-) -> dict:
-    """Original files and tags for the posts one Gelbooru search page shows.
-
-    The page's own query is replayed in one API call - the site's pid is a
-    post offset, the API's a page number, at the site's 42 per page - and only
-    the posts the reader saw (``ids``, in page order) are returned. One that
-    call misses (the page shifted since it loaded) gets a lookup of its own.
-    Tag types are fetched once for the whole page.
-    """
-    wanted = [post_id for post_id in dict.fromkeys(ids) if post_id > 0][:GELBOORU_SEARCH_MAX_POSTS]
-    if not wanted:
-        raise ValueError("No Gelbooru posts to import")
-    auth = _auth_params()
-    query = " ".join(str(tags or "").split())[:500]
-    payload = await _fetch_json(
-        {
-            "page": "dapi",
-            "s": "post",
-            "q": "index",
-            "json": 1,
-            "tags": query,
-            "limit": GELBOORU_SEARCH_PAGE_SIZE,
-            "pid": max(0, offset) // GELBOORU_SEARCH_PAGE_SIZE,
-            **auth,
-        },
-        timeout,
-    )
-    by_id: dict[int, dict] = {}
-    for row in _rows(payload, "post"):
-        try:
-            by_id[int(row.get("id"))] = row
-        except (TypeError, ValueError):
-            continue
-    for post_id in wanted:
-        if post_id in by_id:
-            continue
-        try:
-            rows = _rows(
-                await _fetch_json(
-                    {"page": "dapi", "s": "post", "q": "index", "json": 1, "id": post_id, **auth},
-                    timeout,
-                ),
-                "post",
-            )
-        except RuntimeError:
-            continue
-        if rows:
-            by_id[post_id] = rows[0]
-
-    found: list[tuple[int, dict, str]] = []
-    missing: list[dict] = []
-    for post_id in wanted:
-        post = by_id.get(post_id)
-        file_url = str((post or {}).get("file_url") or "").strip()
-        if not post:
-            missing.append({"postId": post_id, "reason": "Gelbooru did not return this post"})
-        elif not file_url.startswith(("http://", "https://")):
-            missing.append({"postId": post_id, "reason": "Gelbooru did not return an original file URL"})
-        else:
-            found.append((post_id, post, file_url))
-
-    all_tags = list(dict.fromkeys(tag for _, post, _ in found for tag in _post_tags(post)))
-    categories = await _tag_categories(all_tags, auth, timeout)
-    return {
-        "tags": query,
-        "posts": [
-            _import_payload(post, post_id, file_url, _post_tags(post), categories)
-            for post_id, post, file_url in found
-        ],
-        "missing": missing,
-    }
-
 
 # Sankaku spells a qualified character or series in full -
 # honoka_(dead_or_alive) - where Danbooru, and Gelbooru/Safebooru after it,
 # abbreviate it to honoka_(doa). Imports take Danbooru's spelling so one
 # character is one tag whichever site it came from.
-DANBOORU = "https://danbooru.donmai.us"
 DANBOORU_USER_AGENT = "NekoBooru/1.0 (Sankaku tag names)"
 DANBOORU_NAME_CACHE_SECONDS = 24 * 3600.0
 MAX_NAME_LOOKUPS = 200
@@ -281,7 +21,16 @@ MAX_NAME_LOOKUPS = 200
 # of tags - or a backfill's - costs a handful of requests, not several per tag.
 NAME_BATCH = 80
 _QUALIFIED_TAG = re.compile(r"^(?P<base>.+?)_\((?P<qualifier>[^()]+)\)$")
+_TWO_PART_NAME = re.compile(r"^(?P<first>[^_()]+)_(?P<second>[^_()]+)(?P<qualifier>_\([^()]+\))?$")
 _danbooru_name_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def swapped_name(spelling: str) -> str | None:
+    """The other name order of a two-part name, keeping any qualifier; None otherwise."""
+    match = _TWO_PART_NAME.match(spelling)
+    if not match:
+        return None
+    return f"{match.group('second')}_{match.group('first')}{match.group('qualifier') or ''}"
 
 
 def _initials(qualifier: str) -> str:
@@ -354,8 +103,6 @@ async def _danbooru_spellings(client: httpx.AsyncClient, tags: list[str]) -> dic
     # same series, in either direction (uma_musume -> umamusume,
     # dead_or_alive <- doa), or for its initials - keeping a candidate only
     # if Danbooru really uses it.
-    from .e621_names import swapped_name
-
     qualifiers = sorted({match.group("qualifier") for tag in rest if (match := _QUALIFIED_TAG.match(tag))})
     variants: dict[str, list[str]] = {qualifier: [] for qualifier in qualifiers}
     if qualifiers:
@@ -521,3 +268,81 @@ async def lookup_sankaku_name(spelling: str, *, timeout: float = DEFAULT_TIMEOUT
         follow_redirects=True,
     ) as client:
         return await sankaku_name_for(client, spelling)
+
+
+# Danbooru writes family name first (hirasawa_yui), e621 given name first
+# (yui_hirasawa); either may carry a series qualifier (_(k-on!)).
+E621 = "https://e621.net"
+# e621 rejects requests without an identifying User-Agent and asks clients
+# not to pose as a browser.
+E621_USER_AGENT = "NekoBooru/1.0 (e621 tag names)"
+
+
+def e621_candidates(spelling: str, alias: str | None, expansions: dict[str, list[str]]) -> list[str]:
+    """Names e621 might file ``spelling`` under, the spelling itself first.
+
+    e621's own alias, the swapped name order, and Danbooru's longer forms of
+    the qualifier (doa -> dead_or_alive) on both orders.
+    """
+    swapped = swapped_name(spelling)
+    names = [spelling, alias, swapped]
+    for name in (spelling, swapped):
+        match = _QUALIFIED_TAG.match(name or "")
+        if match:
+            names += [f"{match.group('base')}_({longer})" for longer in expansions.get(match.group("qualifier"), [])]
+    return [name for name in dict.fromkeys(names) if name]
+
+
+async def _e621_rows(client: httpx.AsyncClient, path: str, params: dict[str, str | int]) -> list[dict]:
+    response = await client.get(f"{E621}{path}", params=params)
+    _raise_for_throttle(response, "e621")
+    payload = response.json()
+    # An empty answer is {"tags": []} / {"tag_aliases": []} rather than [].
+    return [row for row in payload if isinstance(row, dict)] if isinstance(payload, list) else []
+
+
+async def _e621_alias(client: httpx.AsyncClient, spelling: str) -> str | None:
+    rows = await _e621_rows(
+        client,
+        "/tag_aliases.json",
+        {"search[antecedent_name]": spelling, "search[status]": "active", "limit": 5},
+    )
+    return next(
+        (str(row["consequent_name"]) for row in rows if row.get("antecedent_name") == spelling and row.get("consequent_name")),
+        None,
+    )
+
+
+async def _e621_post_counts(client: httpx.AsyncClient, names: list[str]) -> dict[str, int]:
+    rows = await _e621_rows(client, "/tags.json", {"search[name]": ",".join(names), "limit": len(names)})
+    return {str(row.get("name")): int(row.get("post_count") or 0) for row in rows if row.get("name") in names}
+
+
+async def e621_name_for(client: httpx.AsyncClient, spelling: str) -> str | None:
+    """e621's name for ``spelling`` when it differs, or None.
+
+    Every candidate e621 has posts for competes; the highest post_count wins,
+    earlier candidates winning ties. None when the spelling itself wins or
+    nothing does. Network errors and SourceThrottled propagate so a caller
+    can tell "no" from "could not ask".
+    """
+    alias = await _e621_alias(client, spelling)
+    qualifier = qualifier_of(spelling)
+    expansions = await expand_qualifiers(client, [qualifier]) if qualifier else {}
+    candidates = e621_candidates(spelling, alias, expansions)
+    counts = await _e621_post_counts(client, candidates)
+    best, best_count = None, 0
+    for name in candidates:
+        if counts.get(name, 0) > best_count:
+            best, best_count = name, counts[name]
+    return best if best and best != spelling else None
+
+
+async def lookup_e621_name(spelling: str, *, timeout: float = DEFAULT_TIMEOUT) -> str | None:
+    """e621_name_for() with its own client, for a single on-demand lookup."""
+    async with httpx.AsyncClient(
+        headers={"User-Agent": E621_USER_AGENT},
+        timeout=timeout,
+        follow_redirects=True,
+    ) as client:
+        return await e621_name_for(client, spelling)

@@ -194,7 +194,7 @@ async def autocomplete_tags(
     if not include_remote or len(rows) >= limit:
         return rows
 
-    from ..services.booru_suggest import booru_suggest_enabled, suggest_tags
+    from ..boorus import booru_suggest_enabled, suggest_tags
 
     if not force_remote and not booru_suggest_enabled():
         return rows
@@ -287,7 +287,7 @@ async def resolve_sankaku_name(
     tag's own booru spelling is returned and nothing is stored.
     """
     import httpx
-    from ..services.site_imports import SourceThrottled, lookup_sankaku_name
+    from ..boorus import lookup_sankaku_name, SourceThrottled
 
     owner_ids = await visible_owner_ids(db, current_user)
     result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids)))
@@ -323,8 +323,7 @@ async def resolve_e621_name(
     returns the tag's booru spelling and stores nothing.
     """
     import httpx
-    from ..services import e621_names
-    from ..services.site_imports import SourceThrottled
+    from ..boorus import lookup_e621_name, SourceThrottled
 
     owner_ids = await visible_owner_ids(db, current_user)
     result = await db.execute(select(Tag).where(Tag.name == tag_name, Tag.owner_id.in_(owner_ids)))
@@ -336,7 +335,7 @@ async def resolve_e621_name(
 
     spelling = tag_spelling(tag)
     try:
-        found = await e621_names.lookup_e621_name(spelling)
+        found = await lookup_e621_name(spelling)
     except (SourceThrottled, httpx.HTTPError, ValueError):
         return {"e621Name": spelling, "found": False}
     if not found:

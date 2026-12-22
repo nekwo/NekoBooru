@@ -13,10 +13,7 @@ from ..core import async_session, settings
 from ..accounts import get_current_admin, get_current_user
 from ..models import AutoTagJob, AutoTagSuggestion, User
 from ..services import auto_tag_jobs
-from ..services.booru_suggest import (
-    delete_gelbooru_credentials,
-    save_gelbooru_credentials,
-)
+from ..boorus import delete_gelbooru_credentials, save_gelbooru_credentials
 from ..services.auto_tagger import (
     _infer_local,
     cancel_model_download,

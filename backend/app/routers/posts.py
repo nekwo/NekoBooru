@@ -481,7 +481,7 @@ async def get_post_online_matches(
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Post file not found")
 
-    from ..services.online_image_search import find_exact_online_matches
+    from ..boorus import find_exact_online_matches
 
     return await find_exact_online_matches(file_path)
 

@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, Tag, PostTag
 from ..core import normalize_tag
-from . import site_imports
-from .booru_suggest import gelbooru_credentials
+from . import gelbooru
+from .outbound import gelbooru_credentials
 
 DEFAULT_TIMEOUT = 10.0
 USER_AGENT = "NekoBooru/1.0 (booru search relay)"
@@ -106,7 +106,7 @@ def _retry_after(value: str | None) -> float | None:
 
 async def _request(params: dict[str, str | int], timeout: float | httpx.Timeout, site: str) -> httpx.Response:
     # Credentials travel only inside httpx params - never formatted into a URL
-    # string by this service - and booru_suggest's httpx log filter redacts
+    # string by this service - and outbound's httpx log filter redacts
     # api_key from the request line httpx logs.
     label, url = UPSTREAMS[site]
     try:
@@ -186,7 +186,7 @@ async def gelbooru_search_page(
     page: int,
     limit: int,
     *,
-    timeout: float | httpx.Timeout = site_imports.GELBOORU_TIMEOUT,
+    timeout: float | httpx.Timeout = gelbooru.GELBOORU_TIMEOUT,
 ) -> dict:
     params = _dapi_params(tags, page, limit)
     payload = await _fetch_json({**params, **_auth_params()}, timeout, site="gelbooru")
@@ -195,7 +195,7 @@ async def gelbooru_search_page(
         "page": int(page),
         "limit": int(limit),
         "total": _gelbooru_total(payload),
-        "posts": site_imports._rows(payload, "post"),
+        "posts": gelbooru._rows(payload, "post"),
     }
 
 
@@ -319,7 +319,7 @@ async def in_library_lookup(
 async def gelbooru_categories(
     tags: list[str],
     *,
-    timeout: float | httpx.Timeout = site_imports.GELBOORU_TIMEOUT,
+    timeout: float | httpx.Timeout = gelbooru.GELBOORU_TIMEOUT,
 ) -> dict:
     names = list(dict.fromkeys(str(tag or "").strip() for tag in tags or []))
     names = [name for name in names if name]
@@ -327,7 +327,7 @@ async def gelbooru_categories(
         raise ValueError("No tags to categorise")
     if len(names) > MAX_CATEGORY_TAGS:
         raise ValueError(f"At most {MAX_CATEGORY_TAGS} tags can be categorised at once")
-    categories = await site_imports._tag_categories(names, _auth_params(), timeout)
+    categories = await gelbooru._tag_categories(names, _auth_params(), timeout)
     return {"categories": categories}
 
 

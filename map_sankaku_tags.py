@@ -85,7 +85,7 @@ def main() -> int:
     args = parser.parse_args()
 
     from app.core import settings  # type: ignore
-    from app.services.site_imports import MAX_NAME_LOOKUPS, danbooru_names  # type: ignore
+    from app.boorus import danbooru_names, MAX_NAME_LOOKUPS  # type: ignore
 
     db = Path(settings.database_path)
     if not db.exists():

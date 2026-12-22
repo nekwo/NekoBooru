@@ -12,7 +12,7 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         from unittest.mock import patch
 
         self._upload_image_post(tags=["remote_probe_local"])
-        with patch("app.services.booru_suggest.suggest_tags") as suggest:
+        with patch("app.boorus.suggest_tags") as suggest:
             response = self.client.get(
                 "/api/tags/autocomplete", params={"q": "remote_probe", "includeRemote": "true"}
             )
@@ -45,7 +45,7 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
                 "source": "danbooru",
             },
         ]
-        with patch("app.services.booru_suggest.suggest_tags", new=AsyncMock(return_value=remote)):
+        with patch("app.boorus.suggest_tags", new=AsyncMock(return_value=remote)):
             response = self.client.get(
                 "/api/tags/autocomplete", params={"q": "suggest_probe", "includeRemote": "true"}
             )
@@ -68,7 +68,7 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertTrue(added["categoryColor"].startswith("#"))
 
         # Only a caller that asks for them gets them.
-        with patch("app.services.booru_suggest.suggest_tags", new=AsyncMock(return_value=remote)):
+        with patch("app.boorus.suggest_tags", new=AsyncMock(return_value=remote)):
             plain = self.client.get("/api/tags/autocomplete", params={"q": "suggest_probe"}).json()
         self.assertEqual([row["name"] for row in plain], ["suggest_probe_local"])
 

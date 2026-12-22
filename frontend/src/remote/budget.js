@@ -1,6 +1,6 @@
 // Per-site request budget for the browser side of booru search: a token
 // bucket plus a cooldown, the JS twin of _RequestBudget/_cooldowns in
-// backend/app/services/booru_suggest.py. Unlike the suggestion budget, a
+// backend/app/boorus/suggest.py. Unlike the suggestion budget, a
 // search that cannot take() is deferred by the caller for retryInMs(), never
 // dropped (section 3.4 of docs/booru-search-plan.md).
 

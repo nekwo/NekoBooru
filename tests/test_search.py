@@ -159,7 +159,7 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
     """Typing must not turn into a request per keystroke against public boorus.
 
     Everything here is about what does *not* leave the machine: the guards in
-    booru_suggest that stand between the keyboard and Danbooru/Gelbooru.
+    app.boorus.suggest that stand between the keyboard and Danbooru/Gelbooru.
     """
 
     @classmethod
@@ -169,10 +169,10 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def setUp(self):
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
-        booru_suggest.clear_cache()
-        self.addCleanup(booru_suggest.clear_cache)
+        suggest.clear_cache()
+        self.addCleanup(suggest.clear_cache)
 
     def _rows(self, *names):
         return [
@@ -191,12 +191,12 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
     def test_repeat_queries_are_served_from_cache(self):
         from unittest.mock import AsyncMock, patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         fetch = AsyncMock(return_value=self._rows("hoshino_ai"))
-        with patch.object(booru_suggest, "_fetch_suggestions", fetch):
-            first = asyncio.run(booru_suggest.suggest_tags("hoshino"))
-            second = asyncio.run(booru_suggest.suggest_tags("hoshino"))
+        with patch.object(suggest, "_fetch_suggestions", fetch):
+            first = asyncio.run(suggest.suggest_tags("hoshino"))
+            second = asyncio.run(suggest.suggest_tags("hoshino"))
         self.assertEqual([row["name"] for row in first], ["hoshino_ai"])
         self.assertEqual(first, second)
         self.assertEqual(fetch.await_count, 1)
@@ -206,13 +206,13 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
         empty every term starting with it can be answered without asking."""
         from unittest.mock import AsyncMock, patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         fetch = AsyncMock(return_value=[])
-        with patch.object(booru_suggest, "_fetch_suggestions", fetch):
-            self.assertEqual(asyncio.run(booru_suggest.suggest_tags("zzqq")), [])
-            self.assertEqual(asyncio.run(booru_suggest.suggest_tags("zzqqw")), [])
-            self.assertEqual(asyncio.run(booru_suggest.suggest_tags("zzqqwx")), [])
+        with patch.object(suggest, "_fetch_suggestions", fetch):
+            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqq")), [])
+            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqqw")), [])
+            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqqwx")), [])
         self.assertEqual(fetch.await_count, 1)
 
     def test_a_failed_lookup_is_not_remembered_as_no_matches(self):
@@ -220,33 +220,33 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
         the term - and every longer one - for the whole TTL."""
         from unittest.mock import AsyncMock, patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         fetch = AsyncMock(side_effect=[None, self._rows("hoshino_ai")])
-        with patch.object(booru_suggest, "_fetch_suggestions", fetch):
-            self.assertEqual(asyncio.run(booru_suggest.suggest_tags("hoshino")), [])
-            retried = asyncio.run(booru_suggest.suggest_tags("hoshino"))
+        with patch.object(suggest, "_fetch_suggestions", fetch):
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")), [])
+            retried = asyncio.run(suggest.suggest_tags("hoshino"))
         self.assertEqual([row["name"] for row in retried], ["hoshino_ai"])
         self.assertEqual(fetch.await_count, 2)
 
     def test_the_budget_stops_a_burst_of_distinct_queries(self):
         from unittest.mock import AsyncMock, patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         fetch = AsyncMock(return_value=self._rows("anything"))
-        with patch.object(booru_suggest, "_fetch_suggestions", fetch):
-            for index in range(booru_suggest.RATE_LIMIT_BURST + 5):
-                asyncio.run(booru_suggest.suggest_tags(f"term{index}x"))
+        with patch.object(suggest, "_fetch_suggestions", fetch):
+            for index in range(suggest.RATE_LIMIT_BURST + 5):
+                asyncio.run(suggest.suggest_tags(f"term{index}x"))
         # The bucket refills while the loop runs, so the exact number is timing
         # dependent; what matters is that it is bounded well below the demand.
-        self.assertLessEqual(fetch.await_count, booru_suggest.RATE_LIMIT_BURST + 2)
-        self.assertGreaterEqual(fetch.await_count, booru_suggest.RATE_LIMIT_BURST)
+        self.assertLessEqual(fetch.await_count, suggest.RATE_LIMIT_BURST + 2)
+        self.assertGreaterEqual(fetch.await_count, suggest.RATE_LIMIT_BURST)
 
     def test_concurrent_identical_queries_make_one_request(self):
         from unittest.mock import patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         calls = 0
 
@@ -258,10 +258,10 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         async def _race():
             return await asyncio.gather(
-                *(booru_suggest.suggest_tags("hoshino") for _ in range(5))
+                *(suggest.suggest_tags("hoshino") for _ in range(5))
             )
 
-        with patch.object(booru_suggest, "_fetch_suggestions", slow_fetch):
+        with patch.object(suggest, "_fetch_suggestions", slow_fetch):
             results = asyncio.run(_race())
         self.assertEqual(calls, 1)
         for rows in results:
@@ -270,11 +270,11 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
     def test_a_rate_limited_board_is_left_alone_until_its_cooldown_expires(self):
         import httpx
 
-        from app.services import booru_suggest
+        from app.boorus import outbound, suggest
 
         # An HTTP-date or missing Retry-After falls back to a default wait.
         for header in ({"Retry-After": "120"}, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, {}):
-            booru_suggest.clear_cache()
+            suggest.clear_cache()
             requests = []
 
             def handler(request: httpx.Request) -> httpx.Response:
@@ -284,10 +284,10 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             async def _call():
                 async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
                     return [
-                        await booru_suggest._get_json(client, "https://example.test/a", "danbooru"),
-                        await booru_suggest._get_json(client, "https://example.test/b", "danbooru"),
+                        await outbound.get_json(client, "https://example.test/a", "danbooru"),
+                        await outbound.get_json(client, "https://example.test/b", "danbooru"),
                         # A different board is not punished for this one's answer.
-                        await booru_suggest._get_json(client, "https://example.test/c", "gelbooru"),
+                        await outbound.get_json(client, "https://example.test/c", "gelbooru"),
                     ]
 
             with self.subTest(header=header):
@@ -298,17 +298,17 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
     def test_gelbooru_is_asked_with_the_saved_credentials_or_anonymously(self):
         from unittest.mock import patch
 
-        from app.services import booru_suggest
+        from app.boorus import suggest
 
         for saved, sent in ((("9455", "gelbooru_test_secret"), ("9455", "gelbooru_test_secret")), (None, (None, None))):
-            with patch.object(booru_suggest, "gelbooru_credentials", return_value=saved):
-                params = booru_suggest._gelbooru_query("hoshino", 10)
+            with patch.object(suggest, "gelbooru_credentials", return_value=saved):
+                params = suggest._gelbooru_query("hoshino", 10)
             self.assertEqual((params.get("user_id"), params.get("api_key")), sent)
 
     def test_httpx_access_log_redacts_gelbooru_api_key(self):
         import logging
 
-        from app.services import booru_suggest
+        from app.boorus import outbound
 
         record = logging.LogRecord(
             "httpx",
@@ -319,7 +319,7 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             ("https://gelbooru.com/index.php?user_id=9455&api_key=gelbooru_test_secret",),
             None,
         )
-        self.assertTrue(booru_suggest._HttpxCredentialFilter().filter(record))
+        self.assertTrue(outbound._HttpxCredentialFilter().filter(record))
         self.assertNotIn("gelbooru_test_secret", record.getMessage())
         self.assertIn("api_key=%5Bredacted%5D", record.getMessage())
 

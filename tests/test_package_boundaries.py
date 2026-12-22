@@ -18,10 +18,7 @@ PACKAGES = {
     "models": "models",
     "accounts": "accounts",
     "media": "media",
-    "boorus": (
-        "services.booru_lookup services.booru_search services.booru_suggest services.site_imports "
-        "services.e621_names services.online_image_search routers.booru_search routers.site_imports"
-    ),
+    "boorus": "boorus",
     "tags": "services.tagging services.danbooru_alias_sync services.entity_tag_cleanup routers.tags",
     "ai": (
         "services.auto_tagger services.auto_tag_jobs services.ai_analysis services.ai_runtime_installer "
@@ -45,7 +42,7 @@ PACKAGES = {
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media"}
+WITH_DOOR = {"core", "models", "accounts", "media", "boorus"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 

@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Tag, TagAlias
 from ..core import normalize_tag
-from .site_imports import DANBOORU, DANBOORU_USER_AGENT
+from ..boorus import DANBOORU, DANBOORU_USER_AGENT
 from .tagging import TagAliasConflict, alias_tag
 
 PAGE_SIZE = 1000

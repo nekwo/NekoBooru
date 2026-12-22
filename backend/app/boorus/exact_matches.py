@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 from ..core import calculate_md5
-from .booru_suggest import DANBOORU, GELBOORU, _get_json, gelbooru_credentials
+from .outbound import DANBOORU, GELBOORU, gelbooru_credentials, get_json
 
 USER_AGENT = "NekoBooru/1.0 (per-post exact lookup)"
 # Classic Sankaku Channel and sankaku.app are front-ends over this one API.
@@ -158,9 +158,9 @@ async def find_exact_online_matches(
         follow_redirects=True,
     ) as client:
         danbooru_payload, gelbooru_payload, sankaku_payload = await asyncio.gather(
-            _get_json(client, danbooru_url, "danbooru"),
-            _get_json(client, gelbooru_url, "gelbooru"),
-            _get_json(client, sankaku_url, "sankaku"),
+            get_json(client, danbooru_url, "danbooru"),
+            get_json(client, gelbooru_url, "gelbooru"),
+            get_json(client, sankaku_url, "sankaku"),
         )
 
     danbooru_matches = parse_danbooru_matches(danbooru_payload)

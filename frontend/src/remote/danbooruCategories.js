@@ -6,7 +6,7 @@ import { CATEGORIES } from './types.js'
 // vocabulary, so imports ask Danbooru (section 7 item 1 / P7 of
 // docs/booru-search-plan.md). Only at import time, never per search page:
 //   GET /tags.json?search[name_comma]=a,b,c&only=name,category&limit=N
-// 80 names per request (the backend's site_imports.NAME_BATCH), answers kept a
+// 80 names per request (the backend's boorus/tag_names.py NAME_BATCH), answers kept a
 // day in memory and in localStorage. Danbooru sends CORS headers, so this is
 // a browser-direct request like the Danbooru search adapter's.
 //

@@ -50,7 +50,7 @@ function extFrom(...names) {
   return ''
 }
 
-// Same mapping as site_imports._safety on the backend.
+// Same mapping as boorus/gelbooru.py _safety on the backend.
 function safetyFor(rating) {
   if (rating === 'e' || rating === 'explicit') return 'unsafe'
   if (['q', 'questionable', 's', 'sensitive'].includes(rating)) return 'sketchy'

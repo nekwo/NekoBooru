@@ -13,12 +13,12 @@ class SiteImportTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def setUp(self):
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
-        site_imports._tag_category_cache.clear()
+        gelbooru._tag_category_cache.clear()
 
     def test_gelbooru_search_replays_the_page_and_keeps_its_order(self):
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         def post(post_id, tags, file_url=True):
             return {
@@ -39,10 +39,10 @@ class SiteImportTests(unittest.TestCase):
                 {"name": "solo", "type": 0},
             ]},
         ])
-        with patch.object(site_imports, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            site_imports, "_fetch_json", fetch
+        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "_fetch_json", fetch
         ):
-            result = asyncio.run(site_imports.gelbooru_search_for_import("templus  rating:general", 84, [1, 7, 3, 2, 1]))
+            result = asyncio.run(gelbooru.gelbooru_search_for_import("templus  rating:general", 84, [1, 7, 3, 2, 1]))
 
         page_call = fetch.await_args_list[0].args[0]
         self.assertEqual(page_call["tags"], "templus rating:general")
@@ -59,40 +59,40 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual([item["postId"] for item in result["missing"]], [2])
 
     def test_gelbooru_tag_types_are_cached_between_pages(self):
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         fetch = AsyncMock(side_effect=[
             {"post": [{"id": 1, "file_url": "https://img.example/1.png", "tags": "templus"}]},
             {"tag": [{"name": "templus", "type": 1}]},
             {"post": [{"id": 2, "file_url": "https://img.example/2.png", "tags": "templus"}]},
         ])
-        with patch.object(site_imports, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            site_imports, "_fetch_json", fetch
+        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "_fetch_json", fetch
         ):
-            asyncio.run(site_imports.gelbooru_search_for_import("templus", 0, [1]))
-            second = asyncio.run(site_imports.gelbooru_search_for_import("templus", 42, [2]))
+            asyncio.run(gelbooru.gelbooru_search_for_import("templus", 0, [1]))
+            second = asyncio.run(gelbooru.gelbooru_search_for_import("templus", 42, [2]))
 
         self.assertEqual(len(fetch.await_args_list), 3)
         self.assertEqual(second["posts"][0]["tagCategories"]["templus"], "artist")
 
     def test_gelbooru_search_needs_posts_and_credentials(self):
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         with self.assertRaises(ValueError):
-            asyncio.run(site_imports.gelbooru_search_for_import("x", 0, []))
-        with patch.object(site_imports, "gelbooru_credentials", return_value=None):
+            asyncio.run(gelbooru.gelbooru_search_for_import("x", 0, []))
+        with patch.object(gelbooru, "gelbooru_credentials", return_value=None):
             with self.assertRaises(PermissionError):
-                asyncio.run(site_imports.gelbooru_search_for_import("x", 0, [1]))
+                asyncio.run(gelbooru.gelbooru_search_for_import("x", 0, [1]))
             with self.assertRaisesRegex(PermissionError, "not configured"):
-                asyncio.run(site_imports.gelbooru_post_for_import(123))
+                asyncio.run(gelbooru.gelbooru_post_for_import(123))
 
     def test_gelbooru_import_uses_original_file_and_categories(self):
         import httpx
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         real_client, seen = httpx.AsyncClient, []
 
-        def gelbooru(request):
+        def board(request):
             seen.append(request.url)
             if request.url.params["s"] == "post":
                 return httpx.Response(200, json={"post": [{
@@ -112,12 +112,12 @@ class SiteImportTests(unittest.TestCase):
             ]})
 
         def client(**kwargs):
-            return real_client(transport=httpx.MockTransport(gelbooru), **kwargs)
+            return real_client(transport=httpx.MockTransport(board), **kwargs)
 
-        with patch.object(site_imports, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            site_imports.httpx, "AsyncClient", client
+        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru.httpx, "AsyncClient", client
         ):
-            result = asyncio.run(site_imports.gelbooru_post_for_import(123))
+            result = asyncio.run(gelbooru.gelbooru_post_for_import(123))
 
         self.assertEqual(result["fileUrl"], "https://img.example/original.png")
         self.assertEqual(result["safety"], "unsafe")
@@ -128,7 +128,7 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual((seen[0].params["user_id"], seen[0].params["api_key"]), ("10", "secret"))
 
     def test_gelbooru_import_decodes_html_escaped_tags_and_source(self):
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         fetch = AsyncMock(side_effect=[
             {"post": [{
@@ -144,10 +144,10 @@ class SiteImportTests(unittest.TestCase):
                 {"name": "tom_&amp;_jerry", "type": 3},
             ]},
         ])
-        with patch.object(site_imports, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
-            site_imports, "_fetch_json", fetch
+        with patch.object(gelbooru, "gelbooru_credentials", return_value=("10", "secret")), patch.object(
+            gelbooru, "_fetch_json", fetch
         ):
-            result = asyncio.run(site_imports.gelbooru_post_for_import(5))
+            result = asyncio.run(gelbooru.gelbooru_post_for_import(5))
 
         self.assertEqual(result["tags"], ["girls'_frontline", ">_<", "tom_&_jerry", "solo", "gelbooru_5"])
         self.assertEqual(fetch.await_args_list[1].args[0]["names"], "girls'_frontline >_< tom_&_jerry solo")
@@ -155,11 +155,11 @@ class SiteImportTests(unittest.TestCase):
         self.assertEqual(result["tagCategories"]["tom_&_jerry"], "copyright")
         self.assertEqual(result["remoteSource"], "https://example.com/a?x=1&y=2")
         # Unescaped text is left alone.
-        self.assertEqual(site_imports._post_tags({"tags": "a&b c;d &unknown;"}), ["a&b", "c;d", "&unknown;"])
+        self.assertEqual(gelbooru._post_tags({"tags": "a&b c;d &unknown;"}), ["a&b", "c;d", "&unknown;"])
 
     def test_a_slow_gelbooru_is_waited_for_and_told_apart_from_an_unreachable_one(self):
         import httpx
-        from app.services import site_imports
+        from app.boorus import gelbooru
 
         real_client = httpx.AsyncClient
         for error, message in (
@@ -177,10 +177,10 @@ class SiteImportTests(unittest.TestCase):
                 return real_client(transport=httpx.MockTransport(fail), **kwargs)
 
             with self.subTest(error=error.__name__), patch.object(
-                site_imports, "gelbooru_credentials", return_value=("10", "secret")
-            ), patch.object(site_imports.httpx, "AsyncClient", client):
+                gelbooru, "gelbooru_credentials", return_value=("10", "secret")
+            ), patch.object(gelbooru.httpx, "AsyncClient", client):
                 with self.assertRaisesRegex(RuntimeError, message):
-                    asyncio.run(site_imports.gelbooru_post_for_import(123))
+                    asyncio.run(gelbooru.gelbooru_post_for_import(123))
                 self.assertEqual(seen[0]["read"], 30.0)
                 self.assertEqual(seen[0]["connect"], 10.0)
 

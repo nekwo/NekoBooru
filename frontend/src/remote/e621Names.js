@@ -3,7 +3,7 @@ import { parseQuery } from './queryTranslation.js'
 
 // Library tag spelling -> another booru's, in the browser, for the
 // aggregated search. The same candidates and ranking as the backend's
-// services/e621_names.py: the library is Danbooru-spelled (hirasawa_yui), e621
+// boorus/tag_names.py: the library is Danbooru-spelled (hirasawa_yui), e621
 // orders names given-name first (yui_hirasawa) and spells some qualifiers in
 // full (honoka_(dead_or_alive) for honoka_(doa)).
 //

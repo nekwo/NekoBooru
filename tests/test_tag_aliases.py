@@ -257,8 +257,8 @@ class TagAliasMergeTests(unittest.TestCase):
             "remoteCount": 12,
             "usageCount": 0,
         }
-        with patch("app.services.booru_suggest.booru_suggest_enabled", return_value=False), patch(
-            "app.services.booru_suggest.suggest_tags", AsyncMock(return_value=[remote_row])
+        with patch("app.boorus.booru_suggest_enabled", return_value=False), patch(
+            "app.boorus.suggest_tags", AsyncMock(return_value=[remote_row])
         ):
             gated = self.client.get("/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true"}).json()
             forced = self.client.get(
@@ -345,7 +345,7 @@ class TagAliasMergeTests(unittest.TestCase):
     def test_sankaku_name_is_looked_up_once_on_demand(self):
         self._post(["momiji_(doa)"], {"momiji_(doa)": "character"})
         lookup = AsyncMock(return_value="momiji_(dead_or_alive)")
-        with patch("app.services.site_imports.lookup_sankaku_name", lookup):
+        with patch("app.boorus.lookup_sankaku_name", lookup):
             first = self.client.post("/api/tags/momiji_doa/sankaku-name")
             second = self.client.post("/api/tags/momiji_doa/sankaku-name")
         self.assertEqual(first.json(), {"sankakuName": "momiji_(dead_or_alive)", "found": True})
@@ -357,10 +357,10 @@ class TagAliasMergeTests(unittest.TestCase):
         import httpx
 
         self._post(["sayuri_(doa)"], {"sayuri_(doa)": "character"})
-        with patch("app.services.site_imports.lookup_sankaku_name", AsyncMock(return_value=None)):
+        with patch("app.boorus.lookup_sankaku_name", AsyncMock(return_value=None)):
             missed = self.client.post("/api/tags/sayuri_doa/sankaku-name")
         with patch(
-            "app.services.site_imports.lookup_sankaku_name", AsyncMock(side_effect=httpx.ConnectError("offline"))
+            "app.boorus.lookup_sankaku_name", AsyncMock(side_effect=httpx.ConnectError("offline"))
         ):
             failed = self.client.post("/api/tags/sayuri_doa/sankaku-name")
         self.assertEqual(missed.json(), {"sankakuName": "sayuri_(doa)", "found": False})
@@ -371,7 +371,7 @@ class TagAliasMergeTests(unittest.TestCase):
     def test_e621_name_is_looked_up_once_on_demand(self):
         self._post(["hirasawa_yui"], {"hirasawa_yui": "character"})
         lookup = AsyncMock(return_value="yui_hirasawa")
-        with patch("app.services.e621_names.lookup_e621_name", lookup):
+        with patch("app.boorus.lookup_e621_name", lookup):
             first = self.client.post("/api/tags/hirasawa_yui/e621-name")
             second = self.client.post("/api/tags/hirasawa_yui/e621-name")
         self.assertEqual(first.json(), {"e621Name": "yui_hirasawa", "found": True})
@@ -381,7 +381,7 @@ class TagAliasMergeTests(unittest.TestCase):
 
     def test_post_tag_details_carry_the_stored_e621_name(self):
         post = self._post(["kotobuki_tsumugi", "piano"], {"kotobuki_tsumugi": "character"})
-        with patch("app.services.e621_names.lookup_e621_name", AsyncMock(return_value="tsumugi_kotobuki")):
+        with patch("app.boorus.lookup_e621_name", AsyncMock(return_value="tsumugi_kotobuki")):
             self.client.post("/api/tags/kotobuki_tsumugi/e621-name")
 
         def e621_names(details):
@@ -395,14 +395,14 @@ class TagAliasMergeTests(unittest.TestCase):
 
     def test_e621_name_lookup_misses_and_failures_store_nothing(self):
         import httpx
-        from app.services.site_imports import SourceThrottled
+        from app.boorus import SourceThrottled
 
         self._post(["akiyama_mio"], {"akiyama_mio": "character"})
-        with patch("app.services.e621_names.lookup_e621_name", AsyncMock(return_value=None)):
+        with patch("app.boorus.lookup_e621_name", AsyncMock(return_value=None)):
             missed = self.client.post("/api/tags/akiyama_mio/e621-name")
-        with patch("app.services.e621_names.lookup_e621_name", AsyncMock(side_effect=httpx.ConnectError("offline"))):
+        with patch("app.boorus.lookup_e621_name", AsyncMock(side_effect=httpx.ConnectError("offline"))):
             failed = self.client.post("/api/tags/akiyama_mio/e621-name")
-        with patch("app.services.e621_names.lookup_e621_name", AsyncMock(side_effect=SourceThrottled("429"))):
+        with patch("app.boorus.lookup_e621_name", AsyncMock(side_effect=SourceThrottled("429"))):
             throttled = self.client.post("/api/tags/akiyama_mio/e621-name")
         for response in (missed, failed, throttled):
             self.assertEqual(response.json(), {"e621Name": "akiyama_mio", "found": False})
@@ -418,12 +418,12 @@ class DanbooruNameTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def setUp(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
-        site_imports._danbooru_name_cache.clear()
+        tag_names._danbooru_name_cache.clear()
 
     def test_sankaku_qualifier_maps_to_danbooru_abbreviation(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
         used = {"honoka_(doa)": 822, "miyu_(blue_archive)": 5000, "special_week_(umamusume)": 900}
         aliases = [("doa", "dead_or_alive"), ("uma_musume", "umamusume"), ("misaki_(dead_or_alive)", "misaki_(doa)")]
@@ -449,8 +449,8 @@ class DanbooruNameTests(unittest.TestCase):
         ]
         categories = {tag: "character" for tag in tags}
         categories.update({"dead_or_alive": "copyright", "hat_(object)": "general"})
-        with patch.object(site_imports, "_danbooru_get", AsyncMock(side_effect=fake_get)) as get:
-            renames = asyncio.run(site_imports.danbooru_names(tags, categories))
+        with patch.object(tag_names, "_danbooru_get", AsyncMock(side_effect=fake_get)) as get:
+            renames = asyncio.run(tag_names.danbooru_names(tags, categories))
 
         self.assertEqual(
             renames,
@@ -467,24 +467,24 @@ class DanbooruNameTests(unittest.TestCase):
         self.assertNotIn("hat_(object)", looked_up)
 
     def test_sankaku_name_expands_the_danbooru_abbreviation(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
-        site_imports._qualifier_expansions.clear()
+        tag_names._qualifier_expansions.clear()
         client = FakeBooruClient({"doa": "dead_or_alive"}, {"honoka_(dead_or_alive)"})
-        self.assertEqual(asyncio.run(site_imports.sankaku_name_for(client, "honoka_(doa)")), "honoka_(dead_or_alive)")
-        self.assertIsNone(asyncio.run(site_imports.sankaku_name_for(client, "miyu_(blue_archive)")))
-        self.assertIsNone(asyncio.run(site_imports.sankaku_name_for(client, "nobody_(doa)")))
-        self.assertIsNone(asyncio.run(site_imports.sankaku_name_for(client, "marie_rose")))
+        self.assertEqual(asyncio.run(tag_names.sankaku_name_for(client, "honoka_(doa)")), "honoka_(dead_or_alive)")
+        self.assertIsNone(asyncio.run(tag_names.sankaku_name_for(client, "miyu_(blue_archive)")))
+        self.assertIsNone(asyncio.run(tag_names.sankaku_name_for(client, "nobody_(doa)")))
+        self.assertIsNone(asyncio.run(tag_names.sankaku_name_for(client, "marie_rose")))
         # "doa" was looked up once and remembered.
         self.assertEqual(sum("danbooru" in url for url, _ in client.calls), 2)
 
     def test_expansions_are_fetched_in_batches(self):
-        from app.services import site_imports
+        from app.boorus import tag_names
 
-        site_imports._qualifier_expansions.clear()
+        tag_names._qualifier_expansions.clear()
         client = FakeBooruClient({"doa": "dead_or_alive", "kancolle": "kantai_collection"}, set())
         qualifiers = ["doa", "kancolle"] + [f"series_{n}" for n in range(120)]
-        expansions = asyncio.run(site_imports.expand_qualifiers(client, qualifiers))
+        expansions = asyncio.run(tag_names.expand_qualifiers(client, qualifiers))
         self.assertEqual(expansions["doa"], ["dead_or_alive"])
         self.assertEqual(expansions["kancolle"], ["kantai_collection"])
         self.assertEqual(expansions["series_5"], [])
@@ -492,15 +492,15 @@ class DanbooruNameTests(unittest.TestCase):
 
     def test_failed_lookup_keeps_names_and_is_not_cached(self):
         import httpx
-        from app.services import site_imports
+        from app.boorus import tag_names
 
         failing = AsyncMock(side_effect=httpx.ConnectError("offline"))
-        with patch.object(site_imports, "_danbooru_get", failing):
+        with patch.object(tag_names, "_danbooru_get", failing):
             renames = asyncio.run(
-                site_imports.danbooru_names(["kasumi_(dead_or_alive)"], {"kasumi_(dead_or_alive)": "character"})
+                tag_names.danbooru_names(["kasumi_(dead_or_alive)"], {"kasumi_(dead_or_alive)": "character"})
             )
         self.assertEqual(renames, {})
-        self.assertNotIn("kasumi_(dead_or_alive)", site_imports._danbooru_name_cache)
+        self.assertNotIn("kasumi_(dead_or_alive)", tag_names._danbooru_name_cache)
 
 
 if __name__ == "__main__":

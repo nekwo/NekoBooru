@@ -9,10 +9,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core import get_db
-from ..accounts import booru_search_allowed, get_current_user, require_booru_search, visible_owner_ids
-from ..models import User
-from ..services import booru_search
+from ...core import get_db
+from ...accounts import booru_search_allowed, get_current_user, require_booru_search, visible_owner_ids
+from ...models import User
+from .. import search
 
 router = APIRouter(prefix="/api/booru-search", tags=["booru-search"])
 
@@ -41,7 +41,7 @@ async def _upstream(call: Awaitable[dict]) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except PermissionError as exc:
         raise _coded(400, "gelbooru_credentials_missing", str(exc)) from exc
-    except booru_search.UpstreamThrottled as exc:
+    except search.UpstreamThrottled as exc:
         retry_after = DEFAULT_RETRY_AFTER if exc.retry_after is None else max(1, math.ceil(exc.retry_after))
         raise _coded(
             429,
@@ -59,8 +59,8 @@ async def get_status(current_user: User = Depends(get_current_user)):
     """What the home view may render; logged-in only, deliberately not gated."""
     return {
         "enabled": booru_search_allowed(current_user),
-        "gelbooruConfigured": booru_search.gelbooru_configured(),
-        "sources": list(booru_search.SOURCES),
+        "gelbooruConfigured": search.gelbooru_configured(),
+        "sources": list(search.SOURCES),
     }
 
 
@@ -68,25 +68,25 @@ async def get_status(current_user: User = Depends(get_current_user)):
 async def search_gelbooru(
     tags: str = "",
     page: int = 1,
-    limit: int = booru_search.DAPI_PAGE_SIZE,
+    limit: int = search.DAPI_PAGE_SIZE,
     current_user: User = Depends(require_booru_search),
 ):
     """One Gelbooru results page, relayed raw (the API key never leaves the server)."""
-    return await _upstream(booru_search.gelbooru_search_page(tags, page, limit))
+    return await _upstream(search.gelbooru_search_page(tags, page, limit))
 
 
 @router.get("/safebooru")
 async def search_safebooru(
     tags: str = "",
     page: int = 1,
-    limit: int = booru_search.DAPI_PAGE_SIZE,
+    limit: int = search.DAPI_PAGE_SIZE,
     current_user: User = Depends(require_booru_search),
 ):
     """One Safebooru results page, relayed raw (Safebooru sends no CORS header).
 
     ``total`` comes from Safebooru's XML count, cached per query; null when it fails.
     """
-    return await _upstream(booru_search.safebooru_search_page(tags, page, limit))
+    return await _upstream(search.safebooru_search_page(tags, page, limit))
 
 
 @router.post("/in-library")
@@ -99,7 +99,7 @@ async def lookup_in_library(
     ``<site>_<id>`` tag, or else one whose file has the MD5 given for the key."""
     owner_ids = await visible_owner_ids(db, current_user)
     try:
-        return await booru_search.in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s)
+        return await search.in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -110,7 +110,7 @@ async def get_gelbooru_categories(
     current_user: User = Depends(require_booru_search),
 ):
     """Tag categories for queued Gelbooru imports, batched and cached server-side."""
-    return await _upstream(booru_search.gelbooru_categories(request.tags))
+    return await _upstream(search.gelbooru_categories(request.tags))
 
 
 @router.get("/gelbooru-media")
@@ -122,11 +122,11 @@ async def relay_gelbooru_media(
     """One Gelbooru thumbnail, sample or original, streamed with gelbooru.com as
     the referer (its CDN redirects any other); Range passes through for video."""
     try:
-        target = booru_search.gelbooru_media_url(url)
+        target = search.gelbooru_media_url(url)
     except ValueError as exc:
         raise _coded(400, "bad_media_url", str(exc)) from exc
     try:
-        upstream = await booru_search.open_gelbooru_media(target, byte_range)
+        upstream = await search.open_gelbooru_media(target, byte_range)
     except httpx.HTTPError as exc:
         raise _coded(502, "upstream_error", "Gelbooru media could not be fetched") from exc
     if upstream.status_code not in (200, 206):
@@ -136,7 +136,7 @@ async def relay_gelbooru_media(
             raise _coded(429, "upstream_throttled", "Gelbooru is rate limiting", retryAfter=DEFAULT_RETRY_AFTER)
         raise _coded(404 if status == 404 else 502, "upstream_error", f"Gelbooru media answered HTTP {status}")
 
-    headers = {name: upstream.headers[name] for name in booru_search.MEDIA_HEADERS if name in upstream.headers}
+    headers = {name: upstream.headers[name] for name in search.MEDIA_HEADERS if name in upstream.headers}
     headers["Cache-Control"] = "private, max-age=86400"
 
     async def body():

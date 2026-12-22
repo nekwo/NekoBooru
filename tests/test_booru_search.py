@@ -168,10 +168,10 @@ class BooruSearchTests(unittest.TestCase):
         return asyncio.run(_seed())
 
     def setUp(self):
-        from app.services import booru_search, site_imports
+        from app.boorus import gelbooru, search
 
-        site_imports._tag_category_cache.clear()
-        booru_search._safebooru_count_cache.clear()
+        gelbooru._tag_category_cache.clear()
+        search._safebooru_count_cache.clear()
         self._switch(True)
 
     def _switch(self, enabled: bool):
@@ -189,7 +189,7 @@ class BooruSearchTests(unittest.TestCase):
     def test_gate_blocks_every_route_but_status(self):
         self._switch(False)
         fetch = AsyncMock(return_value={"post": []})
-        with patch("app.services.booru_search._fetch_json", fetch):
+        with patch("app.boorus.search._fetch_json", fetch):
             for client in (self.admin, self.member):
                 self._assert_coded(client.get("/api/booru-search/gelbooru?tags=x"), 403, "booru_search_disabled")
                 self._assert_coded(client.get("/api/booru-search/safebooru"), 403, "booru_search_disabled")
@@ -216,16 +216,16 @@ class BooruSearchTests(unittest.TestCase):
         fetch.assert_not_awaited()
 
     def test_status_reports_capability_and_gelbooru_key(self):
-        from app.services import booru_search
+        from app.boorus import search
 
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS):
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS):
             body = self.member.get("/api/booru-search/status").json()
         self.assertEqual(body, {
             "enabled": True,
             "gelbooruConfigured": True,
             "sources": ["danbooru", "e621", "sankaku", "gelbooru", "safebooru"],
         })
-        with patch.object(booru_search, "gelbooru_credentials", return_value=None):
+        with patch.object(search, "gelbooru_credentials", return_value=None):
             self.assertIs(self.member.get("/api/booru-search/status").json()["gelbooruConfigured"], False)
 
     def test_routes_need_a_login(self):
@@ -242,12 +242,12 @@ class BooruSearchTests(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_gelbooru_relay_passes_params_and_raw_rows(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         rows = [{"id": 3, "tags": "cat_ears solo", "file_url": "https://img3.gelbooru.com/3.png"}, {"id": 2}]
         client = FakeClient(FakeResponse(200, {"@attributes": {"limit": 42, "offset": 84, "count": 12345}, "post": rows}))
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
-            booru_search.httpx, "AsyncClient", client
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
+            search.httpx, "AsyncClient", client
         ):
             resp = self.member.get(
                 "/api/booru-search/gelbooru",
@@ -265,12 +265,12 @@ class BooruSearchTests(unittest.TestCase):
         self.assertNotIn("secret-key", resp.text)
 
     def test_gelbooru_relay_single_post_and_empty_pages(self):
-        from app.services import booru_search
+        from app.boorus import search
 
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS):
-            with patch.object(booru_search, "_fetch_json", AsyncMock(return_value={"post": {"id": 9}})):
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS):
+            with patch.object(search, "_fetch_json", AsyncMock(return_value={"post": {"id": 9}})):
                 single = self.member.get("/api/booru-search/gelbooru").json()
-            with patch.object(booru_search, "_fetch_json", AsyncMock(return_value={"@attributes": {"count": 0}})):
+            with patch.object(search, "_fetch_json", AsyncMock(return_value={"@attributes": {"count": 0}})):
                 empty = self.member.get("/api/booru-search/gelbooru").json()
         self.assertEqual(single["posts"], [{"id": 9}])
         self.assertIsNone(single["total"])
@@ -281,9 +281,9 @@ class BooruSearchTests(unittest.TestCase):
     def test_relay_reports_what_the_site_answered(self):
         import httpx
         from email.utils import formatdate
-        from app.services import booru_search
+        from app.boorus import search
 
-        with patch.object(booru_search, "gelbooru_credentials", return_value=None):
+        with patch.object(search, "gelbooru_credentials", return_value=None):
             resp = self.member.get("/api/booru-search/gelbooru?tags=x")
         self._assert_coded(resp, 400, "gelbooru_credentials_missing")
         self.assertIn("Settings", resp.json()["detail"]["message"])
@@ -302,8 +302,8 @@ class BooruSearchTests(unittest.TestCase):
             ("gelbooru", FakeClient(error=httpx.ReadTimeout("slow")), 502, "upstream_error", "responding too slowly", None),
         ):
             with self.subTest(site=site, message=message, retry_after=retry_after), patch.object(
-                booru_search, "gelbooru_credentials", return_value=CREDENTIALS
-            ), patch.object(booru_search.httpx, "AsyncClient", client):
+                search, "gelbooru_credentials", return_value=CREDENTIALS
+            ), patch.object(search.httpx, "AsyncClient", client):
                 resp = self.member.get(f"/api/booru-search/{site}?tags=x")
                 self._assert_coded(resp, status, code)
                 self.assertIn(message, resp.json()["detail"]["message"])
@@ -314,12 +314,12 @@ class BooruSearchTests(unittest.TestCase):
                     self.assertEqual(resp.headers["retry-after"], str(resp.json()["detail"]["retryAfter"]))
 
     def test_relay_rejects_bad_parameters(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         fetch = AsyncMock(return_value=[])
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
-            booru_search, "_fetch_json", fetch
-        ), patch.object(booru_search, "_safebooru_total", AsyncMock(return_value=None)):
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
+            search, "_fetch_json", fetch
+        ), patch.object(search, "_safebooru_total", AsyncMock(return_value=None)):
             for query in ("page=0", "page=501", "limit=0", "limit=101", f"tags={'a' * 501}"):
                 for site in ("gelbooru", "safebooru"):
                     resp = self.member.get(f"/api/booru-search/{site}?{query}")
@@ -330,14 +330,14 @@ class BooruSearchTests(unittest.TestCase):
         self.assertEqual(fetch.await_count, 1)
 
     def test_safebooru_relay_passes_bare_arrays(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         rows = [{"id": 7, "hash": "abc", "tags": "1girl solo"}]
         client = FakeClient(FakeResponse(200, rows))
-        count = patch.object(booru_search, "_safebooru_total", AsyncMock(return_value=None))
+        count = patch.object(search, "_safebooru_total", AsyncMock(return_value=None))
         count.start()
         self.addCleanup(count.stop)
-        with patch.object(booru_search.httpx, "AsyncClient", client):
+        with patch.object(search.httpx, "AsyncClient", client):
             resp = self.member.get("/api/booru-search/safebooru", params={"tags": "1girl  solo", "page": 2, "limit": 42})
         self.assertEqual(resp.json(), {"site": "safebooru", "page": 2, "limit": 42, "total": None, "posts": rows})
         url, params = client.calls[0]
@@ -349,19 +349,19 @@ class BooruSearchTests(unittest.TestCase):
         # A search with no results is an empty body.
         for body in (b"  ", b'{"post": []}', b'"nothing"'):
             client = FakeClient(FakeResponse(200, body=body))
-            with patch.object(booru_search.httpx, "AsyncClient", client):
+            with patch.object(search.httpx, "AsyncClient", client):
                 answer = self.member.get("/api/booru-search/safebooru").json()
             # Both dapi sites default to their own 42-post page.
             self.assertEqual((answer["posts"], answer["page"], answer["limit"]), ([], 1, 42))
             self.assertEqual((client.calls[0][1]["pid"], client.calls[0][1]["limit"]), (0, 42))
 
     def test_safebooru_total_comes_from_the_cached_xml_count(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         xml = b'<?xml version="1.0" encoding="UTF-8"?><posts count="8243" offset="0"></posts>'
         client = FakeClient(FakeResponse(200, body=xml))
         page = AsyncMock(return_value=[{"id": 1}])
-        with patch.object(booru_search, "_fetch_json", page), patch.object(booru_search.httpx, "AsyncClient", client):
+        with patch.object(search, "_fetch_json", page), patch.object(search.httpx, "AsyncClient", client):
             first = self.member.get("/api/booru-search/safebooru", params={"tags": " cat_ears  solo "}).json()
             second = self.member.get("/api/booru-search/safebooru", params={"tags": "cat_ears solo", "page": 2}).json()
             self.assertEqual((first["total"], second["total"]), (8243, 8243))
@@ -373,14 +373,14 @@ class BooruSearchTests(unittest.TestCase):
 
             self.member.get("/api/booru-search/safebooru", params={"tags": "dog"})
             self.assertEqual(len(client.calls), 2)  # cached per tag string
-            stamp, total = booru_search._safebooru_count_cache["cat_ears solo"]
-            booru_search._safebooru_count_cache["cat_ears solo"] = (stamp - booru_search.SAFEBOORU_COUNT_TTL, total)
+            stamp, total = search._safebooru_count_cache["cat_ears solo"]
+            search._safebooru_count_cache["cat_ears solo"] = (stamp - search.SAFEBOORU_COUNT_TTL, total)
             self.member.get("/api/booru-search/safebooru", params={"tags": "cat_ears solo"})
             self.assertEqual(len(client.calls), 3)  # expired after ten minutes
 
     def test_safebooru_count_failure_leaves_total_null(self):
         import httpx
-        from app.services import booru_search
+        from app.boorus import search
 
         page = AsyncMock(return_value=[{"id": 1}])
         failures = [
@@ -392,18 +392,18 @@ class BooruSearchTests(unittest.TestCase):
             FakeClient(FakeResponse(200, body=b"")),
         ]
         for client in failures:
-            with patch.object(booru_search, "_fetch_json", page), patch.object(booru_search.httpx, "AsyncClient", client):
+            with patch.object(search, "_fetch_json", page), patch.object(search.httpx, "AsyncClient", client):
                 resp = self.member.get("/api/booru-search/safebooru", params={"tags": "solo"})
             self.assertEqual(resp.status_code, 200, resp.text)
             self.assertEqual(resp.json()["total"], None)
             self.assertEqual(resp.json()["posts"], [{"id": 1}])
             self.assertEqual(len(client.calls), 1)
-        self.assertEqual(booru_search._safebooru_count_cache, {})  # failures are not remembered
+        self.assertEqual(search._safebooru_count_cache, {})  # failures are not remembered
 
         # A failed page never asks for the count.
         count = AsyncMock(return_value=5)
-        throttled = AsyncMock(side_effect=booru_search.UpstreamThrottled("Safebooru is rate limiting requests (HTTP 429)"))
-        with patch.object(booru_search, "_fetch_json", throttled), patch.object(booru_search, "_safebooru_total", count):
+        throttled = AsyncMock(side_effect=search.UpstreamThrottled("Safebooru is rate limiting requests (HTTP 429)"))
+        with patch.object(search, "_fetch_json", throttled), patch.object(search, "_safebooru_total", count):
             resp = self.member.get("/api/booru-search/safebooru", params={"tags": "solo"})
         self._assert_coded(resp, 429, "upstream_throttled")
         count.assert_not_awaited()
@@ -469,25 +469,25 @@ class BooruSearchTests(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_gelbooru_categories_come_from_gelbooru_and_report_errors(self):
-        from app.services import booru_search, site_imports
+        from app.boorus import gelbooru, search
 
         url = "/api/booru-search/gelbooru-categories"
         fetch = AsyncMock(return_value={"tag": [{"name": "templus", "type": 1}]})
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
-            site_imports, "_fetch_json", fetch
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
+            gelbooru, "_fetch_json", fetch
         ):
             body = self.member.post(url, json={"tags": ["templus", "solo", "solo", " "]}).json()
         self.assertEqual(body["categories"], {"templus": "artist", "solo": "general"})
         sent = fetch.await_args.args[0]
         self.assertEqual((sent["names"], sent["user_id"], sent["api_key"]), ("templus solo", *CREDENTIALS))
 
-        with patch.object(booru_search, "gelbooru_credentials", return_value=None):
+        with patch.object(search, "gelbooru_credentials", return_value=None):
             missing = self.member.post(url, json={"tags": ["solo"]})
         self._assert_coded(missing, 400, "gelbooru_credentials_missing")
 
         rejected = AsyncMock(side_effect=PermissionError("Gelbooru rejected the saved API credentials"))
-        with patch.object(booru_search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
-            site_imports, "_fetch_json", rejected
+        with patch.object(search, "gelbooru_credentials", return_value=CREDENTIALS), patch.object(
+            gelbooru, "_fetch_json", rejected
         ):
             self._assert_coded(self.member.post(url, json={"tags": ["unseen_tag"]}), 400, "gelbooru_credentials_missing")
 
@@ -512,11 +512,11 @@ class BooruSearchTests(unittest.TestCase):
         return httpx.MockTransport(handler)
 
     def test_gelbooru_media_is_relayed_with_a_gelbooru_referer(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         seen = []
         url = "https://img4.gelbooru.com/thumbnails/1b/c2/thumbnail_1bc2.jpg"
-        with patch.object(booru_search, "_media_transport", self._media_transport(seen)):
+        with patch.object(search, "_media_transport", self._media_transport(seen)):
             resp = self.member.get("/api/booru-search/gelbooru-media", params={"url": url})
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.content, b"jpegbytes")
@@ -529,11 +529,11 @@ class BooruSearchTests(unittest.TestCase):
         # A new AsyncClient costs ~400 ms (CA bundle) and a fresh TLS handshake,
         # and builds on the event loop, so a page of thumbnails queued behind it.
         import httpx
-        from app.services import booru_search
+        from app.boorus import search
 
         seen = []
         url = "https://img4.gelbooru.com/thumbnails/1b/c2/thumbnail_1bc2.jpg"
-        with patch.object(booru_search, "_media_transport", self._media_transport(seen)),                 patch.object(booru_search.httpx, "AsyncClient", wraps=httpx.AsyncClient) as made:
+        with patch.object(search, "_media_transport", self._media_transport(seen)),                 patch.object(search.httpx, "AsyncClient", wraps=httpx.AsyncClient) as made:
             # self.admin is the entered TestClient: one event loop, as under uvicorn.
             for _ in range(3):
                 resp = self.admin.get("/api/booru-search/gelbooru-media", params={"url": url})
@@ -542,7 +542,7 @@ class BooruSearchTests(unittest.TestCase):
         self.assertEqual(made.call_count, 1)
 
     def test_gelbooru_media_passes_video_ranges_through(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         seen = []
         transport = self._media_transport(
@@ -552,17 +552,17 @@ class BooruSearchTests(unittest.TestCase):
             headers={"content-type": "video/mp4", "content-range": "bytes 0-3/100", "accept-ranges": "bytes"},
         )
         url = "https://video-cdn3.gelbooru.com/images/aa/bb/clip.mp4"
-        with patch.object(booru_search, "_media_transport", transport):
+        with patch.object(search, "_media_transport", transport):
             resp = self.member.get("/api/booru-search/gelbooru-media", params={"url": url}, headers={"Range": "bytes=0-3"})
         self.assertEqual(resp.status_code, 206, resp.text)
         self.assertEqual(resp.headers["content-range"], "bytes 0-3/100")
         self.assertEqual(seen[0].headers["range"], "bytes=0-3")
 
     def test_gelbooru_media_refuses_anything_but_gelbooru_media(self):
-        from app.services import booru_search
+        from app.boorus import search
 
         seen = []
-        with patch.object(booru_search, "_media_transport", self._media_transport(seen)):
+        with patch.object(search, "_media_transport", self._media_transport(seen)):
             for url in (
                 "https://evil.example/thumbnails/a.jpg",
                 "http://img4.gelbooru.com/images/a.jpg",

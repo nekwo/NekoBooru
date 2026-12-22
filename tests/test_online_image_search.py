@@ -15,9 +15,9 @@ class OnlineImageSearchTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def test_parses_danbooru_and_gelbooru_matches(self):
-        from app.services import online_image_search
+        from app.boorus import exact_matches
 
-        danbooru = online_image_search.parse_danbooru_matches([
+        danbooru = exact_matches.parse_danbooru_matches([
             {
                 "id": 42,
                 "file_url": "https://cdn.example/danbooru.jpg",
@@ -28,7 +28,7 @@ class OnlineImageSearchTests(unittest.TestCase):
                 "md5": "a" * 32,
             }
         ])
-        gelbooru = online_image_search.parse_gelbooru_matches({
+        gelbooru = exact_matches.parse_gelbooru_matches({
             "post": [
                 {
                     "id": "84",
@@ -48,9 +48,9 @@ class OnlineImageSearchTests(unittest.TestCase):
         self.assertEqual(gelbooru[0]["height"], 1000)
 
     def test_parses_sankaku_matches_with_string_ids(self):
-        from app.services import online_image_search
+        from app.boorus import exact_matches
 
-        sankaku = online_image_search.parse_sankaku_matches([
+        sankaku = exact_matches.parse_sankaku_matches([
             {
                 "id": "y0abNDZNoa2",
                 "file_url": "",
@@ -70,9 +70,9 @@ class OnlineImageSearchTests(unittest.TestCase):
 
     def test_exact_lookup_combines_every_board_and_remembers_the_answer(self):
         import httpx
-        from app.services import online_image_search
+        from app.boorus import exact_matches
 
-        online_image_search._cache.clear()
+        exact_matches._cache.clear()
         data = b"nekobooru exact lookup"
         md5 = hashlib.md5(data).hexdigest()
         answers = {
@@ -93,11 +93,11 @@ class OnlineImageSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "sample.png"
             file_path.write_bytes(data)
-            with patch.object(online_image_search.httpx, "AsyncClient", client), patch.object(
-                online_image_search, "gelbooru_credentials", return_value=("9455", "gelbooru_test_secret")
+            with patch.object(exact_matches.httpx, "AsyncClient", client), patch.object(
+                exact_matches, "gelbooru_credentials", return_value=("9455", "gelbooru_test_secret")
             ):
-                result = asyncio.run(online_image_search.find_exact_online_matches(file_path))
-                again = asyncio.run(online_image_search.find_exact_online_matches(file_path))
+                result = asyncio.run(exact_matches.find_exact_online_matches(file_path))
+                again = asyncio.run(exact_matches.find_exact_online_matches(file_path))
 
         self.assertEqual(again, result)
         self.assertEqual(result["md5"], md5)

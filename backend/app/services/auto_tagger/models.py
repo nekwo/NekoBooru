@@ -116,7 +116,7 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
 def status() -> dict:
     model_cache = model_cache_status()
     opts = load_options()
-    from ..booru_suggest import gelbooru_credentials
+    from ...boorus import gelbooru_credentials
 
     return {
         "enabled": opts.enabled,

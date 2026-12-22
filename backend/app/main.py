@@ -19,7 +19,8 @@ link_ai_runtime()
 
 from .accounts import get_current_user
 from .accounts import router as auth_router
-from .routers import uploads, upload_jobs, posts, tags, pools, notes, comments, sync, auto_tags, runtime, updates, site_imports, booru_search, settings as settings_router
+from .boorus.routes import search as booru_search, site_imports
+from .routers import uploads, upload_jobs, posts, tags, pools, notes, comments, sync, auto_tags, runtime, updates, settings as settings_router
 from .startup import init_db
 
 # Configure logging
@@ -59,9 +60,9 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         await upload_job_service.stop_active_jobs()
-        from .services import booru_search
+        from .boorus import close_media_client
 
-        await booru_search.close_media_client()
+        await close_media_client()
         from .core import get_engine
         from .services.app_restart import exit_if_restarting, restart_pending
 

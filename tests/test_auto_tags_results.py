@@ -47,7 +47,7 @@ class AutoTagResultTests(unittest.TestCase):
              patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
              patch.object(auto_tagger._wd_tagger, "tag_image", return_value=wd), \
              patch.object(auto_tagger._camie_tagger, "tag_image", return_value=camie), \
-             patch("app.services.booru_lookup.copyrights_for_characters", **lookup):
+             patch("app.boorus.copyrights_for_characters", **lookup):
             return auto_tagger.tag_media(
                 Path(path), AutoTagOptions(enabled=True, characterModelEnabled=True, booruLookupEnabled=True)
             )
@@ -143,7 +143,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(normalize_tag(qualified_display_name("nami_(one_piece)")), "nami_one_piece")
 
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
-        from app.services.booru_lookup import candidate_names
+        from app.boorus.copyrights import candidate_names
 
         # With the tagger's own spelling the upstream name is a plain
         # space-to-underscore swap, so it is tried first and no reconstruction
