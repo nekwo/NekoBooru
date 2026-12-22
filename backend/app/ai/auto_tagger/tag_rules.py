@@ -11,7 +11,6 @@ from .core import (
     DEFAULT_NOISY_TAGS,
     MEDIA_TYPE_TAGS,
     normalize_tag,
-    safety_from_rating,
 )
 
 
@@ -155,13 +154,3 @@ def _higher_safety(left: str | None, right: str | None) -> str | None:
     if not right:
         return left
     return right if rank.get(right, 0) > rank.get(left, 0) else left
-
-
-def _camie_safety(rating: dict[str, float], opts: AutoTagOptions) -> str | None:
-    normalized = {
-        "explicit": max(rating.get("explicit", 0.0), rating.get("rating_explicit", 0.0)),
-        "questionable": max(rating.get("questionable", 0.0), rating.get("rating_questionable", 0.0)),
-        "sensitive": max(rating.get("sensitive", 0.0), rating.get("rating_sensitive", 0.0)),
-        "general": max(rating.get("general", 0.0), rating.get("rating_general", 0.0)),
-    }
-    return safety_from_rating(normalized, opts)

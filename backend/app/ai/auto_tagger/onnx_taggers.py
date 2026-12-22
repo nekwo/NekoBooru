@@ -36,7 +36,6 @@ from .onnx_inputs import (
 )
 from .options import huggingface_token
 from .runtime import _create_onnx_session
-from .tag_rules import _camie_safety
 
 
 class WdTagger:
@@ -442,7 +441,7 @@ class CamieTagger:
             tag.replace("rating_", ""): score
             for tag, score in by_category.get("rating", [])[:8]
         }
-        safety = _camie_safety(rating, opts)
+        safety = safety_from_rating(rating, opts)
         tags = [tag for tag, _ in by_category.get("general", [])[:max_tags]]
         character_tags = [tag for tag, _ in by_category.get("character", [])[:max_tags]]
         copyright_tags = [tag for tag, _ in by_category.get("copyright", [])[:max_tags]]
@@ -621,7 +620,7 @@ class ClTagger:
             character_tags=character_tags,
             copyright_tags=copyright_tags,
             rating=rating,
-            safety=_camie_safety(rating, opts) if rating else None,
+            safety=safety_from_rating(rating, opts) if rating else None,
             categories=categories,
             display_names={tag: raw for tag, raw in display_names.items() if tag in kept},
             evidence={

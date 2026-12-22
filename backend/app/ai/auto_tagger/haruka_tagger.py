@@ -13,6 +13,7 @@ from .core import (
     HARUKA_IMAGE_SIZE,
     HARUKA_METADATA_FILE,
     HARUKA_ONNX_FILE,
+    safety_from_rating,
 )
 from .onnx_inputs import (
     _cached_file,
@@ -23,7 +24,6 @@ from .onnx_inputs import (
     _TagVocabulary,
 )
 from .runtime import _create_onnx_session
-from .tag_rules import _camie_safety
 
 # rating_g / rating_s / rating_q / rating_e in Haruka's vocabulary.
 HARUKA_RATING_NAMES = {"g": "general", "s": "sensitive", "q": "questionable", "e": "explicit"}
@@ -170,7 +170,7 @@ class HarukaTagger:
             character_tags=character_tags,
             copyright_tags=copyright_tags,
             rating=rating,
-            safety=_camie_safety(rating, opts) if rating else None,
+            safety=safety_from_rating(rating, opts) if rating else None,
             categories=categories,
             display_names={tag: raw for tag, raw in display_names.items() if tag in categories},
             evidence={

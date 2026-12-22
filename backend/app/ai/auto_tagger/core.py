@@ -370,7 +370,7 @@ def safety_from_rating(rating: dict[str, float], opts: AutoTagOptions) -> str | 
     # actually call the image general; anything in between is no verdict.
     explicit = max(rating.get("explicit", 0.0), rating.get("rating_explicit", 0.0))
     questionable = max(rating.get("questionable", 0.0), rating.get("rating_questionable", 0.0))
-    sensitive = max(rating.get("sensitive", 0.0), rating.get("sensitive_content", 0.0))
+    sensitive = max(rating.get("sensitive", 0.0), rating.get("rating_sensitive", 0.0), rating.get("sensitive_content", 0.0))
     general = max(rating.get("general", 0.0), rating.get("rating_general", 0.0))
     nsfw = explicit + questionable
     if nsfw >= opts.unsafeThreshold:
