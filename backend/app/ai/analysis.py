@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, PostAiAnalysis
+from .auto_tagger import DEFAULT_SEMANTIC_PROMPT, normalize_safety_label
 
 
 SEMANTIC_KINDS = {"qwen", "qwen_gguf"}
@@ -61,12 +62,7 @@ def _prompt_for_options(opts: Any | None) -> str:
     if not opts:
         return ""
     if getattr(opts, "semanticPromptEnabled", True) is False:
-        try:
-            from .auto_tagger import DEFAULT_SEMANTIC_PROMPT
-
-            return DEFAULT_SEMANTIC_PROMPT
-        except Exception:
-            return ""
+        return DEFAULT_SEMANTIC_PROMPT
     return _clean_text(getattr(opts, "semanticPrompt", "") or "")
 
 
@@ -125,12 +121,7 @@ def _analysis_payloads(preview_or_result: Any, *, opts: Any | None = None, profi
         parsed = _as_dict(evidence.get("parsed"))
         raw_output = _clean_text(evidence.get("raw") or parsed.get("raw") or "")
         semantic_tags = _semantic_tag_names(parsed)
-        try:
-            from .auto_tagger import normalize_safety_label
-
-            safety = normalize_safety_label(parsed.get("safety"))
-        except Exception:
-            safety = parsed.get("safety") if parsed.get("safety") in {"safe", "sketchy", "unsafe"} else None
+        safety = normalize_safety_label(parsed.get("safety"))
         rationale = _clean_text(parsed.get("rationale") or parsed.get("reason") or "")
         summary = _clean_text(
             parsed.get("summary")

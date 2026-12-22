@@ -13,6 +13,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from ..ai_runtime_link import link_ai_runtime
 from ..runtime_paths import runtime_paths
 
 
@@ -237,8 +238,6 @@ def _run_install(job_id: str, profile_id: str) -> None:
         verify = _verify_runtime(py)
         receipt = _write_receipt(profile_id, verify)
         try:
-            from ..ai_runtime_link import link_ai_runtime
-
             link_ai_runtime()
         except Exception:
             pass
@@ -282,8 +281,6 @@ def _run_llama_cpp_install(job_id: str) -> None:
         verify = _verify_llama_cpp_runtime(py)
         _write_llama_cpp_receipt(verify)
         try:
-            from ..ai_runtime_link import link_ai_runtime
-
             link_ai_runtime()
         except Exception:
             pass

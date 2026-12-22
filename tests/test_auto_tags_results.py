@@ -47,7 +47,7 @@ class AutoTagResultTests(unittest.TestCase):
              patch("app.ai.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
              patch.object(auto_tagger._wd_tagger, "tag_image", return_value=wd), \
              patch.object(auto_tagger._camie_tagger, "tag_image", return_value=camie), \
-             patch("app.boorus.copyrights_for_characters", **lookup):
+             patch("app.ai.auto_tagger.dispatch.copyrights_for_characters", **lookup):
             return auto_tagger.tag_media(
                 Path(path), AutoTagOptions(enabled=True, characterModelEnabled=True, booruLookupEnabled=True)
             )

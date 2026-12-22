@@ -9,6 +9,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from ...boorus import copyrights_for_characters
 from ...core import settings
 from ...media import check_ffmpeg_available
 from .. import auto_tagger as _at
@@ -90,8 +91,6 @@ def _add_booru_copyrights(result: AutoTagResult, opts: AutoTagOptions) -> None:
     if not result.character_tags:
         return
     try:
-        from ...boorus import copyrights_for_characters
-
         found = copyrights_for_characters(
             result.character_tags,
             display_names=result.display_names,

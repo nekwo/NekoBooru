@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
-from ..core import async_session
+from ..core import async_session, create_backup, settings
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
 from .auto_tagger import (
     MODEL_REGISTRY,
@@ -341,8 +341,6 @@ async def _prepare_job(
         # (e.g. auto-tagging the whole library) can be restored.
         if not dry_run and candidates:
             try:
-                from ..core import create_backup
-
                 await create_backup(label=f"pre-autotag-{mode}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-auto-tag backup: {exc}")
@@ -487,12 +485,7 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
 
 
 async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: AutoTagJob | None = None, dry_run: bool = True) -> bool:
-    path = Path(post.content_path)
-    full_path = path if path.is_absolute() else Path(post.content_path)
-    # Post.content_path is storage-relative; resolve under settings.posts_dir.
-    from ..core import settings
-    full_path = settings.posts_dir / post.content_path
-    result = await tag_media_async(full_path, opts)
+    result = await tag_media_async(settings.posts_dir / post.content_path, opts)
     existing_tags = [tag.name for tag in (post.tags or [])]
 
     if _no_model_output(result):
@@ -553,7 +546,6 @@ async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
         ).scalars().first()
         if not post:
             raise ValueError("post not found")
-        from ..core import settings
         result = await tag_media_async(settings.posts_dir / post.content_path, opts)
 
         await merge_similar_post_tags(
@@ -648,8 +640,6 @@ async def apply_job_suggestions(job_id: int) -> dict:
         # back up first so the bulk change can be rolled back if needed.
         if suggestions:
             try:
-                from ..core import create_backup
-
                 await create_backup(label=f"pre-apply-job-{job_id}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-apply backup: {exc}")

@@ -97,9 +97,9 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
-            with patch("app.core.create_backup", side_effect=OSError("disk full")):
+            with patch("app.ai.jobs.create_backup", side_effect=OSError("disk full")):
                 self.assertEqual(self._start_job([post["id"]]).status_code, 409)
-            with patch("app.core.create_backup", slow_backup), ThreadPoolExecutor(2) as pool:
+            with patch("app.ai.jobs.create_backup", slow_backup), ThreadPoolExecutor(2) as pool:
                 started = list(pool.map(self._start_job, [[post["id"]]] * 2))
             for response in started:
                 if response.status_code == 200:

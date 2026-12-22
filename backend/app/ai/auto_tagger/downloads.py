@@ -8,7 +8,7 @@ import time
 import uuid
 from importlib.util import find_spec
 
-from .. import auto_tagger as _at
+from .. import auto_tagger as _at, runtime_installer
 from .cache import (
     _expected_download_total,
     _hf_cache_dir,
@@ -331,8 +331,6 @@ def _ensure_download_runtime(model_ids: list[str]) -> dict | None:
     if _llama_cpp_importable():
         return None
     try:
-        from .. import runtime_installer
-
         return runtime_installer.start_llama_cpp_install()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Unable to start llama.cpp runtime install for GGUF download: %s", exc)

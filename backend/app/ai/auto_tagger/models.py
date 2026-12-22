@@ -10,6 +10,7 @@ import uuid
 from importlib.util import find_spec
 from pathlib import Path
 
+from ...boorus import gelbooru_credentials
 from ...media import check_ffmpeg_available
 from .. import auto_tagger as _at
 from .cache import _model_cache_paths, _qwen_gguf_dir, _repo_cache_path, model_cache_status
@@ -121,8 +122,6 @@ def _remote_worker_status(opts: AutoTagOptions) -> dict:
 def status() -> dict:
     model_cache = model_cache_status()
     opts = load_options()
-    from ...boorus import gelbooru_credentials
-
     return {
         "enabled": opts.enabled,
         "model": _wd_tagger.name,
