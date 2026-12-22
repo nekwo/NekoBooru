@@ -1,16 +1,50 @@
 // The admin log in words: what each action the server records means. `about` is
 // what it was done to, mostly the name of an account.
+import { formatBytes } from '../ui'
+import { USER_TICKS } from './userTicks.js'
+
+const SIGN_UP = { off: 'only admins', code: 'people with a code', open: 'anyone' }
+
 const WORDS = {
   account_created: (about) => `added the account ${about}`,
   account_activated: (about) => `let ${about} sign in again`,
   account_deactivated: (about) => `deactivated ${about}`,
+  account_deleted: (about) => `deleted the account ${about}`,
+  account_may_changed: mayChanged,
+  storage_limit_set: storageLimitSet,
   admin_added: (about) => `made ${about} an admin`,
   admin_removed: (about) => `took admin rights from ${about}`,
   password_set: (about) => `set a new password for ${about}`,
+  sign_up_mode_set: (about) => `chose who can make an account: ${SIGN_UP[about] || about}`,
+  sign_up_code_made: (about) => `made a sign-up code${named(about)}`,
+  sign_up_code_withdrawn: (about) => `withdrew a sign-up code${named(about)}`,
+  terms_changed: (about) => `changed the terms of use (${about})`,
+  server_library_chosen: (about) => `made the library of ${about} the server library`,
+  server_library_ended: (about) => `ended the server library, which was that of ${about}`,
+  everyone_shares_on: () => 'turned on that everyone shares their uploads',
+  everyone_shares_off: () => 'turned off that everyone shares their uploads',
+  remove_metadata_on: () => 'turned on removing metadata from what is added to the server library',
+  remove_metadata_off: () => 'turned off removing metadata from what is added to the server library',
 }
 
 // An action this page does not know yet is shown as the server calls it.
 export function actionInWords({ action, about }) {
   const words = Object.hasOwn(WORDS, action) && WORDS[action]
   return words ? words(about) : [action, about].filter(Boolean).join(': ')
+}
+
+const named = (label) => (label ? ` for “${label}”` : '')
+
+// "alice: useAi not allowed"
+function mayChanged(about) {
+  const [, name, key, allowed] = about.match(/^(.*): (\w+) ((?:not )?allowed)$/s) || []
+  const tick = USER_TICKS.find((each) => each.key === key)
+  return tick ? `changed what ${name} may do: “${tick.title}” is ${allowed}` : `changed what an account may do (${about})`
+}
+
+// "alice: 5368709120 bytes" or "alice: none"
+function storageLimitSet(about) {
+  const [, name, bytes] = about.match(/^(.*): (?:(\d+) bytes|none)$/s) || []
+  if (name === undefined) return `set a storage limit (${about})`
+  return bytes === undefined ? `took away the storage limit of ${name}` : `set the storage limit of ${name} to ${formatBytes(bytes)}`
 }
