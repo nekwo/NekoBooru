@@ -22,6 +22,8 @@ class UploadJob(Base):
     id = Column(String(36), primary_key=True, default=_uuid)
     # Nullable only for rows created before the multi-user migration ran.
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    # Which library its post goes into: "mine", "server", or null when the client did not say.
+    library = Column(String(10), nullable=True)
     kind = Column(String(32), nullable=False, index=True)
     status = Column(String(32), nullable=False, default="created", index=True)
     operation = Column(String(32), nullable=True)
@@ -55,6 +57,7 @@ class UploadJob(Base):
         return {
             "id": self.id,
             "kind": self.kind,
+            "library": self.library,
             "status": self.status,
             "operation": self.operation,
             "revision": self.revision,

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -24,7 +24,7 @@ from ...media import MediaRefused, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
 from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_dict, post_page_dicts
-from ..posts import DuplicatePost, NewPost, create_post
+from ..posts import DuplicatePost, NewPost, create_post, destination_of
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from . import favorites, posts_ai, posts_media, posts_optimize
@@ -38,6 +38,7 @@ router = APIRouter(prefix="/api", tags=["posts"])
 
 class CreatePostRequest(BaseModel):
     contentToken: str
+    library: Optional[Literal["mine", "server"]] = None
     safety: str = "safe"
     tags: list[str] = []
     source: Optional[str] = None
@@ -76,12 +77,12 @@ def _require_safety(safety: str | None) -> None:
         raise HTTPException(status_code=400, detail="Unsupported safety rating")
 
 
-def _duplicate_post_answer(exc: DuplicatePost, current_user_id: int) -> HTTPException:
+async def _duplicate_post_answer(db: AsyncSession, exc: DuplicatePost, user: User) -> HTTPException:
     post = exc.post
     detail = {
         "code": "duplicate_post",
         "message": str(exc),
-        "post": post.to_dict(current_user_id) if post else None,
+        "post": await post_dict(db, user, post) if post else None,
         "postId": post.id if post else None,
         "postUrl": f"/post/{post.id}" if post else None,
         "sha256": exc.sha256,
@@ -101,15 +102,15 @@ async def create_post_from_upload(
     Create a new post from an uploaded file.
     Compatible with szurubooru API.
     """
-    # A rollback expires current_user, and reading it afterwards would need a query outside an await.
-    current_user_id = current_user.id
-
-    temp_path = own_upload_path(request.contentToken, current_user_id)
+    # Before the file is taken: after a refusal it can still be sent to another library.
+    await destination_of(db, current_user.id, request.library)
+    temp_path = own_upload_path(request.contentToken, current_user.id)
     if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
     new = NewPost(
-        owner_id=current_user_id,
+        added_by_id=current_user.id,
+        library=request.library,
         source_file=temp_path,
         safety=request.safety,
         source=request.source,
@@ -121,9 +122,11 @@ async def create_post_from_upload(
     )
     try:
         created = await create_post(db, new)
-        response = created.post.to_dict(current_user_id)
+        response = await post_dict(db, current_user, created.post)
     except DuplicatePost as exc:
-        raise _duplicate_post_answer(exc, current_user_id)
+        raise await _duplicate_post_answer(db, exc, current_user)
+    except HTTPException:
+        raise
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Refusal:

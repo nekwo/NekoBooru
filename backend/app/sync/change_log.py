@@ -135,6 +135,10 @@ def register_sync_listeners():
                 _log(connection, "pool", uuid_, "upsert", owner_id)
         _log(connection, "post", target.sha256, "upsert", target.owner_id)
 
+    @event.listens_for(Post, "after_delete")
+    def _post_delete(mapper, connection, target):
+        _log(connection, "post", target.sha256, "delete", target.owner_id)
+
     # --- Tag: private per library, so logged with the owner's user_id like
     #     everything else (no longer a NULL-user_id global entry). ---
     @event.listens_for(Tag, "after_insert")

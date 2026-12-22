@@ -79,6 +79,7 @@ def _migrate(conn) -> None:
     _make_favorites_per_user(conn)
 
     _add_column(conn, "posts", "added_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
+    _add_column(conn, "upload_jobs", "library", "VARCHAR(10)")
 
     # How Sankaku and e621 spell a tag they name differently. Added after
     # _make_tags_private(), which copies a fixed column list.

@@ -2,7 +2,7 @@
 from .after_start import run_backfill
 from .leaving import before_leaving
 from .lookup import post_by_sha256
-from .posts import DuplicatePost, NewPost, create_post
+from .posts import DuplicatePost, NewPost, create_post, destination_of
 from .similarity import compute_dhash, image_size
 
 __all__ = [
@@ -11,6 +11,7 @@ __all__ = [
     "before_leaving",
     "compute_dhash",
     "create_post",
+    "destination_of",
     "image_size",
     "post_by_sha256",
     "run_backfill",

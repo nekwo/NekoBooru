@@ -81,7 +81,7 @@ def validate_selection(start_ms: int, end_ms: int, duration_seconds: float, prof
     return start_ms, min(end_ms, duration_ms)
 
 
-async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False, *, owner_id: int) -> dict:
+async def create_remote_job(source_url: str, selection: dict | None, profile: str, idempotency_key: str | None, whole_video: bool = False, *, owner_id: int, library: str | None = None) -> dict:
     provider_for_url(source_url)
     if profile not in RENDER_PROFILES:
         raise JobError("unsupported_profile", "Choose the x-standard or original render profile.")
@@ -91,6 +91,7 @@ async def create_remote_job(source_url: str, selection: dict | None, profile: st
     job_id, new = await create_job(
         owner_id,
         idempotency_key,
+        library=library,
         kind="remote_clip",
         message="Created remote clip job",
         source_url=source_url.strip(),

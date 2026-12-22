@@ -11,7 +11,9 @@ own devices, so genuine conflicts are rare).
 Multi-user scope (v1): both endpoints only ever see/touch the calling
 user's own library - their own posts/pools/notes/comments/favorites/tags.
 A library shared with this user by someone else is deliberately NOT synced
-here - sharing is a web-UI-only view for now.
+here - sharing is a web-UI-only view for now. The one exception is a new file:
+it may go into the server library, and must while everyone there shares. Its
+result says ``library: "server"`` then, and it does not come back with a pull.
 """
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel

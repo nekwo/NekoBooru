@@ -1,5 +1,9 @@
 """The library everybody on the server sees: choosing it, seeing it, adding to it and changing it."""
+import sqlite3
+import time
 import unittest
+from contextlib import closing
+from unittest.mock import patch
 
 import auto_tag_support as support
 from media_files import picture
@@ -16,6 +20,7 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
             made = cls.client.post("/api/auth/users", json={"username": name, "password": f"{name}-password"})
             assert made.status_code == 200, made.text
             person = cls.people[name] = type(cls.client)(cls.client.app)
+            person.portal = cls.client.portal  # one server for all, which goes on with a job after its request
             person.user_id = made.json()["id"]
             signed_in = person.post("/api/auth/login", json={"username": name, "password": f"{name}-password"})
             assert signed_in.status_code == 200, signed_in.text
@@ -124,6 +129,154 @@ class ServerLibraryTests(support.AutoTagApiTestCase):
         self.assertNotIn(True, self._changed(self.client, private))
         self._choose(None)
         self.assertNotIn(True, self._changed(self.client, post))
+
+    def _allow(self, person, allowed=True):
+        """The tick on the Users page."""
+        from app.core import settings
+
+        with closing(sqlite3.connect(settings.database_path)) as database:
+            database.execute("UPDATE users SET can_add_to_server_library = ? WHERE id = ?", (allowed, person.user_id))
+            database.commit()
+
+    def _refusal(self, answer):
+        self.assertEqual(answer.status_code, 403, answer.text)
+        return answer.json()["detail"]["code"]
+
+    def _every_way_to_add(self, person):
+        """(how, add) for each: ``add`` takes the library and returns (post id, refusal)."""
+        def token():
+            return person.post("/api/uploads", files={"content": ("a.png", picture(next(self.colors)))}).json()["token"]
+
+        def post(**library):
+            answer = person.post("/api/posts", json={"contentToken": token(), "autoTag": False, **library})
+            return (answer.json()["id"], None) if answer.status_code == 200 else (None, self._refusal(answer))
+
+        def push(**library):
+            change = {"type": "post", "contentToken": token(), **library}
+            result = person.post("/api/sync/push", json={"changes": [change]}).json()["results"][0]
+            return result.get("serverId"), result.get("code")
+
+        def job(at_publishing=False, **library):
+            content = picture(next(self.colors))
+            made = person.post("/api/upload-jobs", json={
+                "kind": "local", "filename": "a.png", "size": len(content), **({} if at_publishing else library),
+            })
+            if made.status_code != 202:
+                return None, self._refusal(made)
+            path = f"/api/upload-jobs/{made.json()['id']}"
+            ready = person.put(f"{path}/content", content=content).json()
+            published = person.post(f"{path}/publish", json={
+                "artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"], **(library if at_publishing else {}),
+            })
+            if published.status_code != 202:
+                return None, self._refusal(published)
+            return self._wait_for_job(person, path)["resultPostId"], None
+
+        return [("post", post), ("push", push), ("job", job), ("publish", lambda **library: job(True, **library))]
+
+    def _wait_for_job(self, person, path):
+        for _ in range(200):
+            job = person.get(path).json()
+            if job["status"] in ("completed", "failed"):
+                return job
+            time.sleep(0.05)
+        self.fail(f"The job did not end: {job}")
+
+    def test_contributors_add_to_it_and_change_only_what_they_added(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        self._added(self.gallery, tags=["known_word"], tagCategories={"known_word": "artist"})
+        mine = self._added(self.ann, library="server", tags=["known_word", "anns_word"])
+        self.assertEqual((mine["sharedBy"], mine["addedBy"], mine["canEdit"]), ("gallery", "ann", True))
+        self.assertEqual(self._added(self.ann)["inServerLibrary"], False)  # her own library stays the default
+        # The tags are the library's: used by its name, not copied from hers.
+        self.assertEqual(self.gallery.get("/api/tags/anns_word").json()["usageCount"], 1)
+        details = {tag["name"]: tag["category"] for tag in mine["tagDetails"]}
+        self.assertEqual(details["known_word"], "artist")
+
+        theirs = self._added(self.client, library="server")
+        self.assertEqual(self.ann.get(f"/api/posts/{theirs['id']}").json()["canEdit"], False)
+        everything = [True] * len(self._writes(mine))
+        self.assertEqual(self._changed(self.ann, mine), everything)
+        self.assertNotIn(True, self._changed(self.ann, theirs))
+        self.assertNotIn(True, self._changed(self.ben, mine))
+
+        self._allow(self.ann, False)
+        self.assertNotIn(True, self._changed(self.ann, mine))
+        self.assertTrue(self._sees(self.ann, mine))
+        self.assertEqual(self._changed(self.client, mine), everything)
+
+    def test_every_way_to_add_goes_where_it_may(self):
+        def outcome(person, **library):
+            found = {}
+            for how, add in self._every_way_to_add(person):
+                post_id, refused = add(**library)
+                post = person.get(f"/api/posts/{post_id}").json() if post_id else {}
+                found[how] = refused or ("server" if post["inServerLibrary"] else "mine")
+            self.assertEqual(len(set(found.values())), 1, found)
+            return found["post"]
+
+        self.assertEqual(outcome(self.ben, library="server"), "server_library_closed")
+        self.assertEqual(outcome(self.ben), "mine")
+        self.assertEqual(outcome(self.client, library="server"), "server")
+        before = self._added(self.ben)
+
+        self._choose("gallery", everyoneShares=True)
+        me = self.ben.get("/api/auth/me").json()["serverLibrary"]
+        self.assertEqual((me["mayAdd"], me["mustAdd"]), (True, True))
+        self.assertEqual(outcome(self.ben), "server")
+        self.assertEqual(outcome(self.ben, library="mine"), "must_share")
+        self.assertEqual(outcome(self.client), "mine")  # admins choose
+        self.assertEqual(outcome(self.client, library="server"), "server")
+        self.assertFalse(self._sees(self.ann, before))
+
+        self._choose(None)
+        self.assertEqual(outcome(self.ben), "mine")
+        self.assertEqual(outcome(self.client, library="server"), "server_library_closed")
+
+    def test_a_job_asks_again_when_it_runs(self):
+        from app.library import create_post
+
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+
+        async def once_the_admin_took_it_back(*args):
+            self._allow(self.ann, False)
+            return await create_post(*args)
+
+        content = picture(next(self.colors))
+        made = self.ann.post(
+            "/api/upload-jobs", json={"kind": "local", "filename": "a.png", "size": len(content), "library": "server"}
+        ).json()
+        path = f"/api/upload-jobs/{made['id']}"
+        ready = self.ann.put(f"{path}/content", content=content).json()
+        with patch("app.uploads.publish.create_post", once_the_admin_took_it_back):
+            self.ann.post(f"{path}/publish", json={"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"]})
+            job = self._wait_for_job(self.ann, path)
+        self.assertEqual((job["status"], job["error"]["code"]), ("failed", "server_library_closed"))
+
+    def test_a_file_already_there_is_told_only_of_the_library_it_was_meant_for(self):
+        for person in (self.ann, self.ben):
+            self._allow(person)
+            self.addCleanup(self._allow, person, False)
+        content = picture(next(self.colors))
+        private = self._added(self.ben, content)
+        hers = self._added(self.ann, content, library="server", tags=["hers_only"])
+        self.assertNotEqual(hers["id"], private["id"])
+        again = self._add(self.ben, content, library="server")
+        self.assertEqual((again.status_code, again.json()["detail"]["post"]["canEdit"]), (409, False))
+        token = self.ben.post("/api/uploads", files={"content": ("a.png", content)}).json()["token"]
+        change = {"type": "post", "contentToken": token, "library": "server", "tags": ["bens_now"]}
+        pushed = self.ben.post("/api/sync/push", json={"changes": [change]}).json()["results"][0]
+        self.assertEqual((pushed["status"], pushed["serverId"]), ("deduped", hers["id"]))
+        self.assertEqual(self.ann.get(f"/api/posts/{hers['id']}").json()["tags"], ["hers_only"])
+
+        # Deleted, only she is told; from anybody else it is a new post, and nothing of the old one is on it.
+        self.ann.delete(f"/api/posts/{hers['id']}")
+        self.assertIs(self._add(self.ann, content, library="server").json()["detail"]["deleted"], True)
+        new = self._added(self.ben, content, library="server")
+        self.assertEqual((new["addedBy"], new["tags"]), ("ben", []))
+        self.assertEqual(self.ann.post(f"/api/posts/{hers['id']}/restore").status_code, 404)
 
     def test_only_an_admin_chooses_it_and_that_is_recorded(self):
         path = "/api/admin/server-library"

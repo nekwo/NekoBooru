@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -45,6 +46,7 @@ class OpenSelectionRequest(BaseModel):
 
 class CreateUploadJobRequest(BaseModel):
     kind: str = "remote_clip"
+    library: Literal["mine", "server"] | None = None  # where its post goes; publishing may still say another
     sourceUrl: str | None = None
     selection: OpenSelectionRequest | None = None
     profile: str = "x-standard"
@@ -64,6 +66,8 @@ class RenderRequest(BaseModel):
 
 
 _STATUS_CODES = {
+    "must_share": 403,
+    "server_library_closed": 403,
     "job_not_found": 404,
     "artifact_not_found": 404,
     "job_busy": 409,
@@ -99,6 +103,7 @@ async def create_upload_job(
                 idempotency_key,
                 request.wholeVideo,
                 owner_id=current_user.id,
+                library=request.library,
             )
         return await create_ingest_job(
             request.kind,
@@ -108,6 +113,7 @@ async def create_upload_job(
             request.mimeType,
             idempotency_key,
             owner_id=current_user.id,
+            library=request.library,
         )
     except JobError as exc:
         raise _http_error(exc)

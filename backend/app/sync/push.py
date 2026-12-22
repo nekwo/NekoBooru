@@ -1,12 +1,12 @@
 """Applying the changes a client made while offline to an account's own library."""
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import require_storage
+from ..accounts import Refusal, require_storage
 from ..library import DuplicatePost, NewPost, create_post, post_by_sha256
 from ..media import own_upload_path, remove_upload_token
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
@@ -20,6 +20,7 @@ class PushChange(BaseModel):
     clientId: Optional[str] = None  # client-local id, echoed back in the result
     sha256: Optional[str] = None
     contentToken: Optional[str] = None  # from a prior POST /api/uploads
+    library: Optional[Literal["mine", "server"]] = None  # where a new post goes
     tags: Optional[list[str]] = None
     safety: Optional[str] = None
     source: Optional[str] = None
@@ -59,6 +60,11 @@ async def _resolve_post_id(db: AsyncSession, sha256: Optional[str], owner_id: in
     ).scalar()
 
 
+def _library_name(post: Post, user_id: int) -> str:
+    """Where a pushed file went: only what is in one's own library comes back with the next pull."""
+    return "mine" if post.owner_id == user_id else "server"
+
+
 async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     incoming_dt = _parse_dt(ch.updatedAt)
 
@@ -77,7 +83,8 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             return {"clientId": ch.clientId, "type": "post", "status": "error",
                     "message": "Invalid or expired content token"}
         new = NewPost(
-            owner_id=owner_id,
+            added_by_id=owner_id,
+            library=ch.library,
             source_file=temp_path,
             safety=ch.safety or "safe",
             source=ch.source,
@@ -88,19 +95,23 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
         except DuplicatePost as exc:
             if exc.post is None:
                 raise
-            # Dedup: same content already present in *this user's* library.
-            # Merge metadata (LWW) and undelete.
-            if exc.post.deleted_at is not None:
-                exc.post.deleted_at = None
-                await db.flush()
-                await require_storage(db, owner_id)
-            await _merge_post_metadata(db, exc.post, ch, incoming_dt)
+            # Dedup: same content already present in the library it was to go to.
+            # Merge metadata (LWW) and undelete, unless it is somebody else's
+            # post in the server library.
+            if exc.may_change:
+                if exc.post.deleted_at is not None:
+                    exc.post.deleted_at = None
+                    await db.flush()
+                    await require_storage(db, owner_id)
+                await _merge_post_metadata(db, exc.post, ch, incoming_dt)
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
-                    "serverId": exc.post.id, "status": "deduped"}
+                    "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
+        except Refusal as exc:
+            return {"clientId": ch.clientId, "type": "post", "status": "error", **exc.detail}
         finally:
             remove_upload_token(ch.contentToken)
         return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
-                "serverId": post.id, "status": "created"}
+                "serverId": post.id, "status": "created", "library": _library_name(post, owner_id)}
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
     post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None

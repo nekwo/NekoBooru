@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..models import Post, ServerLibraryChoice, User
 from .admin_log import record_admin_action
+from .refusals import Refusal
 
 
 @dataclass(frozen=True)
@@ -29,12 +30,28 @@ class ServerLibrary:
         return {"name": self.name, "mayAdd": self.may_add(user), "mustAdd": self.must_add(user)}
 
 
-async def server_library(db: AsyncSession) -> ServerLibrary | None:
+def library_for_new_post(user: User, server: ServerLibrary | None, asked: str | None) -> int:
+    """Whose library something this user adds goes into, raising Refusal when it may not.
+
+    The only place that decides it. ``asked`` is "mine", "server", or None from
+    a client that does not say. A request that is refused is never quietly changed.
+    """
+    must = server is not None and server.must_add(user)
+    if (asked or ("server" if must else "mine")) == "mine":
+        if must:
+            raise Refusal(403, "must_share", "On this server everyone shares what they upload: it goes into the server library.")
+        return user.id
+    if server is None or not server.may_add(user):
+        raise Refusal(403, "server_library_closed", "You cannot add to the server library.")
+    return server.owner_id
+
+
+async def find_server_library(db: AsyncSession) -> ServerLibrary | None:
     return await db.run_sync(read_server_library)
 
 
 def read_server_library(db: DbSession) -> ServerLibrary | None:
-    """server_library() for work inside for_signed_in_user(). A deactivated account's library is not one."""
+    """find_server_library() for work inside for_signed_in_user(). A deactivated account's library is not one."""
     row = db.execute(
         select(User.id, User.username, ServerLibraryChoice.everyone_shares, ServerLibraryChoice.remove_metadata)
         .join(ServerLibraryChoice, ServerLibraryChoice.owner_id == User.id)
@@ -49,7 +66,7 @@ class CannotBeServerLibrary(LookupError):
 
 async def server_library_settings(db: AsyncSession) -> dict:
     """The admin's choice, for the settings page."""
-    library = await server_library(db)
+    library = await find_server_library(db)
     choice = await db.get(ServerLibraryChoice, 1)
     return {
         "name": library.name if library else None,

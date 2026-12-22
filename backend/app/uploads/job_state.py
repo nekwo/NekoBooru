@@ -13,8 +13,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..accounts import Refusal, may_still
 from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings, watched
-from ..accounts import may_still
+from ..library import destination_of
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
@@ -104,8 +105,20 @@ async def require_tick(job: UploadJob) -> None:
         raise JobError("not_allowed", "An admin no longer allows this account to have the server fetch this link.")
 
 
-async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tuple[str, bool]:
+async def require_library(owner_id: int, library: str | None) -> None:
+    """Fail the job when its account may not add posts to this library: "mine", "server", or None for not said."""
+    async with async_session() as session:
+        try:
+            await destination_of(session, owner_id, library)
+        except Refusal as exc:
+            raise JobError(exc.detail["code"], str(exc)) from exc
+
+
+async def create_job(
+    owner_id: int, idempotency_key: str | None, *, library: str | None = None, **fields
+) -> tuple[str, bool]:
     """The new job's id and True, or the id of the one this key already made and False."""
+    await require_library(owner_id, library)
     # Per account: the same key from someone else is a different job.
     key = f"{owner_id}:{idempotency_key}" if idempotency_key else None
     async with async_session() as session:
@@ -115,7 +128,12 @@ async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tu
                 return existing, False
         require_room()
         job = UploadJob(
-            owner_id=owner_id, idempotency_key=key, status="created", expires_at=datetime.utcnow() + JOB_TTL, **fields
+            owner_id=owner_id,
+            idempotency_key=key,
+            library=library,
+            status="created",
+            expires_at=datetime.utcnow() + JOB_TTL,
+            **fields,
         )
         session.add(job)
         await session.flush()  # from here on this is the only writer, so the count is right

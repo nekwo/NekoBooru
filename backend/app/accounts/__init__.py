@@ -16,6 +16,7 @@ from .permissions import (
 from .refusals import Refusal
 from .server_paths import hide_server_paths
 from .session_cookie import clear_session_cookie
+from .server_library import ServerLibrary, find_server_library, library_for_new_post
 from .sharing import (
     Libraries,
     LIBRARY_PATTERN,
@@ -38,17 +39,20 @@ __all__ = [
     "MIN_PASSWORD_LENGTH",
     "Refusal",
     "Rights",
+    "ServerLibrary",
     "USE_AI",
     "booru_search_allowed",
     "check_may",
     "check_own_password",
     "clear_session_cookie",
+    "find_server_library",
     "for_signed_in_user",
     "get_current_admin",
     "get_current_user",
     "hash_password",
     "hide_server_paths",
     "leaving_accounts",
+    "library_for_new_post",
     "may_still",
     "read_visible_libraries",
     "read_visible_owner_ids",

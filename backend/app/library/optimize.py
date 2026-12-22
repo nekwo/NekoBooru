@@ -12,12 +12,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import rights_of
+from ..accounts import Rights, rights_of
 from ..core import async_session, settings
 from ..media import VIDEO_EXTENSIONS, optimize_media_to_temp
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
-from .posts import DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
+from .posts import Destination, DuplicatePost, NewPost, create_post, refuse_known_file, replace_post_file
 from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
@@ -110,11 +110,11 @@ async def optimize_posts(
     progress: Callable[[int, str], None] | None = None,
 ) -> dict:
     """Resize or re-encode the media of the selected posts this user may change, one post at a time."""
-    may_change = (await rights_of(db, user)).posts
+    rights = await rights_of(db, user)
     post_ids = list((
         await db.execute(
             select(Post.id)
-            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), may_change)
+            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), rights.posts)
             .order_by(Post.id)
         )
     ).scalars())
@@ -134,7 +134,7 @@ async def optimize_posts(
             post = (
                 await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id))
             ).scalars().first()
-            results.append(await _optimize_post(request, db, user, post, report))
+            results.append(await _optimize_post(request, db, rights, post, report))
         except DuplicatePost as exc:
             results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
         except Exception as exc:
@@ -176,7 +176,7 @@ def _skipped(post: Post, message: str, **extra) -> dict:
 
 
 async def _optimize_post(
-    request: OptimizeRequest, db: AsyncSession, user: User, post: Post, report: Callable[[float, str], None]
+    request: OptimizeRequest, db: AsyncSession, rights: Rights, post: Post, report: Callable[[float, str], None]
 ) -> dict:
     source = settings.posts_dir / post.content_path
     if not source.exists():
@@ -215,12 +215,14 @@ async def _optimize_post(
             post, output.get("reason") or "no media changes needed", compatibility="social" if social else None
         )
     try:
-        return await _use_output(request, db, user, post, output)
+        return await _use_output(request, db, rights, post, output)
     finally:
         Path(output["path"]).unlink(missing_ok=True)
 
 
-async def _use_output(request: OptimizeRequest, db: AsyncSession, user: User, post: Post, output: dict) -> dict:
+async def _use_output(
+    request: OptimizeRequest, db: AsyncSession, rights: Rights, post: Post, output: dict
+) -> dict:
     """Check the optimized file, then offer it as a preview, save it as a new post or replace the post's file."""
     path = Path(output["path"])
     compatibility = output.get("compatibility")
@@ -238,13 +240,13 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, user: User, po
         return _failed(post.id, "reviewed preview bytes changed after inspection")
     if facts.sha256 == post.sha256:
         return _skipped(post, "optimized bytes matched original", compatibility=compatibility)
-    await refuse_known_file(db, facts.sha256, post.owner_id)
+    await refuse_known_file(db, facts.sha256, Destination(post.owner_id, rights))
 
     if request.preview:
         preview_id, preview_url = store_preview(
             path,
             facts.extension,
-            user_id=user.id,
+            user_id=rights.user_id,
             post_id=post.id,
             source_sha256=post.sha256,
             source_extension=post.extension,
@@ -287,6 +289,7 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, user: User, po
         created = await create_post(
             db,
             NewPost(
+                added_by_id=rights.user_id,
                 owner_id=post.owner_id,
                 source_file=path,
                 filename=f"{Path(post.filename).stem}_{variant}{facts.extension}",
@@ -304,5 +307,5 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, user: User, po
             "copiedTags": len(tags),
         }
 
-    await replace_post_file(db, post, path, facts)
+    await replace_post_file(db, post, path, facts, rights)
     return result

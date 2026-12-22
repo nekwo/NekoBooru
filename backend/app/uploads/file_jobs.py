@@ -54,6 +54,7 @@ async def create_ingest_job(
     idempotency_key: str | None,
     *,
     owner_id: int,
+    library: str | None = None,
 ) -> dict:
     if kind not in {"local", "direct_url", "fediverse"}:
         raise JobError("unsupported_job_kind", "Unsupported upload job kind.")
@@ -76,6 +77,7 @@ async def create_ingest_job(
     job_id, new = await create_job(
         owner_id,
         idempotency_key,
+        library=library,
         kind=kind,
         operation=operation,
         ready_for="content" if kind == "local" else None,

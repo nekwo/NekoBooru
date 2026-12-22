@@ -7,12 +7,13 @@ import shutil
 import threading
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from ..core import async_session, calculate_sha256, settings
 from ..accounts import Refusal
+from ..core import async_session, calculate_sha256, settings
 from ..models import UploadArtifact
 from ..library import DuplicatePost, NewPost, create_post
 from .job_stages import completed_stages, new_stages
@@ -23,6 +24,7 @@ from .job_state import (
     fail,
     get_job,
     require_job,
+    require_library,
     set_progress,
     snapshot,
     start,
@@ -33,6 +35,7 @@ from .job_state import (
 class PublishRequest(BaseModel):
     artifactId: str
     revision: int
+    library: Literal["mine", "server"] | None = None  # None: as the job was made with
     tags: list[str] = Field(default_factory=list)
     safety: str = "safe"
     source: str | None = None
@@ -50,8 +53,11 @@ async def start_publishing(job_id: str, request: PublishRequest, owner_id: int) 
         return job.to_dict()
     if job.status != ("render_ready" if job.kind == "remote_clip" else "content_ready"):
         raise JobError("artifact_not_ready", "Review a completed upload artifact before publishing.")
+    library = request.library or job.library
+    await require_library(owner_id, library)
     await update_job(
         job_id,
+        library=library,
         status="publishing",
         operation="publish",
         ready_for=None,
@@ -109,7 +115,8 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                 created = await create_post(
                     session,
                     NewPost(
-                        owner_id=owner_id,
+                        added_by_id=owner_id,
+                        library=job.library,
                         source_file=copied_path,
                         safety=request.safety,
                         source=request.source or job.source_url,
