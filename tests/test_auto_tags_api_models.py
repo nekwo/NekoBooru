@@ -82,6 +82,51 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
         self.assertEqual(released, [True, True], "the API did not answer while a download was starting")
 
+    def test_cancelling_an_ai_runtime_install_ends_as_cancelled_before_another_can_start(self):
+        import threading
+
+        from app.ai import runtime_installer
+
+        started, stopped, let_go = threading.Event(), threading.Event(), threading.Event()
+
+        class FakePip:
+            """Runs until it is stopped, and takes a moment to go."""
+
+            def __init__(self, *_args, **_kwargs):
+                self.stdout = self.output()
+                started.set()
+
+            def output(self):
+                yield "Collecting torch\n"
+                stopped.wait(timeout=5)
+                let_go.wait(timeout=5)
+
+            def poll(self):
+                return None
+
+            def terminate(self):
+                stopped.set()
+
+            def wait(self):
+                return 1
+
+        self.addCleanup(let_go.set)
+        self.addCleanup(setattr, runtime_installer, "_job", None)
+        with patch.object(runtime_installer.subprocess, "Popen", FakePip):
+            first = self.client.post("/api/runtime/ai/install", json={"profile": "cpu"}).json()
+            self.assertTrue(started.wait(timeout=5))
+            self.assertEqual(self.client.post("/api/runtime/ai/cancel-install").json()["status"], "cancelling")
+            second = self.client.post("/api/runtime/ai/install", json={"profile": "cpu"}).json()
+            self.assertEqual((second["id"], second["status"]), (first["id"], "cancelling"))
+            let_go.set()
+            for _ in range(100):
+                job = self.client.get("/api/runtime/ai/install-job").json()
+                if job["finishedAt"]:
+                    break
+                time.sleep(0.02)
+
+        self.assertEqual((job["status"], job["error"]), ("cancelled", None))
+
     def test_worker_inference_needs_the_configured_token(self):
         from app.ai.routes import auto_tags
 

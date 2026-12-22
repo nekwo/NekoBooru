@@ -64,8 +64,14 @@ DEFAULT_PROFILES = {
 _job: dict[str, Any] | None = None
 _job_lock = threading.Lock()
 _process: subprocess.Popen | None = None
+# A cancelled install holds its place until its process has stopped.
+_UNFINISHED = {"queued", "running", "cancelling"}
 LLAMA_CPP_CUDA_WHEEL_INDEX = "https://abetlen.github.io/llama-cpp-python/whl/cu125"
 LLAMA_CPP_CPU_WHEEL_INDEX = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
+
+
+class _InstallCancelled(RuntimeError):
+    """The user cancelled the install."""
 
 
 def _repo_root() -> Path:
@@ -139,7 +145,7 @@ def start_install(profile_id: str, force: bool = False) -> dict:
 
     global _job
     with _job_lock:
-        if _job and _job.get("status") in {"queued", "running"}:
+        if _job and _job.get("status") in _UNFINISHED:
             return json.loads(json.dumps(_job))
         _job = {
             "id": str(uuid.uuid4()),
@@ -159,15 +165,14 @@ def start_install(profile_id: str, force: bool = False) -> dict:
 
 
 def cancel_install() -> dict:
-    global _process
     with _job_lock:
         if not _job or _job.get("status") not in {"queued", "running"}:
             return current_job() or {"status": "idle"}
         _job["status"] = "cancelling"
         _job["message"] = "Cancelling AI runtime install"
         _job["updatedAt"] = time.time()
-    if _process and _process.poll() is None:
-        _process.terminate()
+        if _process and _process.poll() is None:
+            _process.terminate()
     return current_job()
 
 
@@ -189,7 +194,7 @@ def start_llama_cpp_install(force: bool = False) -> dict:
 
     global _job
     with _job_lock:
-        if _job and _job.get("status") in {"queued", "running"}:
+        if _job and _job.get("status") in _UNFINISHED:
             return json.loads(json.dumps(_job))
         _job = {
             "id": str(uuid.uuid4()),
@@ -217,25 +222,48 @@ def _set_job(job_id: str, **updates) -> None:
         _job["updatedAt"] = time.time()
 
 
+def _next_step(job_id: str, **updates) -> None:
+    """Report the install's next step, or stop here when it was cancelled."""
+    with _job_lock:
+        _stop_if_cancelled(job_id)
+        if _job and _job.get("id") == job_id:
+            _job.update(updates, updatedAt=time.time())
+
+
+def _stop_if_cancelled(job_id: str) -> None:
+    # Caller holds _job_lock.
+    if _job and _job.get("id") == job_id and _job.get("status") == "cancelling":
+        raise _InstallCancelled("cancelled")
+
+
+def _end_unfinished(job_id: str, exc: Exception, label: str) -> None:
+    # Stopping the process makes its command fail, so the job's own state tells the two apart.
+    job = current_job() or {}
+    if job.get("id") == job_id and job.get("status") == "cancelling":
+        _set_job(job_id, status="cancelled", message=f"{label} install cancelled", finishedAt=time.time())
+    else:
+        _set_job(job_id, status="failed", error=str(exc), message=f"{label} install failed", finishedAt=time.time())
+
+
 def _run_install(job_id: str, profile_id: str) -> None:
-    global _process
     try:
-        _set_job(job_id, status="running", progress=5, message="Creating managed AI virtual environment")
+        _next_step(job_id, status="running", progress=5, message="Creating managed AI virtual environment")
         runtime_paths.ai_venv_dir.mkdir(parents=True, exist_ok=True)
         py = _python_in_venv()
         if not py.exists():
             _run(job_id, [*_venv_bootstrap_python(), "-m", "venv", str(runtime_paths.ai_venv_dir)], 15)
 
-        _set_job(job_id, progress=25, message="Installing base backend dependencies")
+        _next_step(job_id, progress=25, message="Installing base backend dependencies")
         _run(job_id, [str(py), "-m", "pip", "install", "--upgrade", "pip"], 30)
         _run(job_id, [str(py), "-m", "pip", "install", "-r", str(_repo_root() / "backend" / "requirements.txt")], 45)
 
         req = _requirements_for(profile_id)
-        _set_job(job_id, progress=55, message=f"Installing {DEFAULT_PROFILES[profile_id]['label']} dependencies")
+        _next_step(job_id, progress=55, message=f"Installing {DEFAULT_PROFILES[profile_id]['label']} dependencies")
         _run(job_id, [str(py), "-m", "pip", "install", "-r", str(req)], 85)
 
-        _set_job(job_id, progress=90, message="Verifying AI runtime")
+        _next_step(job_id, progress=90, message="Verifying AI runtime")
         verify = _verify_runtime(py)
+        _next_step(job_id)
         receipt = _write_receipt(profile_id, verify)
         try:
             link_ai_runtime()
@@ -250,19 +278,16 @@ def _run_install(job_id: str, profile_id: str) -> None:
             receipt=receipt,
         )
     except Exception as exc:  # noqa: BLE001
-        _set_job(job_id, status="failed", error=str(exc), message="AI runtime install failed", finishedAt=time.time())
-    finally:
-        _process = None
+        _end_unfinished(job_id, exc, "AI runtime")
 
 
 def _run_llama_cpp_install(job_id: str) -> None:
-    global _process
     try:
-        _set_job(job_id, status="running", progress=5, message="Preparing llama.cpp runtime")
+        _next_step(job_id, status="running", progress=5, message="Preparing llama.cpp runtime")
         py = _python_for_runtime_install()
         index = LLAMA_CPP_CUDA_WHEEL_INDEX if _has_nvidia_gpu() else LLAMA_CPP_CPU_WHEEL_INDEX
         label = "CUDA" if _has_nvidia_gpu() else "CPU"
-        _set_job(job_id, progress=20, message=f"Installing llama.cpp {label} wheel")
+        _next_step(job_id, progress=20, message=f"Installing llama.cpp {label} wheel")
         _run(
             job_id,
             [
@@ -277,8 +302,9 @@ def _run_llama_cpp_install(job_id: str) -> None:
             ],
             80,
         )
-        _set_job(job_id, progress=90, message="Verifying llama.cpp runtime")
+        _next_step(job_id, progress=90, message="Verifying llama.cpp runtime")
         verify = _verify_llama_cpp_runtime(py)
+        _next_step(job_id)
         _write_llama_cpp_receipt(verify)
         try:
             link_ai_runtime()
@@ -293,25 +319,28 @@ def _run_llama_cpp_install(job_id: str) -> None:
             receipt=verify,
         )
     except Exception as exc:  # noqa: BLE001
-        _set_job(job_id, status="failed", error=str(exc), message="llama.cpp runtime install failed", finishedAt=time.time())
-    finally:
-        _process = None
+        _end_unfinished(job_id, exc, "llama.cpp runtime")
 
 
 def _run(job_id: str, cmd: list[str], progress: int) -> None:
     global _process
     env = {**os.environ, "PYTHONUTF8": "1"}
-    _process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
+    with _job_lock:
+        # Under the lock, so a cancel finds the process or keeps it from starting.
+        _stop_if_cancelled(job_id)
+        process = _process = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env
+        )
     output = []
-    assert _process.stdout is not None
-    for line in _process.stdout:
+    assert process.stdout is not None
+    for line in process.stdout:
         output.append(line)
         with _job_lock:
             if _job and _job.get("id") == job_id:
                 _job["output"] = ("".join(output))[-12000:]
                 _job["progress"] = max(int(_job.get("progress") or 0), progress)
                 _job["updatedAt"] = time.time()
-    code = _process.wait()
+    code = process.wait()
     if code != 0:
         raise RuntimeError(f"Command failed with exit code {code}: {' '.join(cmd[:4])}")
 
