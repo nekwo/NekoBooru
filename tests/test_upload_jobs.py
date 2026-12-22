@@ -490,6 +490,7 @@ class UploadJobApiTests(unittest.TestCase):
                     "media_attachments": [
                         {"url": "https://social.test/media/one.png"},
                         {"url": "https://social.test/media/two.png"},
+                        {"url": "https://social.test/media/far-too-large.png"},
                     ],
                 })
             if path.startswith("/media/"):
@@ -497,7 +498,8 @@ class UploadJobApiTests(unittest.TestCase):
             return httpx.Response(404)
 
         before = set(settings.uploads_dir.glob("*"))
-        completed = self._run_link_job(handler)
+        with patch.object(settings, "max_direct_upload_size", 20):
+            completed = self._run_link_job(handler)
 
         self.assertEqual(completed["status"], "content_ready", completed)
         self.assertEqual(completed["readyFor"], "publish")

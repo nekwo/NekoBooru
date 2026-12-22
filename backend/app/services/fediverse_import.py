@@ -127,6 +127,21 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
     return attachments, tags, clean
 
 
+async def _save(response: httpx.Response, path: Path) -> int:
+    size = 0
+    try:
+        async with aiofiles.open(path, "wb") as f:
+            async for chunk in response.aiter_bytes(256 * 1024):
+                size += len(chunk)
+                if size > settings.max_direct_upload_size:
+                    raise FediverseImportError(status_code=413, detail="The attachment is too large")
+                await f.write(chunk)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return size
+
+
 async def import_fediverse_post(url: str, owner_id: int) -> dict:
     """Download a post's attachments, with an upload token of ``owner_id``'s for each and suggested tags."""
     url = url.strip()
@@ -173,21 +188,19 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
             ext = att["ext"]
 
             try:
-                media_resp = await client.get(media_url, headers=browser_headers, timeout=30)
-                media_resp.raise_for_status()
+                async with client.stream("GET", media_url, headers=browser_headers) as media_resp:
+                    media_resp.raise_for_status()
 
-                # Re-check extension from actual content-type (catches GIF-served-as-mp4 etc.)
-                actual_ct = media_resp.headers.get('content-type', '').split(';')[0].strip()
-                actual_ext = MIME_TO_EXT.get(actual_ct, ext)
+                    # Re-check extension from actual content-type (catches GIF-served-as-mp4 etc.)
+                    actual_ct = media_resp.headers.get('content-type', '').split(';')[0].strip()
+                    actual_ext = MIME_TO_EXT.get(actual_ct, ext)
 
-                if actual_ext not in settings.allowed_extensions:
-                    continue
+                    if actual_ext not in settings.allowed_extensions:
+                        continue
 
-                token = str(uuid.uuid4())
-                temp_path = settings.uploads_dir / f"{token}{actual_ext}"
-
-                async with aiofiles.open(temp_path, "wb") as f:
-                    await f.write(media_resp.content)
+                    token = str(uuid.uuid4())
+                    temp_path = settings.uploads_dir / f"{token}{actual_ext}"
+                    size = await _save(media_resp, temp_path)
 
                 register_upload(token, temp_path, owner_id)
                 url_path = Path(urlparse(media_url).path)
@@ -198,7 +211,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                 uploads_result.append({
                     "token": token,
                     "filename": filename,
-                    "size": len(media_resp.content),
+                    "size": size,
                 })
             except Exception:
                 continue  # Skip individual failed attachments
