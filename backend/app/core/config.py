@@ -67,10 +67,9 @@ class Settings(BaseSettings):
 
     # Server settings
     # Bind to loopback by default so the API is reachable only from this
-    # machine. The app has no authentication, so exposing it on a network gives
-    # anyone who can reach the port full read/write access. To intentionally
-    # serve other devices on your LAN, set NEKO_HOST=0.0.0.0 (and ideally put it
-    # behind a reverse proxy with auth).
+    # machine. To intentionally serve other devices on your LAN, set
+    # NEKO_HOST=0.0.0.0. Sign-in travels over plain HTTP, so ideally put it
+    # behind a reverse proxy with HTTPS.
     host: str = "127.0.0.1"
     port: int = 8772
     frontend_port: int = 5173
@@ -204,15 +203,15 @@ class Settings(BaseSettings):
             return runtime_paths.cache_dir
         return self.data_dir / "cache"
 
+    def create_data_dirs(self) -> None:
+        for folder in (self.data_dir, self.posts_dir, self.thumbs_dir, self.uploads_dir, self.cache_dir):
+            folder.mkdir(parents=True, exist_ok=True)
+
 
 settings = Settings()
 
 # Ensure directories exist
-settings.data_dir.mkdir(parents=True, exist_ok=True)
-settings.posts_dir.mkdir(parents=True, exist_ok=True)
-settings.thumbs_dir.mkdir(parents=True, exist_ok=True)
-settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-settings.cache_dir.mkdir(parents=True, exist_ok=True)
+settings.create_data_dirs()
 settings.config_dir.mkdir(parents=True, exist_ok=True)
 settings.logs_dir.mkdir(parents=True, exist_ok=True)
 settings.models_dir.mkdir(parents=True, exist_ok=True)

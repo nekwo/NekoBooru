@@ -63,17 +63,12 @@ def reset_engine_for_tests():
     itself calls ``get_engine()`` rather than importing the name.
     """
     global engine
-    # config.py only creates settings.data_dir (and its posts/thumbs/uploads/
-    # cache subdirs) once, at first import - fine in production (one process,
+    # config.py only creates the data folders once, at first import - fine in production (one process,
     # one data dir for its whole life), but this function exists precisely
     # because a test just pointed settings.data_dir somewhere new, and
     # aiosqlite fails with "unable to open database file" against a directory
     # that was never created.
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    settings.posts_dir.mkdir(parents=True, exist_ok=True)
-    settings.thumbs_dir.mkdir(parents=True, exist_ok=True)
-    settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-    settings.cache_dir.mkdir(parents=True, exist_ok=True)
+    settings.create_data_dirs()
 
     engine = _create_engine()
     async_session.configure(bind=engine)
