@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,8 @@ from sqlalchemy.orm import selectinload
 
 from ...core import get_db
 from ...accounts import get_current_user, visible_owner_ids
-from ...models import Pool, PoolPost, Post, Tag, User
+from ...models import Pool, PoolPost, Post, User
+from ..lookup import post_page_dicts
 
 router = APIRouter(prefix="/api/pools", tags=["pools"])
 
@@ -43,10 +45,11 @@ async def _own_pool(db: AsyncSession, user: User, pool_id: int) -> Pool:
 
 async def _post_counts(db: AsyncSession, pool_ids: list[int]) -> dict[int, int]:
     """How many posts each pool shows: a deleted post keeps its place, but is not counted until restored."""
+    # Few posts are deleted, so this is much less to read than every pooled post.
+    deleted = select(Post.id).where(Post.deleted_at.is_not(None))
     counts = await db.execute(
         select(PoolPost.pool_id, func.count(PoolPost.id))
-        .join(Post, Post.id == PoolPost.post_id)
-        .where(PoolPost.pool_id.in_(pool_ids), Post.deleted_at.is_(None))
+        .where(PoolPost.pool_id.in_(pool_ids), PoolPost.post_id.not_in(deleted))
         .group_by(PoolPost.pool_id)
     )
     return dict(counts.tuples().all())
@@ -90,28 +93,20 @@ async def get_pool(
 ):
     """Get a single pool with its posts."""
     owner_ids = await visible_owner_ids(db, current_user)
-    result = await db.execute(
-        select(Pool)
-        .options(
-            # Eager-load both children of each pooled post: to_dict() reads
-            # post.tags AND post.favorites, and a lazy load of either explodes
-            # with MissingGreenlet under the async engine.
-            selectinload(Pool.posts).selectinload(PoolPost.post).selectinload(Post.tags).selectinload(Tag.category),
-            selectinload(Pool.posts).selectinload(PoolPost.post).selectinload(Post.favorites),
-        )
-        .where(Pool.id == pool_id, Pool.owner_id.in_(owner_ids))
-    )
+    result = await db.execute(select(Pool).where(Pool.id == pool_id, Pool.owner_id.in_(owner_ids)))
     pool = result.scalars().first()
 
     if not pool:
         raise HTTPException(status_code=404, detail="Pool not found")
 
-    posts = [
-        pp.post.to_dict(current_user.id)
-        for pp in sorted(pool.posts, key=lambda x: x.order)
-        if pp.post and pp.post.deleted_at is None
-    ]
-    return {**pool.to_dict(len(posts)), "posts": posts}
+    pooled = await db.execute(
+        select(Post)
+        .join(PoolPost, PoolPost.post_id == Post.id)
+        .where(PoolPost.pool_id == pool_id, Post.deleted_at.is_(None))
+        .order_by(PoolPost.order, PoolPost.id)
+    )
+    posts = await post_page_dicts(db, pooled.scalars().all(), current_user.id)
+    return JSONResponse({**pool.to_dict(len(posts)), "posts": posts})
 
 
 @router.post("")

@@ -95,6 +95,7 @@ def _migrate(conn) -> None:
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"
     )
+    conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_pool_posts_pool_id ON pool_posts(pool_id, post_id)")
     _recount_tag_usage(conn)
     _index_ai_analysis(conn)
 
