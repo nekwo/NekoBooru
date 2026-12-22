@@ -5,7 +5,7 @@ Included into files.router.
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ...accounts import check_may, get_current_user, require_links
+from ...accounts import check_may, get_current_user, require_links, require_storage_left
 from ...models import User
 from ..fediverse_import import import_fediverse_post
 from ..pixiv_ugoira import import_pixiv_ugoira
@@ -33,9 +33,10 @@ class FediverseRequest(BaseModel):
     url: str
 
 
-async def _answer(importing) -> dict:
+async def _answer(importing, user: User) -> dict:
     try:
         require_room()
+        await require_storage_left(user)
         return await importing
     except ImportFailed as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -51,7 +52,8 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
     """
     check_may(current_user, tick_for(request.url))
     return await _answer(
-        download_url(request.url, current_user.id, referer=request.referer, progress_id=request.progressId)
+        download_url(request.url, current_user.id, referer=request.referer, progress_id=request.progressId),
+        current_user,
     )
 
 
@@ -71,13 +73,13 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
     Supports Twitter/X, YouTube, TikTok, Instagram, Reddit, and 1000+ other sites.
     """
     check_may(current_user, tick_for(request.url))
-    return await _answer(download_with_ytdlp(request.url, current_user.id, cookies=request.cookies))
+    return await _answer(download_with_ytdlp(request.url, current_user.id, cookies=request.cookies), current_user)
 
 
 @router.post("/from-pixiv-ugoira")
 async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: User = Depends(require_links)):
     """Download a trusted Pixiv ugoira frame ZIP and convert it to MP4."""
-    return await _answer(import_pixiv_ugoira(request.url, request.frames, current_user.id))
+    return await _answer(import_pixiv_ugoira(request.url, request.frames, current_user.id), current_user)
 
 
 @router.post("/from-fediverse")
@@ -87,4 +89,4 @@ async def upload_from_fediverse(request: FediverseRequest, current_user: User = 
     Auto-detects the platform via NodeInfo, downloads all media attachments,
     and returns a token per attachment along with suggested tags.
     """
-    return await _answer(import_fediverse_post(request.url, current_user.id))
+    return await _answer(import_fediverse_post(request.url, current_user.id), current_user)

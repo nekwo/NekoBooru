@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..accounts import require_storage
 from ..library import DuplicatePost, NewPost, create_post, post_by_sha256
 from ..media import own_upload_path, remove_upload_token
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
@@ -91,6 +92,8 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             # Merge metadata (LWW) and undelete.
             if exc.post.deleted_at is not None:
                 exc.post.deleted_at = None
+                await db.flush()
+                await require_storage(db, owner_id)
             await _merge_post_metadata(db, exc.post, ch, incoming_dt)
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.sha256,
                     "serverId": exc.post.id, "status": "deduped"}

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import USE_AI, may_still
+from ..accounts import USE_AI, may_still, require_storage
 from ..models import Post
 from ..tags import process_tags_for_post
 from .lookup import post_by_sha256
@@ -74,6 +74,7 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
     try:
         facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
         await refuse_known_file(db, facts.sha256, new.owner_id)
+        await require_storage(db, new.owner_id, facts.file_size)
         await db.commit()  # frees the connection while the file is worked on
         return await _store_new_post(db, new, facts)
     finally:
@@ -118,6 +119,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, facts: FileFacts) -> C
         )
         db.add(post)
         await db.flush()
+        await require_storage(db, new.owner_id)
         await process_tags_for_post(
             db,
             post.id,
@@ -136,7 +138,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, facts: FileFacts) -> C
 
 async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: FileFacts) -> None:
     """Give a post another file, commit, and remove the old one unless another library has it too."""
-    old_sha256, old_extension = post.sha256, post.extension
+    old_sha256, old_extension, old_size = post.sha256, post.extension, post.file_size
 
     async def write_rows(phash: str | None) -> None:
         if facts.extension != old_extension.lower():
@@ -151,6 +153,8 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
         post.phash = phash
         post.updated_at = datetime.utcnow()
         await db.flush()
+        if facts.file_size > old_size:  # a smaller file is welcome over the limit too
+            await require_storage(db, post.owner_id)
 
     await _store(db, source, facts, post.owner_id, write_rows)
     await _remove_unused_file(db, old_sha256, old_extension)

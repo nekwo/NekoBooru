@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db, settings
-from ...accounts import LIBRARY_PATTERN, get_current_user, visible_libraries, visible_owner_ids
+from ...accounts import LIBRARY_PATTERN, StorageLimitReached, get_current_user, require_storage, visible_libraries, visible_owner_ids
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
@@ -118,6 +118,8 @@ async def create_post_from_upload(
         raise _duplicate_post_answer(exc, current_user_id)
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except StorageLimitReached:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     finally:
@@ -295,6 +297,8 @@ async def restore_post(
 
     post.deleted_at = None
     post.updated_at = datetime.utcnow()
+    await db.flush()
+    await require_storage(db, current_user.id)
     await db.commit()
     return post.to_dict(current_user.id)
 

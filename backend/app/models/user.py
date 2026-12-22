@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
 
 from ..core import Base
 
@@ -19,6 +19,8 @@ class User(Base):
     can_download_links = Column(Boolean, nullable=False, default=True, server_default="1")
     can_use_ai = Column(Boolean, nullable=False, default=True, server_default="1")
     can_add_to_server_library = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Bytes the files of the posts it added may take; NULL: as much as there is.
+    storage_limit = Column(BigInteger, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

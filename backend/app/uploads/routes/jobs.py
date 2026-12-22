@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
-from ...accounts import check_may, get_current_user
+from ...accounts import check_may, get_current_user, require_storage_left
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
 from ..file_jobs import create_ingest_job, store_local_content
@@ -87,6 +87,7 @@ async def create_upload_job(
 ):
     if request.kind != "local":
         check_may(current_user, tick_for(request.sourceUrl))
+    await require_storage_left(current_user, request.size or 0)
     try:
         if request.kind == "remote_clip":
             if not request.sourceUrl:

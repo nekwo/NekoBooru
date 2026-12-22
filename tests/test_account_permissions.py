@@ -170,6 +170,71 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             ended = self._until(lambda: (row := theirs.get(f"/api/auto-tags/jobs/{job.json()['id']}").json())["finishedAt"] and row)
         self.assertEqual((ended["status"], tagged), ("failed", [mine["sha256"]]))
 
+    def _limit(self, user_id: int, limit: int | None) -> dict:
+        changed = self.client.patch(f"/api/auth/users/{user_id}", json={"storageLimit": limit})
+        self.assertEqual(changed.status_code, 200, changed.text)
+        return changed.json()
+
+    def _refusal(self, answer) -> tuple[int, str]:
+        return answer.status_code, answer.json()["detail"]["code"]
+
+    def test_a_storage_limit_stops_what_comes_after_it_is_reached(self):
+        from app.core import settings
+
+        theirs, user_id = self._account("limited")
+        first, second, third = picture((1, 1, 1)), picture((2, 2, 2), (50, 50)), picture((3, 3, 3))
+
+        def add(content):
+            token = theirs.post("/api/uploads", files={"content": ("a.png", content, "image/png")}).json()["token"]
+            return theirs.post("/api/posts", json={"contentToken": token})
+
+        waiting = theirs.post("/api/uploads", files={"content": ("a.png", third, "image/png")}).json()["token"]
+        post = add(first).json()
+        shown = self._limit(user_id, len(first) + len(second) - 1)
+        self.assertEqual((shown["storageUsed"], shown["storageLimit"]), (len(first), len(first) + len(second) - 1))
+        self.assertEqual(self._refusal(add(second)), (403, "storage_limit_reached"))
+        kept = [path for path in settings.posts_dir.rglob("*.png") if path.read_bytes() == second]
+        self.assertEqual(kept, [])
+
+        # Below what is used: nothing goes, nothing comes, by any door.
+        self._limit(user_id, 10)
+        self.assertEqual(theirs.get("/api/account/storage").json(), {"used": len(first), "limit": 10})
+        self.assertEqual(theirs.get(f"/api/posts/{post['id']}").status_code, 200)
+        for answer in (
+            theirs.post("/api/posts", json={"contentToken": waiting}),
+            theirs.post("/api/uploads", files={"content": ("a.png", third, "image/png")}),
+            theirs.post("/api/uploads/from-url", json={"url": "https://img.test/a.png"}),
+            theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}),
+        ):
+            self.assertEqual(self._refusal(answer), (403, "storage_limit_reached"))
+        # Not back from the deleted ones either.
+        theirs.delete(f"/api/posts/{post['id']}")
+        self.assertEqual(theirs.get("/api/account/storage").json()["used"], 0)
+        self.assertEqual(self._refusal(theirs.post(f"/api/posts/{post['id']}/restore")), (403, "storage_limit_reached"))
+
+        self._limit(user_id, None)
+        self.assertEqual(theirs.post(f"/api/posts/{post['id']}/restore").status_code, 200)
+        self.assertEqual(theirs.patch(f"/api/auth/users/{user_id}", json={"storageLimit": None}).status_code, 403)
+
+    def test_two_uploads_at_once_do_not_both_take_the_last_room(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from app.library import posts
+
+        theirs, user_id = self._account("two-at-once")
+        files = [picture((9, 1, shade)) for shade in (1, 2)]
+        tokens = [self._upload(theirs, (9, 1, shade)) for shade in (1, 2)]
+        self._limit(user_id, max(map(len, files)))
+        both_checked, make_thumbnail = threading.Barrier(2), posts.make_thumbnail
+
+        def thumbnail_once_both_are_here(*args):
+            both_checked.wait(10)
+            return make_thumbnail(*args)
+
+        with patch("app.library.posts.make_thumbnail", thumbnail_once_both_are_here), ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(lambda token: theirs.post("/api/posts", json={"contentToken": token}), tokens))
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 403], [a.text for a in answers])
+
 
 if __name__ == "__main__":
     unittest.main()

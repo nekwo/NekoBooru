@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
@@ -22,6 +22,7 @@ from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
 from ..setup_code import check_setup_code, setup_code_needed
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
+from ..storage import storage_used, storage_used_by_all
 from ..users import add_first_admin, add_user, has_any_user, set_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -66,6 +67,8 @@ class UpdateUserRequest(BaseModel):
     isAdmin: bool | None = None
     password: str | None = None
     may: TicksRequest | None = None
+    # Sent as null it takes the limit away; left out it stays.
+    storageLimit: int | None = Field(default=None, ge=0, lt=2**63)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -190,14 +193,15 @@ async def me(request: Request):
 # Admin: user management
 # ---------------------------------------------------------------------------
 
-def _for_admins(user: User) -> dict:
-    return {**user.to_dict(), "may": ticks(user)}
+def _for_admins(user: User, storage_used: int) -> dict:
+    return {**user.to_dict(), "may": ticks(user), "storageLimit": user.storage_limit, "storageUsed": storage_used}
 
 
 @router.get("/users")
 async def list_users(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).order_by(User.username))
-    return [_for_admins(user) for user in result.scalars().all()]
+    used = await storage_used_by_all(db)
+    return [_for_admins(user, used.get(user.id, 0)) for user in result.scalars().all()]
 
 
 @router.post("/users")
@@ -216,7 +220,7 @@ async def create_user(
     user = await add_user(db, username, payload.password, is_admin=payload.isAdmin)
     record_admin_action(db, admin, "account_created", user.username)
     await db.commit()
-    return _for_admins(user)
+    return _for_admins(user, 0)
 
 
 @router.patch("/users/{user_id}")
@@ -258,9 +262,13 @@ async def update_user(
         for tick in set_ticks(user, payload.may.model_dump(exclude_none=True)):
             allowed = "allowed" if ticks(user)[tick] else "not allowed"
             record_admin_action(db, admin, "account_may_changed", f"{user.username}: {tick} {allowed}")
+    if "storageLimit" in payload.model_fields_set and user.storage_limit != payload.storageLimit:
+        user.storage_limit = payload.storageLimit
+        limit = "none" if payload.storageLimit is None else f"{payload.storageLimit} bytes"
+        record_admin_action(db, admin, "storage_limit_set", f"{user.username}: {limit}")
 
     await db.commit()
-    return _for_admins(user)
+    return _for_admins(user, await storage_used(db, user.id))
 
 
 # ---------------------------------------------------------------------------

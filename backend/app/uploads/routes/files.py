@@ -11,7 +11,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ...core import DiskFull, require_disk_room, settings
-from ...accounts import get_current_user, require_ai
+from ...accounts import get_current_user, require_ai, require_storage_left
 from ...models import User
 from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
@@ -78,7 +78,9 @@ async def upload_file(request: Request, current_user: User = Depends(get_current
     """
     try:
         declared = request.headers.get("content-length", "")
-        require_disk_room(int(declared) if declared.isdigit() else 0)
+        size = int(declared) if declared.isdigit() else 0
+        require_disk_room(size)
+        await require_storage_left(current_user, size - 4096)  # the form around the file is not part of it
         content = await _read_upload(request)
         try:
             return await _save_upload(content, current_user.id)

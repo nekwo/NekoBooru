@@ -47,6 +47,7 @@ def _migrate(conn) -> None:
     for tick in ("can_browse_boorus", "can_download_links", "can_use_ai"):
         _add_column(conn, "users", tick, "BOOLEAN NOT NULL DEFAULT 1")
     _add_column(conn, "users", "can_add_to_server_library", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(conn, "users", "storage_limit", "BIGINT")
     # Source spelling of a tag before normalize_tag() flattened it, so the UI
     # can show "miyu (blue archive)" for the stored "miyu_blue_archive".
     _add_column(conn, "tags", "display_name", "VARCHAR(255)")

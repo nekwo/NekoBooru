@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..core import async_session, calculate_sha256, settings
+from ..accounts import StorageLimitReached
 from ..models import UploadArtifact
 from ..library import DuplicatePost, NewPost, create_post
 from .job_stages import completed_stages, new_stages
@@ -121,6 +122,8 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                 )
             except DuplicatePost:
                 raise
+            except StorageLimitReached as exc:
+                raise JobError("storage_limit_reached", str(exc), retryable=True) from exc
             except Exception as exc:
                 raise JobError("publish_failed", str(exc), retryable=True)
         post_id = created.post.id
