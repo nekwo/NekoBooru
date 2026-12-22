@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Web app packages only import downwards, and only through each other's door
 // (index.js). The order is docs/web-package-map.md. A new package needs a line
-// in PACKAGES; a file inside a package needs nothing. The big screens are split
-// once more, by the same rule, into the folders in INNER.
+// in PACKAGES; a file inside a package needs nothing. The big packages are
+// split once more, by the same rule, into the folders in INNER.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,9 +15,14 @@ const PACKAGES = ['api', 'ui', 'account', 'media', 'boorus', 'tags', 'ai', 'post
   'post', 'upload', 'gallery', 'stats', 'settings', 'app']
 // Whole screens: none of them may lean on another.
 const SCREENS = ['post', 'upload', 'gallery', 'stats', 'settings']
-// Folders inside a screen with a door of their own, lowest first. All of them are
-// below the screen's loose files, which are the only ones that put them together.
-const INNER = { post: ['ai-tags', 'optimize'], gallery: ['batch', 'booru'], settings: ['parts', 'ai'] }
+// Folders inside a package with a door of their own, lowest first. All of them are
+// below the package's loose files, which are the only ones that put them together.
+const INNER = {
+  boorus: ['sites', 'spelling', 'adapters', 'search', 'importing'],
+  post: ['ai-tags', 'optimize'],
+  gallery: ['batch', 'booru'],
+  settings: ['parts', 'ai'],
+}
 const ORDER = PACKAGES.flatMap((name) => [...(INNER[name] || []).map((inner) => `${name}/${inner}`), name])
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+|\bsrc=)['"](\.{1,2}(?:\/[^'"]*)?)['"]/g
@@ -55,7 +60,7 @@ it('packages only import downwards, and no screen imports another', () => {
 
 it('packages are entered through their door', () => {
   const pastTheDoor = [...crossings()].filter(({ file, target, from, to }) =>
-    // An inner door is for its own screen only.
+    // An inner door is for its own package only.
     target !== (topOf(from) === topOf(to) ? to : topOf(to))
     // <style src> has to name the stylesheet itself.
     && !target.endsWith('.css')
