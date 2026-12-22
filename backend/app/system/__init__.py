@@ -1,13 +1,22 @@
 """The installation itself: settings, updates, restarts, diagnostics and the tray icon."""
-from .restart import exit_if_restarting, exit_when_server_stops, register_restart_handler, restart_pending
+from .restart import (
+    INSTANCE,
+    exit_if_restarting,
+    exit_when_server_stops,
+    register_restart_handler,
+    restart_pending,
+    wait_for_previous_copy,
+)
 from .tray import start_windows_tray
 from .ytdlp_updates import update_ytdlp_if_due
 
 __all__ = [
+    "INSTANCE",
     "exit_if_restarting",
     "exit_when_server_stops",
     "register_restart_handler",
     "restart_pending",
     "start_windows_tray",
     "update_ytdlp_if_due",
+    "wait_for_previous_copy",
 ]

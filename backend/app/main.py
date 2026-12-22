@@ -24,7 +24,7 @@ from .tags import router as tags_router
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
-from .system import exit_if_restarting, restart_pending, update_ytdlp_if_due
+from .system import INSTANCE, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import runtime, settings as settings_router, updates
 from .web import install_frontend
 from .startup import init_db
@@ -111,7 +111,7 @@ app.include_router(stats.router)
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": settings.app_name}
+    return {"status": "ok", "service": settings.app_name, "instance": INSTANCE}
 
 
 @app.get("/api/info")

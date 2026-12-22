@@ -1,20 +1,23 @@
-// Waiting for the server to come back after a restart it was asked for.
-export async function waitForBackendAfterRestart() {
-  const base = apiBaseUrl()
-  let sawOffline = false
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    await delay(750)
-    try {
-      const response = await fetch(`${base}/health`, { cache: 'no-store' })
-      if (response.ok) {
-        const body = await response.json().catch(() => ({}))
-        if (body.status === 'ok' && (sawOffline || attempt > 4)) return
-      }
-    } catch {
-      sawOffline = true
-    }
+// Which start of the server answers, or null.
+async function runningInstance() {
+  try {
+    const response = await fetch(`${apiBaseUrl()}/health`, { cache: 'no-store' })
+    const body = await response.json()
+    return response.ok && body.status === 'ok' ? body.instance || 'unknown' : null
+  } catch {
+    return null
   }
-  throw new Error('backend did not respond after restart')
+}
+
+// A restart is through when another start of the server answers: the old one,
+// named by the answer to the restart request, keeps answering while the new one loads.
+export async function waitForRestart(previousInstance) {
+  for (let attempt = 0; attempt < 480; attempt += 1) {
+    await delay(250)
+    const instance = await runningInstance()
+    if (instance && instance !== previousInstance) return
+  }
+  throw new Error('the new copy did not start. If NekoBooru still works, the old one is still running')
 }
 
 function apiBaseUrl() {

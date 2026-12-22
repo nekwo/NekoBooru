@@ -4,24 +4,11 @@
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
-
-_RESTART_WAITER_ARG = "--nekobooru-restart-waiter"
 
 
 def _backend_dir() -> Path:
     return Path(__file__).resolve().parent
-
-
-def _health_ok(port: int) -> bool:
-    try:
-        with urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1) as response:
-            return response.status == 200
-    except (OSError, TimeoutError, URLError, ValueError):
-        return False
 
 
 def _popen_hidden(args: list[str], log_path: Path | None = None) -> subprocess.Popen:
@@ -60,39 +47,6 @@ def _server_log_path() -> Path:
     return (Path(logs_dir) if logs_dir else _backend_dir().parent / "logs") / "native-backend.log"
 
 
-def _restart_waiter(argv: list[str]) -> int:
-    try:
-        port = int(argv[1]) if len(argv) > 1 else 8772
-    except (TypeError, ValueError):
-        port = 8772
-    executable = argv[2] if len(argv) > 2 else sys.executable
-    try:
-        old_pid = int(argv[3]) if len(argv) > 3 else 0
-    except (TypeError, ValueError):
-        old_pid = 0
-
-    # Relaunch the moment the old server has actually exited and released the
-    # port. The old process has a 5 s graceful-shutdown cap, so this is quick;
-    # health polling remains only for a waiter started without a pid.
-    if old_pid:
-        sys.path.insert(0, str(_backend_dir()))
-        from app.process_wait import wait_for_exit
-
-        wait_for_exit(old_pid, timeout=30)
-    else:
-        for _ in range(80):
-            if not _health_ok(port):
-                break
-            time.sleep(0.25)
-        time.sleep(0.35)
-    _popen_hidden([executable, "run_prod.py"], log_path=_server_log_path())
-    return 0
-
-
-if len(sys.argv) > 1 and sys.argv[1] == _RESTART_WAITER_ARG:
-    raise SystemExit(_restart_waiter(sys.argv[1:]))
-
-
 def _ensure_standard_streams() -> None:
     logs_dir = _backend_dir().parent / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
@@ -116,7 +70,8 @@ from app.ai_runtime_link import link_ai_runtime
 link_ai_runtime()
 
 from app.core import settings
-from app.system import exit_when_server_stops, register_restart_handler
+from app.main import app
+from app.system import exit_when_server_stops, register_restart_handler, wait_for_previous_copy
 
 
 def _python_executable() -> str:
@@ -139,6 +94,7 @@ def _python_executable() -> str:
 
 
 if __name__ == "__main__":
+    wait_for_previous_copy(sys.argv[1:])
     _console_print(f"\n{'='*50}")
     _console_print(f"  {settings.app_name} - Production Server")
     _console_print(f"{'='*50}")
@@ -149,7 +105,7 @@ if __name__ == "__main__":
 
     server = uvicorn.Server(
         uvicorn.Config(
-            "app.main:app",
+            app,
             host=settings.host,
             port=settings.port,
             reload=False,
@@ -160,27 +116,13 @@ if __name__ == "__main__":
             timeout_graceful_shutdown=5,
         )
     )
-    restart_state = {"requested": False}
 
-    def restart_app():
-        if restart_state["requested"]:
-            return {"status": "restarting", "message": "Restart is already in progress."}
-        restart_state["requested"] = True
-        _popen_hidden([
-            _python_executable(),
-            "run_prod.py",
-            _RESTART_WAITER_ARG,
-            str(settings.port),
-            _python_executable(),
-            str(os.getpid()),
-        ])
+    def start_next(extra: list[str]) -> subprocess.Popen:
+        return _popen_hidden([_python_executable(), "run_prod.py", *extra], log_path=_server_log_path())
+
+    def stop() -> None:
         exit_when_server_stops()
         server.should_exit = True
-        return {
-            "status": "restarting",
-            "message": "NekoBooru is restarting. This page will reconnect shortly.",
-            "url": f"http://localhost:{settings.port}",
-        }
 
-    register_restart_handler(restart_app)
+    register_restart_handler(start_next, stop)
     server.run()

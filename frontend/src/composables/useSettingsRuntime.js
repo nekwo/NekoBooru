@@ -3,7 +3,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import api from '../api/client'
 import { useSavedCopy } from './useSavedCopy'
-import { waitForBackendAfterRestart } from './waitForRestart'
+import { waitForRestart } from './waitForRestart'
 
 export function useSettingsRuntime({ autoTag, isAdmin }) {
   const { refreshAutoTagStatus } = autoTag
@@ -112,8 +112,8 @@ export function useSettingsRuntime({ autoTag, isAdmin }) {
       message: 'Restart requested. Waiting for NekoBooru to come back online...',
     }
     try {
-      await api.restartApp()
-      await waitForBackendAfterRestart()
+      const { instance } = await api.restartApp()
+      await waitForRestart(instance)
       restartMessage.value = {
         show: true,
         success: true,

@@ -6,6 +6,7 @@ import json
 import logging
 import logging.config
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -21,13 +22,17 @@ link_ai_runtime()
 from app.core import settings
 from app.main import app
 from app.runtime_paths import runtime_paths
-from app.system import exit_when_server_stops, register_restart_handler, start_windows_tray
+from app.system import (
+    exit_when_server_stops,
+    register_restart_handler,
+    start_windows_tray,
+    wait_for_previous_copy,
+)
 
 _INSTANCE_LOCK_FILE = None
 _AI_WORKER_PROCESS = None
 _WINDOWS_SHUTDOWN_EVENT = None
 _WINDOWS_SHUTDOWN_EVENT_NAME = r"Local\NekoBooruShutdown"
-_RESTART_WAITER_ARG = "--nekobooru-restart-waiter"
 
 
 def configure_packaged_logging() -> Path:
@@ -64,9 +69,19 @@ def configure_packaged_logging() -> Path:
     return log_path
 
 
+def _port_is_free() -> bool:
+    try:
+        with socket.create_server((settings.host, settings.port)):
+            return True
+    except OSError:
+        return False
+
+
 def existing_instance_is_running() -> bool:
     if not runtime_paths.packaged:
         return False
+    if _port_is_free():
+        return False  # asking a port nobody listens on takes Windows two seconds
     try:
         with urlopen(f"http://{settings.host}:{settings.port}/api/health", timeout=1.5) as response:
             payload = json.loads(response.read().decode("utf-8"))
@@ -343,43 +358,12 @@ def _own_unpacked_copy_env() -> dict[str, str]:
     return {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
-def _restart_waiter(argv: list[str]) -> int:
-    """Wait for the current app to exit, then relaunch it."""
-    try:
-        port = int(argv[1]) if len(argv) > 1 else int(settings.port)
-    except (TypeError, ValueError):
-        port = int(settings.port)
-    executable = argv[2] if len(argv) > 2 else sys.executable
-    try:
-        old_pid = int(argv[3]) if len(argv) > 3 else 0
-    except (TypeError, ValueError):
-        old_pid = 0
-
-    # Relaunch once the old app has exited: a lingering one still holds the
-    # instance lock, and the relaunch would quit as "already running".
-    if old_pid:
-        from app.process_wait import wait_for_exit
-
-        wait_for_exit(old_pid, timeout=30)
-    else:
-        for _ in range(80):
-            if not _health_ok(port):
-                break
-            time.sleep(0.25)
-        time.sleep(0.35)
+def _start_next(extra: list[str]) -> subprocess.Popen:
     kwargs = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
-    subprocess.Popen([executable], cwd=str(runtime_paths.app_dir), env=_own_unpacked_copy_env(), **kwargs)
-    return 0
-
-
-def _spawn_restart_waiter() -> None:
-    kwargs = {}
-    if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
-    subprocess.Popen(
-        [sys.executable, _RESTART_WAITER_ARG, str(settings.port), sys.executable, str(os.getpid())],
+    return subprocess.Popen(
+        [sys.executable, *extra],
         cwd=str(runtime_paths.app_dir),
         env=_own_unpacked_copy_env(),
         stdout=subprocess.DEVNULL,
@@ -402,8 +386,7 @@ def _tray_icon_path() -> Path | None:
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == _RESTART_WAITER_ARG:
-        return _restart_waiter(sys.argv[1:])
+    wait_for_previous_copy(sys.argv[1:])
 
     if existing_instance_is_running():
         print(
@@ -449,26 +432,15 @@ def main():
         icon_path=_tray_icon_path(),
         shutdown=lambda: setattr(server, "should_exit", True),
     )
-    restart_requested = False
 
-    def restart_app():
-        nonlocal restart_requested
-        if restart_requested:
-            return {"status": "restarting", "message": "Restart is already in progress."}
-        restart_requested = True
-        _spawn_restart_waiter()
+    def stop_for_restart() -> None:
         if tray is not None:
             # The restart exit skips the finally below; take the icon down with it.
             atexit.register(tray.stop)
         exit_when_server_stops()
         server.should_exit = True
-        return {
-            "status": "restarting",
-            "message": "NekoBooru is restarting. This page will reconnect shortly.",
-            "url": f"http://localhost:{settings.port}",
-        }
 
-    register_restart_handler(restart_app)
+    register_restart_handler(_start_next, stop_for_restart)
     start_windows_shutdown_event_listener(lambda: setattr(server, "should_exit", True))
     try:
         server.run()

@@ -1,10 +1,11 @@
 import json
 import os
+import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -63,8 +64,6 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(state["peak"], 1, "inference must not run concurrently")
 
     def test_starting_a_download_does_not_stall_the_api(self):
-        import threading
-
         started, answered, released = threading.Event(), threading.Event(), []
 
         def slow_start(ids):
@@ -86,8 +85,6 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(released, [True, True], "the API did not answer while a download was starting")
 
     def test_unloading_or_deleting_a_model_waits_for_tagging_without_stalling_the_api(self):
-        import threading
-
         from app.ai import auto_tagger
 
         tagging_done, done_first = threading.Event(), []
@@ -120,8 +117,6 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(done_first, [True, True])
 
     def test_cancelling_an_ai_runtime_install_ends_as_cancelled_before_another_can_start(self):
-        import threading
-
         from app.ai import runtime_installer
 
         started, stopped, let_go = threading.Event(), threading.Event(), threading.Event()
@@ -165,8 +160,6 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual((job["status"], job["error"]), ("cancelled", None))
 
     def test_cancelling_with_no_ai_runtime_install_running_answers(self):
-        import threading
-
         from app.ai import runtime_installer
 
         answers = []
@@ -454,11 +447,26 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         from app.system.restart import clear_restart_handler, register_restart_handler
 
         try:
-            register_restart_handler(lambda: {"status": "restarting", "message": "ok"})
+            started, stopped = [], threading.Event()
+
+            def start_next(arguments):
+                started.append(arguments)
+                Path(arguments[-1]).touch()  # as the next copy does when it has loaded
+                return Mock(poll=Mock(return_value=None))
+
+            register_restart_handler(start_next, stopped.set)
             response = self.client.post("/api/runtime/restart")
 
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()["status"], "restarting")
+            self.assertTrue(stopped.wait(timeout=5))
+            self.assertEqual(len(started), 1)
+
+            # The next copy cannot load: this one keeps running, and can be asked again.
+            stopped.clear()
+            register_restart_handler(lambda arguments: Mock(poll=Mock(return_value=1)), stopped.set)
+            self.assertEqual(self.client.post("/api/runtime/restart").status_code, 200)
+            self.assertFalse(stopped.wait(timeout=0.5))
         finally:
             clear_restart_handler()
 

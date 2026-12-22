@@ -46,7 +46,7 @@ class DataDirectoryApiTests(support.AutoTagApiTestCase):
         old_dir, new_dir = settings.data_dir, Path(self.tmp.name) / "chosen"
         SettingsManager(settings.config_file).set_data_dir(str(old_dir))
         restarts = []
-        register_restart_handler(lambda: restarts.append(1) or {})
+        register_restart_handler(lambda arguments: None, lambda: restarts.append(1))
         self.addCleanup(clear_restart_handler)
         with patch.dict(os.environ):
             del os.environ["NEKO_DATA_DIR"]

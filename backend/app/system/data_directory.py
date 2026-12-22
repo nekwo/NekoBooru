@@ -66,13 +66,17 @@ def _start_using_it(changed: bool) -> dict:
     if not changed:
         return {"restarting": False, "message": "Data folder saved."}
     try:
-        request_restart()
+        restart = request_restart(at_once=True)  # what this copy still adds would stay behind
     except RuntimeError:
         return {
             "restarting": False,
             "message": "Data folder saved. Restart NekoBooru now: posts added before that stay in the old folder.",
         }
-    return {"restarting": True, "message": "Data folder saved. NekoBooru is restarting to use it."}
+    return {
+        "restarting": True,
+        "message": "Data folder saved. NekoBooru is restarting to use it.",
+        "instance": restart["instance"],
+    }
 
 
 def change_data_directory(raw_path: str, migrate: bool) -> dict:

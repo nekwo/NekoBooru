@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import api from '../api/client'
 import { useSavedCopy } from './useSavedCopy'
-import { waitForBackendAfterRestart } from './waitForRestart'
+import { waitForRestart } from './waitForRestart'
 
 export function useSettingsServer() {
   const currentSettings = ref({})
@@ -114,9 +114,9 @@ export function useSettingsServer() {
     }
   }
 
-  async function afterFolderChange({ restarting }) {
+  async function afterFolderChange({ restarting, instance }) {
     if (restarting) {
-      await waitForBackendAfterRestart()
+      await waitForRestart(instance)
       window.location.reload()
     } else {
       await loadSettings()
