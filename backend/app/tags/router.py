@@ -1,20 +1,20 @@
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from ..core import get_db, normalize_tag, qualified_display_name
-from ..accounts import get_current_user, visible_owner_ids
+from ..accounts import for_signed_in_user, get_current_user, visible_owner_ids
 from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_name
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag
 from .lookup import alias_named, category_named, tag_named
-from .search import autocomplete, search_tags
+from .search import add_booru_suggestions, category_colors, search_tags, suggest_visible_tags
 from .site_names import name_on_site
 
 router = APIRouter(prefix="/api", tags=["tags"])
@@ -111,13 +111,12 @@ async def list_tags(
 
 @router.get("/tags/autocomplete")
 async def autocomplete_tags(
+    request: Request,
     q: str = Query(..., min_length=1),
     limit: int = Query(10, ge=1, le=50),
     name_parts: bool = Query(False, alias="nameParts"),
     include_remote: bool = Query(False, alias="includeRemote"),
     force_remote: bool = Query(False, alias="forceRemote"),
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
 ):
     """Get tag suggestions for autocomplete.
 
@@ -128,9 +127,15 @@ async def autocomplete_tags(
     or with ``forceRemote``, for a field whose whole purpose is finding the
     booru's name for a tag (the Tags page's "Alias of...").
     """
-    return await autocomplete(
-        db, current_user, q, limit, name_parts=name_parts, include_remote=include_remote, force_remote=force_remote
-    )
+
+    def suggest(db: Session, user: User) -> tuple[list[dict], dict[str, str]]:
+        colors = category_colors(db, user) if include_remote else {}
+        return suggest_visible_tags(db, user, q, limit, name_parts=name_parts), colors
+
+    rows, colors = await for_signed_in_user(request, suggest)
+    if include_remote:
+        rows = await add_booru_suggestions(rows, colors, q, limit, force=force_remote)
+    return rows
 
 
 @router.get("/tags/{tag_name}")

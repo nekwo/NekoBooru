@@ -69,6 +69,7 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         comment = self.client.post(f"/api/posts/{post['id']}/comments", json={"text": "nice"}).json()
         pool = self.client.post("/api/pools", json={"name": "set"}).json()
         self.assertEqual(self._status("POST", f"/api/pools/{pool['id']}/posts", {"postIds": [post["id"]]}), 200)
+        self.client.post("/api/tags", json={"name": "owners_own_word", "category": "general"})
 
         reads = [
             f"/api/posts/{post['id']}/notes",
@@ -101,6 +102,8 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             for path in reads:
                 with self.subTest(shared=shared, path=path):
                     self.assertEqual(self._status("GET", path), read_status)
+            suggested = self.client.get("/api/tags/autocomplete", params={"q": "owners_own"}).json()
+            self.assertEqual([tag["name"] for tag in suggested], ["owners_own_word"] if shared else [])
             for method, path, body in writes:
                 with self.subTest(shared=shared, method=method, path=path):
                     self.assertEqual(self._status(method, path, body), 404)

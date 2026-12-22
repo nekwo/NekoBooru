@@ -5,9 +5,9 @@ from collections.abc import Sequence
 
 from sqlalchemy import case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
-from ..accounts import visible_owner_ids
+from ..accounts import read_visible_owner_ids
 from ..boorus import booru_suggest_enabled, suggest_tags
 from ..core import normalize_tag
 from ..models import Tag, TagCategory, User
@@ -44,58 +44,54 @@ async def search_tags(
         .offset((page - 1) * limit)
         .limit(limit)
     )
-    return await _tags_by_id(db, ids.scalars().all()), total
+    return await db.run_sync(_tags_by_id, ids.scalars().all()), total
 
 
-async def _tags_by_id(db: AsyncSession, ids: Sequence[int]) -> list[Tag]:
+def _tags_by_id(db: Session, ids: Sequence[int]) -> list[Tag]:
     """These tags in this order, ready for Tag.to_dict().
 
     Picking the ids first lets SQLite search and sort inside an index
     instead of reading the row of every tag in the library.
     """
-    result = await db.execute(select(Tag).options(selectinload(Tag.category)).where(Tag.id.in_(ids)))
+    result = db.execute(select(Tag).options(selectinload(Tag.category)).where(Tag.id.in_(ids)))
     by_id = {tag.id: tag for tag in result.scalars()}
     return [by_id[tag_id] for tag_id in ids if tag_id in by_id]
 
 
-async def autocomplete(
-    db: AsyncSession,
-    user: User,
-    q: str,
-    limit: int,
-    *,
-    name_parts: bool = False,
-    include_remote: bool = False,
-    force_remote: bool = False,
-) -> list[dict]:
-    """Suggestions for a half-typed tag: the user's visible tags, then the boorus' if asked for."""
+def suggest_visible_tags(db: Session, user: User, q: str, limit: int, *, name_parts: bool = False) -> list[dict]:
+    """The tags this user can see that a half-typed name may mean. For work inside for_signed_in_user()."""
     match_condition, rank = _autocomplete_match(q, name_parts)
     if match_condition is None:
         return []
-
-    ids = await db.execute(
+    ids = db.scalars(
         select(Tag.id)
-        .where(match_condition, Tag.owner_id.in_(await visible_owner_ids(db, user)))
+        .where(match_condition, Tag.owner_id.in_(read_visible_owner_ids(db, user)))
         .order_by(rank.asc(), Tag.usage_count.desc(), Tag.name.asc(), Tag.id.asc())
         .limit(limit)
     )
-    rows = [tag.to_dict() for tag in await _tags_by_id(db, ids.scalars().all())]
-    if not include_remote or len(rows) >= limit:
+    return [tag.to_dict() for tag in _tags_by_id(db, ids.all())]
+
+
+def category_colors(db: Session, user: User) -> dict[str, str]:
+    """This library's own palette. For work inside for_signed_in_user()."""
+    palette = db.execute(select(TagCategory.name, TagCategory.color).where(TagCategory.owner_id == user.id))
+    return dict(palette.tuples().all())
+
+
+async def add_booru_suggestions(
+    rows: list[dict], colors: dict[str, str], q: str, limit: int, *, force: bool = False
+) -> list[dict]:
+    """Fill the library's suggestions up with the boorus', coloured from ``colors``."""
+    if len(rows) >= limit or not normalize_tag(q):
         return rows
-    if not force_remote and not booru_suggest_enabled():
+    if not force and not booru_suggest_enabled():
         return rows
 
     known = {row["name"] for row in rows}
     remote = [row for row in await suggest_tags(q, limit=limit) if row["name"] not in known]
-    if remote:
-        # Colour them from this library's own palette so a character reads as a
-        # character whether the row came from here or from Danbooru.
-        palette = await db.execute(
-            select(TagCategory.name, TagCategory.color).where(TagCategory.owner_id == user.id)
-        )
-        colors = dict(palette.tuples().all())
-        for row in remote:
-            row["categoryColor"] = colors.get(row["category"], "#808080")
+    # So a character reads as a character whether the row came from here or from Danbooru.
+    for row in remote:
+        row["categoryColor"] = colors.get(row["category"], "#808080")
     # Your own tags always rank above a remote guess, and a remote row for a tag
     # you already have would just be a duplicate with a stranger's usage count.
     return [*rows, *remote][:limit]
