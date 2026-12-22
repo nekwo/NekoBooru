@@ -20,10 +20,10 @@ below it.
 | 5 | `boorus` | searching boorus, their tag spelling, importing from them, which ones are ticked | api, account |
 | 6 | `tags` | tag inputs and lists, the Tags screen | api, ui, boorus |
 | 7 | `ai` | the AI model list the server describes | api |
-| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, the search's address, cards, grid | api |
-| 9 | `pools` | the pool screens, the pool list others add to | api, posts |
-| 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts |
-| 11 | `upload` | the Upload screen, video clips | api, ui, tags, ai |
+| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, where new ones go, the search's address, cards, grid | api, account |
+| 9 | `pools` | the pool screens, the pool list others add to | api, ui, account, posts |
+| 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts, pools |
+| 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |
 | 12 | `gallery` | the home grid, its booru results and batch tools | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 13 | `stats` | the Statistics screen | api, account |
 | 14 | `settings` | the Settings screen | api, ui, account, ai |
@@ -37,8 +37,8 @@ imports another; what two of them share sits in a package below.
 flowchart TD
   app --> gallery & post & upload & stats & settings
   gallery --> pools & media & boorus & tags & ai
-  post --> media & posts & tags & ai
-  upload --> tags & ai
+  post --> pools & media & boorus & tags & ai
+  upload --> posts & tags & ai
   settings --> account & ai & ui
   stats --> account
   pools --> posts
@@ -46,6 +46,8 @@ flowchart TD
   boorus --> account
   account --> ui
   account & posts & ai --> api
+  boorus & posts --> account
+  account & ai --> api
 ```
 
 The diagram leaves out arrows already implied by a longer path, and some to `api`
@@ -110,5 +112,8 @@ The other packages are small enough to stay flat.
 - **Making a smaller copy is in `media`.** The post page and the gallery's batch panel
   share the choices, the job, the preview and the confirm dialog; each adds only its
   own wording and totals.
-- `boorus/sites/importRules.js` and `boorus/adapters/htmlEntities.js` load two files the browser
-  extension owns, so both clients follow the same rules.
+- **Where a new post goes is in `posts`.** Uploading, importing and making clips all ask
+  `uploadLibrary.js` and show `UploadLibraryChoice.vue`.
+- `boorus/sites/importRules.js`, `boorus/adapters/htmlEntities.js`, `posts/uploadLibrary.js` and
+  `api/refusals.js` load three files the browser extension owns, so both clients follow the
+  same rules and use the same words.
