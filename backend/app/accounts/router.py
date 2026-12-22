@@ -18,6 +18,7 @@ from .auth import (
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
 from .passwords import MIN_PASSWORD_LENGTH
+from .setup_code import check_setup_code, setup_code_needed
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from .sign_in import check_own_password, check_sign_in
 from .users import add_first_admin, add_user, has_any_user, set_password
@@ -32,6 +33,7 @@ _first_account = asyncio.Lock()
 class BootstrapAdminRequest(BaseModel):
     username: str
     password: str
+    setupCode: str = ""
 
 
 class LoginRequest(BaseModel):
@@ -83,12 +85,21 @@ def _set_session_cookie(response: Response, session_id: str) -> None:
 
 
 @router.get("/status")
-async def auth_status(db: AsyncSession = Depends(get_db)):
-    return {"hasUsers": await has_any_user(db), "minPasswordLength": MIN_PASSWORD_LENGTH}
+async def auth_status(request: Request, db: AsyncSession = Depends(get_db)):
+    has_users = await has_any_user(db)
+    return {
+        "hasUsers": has_users,
+        "setupCodeNeeded": not has_users and setup_code_needed(request),
+        "minPasswordLength": MIN_PASSWORD_LENGTH,
+    }
 
 
 @router.post("/bootstrap-admin")
-async def bootstrap_admin(payload: BootstrapAdminRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def bootstrap_admin(
+    payload: BootstrapAdminRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
+    if not await has_any_user(db) and setup_code_needed(request):
+        await check_setup_code(request, payload.setupCode)
     async with _first_account:
         if await has_any_user(db):
             raise HTTPException(status_code=409, detail="An admin account already exists")

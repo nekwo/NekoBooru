@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     session_ttl_days: int = 30
     session_cookie_secure: bool = False
 
+    # What creating the first account asks for on a server others can reach.
+    # Empty: a random one, written to the log.
+    setup_code: str = ""
+
     # Server settings
     # Bind to loopback by default so the API is reachable only from this
     # machine. To intentionally serve other devices on your LAN, set

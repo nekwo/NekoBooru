@@ -86,6 +86,43 @@ class FirstAccountTests(ServerTestCase):
         with ThreadPoolExecutor(2) as both:
             self.assertEqual(sorted(both.map(claim, ("one", "two"))), [200, 409])
 
+    def test_a_stranger_needs_the_setup_code_to_become_the_admin(self):
+        from app.accounts import setup_code
+
+        setup_code._random_code.cache_clear()  # as in a server that just started
+
+        def claim(address, code=None, **headers):
+            browser = self.visitor(address, **headers)
+            asked = browser.get("/api/auth/status").json()["setupCodeNeeded"]
+            answer = browser.post("/api/auth/bootstrap-admin", json=ADMIN if code is None else {**ADMIN, "setupCode": code})
+            return asked, answer.status_code
+
+        # Reachable by others: directly, or through a proxy on this machine.
+        proxied = {"X-Forwarded-For": "198.51.100.30"}
+        with patch.object(self.settings, "setup_code", ""), clock():
+            with patch.object(self.settings, "host", "0.0.0.0"), self.assertLogs("app.accounts.setup_code") as log:
+                self.assertEqual(claim("198.51.100.31"), (True, 403))
+            self.assertEqual(claim("127.0.0.1", **proxied), (True, 403))
+            code = log.records[0].getMessage().split()[-1]
+            for wrong in ("", code[:-1], "0" * len(code)):
+                self.assertEqual(claim("127.0.0.1", wrong, **proxied), (True, 403), wrong)
+            guesses = [claim("127.0.0.1", "guess", **proxied)[1] for _ in range(10)]
+            self.assertEqual(guesses[-1], 429)
+            with patch.object(self.settings, "host", "0.0.0.0"):
+                self.assertEqual(claim("198.51.100.31", code), (True, 200))
+                # Of no interest to anyone once there is an account.
+                self.assertEqual(claim("198.51.100.32"), (False, 409))
+
+        self.setUp()
+        with patch.object(self.settings, "host", "0.0.0.0"), patch.object(self.settings, "setup_code", "my own"):
+            refused = self.visitor().post("/api/auth/bootstrap-admin", json={**ADMIN, "setupCode": code})
+            self.assertEqual((refused.status_code, refused.json()["detail"]["code"]), (403, "setup_code_wrong"))
+            self.assertEqual(claim("198.51.100.31", "my own"), (True, 200))
+
+        # At home nothing is asked.
+        self.setUp()
+        self.assertEqual(claim("127.0.0.1"), (False, 200))
+
     def test_a_short_password_is_refused_wherever_one_is_set(self):
         least = self.server.get("/api/auth/status").json()["minPasswordLength"]
         self.assertEqual(least, 8)
