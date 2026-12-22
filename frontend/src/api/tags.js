@@ -11,6 +11,8 @@ export const tagsApi = {
   async autocomplete(q, options = {}) {
     const params = new URLSearchParams({ q })
     if (options.nameParts) params.set('nameParts', 'true')
+    // Only tags of one library: 'mine' or 'user:<name>'.
+    if (options.library) params.set('library', options.library)
     // Tags this library does not have yet, from public boorus. The server
     // ignores it unless booru suggestions are enabled in settings.
     if (options.includeRemote) params.set('includeRemote', 'true')

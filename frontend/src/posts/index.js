@@ -7,10 +7,12 @@ export { startEarlyRequest, takeEarlyAnswer } from './earlyRequest.js'
 export {
   DEFAULT_PER_PAGE,
   DEFAULT_SORT,
+  libraryOf,
   libraryPageUrl,
   libraryPerPage,
   loadPerPage,
   loadSafetyFilter,
+  MY_LIBRARY,
   normalizePerPage,
   openingPageUrl,
   pageNumber,

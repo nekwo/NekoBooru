@@ -69,8 +69,18 @@ export function queryWithSafety(query, { safe, sketchy, unsafe }) {
   return [query, ...exclusions].filter(Boolean).join(' ')
 }
 
-export function libraryPageUrl({ query, page, limit, sort, order }) {
-  return `/api/posts?q=${encodeURIComponent(query)}&page=${page}&limit=${limit}&sort=${sort}&order=${order}`
+// Whose posts are searched: '' for everyone's you may see, or one of these. The
+// address and the server both call it `library`, and leave it out for everyone's.
+export const MY_LIBRARY = 'mine'
+export const libraryOf = (username) => `user:${username}`
+
+export function normalizeLibrary(value) {
+  return typeof value === 'string' && (value === MY_LIBRARY || /^user:./.test(value)) ? value : ''
+}
+
+export function libraryPageUrl({ query, page, limit, sort, order, library }) {
+  const url = `/api/posts?q=${encodeURIComponent(query)}&page=${page}&limit=${limit}&sort=${sort}&order=${order}`
+  return library ? `${url}&library=${encodeURIComponent(library)}` : url
 }
 
 export function postUrl(id) {
@@ -84,5 +94,6 @@ export function openingPageUrl(routeQuery) {
     page: routeQuery.page ? pageNumber(routeQuery.page) : 1,
     limit: libraryPerPage(routeQuery.limit ? normalizePerPage(routeQuery.limit) : loadPerPage()),
     ...DEFAULT_SORT,
+    library: normalizeLibrary(routeQuery.library),
   })
 }

@@ -19,8 +19,8 @@ import {
   usePostsStore,
 } from '../posts'
 
-// The home grid's search state: query + safety filter + sort + pagination,
-// kept in sync with the route and localStorage.
+// The home grid's search state: query + whose library + safety filter + sort +
+// pagination, kept in sync with the route and localStorage.
 
 // Route query keys that are not the library search's business: the booru
 // source picker rewrites them, and that must not refetch the library page.
@@ -91,6 +91,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       limit: libraryLimit.value,
       sort: sortBy.value,
       order: sortOrder.value,
+      ...(postsStore.library && { library: postsStore.library }),
     }
   }
 
@@ -175,6 +176,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
 
   // Seed the search state from the initial route (called on mount).
   function applyInitialRoute() {
+    postsStore.setLibrary(route.query.library)
     if (route.query.q) {
       postsStore.setQuery(route.query.q)
     }
@@ -255,6 +257,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       if (newQuery.q !== postsStore.query) {
         postsStore.setQuery(newQuery.q || '')
       }
+      postsStore.setLibrary(newQuery.library)
       if (newQuery.page) {
         page.value = pageNumber(newQuery.page)
       } else {

@@ -19,6 +19,7 @@
             :e621-name="tag.e621Name || ''"
             :title="tag.name"
             :color="group.color"
+            :library="library"
           />
           <span v-if="tag.usageCount" class="tag-count">{{ formatCount(tag.usageCount) }}</span>
         </li>
@@ -51,6 +52,11 @@ const props = defineProps({
   tags: {
     type: Array,
     default: () => [],
+  },
+  // The library a search from here stays in (see TagSearchMenu).
+  library: {
+    type: String,
+    default: '',
   },
 })
 

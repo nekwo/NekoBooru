@@ -28,7 +28,7 @@
       <div class="sidebar-section">
         <h3>Tags</h3>
         <div :class="{ 'tag-scroll-box': tagListScrolls }">
-          <TagSidebar :tags="post.tagDetails || post.tags" />
+          <TagSidebar :tags="post.tagDetails || post.tags" :library="postsStore.library" />
         </div>
         <button class="btn btn-secondary edit-tags-btn" @click="editTags">
           Edit Tags

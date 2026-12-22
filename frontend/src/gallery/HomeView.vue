@@ -37,6 +37,9 @@
             <input type="checkbox" v-model="safetyFilter.unsafe" @change="onSafetyChange" />
           </label>
         </div>
+        <select v-if="libraryChoiceOffered && booru.libraryShown" v-model="libraryChoice" class="library-choice" aria-label="Whose posts to show">
+          <option v-for="choice in libraryChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+        </select>
         <div class="sort-controls">
           <select v-model.number="perPageModel" @change="onPerPageChange" aria-label="Posts per page">
             <option v-for="option in perPageChoices" :key="option" :value="option">
@@ -130,6 +133,7 @@ import ThumbZoom from './ThumbZoom.vue'
 import { BooruResults, useHomeBooruSearch, useHomeImport } from './booru'
 import { useBatchOperations } from './batch'
 import { usePostBrowser } from './usePostBrowser.js'
+import { useLibraryChoice } from './useLibraryChoice.js'
 import { useMixedSelection } from './useMixedSelection.js'
 import { useThumbZoom } from './useThumbZoom.js'
 import { useAuthStore } from '../account'
@@ -162,6 +166,7 @@ const {
   onPageChange,
 } = browser
 
+const { libraryChoice, libraryChoices, libraryChoiceOffered } = useLibraryChoice()
 const booru = useHomeBooruSearch({ browser })
 
 // --- Multi-select editing mode ---
@@ -300,8 +305,14 @@ onMounted(() => {
   gap: 0.5rem;
 }
 
-.sort-controls select {
+.sort-controls select,
+.library-choice {
   padding: 0.5rem;
+}
+
+.library-choice {
+  max-width: 12rem;
+  text-overflow: ellipsis;
 }
 
 .select-toggle {
@@ -352,7 +363,8 @@ onMounted(() => {
     border-radius: 6px;
   }
 
-  .sort-controls select {
+  .sort-controls select,
+  .library-choice {
     padding: 0.4rem;
     font-size: 0.85rem;
   }
@@ -389,8 +401,10 @@ onMounted(() => {
     height: 36px;
   }
 
-  .sort-controls {
+  .sort-controls,
+  .library-choice {
     width: 100%;
+    max-width: none;
   }
 
   .sort-controls select {

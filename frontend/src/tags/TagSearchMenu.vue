@@ -29,7 +29,7 @@
         <router-link
           class="tag-search-option"
           role="menuitem"
-          :to="{ path: '/', query: { q: externalTag } }"
+          :to="{ path: '/', query: { q: externalTag, library: library || undefined } }"
           @click="closeMenu()"
         >
           Search in NekoBooru
@@ -137,6 +137,11 @@ const props = defineProps({
   },
   triggerClass: {
     type: [String, Array, Object],
+    default: '',
+  },
+  // The library "Search in NekoBooru" stays in, as the home page's address names it.
+  library: {
+    type: String,
     default: '',
   },
 })

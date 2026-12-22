@@ -32,12 +32,14 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePostsStore } from '../posts'
 import { useTagsStore } from '../tags'
 import { api } from '../api'
 import { booruSearchTag, searchTerms } from '../boorus'
 
 const router = useRouter()
 const tagsStore = useTagsStore()
+const postsStore = usePostsStore()
 
 const inputEl = ref(null)
 const searchQuery = ref('')
@@ -113,6 +115,7 @@ function onInput() {
 function autocompleteOptions() {
   return {
     nameParts: localStorage.getItem(NAME_PART_AUTOCOMPLETE_KEY) === 'true',
+    library: postsStore.library,
   }
 }
 
@@ -163,7 +166,12 @@ function applyAutomaticSearch() {
   const query = semanticSearchEnabled.value ? searchQuery.value.trim() : predictedSearchQuery()
   if (!query || query === (router.currentRoute.value.query.q || '')) return
   autoRouteQuery = query
-  router.push({ path: '/', query: { q: query } })
+  openSearch(query)
+}
+
+// Another search stays in the library chosen on the home page.
+function openSearch(q) {
+  router.push({ path: '/', query: { q, library: postsStore.library || undefined } })
 }
 
 function predictedSearchQuery() {
@@ -180,7 +188,7 @@ function predictedSearchQuery() {
 
 function search() {
   suggestions.value = []
-  router.push({ path: '/', query: { q: searchTerms(searchQuery.value).join(' ') } })
+  openSearch(searchTerms(searchQuery.value).join(' '))
 }
 
 // Sync with route query

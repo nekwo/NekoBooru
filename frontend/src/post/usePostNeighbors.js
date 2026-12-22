@@ -59,6 +59,7 @@ export function usePostNeighbors() {
         q: ctx.query || '',
         sort: ctx.sort || 'date',
         order: ctx.order || 'desc',
+        ...(ctx.library && { library: ctx.library }),
       })
       if (postId !== shownId) return
       answeredAbout = postId

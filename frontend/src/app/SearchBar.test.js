@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 const { push, autocomplete } = vi.hoisted(() => ({ push: vi.fn(), autocomplete: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push, currentRoute: { value: { query: {} } } }) }))
@@ -8,9 +9,11 @@ vi.mock('../tags/tags.js', () => ({ useTagsStore: () => ({ autocomplete }) }))
 vi.mock('../api', () => ({ api: { getAutoTagSettings: async () => ({}) } }))
 
 import SearchBar from './SearchBar.vue'
+import { usePostsStore } from '../posts'
 
 const THOMAS = { name: 'thomas_aoakumasan', displayName: 'thomas (aoakumasan)', usageCount: 2 }
 let wrapper
+let pinia
 
 async function type(text) {
   wrapper.get('input').element.focus()
@@ -23,7 +26,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   push.mockReset()
   autocomplete.mockReset().mockResolvedValue([])
-  wrapper = mount(SearchBar, { attachTo: document.body })
+  pinia = createPinia()
+  wrapper = mount(SearchBar, { attachTo: document.body, global: { plugins: [pinia] } })
 })
 
 afterEach(() => {
@@ -44,6 +48,14 @@ describe('SearchBar', () => {
     await wrapper.get('input').setValue('thomas_')
     await vi.advanceTimersByTimeAsync(200)
     expect(wrapper.find('.suggestions').exists()).toBe(false)
+  })
+
+  it('suggests from and searches in the library chosen on the home page', async () => {
+    usePostsStore(pinia).setLibrary('user:alice')
+    await type('solo')
+    await wrapper.get('input').trigger('keydown', { key: 'Enter' })
+    expect(autocomplete).toHaveBeenLastCalledWith('solo', expect.objectContaining({ library: 'user:alice' }))
+    expect(push).toHaveBeenLastCalledWith({ path: '/', query: { q: 'solo', library: 'user:alice' } })
   })
 
   it('keeps focus while a suggestion is being pressed', async () => {

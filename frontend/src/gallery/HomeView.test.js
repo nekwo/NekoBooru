@@ -19,6 +19,7 @@ vi.mock('../api', async () => {
 })
 
 import HomeView from './HomeView.vue'
+import { useAuthStore } from '../account'
 import { usePostsStore } from '../posts'
 
 const POSTS = [1, 2, 3].map((id) => ({
@@ -32,8 +33,10 @@ const POSTS = [1, 2, 3].map((id) => ({
   thumbUrl: `/thumb/${id}.webp`,
 }))
 
-async function mountHome() {
-  const router = createRouter({
+let router
+
+async function mountHome({ sharedWithMe = [] } = {}) {
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: HomeView },
@@ -42,7 +45,9 @@ async function mountHome() {
   })
   router.push('/')
   await router.isReady()
-  const wrapper = mount(HomeView, { global: { plugins: [createPinia(), router] } })
+  const pinia = createPinia()
+  useAuthStore(pinia).user = { id: 1, username: 'neko', sharedWithMe }
+  const wrapper = mount(HomeView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return wrapper
 }
@@ -98,6 +103,24 @@ describe('HomeView library search', () => {
     const [mine, shared] = wrapper.findAll('.post-card')
     expect(shared.get('[aria-label="Shared by alice"]').text()).toBe('alice')
     expect(mine.find('[aria-label^="Shared by"]').exists()).toBe(false)
+  })
+
+  it('searches one library when asked to, offered only to those somebody shares with', async () => {
+    expect((await mountHome()).find('.library-choice').exists()).toBe(false)
+    const wrapper = await mountHome({ sharedWithMe: ['alice'] })
+    const asked = () => new URL(fetch.mock.lastCall[0], 'http://neko').searchParams.get('library')
+    expect(asked()).toBeNull()
+    const choice = wrapper.get('.library-choice')
+    expect(choice.findAll('option').map((option) => option.text())).toEqual(['All libraries', 'My library', "alice's library"])
+    for (const library of ['mine', 'user:alice']) {
+      await choice.setValue(library)
+      await flushPromises()
+      expect(asked()).toBe(library)
+      expect(router.currentRoute.value.query).toEqual({ library })
+    }
+    await choice.setValue('')
+    await flushPromises()
+    expect(asked()).toBeNull()
   })
 
   it('lets a post page step on into the next page of exactly this search', async () => {

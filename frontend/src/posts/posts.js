@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, toRaw } from 'vue'
+import { normalizeLibrary } from './librarySearch.js'
 import { createResultWalk } from './resultWalk.js'
 
 // Beyond this the posts seen longest ago go first, except those of the grid and
@@ -8,21 +9,28 @@ const MOST_KNOWN_POSTS = 2000
 
 export const usePostsStore = defineStore('posts', () => {
   const query = ref('')
+  // Whose posts are searched (see librarySearch.js); '' is everyone's.
+  const library = ref('')
 
-  // Effective browse context (the exact query/sort/order the grid last fetched,
-  // including safety exclusions) so the post view can navigate prev/next through
-  // the same filtered, sorted set the user is looking at.
-  const browseContext = ref({ query: '', sort: 'date', order: 'desc' })
+  // Effective browse context (the exact query/sort/order/library the grid last
+  // fetched, including safety exclusions) so the post view can navigate prev/next
+  // through the same filtered, sorted set the user is looking at.
+  const browseContext = ref({ query: '', sort: 'date', order: 'desc', library: '' })
   function setBrowseContext(ctx) {
     browseContext.value = {
       query: ctx.query || '',
       sort: ctx.sort || 'date',
       order: ctx.order || 'desc',
+      library: ctx.library || '',
     }
   }
 
   function setQuery(q) {
     query.value = q
+  }
+
+  function setLibrary(value) {
+    library.value = normalizeLibrary(value)
   }
 
   // The posts this browser has seen, as last answered by the server or changed
@@ -104,14 +112,17 @@ export const usePostsStore = defineStore('posts', () => {
     deleted.clear()
     rememberGrid([])
     query.value = ''
+    library.value = ''
     setBrowseContext({})
   }
 
   return {
     query,
+    library,
     browseContext,
     setBrowseContext,
     setQuery,
+    setLibrary,
     rememberPost,
     knownPost,
     forgetPost,

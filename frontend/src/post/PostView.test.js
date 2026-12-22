@@ -68,6 +68,7 @@ async function mountPost({ gridPosts = [], gridSearch } = {}) {
   await router.isReady()
   const pinia = createPinia()
   usePostsStore(pinia).rememberGrid(gridPosts, gridSearch)
+  usePostsStore(pinia).setBrowseContext(gridSearch?.search || {})
   const wrapper = mount(PostView, { global: { plugins: [pinia, router] }, attachTo: document.body })
   mounted = wrapper
   await flushPromises()
@@ -189,10 +190,10 @@ describe('PostView', () => {
     describe('past the end of the grid\'s page', () => {
       // Three pages of 20: posts 41 to 60, then 1 to 20 (the grid's), then 21 to 40.
       const page = (number) => Array.from({ length: 20 }, (_, index) => onGrid([41, 1, 21][number - 1] + index))
-      const search = { query: 'cat', page: 2, limit: 20, sort: 'id', order: 'asc' }
+      const search = { query: 'cat', page: 2, limit: 20, sort: 'id', order: 'asc', library: 'user:alice' }
       const onSecondPage = { gridPosts: page(2), gridSearch: { search, total: 60, pages: 3 } }
       const pagesAsked = () => api.getPosts.mock.calls.map(([params]) => params)
-      const asked = (number) => ({ q: 'cat', page: number, limit: 20, sort: 'id', order: 'asc' })
+      const asked = (number) => ({ q: 'cat', page: number, limit: 20, sort: 'id', order: 'asc', library: 'user:alice' })
 
       beforeEach(() => {
         api.getPosts = vi.fn(async (params) => ({ results: page(params.page), total: 60, pages: 3 }))
@@ -213,6 +214,7 @@ describe('PostView', () => {
         }
         await rest()
         expect(pagesAsked()).toEqual([asked(3), asked(1)])
+        expect(api.getPostNeighbors).toHaveBeenLastCalledWith('55', { q: 'cat', sort: 'id', order: 'asc', library: 'user:alice' })
         for (const call of [api.getPost, api.getPostNeighbors]) expect(askedAbout(call)).toEqual([7, 35, 34, 55])
       })
 

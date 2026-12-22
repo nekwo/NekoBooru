@@ -12,7 +12,7 @@ import {
   libraryKey,
   makeKey,
 } from '../../boorus'
-import { usePostsStore } from '../../posts'
+import { MY_LIBRARY, usePostsStore } from '../../posts'
 
 // The home view's booru search wiring (sections 4.2 and 4.5 of
 // docs/booru-search-plan.md): which sources are ticked, the remote search
@@ -197,14 +197,16 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
   }
 
   // `prepend`: a newly created post, shown at the top of page 1 of a
-  // newest-first library listing so the user sees it arrive.
+  // newest-first library listing so the user sees it arrive. It is the user's
+  // own, so not among the posts of somebody else's library.
   function rememberLibraryPost(post, { prepend = false } = {}) {
     const id = Number(post?.id)
     if (!id) return
     importedPosts.set(id, post)
     const posts = browser.posts.value || []
     const newestFirst = browser.sortBy.value === 'date' && browser.sortOrder.value === 'desc' && browser.page.value === 1
-    if (prepend && libraryShown.value && newestFirst && !posts.some((entry) => entry.id === id)) {
+    const ownShown = ['', MY_LIBRARY].includes(postsStore.library)
+    if (prepend && libraryShown.value && ownShown && newestFirst && !posts.some((entry) => entry.id === id)) {
       browser.posts.value = [post, ...posts]
     }
   }
