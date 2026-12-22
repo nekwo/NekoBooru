@@ -70,7 +70,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['toggle', 'hold-select', 'hover-post'])
+const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'picture-failed'])
 const router = useRouter()
 const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 
@@ -126,8 +126,8 @@ function clearHoldTimer() {
 onBeforeUnmount(clearHoldTimer)
 
 function onImageError(e) {
-  // Try with a placeholder or show error state
   e.target.style.opacity = '0.5'
+  emit('picture-failed', props.post)
 }
 </script>
 

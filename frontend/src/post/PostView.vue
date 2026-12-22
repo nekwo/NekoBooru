@@ -3,6 +3,7 @@
     v-if="post"
     ref="mediaViewer"
     :src="post.contentUrl"
+    :read-src="ownFileUrl(post)"
     :alt="post.filename"
     :type="mediaType"
     :thumb="post.thumbUrl"
@@ -114,6 +115,7 @@ import api from '../api'
 import { loadAllPools } from '../pools'
 import { mayEdit, postUrl, sameLibrary, takeEarlyAnswer, usePostsStore } from '../posts'
 import { TagSidebar } from '../tags'
+import { ownFileUrl } from '../ui'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
 import PostInfoSection from './PostInfoSection.vue'
@@ -290,7 +292,7 @@ async function loadPost() {
   try {
     const answer = await takeEarlyAnswer(postUrl(id)) || await api.getPost(id)
     if (asked !== latest) return
-    const sameFile = post.value?.contentUrl === answer.contentUrl
+    const sameFile = Boolean(post.value) && ownFileUrl(post.value) === ownFileUrl(answer)
     post.value = answer
     if (!sameFile) optimizeControls.refreshProfile()
   } catch (e) {

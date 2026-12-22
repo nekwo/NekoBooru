@@ -2,6 +2,7 @@
 // exact MD5 lookup, and reverse image search providers.
 import { ref, computed } from 'vue'
 import api from '../api'
+import { ownFileUrl } from '../ui'
 import {
   SEARCH_PROVIDERS,
   blobToDataUrl,
@@ -94,7 +95,7 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
       return new File([frame], `${name}-frame.png`, { type: 'image/png' })
     }
 
-    const response = await fetch(post.value.contentUrl, { credentials: 'same-origin' })
+    const response = await fetch(ownFileUrl(post.value), { credentials: 'same-origin' })
     if (!response.ok) throw new Error(`Could not read the post image (HTTP ${response.status}).`)
     const blob = await response.blob()
     return new File([blob], post.value.filename || 'nekobooru-search-image', {
@@ -133,7 +134,7 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
         // extension's own fetch does not have.
         await requestExtensionReverseSearch({
           mode: provider.id,
-          mediaUrl: new URL(post.value.contentUrl, window.location.href).href,
+          mediaUrl: new URL(ownFileUrl(post.value), window.location.href).href,
           mediaType: 'image',
           filename: file.name,
           dataUrl: await blobToDataUrl(file),

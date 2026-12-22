@@ -61,7 +61,7 @@
       <button @click="resetZoom" title="Reset">1:1</button>
       <button @click="fitToScreen" title="Fit to screen">Fit</button>
       <button @click="downloadMedia" title="Download">&#8681;</button>
-      <button v-if="isVideo && !isForeignSrc" @click="downloadAsGif" :disabled="convertingGif" title="Download as GIF">
+      <button v-if="isVideo && !isElsewhere(readableSrc)" @click="downloadAsGif" :disabled="convertingGif" title="Download as GIF">
         {{ convertingGif ? '…' : 'GIF' }}
       </button>
       <!-- Extra page-level buttons, e.g. the post page's layout toggles. -->
@@ -72,6 +72,8 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted as onMountedHook, onUnmounted } from 'vue'
+import { isElsewhere } from '../ui'
+import { drawFrame, frameAt } from './videoFrame.js'
 
 const props = defineProps({
   src: {
@@ -85,6 +87,12 @@ const props = defineProps({
   type: {
     type: String,
     default: 'image',
+  },
+  // The same file where this page may read it, when `src` is somewhere it may
+  // not: for saving, converting and capturing a frame.
+  readSrc: {
+    type: String,
+    default: '',
   },
   // Whether new media eases from 100% into its fitted size. Off, it appears
   // already fitted.
@@ -151,15 +159,9 @@ const touchState = ref({
 })
 
 const referrerPolicy = computed(() => (props.noReferrer ? 'no-referrer' : undefined))
-// Media on another origin (a booru's CDN): the server-side GIF conversion
+// Still on another origin for a booru's media: the server-side GIF conversion
 // only exists for this app's own files, so its button is hidden.
-const isForeignSrc = computed(() => {
-  try {
-    return new URL(props.src, window.location.origin).origin !== window.location.origin
-  } catch {
-    return false
-  }
-})
+const readableSrc = computed(() => props.readSrc || props.src)
 const isImage = computed(() => props.type === 'image' || props.type === 'gif')
 const isVideo = computed(() => props.type === 'video')
 
@@ -374,7 +376,7 @@ function resetZoom() {
 
 function filenameFromSrc() {
   try {
-    const path = new URL(props.src, window.location.origin).pathname
+    const path = new URL(readableSrc.value, window.location.origin).pathname
     return decodeURIComponent(path.split('/').pop()) || 'download'
   } catch {
     return 'download'
@@ -386,7 +388,7 @@ async function downloadMedia() {
   // long-press save in this viewer (touch-callout/user-select are disabled for
   // pan/zoom), so this button gives a reliable way to save the file.
   try {
-    const response = await fetch(props.src, props.noReferrer ? { referrerPolicy: 'no-referrer' } : undefined)
+    const response = await fetch(readableSrc.value, props.noReferrer ? { referrerPolicy: 'no-referrer' } : undefined)
     if (!response.ok) throw new Error('fetch failed')
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
@@ -399,7 +401,7 @@ async function downloadMedia() {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
     // Fallback: open the media directly so the user can save it manually
-    window.open(props.src, '_blank', props.noReferrer ? 'noopener,noreferrer' : undefined)
+    window.open(readableSrc.value, '_blank', props.noReferrer ? 'noopener,noreferrer' : undefined)
   }
 }
 
@@ -407,8 +409,8 @@ async function downloadAsGif() {
   // Ask the server to transcode the video to an animated GIF and download it.
   if (convertingGif.value) return
   convertingGif.value = true
+  const gifUrl = `${readableSrc.value}${readableSrc.value.includes('?') ? '&' : '?'}format=gif`
   try {
-    const gifUrl = props.src + (props.src.includes('?') ? '&' : '?') + 'format=gif'
     const response = await fetch(gifUrl)
     if (!response.ok) throw new Error('conversion failed')
     const blob = await response.blob()
@@ -422,7 +424,7 @@ async function downloadAsGif() {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
     // Fallback: open the converted media directly so the user can save it
-    window.open(props.src + (props.src.includes('?') ? '&' : '?') + 'format=gif', '_blank')
+    window.open(gifUrl, '_blank')
   } finally {
     convertingGif.value = false
   }
@@ -495,14 +497,10 @@ defineExpose({
   // Null for anything that is not a video.
   currentVideoTime: () => (isVideo.value ? Number(mediaRef.value?.currentTime) || 0 : null),
   captureCurrentFrame: () => {
-    if (!isVideo.value || !mediaRef.value?.videoWidth || !mediaRef.value?.videoHeight) return null
-    const canvas = document.createElement('canvas')
-    canvas.width = mediaRef.value.videoWidth
-    canvas.height = mediaRef.value.videoHeight
-    const context = canvas.getContext('2d')
-    if (!context) return null
-    context.drawImage(mediaRef.value, 0, 0, canvas.width, canvas.height)
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    const video = mediaRef.value
+    if (!isVideo.value || !video?.videoWidth) return null
+    // A picture drawn from another address cannot be read back.
+    return props.readSrc && isElsewhere(props.src) ? frameAt(props.readSrc, video.currentTime) : drawFrame(video)
   },
 })
 </script>

@@ -10,6 +10,7 @@
       @toggle="$emit('toggle', $event)"
       @hold-select="$emit('hold-select', $event)"
       @hover-post="$emit('hover-post', $event)"
+      @picture-failed="onPictureFailed"
     />
     <div
       v-if="visiblePosts.length < posts.length"
@@ -41,6 +42,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { isElsewhere } from '../ui'
 import PostCard from './PostCard.vue'
 
 const props = defineProps({
@@ -67,7 +69,7 @@ const props = defineProps({
   },
 })
 
-defineEmits(['toggle', 'hold-select', 'hover-post', 'retry'])
+const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'retry'])
 
 // About the first screen of cards: their pictures are asked for first.
 const FIRST_ON_SCREEN = 12
@@ -97,6 +99,17 @@ watch(visibleCount, async () => {
 })
 
 onBeforeUnmount(disconnectObserver)
+
+// Links to an image CDN run out. A page that was open for longer asks for its
+// posts again, which bring new ones; not over and over, should the CDN be down.
+const ASK_AGAIN_AFTER_MS = 5 * 60_000
+let askedAgain = -Infinity
+
+function onPictureFailed(post) {
+  if (!isElsewhere(post.thumbUrl) || performance.now() - askedAgain < ASK_AGAIN_AFTER_MS) return
+  askedAgain = performance.now()
+  emit('retry')
+}
 
 function showMorePosts() {
   visibleCount.value += RENDER_BATCH_SIZE

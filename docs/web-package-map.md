@@ -14,13 +14,13 @@ below it.
 | # | Package | Owns | Imports |
 |---|---|---|---|
 | 1 | `api` | every call to our own server | nothing |
-| 2 | `ui` | pager, fold-out section, dialog frame, sizes and durations, unsaved-changes check | nothing |
+| 2 | `ui` | pager, fold-out section, dialog frame, sizes and durations, unsaved-changes check, where a file may be read when pictures come from a CDN | nothing |
 | 3 | `account` | who is signed in, signing in and up, the terms, the admin's pages (users, sign-up codes, reports, blocked files, what admins did) and notices | api, ui |
 | 4 | `media` | the image and video viewer, making a smaller copy of a file | api, ui |
 | 5 | `boorus` | searching boorus, their tag spelling, importing from them, which ones are ticked | api, account |
 | 6 | `tags` | tag inputs and lists, the Tags screen | api, ui, account, boorus |
 | 7 | `ai` | the AI model list the server describes | api |
-| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, where new ones go, the search's address, cards, grid | api, account |
+| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, where new ones go, the search's address, cards, grid | api, ui, account |
 | 9 | `pools` | the pool screens, the pool list others add to | api, ui, account, posts |
 | 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |

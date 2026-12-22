@@ -1,4 +1,4 @@
-import { formatFileSize } from '../ui'
+import { formatFileSize, ownFileUrl } from '../ui'
 
 export const MEDIA_OPTIMIZE_PROFILES = [
   {
@@ -140,7 +140,7 @@ export function currentFileAsPreview(post) {
   return {
     postId: post.id,
     status: 'source',
-    previewUrl: post.contentUrl,
+    previewUrl: ownFileUrl(post),
     extension: post.extension,
     oldSize: Number(post.fileSize || 0),
     newSize: Number(post.fileSize || 0),

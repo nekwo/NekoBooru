@@ -8,6 +8,7 @@
         <MediaViewer
           ref="viewer"
           :src="src"
+          :read-src="readSrc"
           :alt="alt"
           :type="type"
           :thumb="thumb"
@@ -96,6 +97,7 @@ import { MediaViewer } from '../media'
 // The page fills the sidebar slot; the default slot is for its dialogs.
 defineProps({
   src: { type: String, required: true },
+  readSrc: { type: String, default: '' },
   alt: { type: String, default: '' },
   type: { type: String, default: 'image' },
   // Shown while the media loads (see MediaViewer).

@@ -372,6 +372,30 @@ describe('PostView', () => {
     expect(shown()).toEqual(['one', 'two'])
   })
 
+  it('shows a picture from the CDN, and saves it from this server', async () => {
+    const { api } = await import('../api')
+    const sha256 = 'ab12'.repeat(16)
+    const cdn = 'https://pics.example/x9/sig'
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({
+      ...POST, extension: '.mp4', sha256, contentUrl: `${cdn}/${sha256}.mp4`, thumbUrl: `${cdn}/${sha256}.jpg`,
+    }))
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    const wrapper = await mountPost()
+    await vi.waitFor(() => expect(wrapper.find('[title="Download"]').exists()).toBe(true))
+    expect(wrapper.get('.media-container video').attributes('src')).toBe(`${cdn}/${sha256}.mp4`)
+    // Asking for CORS would show nothing at all from a CDN that does not answer it.
+    expect(wrapper.get('.media-container video').attributes('crossorigin')).toBeUndefined()
+
+    await wrapper.get('[title="Download"]').trigger('click')
+    await wrapper.get('[title="Download as GIF"]').trigger('click')
+    await flushPromises()
+    const own = `/api/media/posts/ab/${sha256}.mp4`
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual([own, `${own}?format=gif`])
+    expect(opened.mock.calls.map(([url]) => url)).toEqual([own, `${own}?format=gif`])
+  })
+
   it('says when the comments could not be loaded, and tries again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { api } = await import('../api')
