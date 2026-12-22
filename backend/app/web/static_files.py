@@ -1,6 +1,7 @@
-"""How long a browser may keep the web app's files."""
+"""How long a browser may keep the web app's files, and sending its scripts compressed."""
 from __future__ import annotations
 
+import gzip
 import os
 from pathlib import Path
 
@@ -19,6 +20,8 @@ _MEDIA_TYPES = {
     ".svg": "image/svg+xml",
     ".woff2": "font/woff2",
 }
+_COMPRESSED_TYPES = {".js", ".css", ".svg"}
+_COMPRESS_FROM_BYTES = 1024
 
 
 class _TypedFiles(StaticFiles):
@@ -33,10 +36,32 @@ class _TypedFiles(StaticFiles):
 class AssetFiles(_TypedFiles):
     """The build's own files. Their names hold a hash of what is in them, so a copy never goes out of date."""
 
+    def __init__(self, **options):
+        super().__init__(**options)
+        # Compressed once each; the whole build is under a megabyte.
+        self._compressed: dict[tuple[str, int, int], bytes] = {}
+
     def file_response(self, full_path, stat_result: os.stat_result, scope, status_code: int = 200) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code)
         response.headers["cache-control"] = "public, max-age=31536000, immutable"
-        return response
+        suffix = Path(full_path).suffix.lower()
+        if suffix not in _COMPRESSED_TYPES or stat_result.st_size < _COMPRESS_FROM_BYTES:
+            return response
+        response.headers.add_vary_header("Accept-Encoding")
+        request = Headers(scope=scope)
+        if response.status_code != 200 or "range" in request or "gzip" not in request.get("accept-encoding", ""):
+            return response
+        key = (str(full_path), stat_result.st_mtime_ns, stat_result.st_size)
+        content = self._compressed.get(key)
+        if content is None:
+            content = self._compressed[key] = gzip.compress(Path(full_path).read_bytes(), 9)
+        headers = {
+            name: response.headers[name] for name in ("cache-control", "vary", "etag", "last-modified")
+        }
+        # Not byte for byte the file the plain answer's etag names.
+        headers["etag"] = f"W/{headers['etag']}"
+        headers["content-encoding"] = "gzip"
+        return Response(content, headers=headers, media_type=response.media_type)
 
 
 class PageFiles(_TypedFiles):

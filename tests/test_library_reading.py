@@ -314,9 +314,14 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get("/posts/1", headers=kept).status_code, 304)
 
         script = re.search(r'src="(/assets/[^"]+[.]js)"', page.text)[1]
-        answer = self.client.get(script)
-        self.assertIn("immutable", answer.headers["cache-control"])
-        self.assertIn("javascript", answer.headers["content-type"])
+        plain = self.client.get(script, headers={"Accept-Encoding": "identity"})
+        packed = self.client.get(script, headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(packed.headers["content-encoding"], "gzip")
+        self.assertNotIn("content-encoding", plain.headers)
+        self.assertEqual(packed.content, plain.content)
+        for answer in (plain, packed):
+            self.assertIn("immutable", answer.headers["cache-control"])
+            self.assertIn("javascript", answer.headers["content-type"])
 
     def test_converting_a_video_to_gif_leaves_the_server_answering(self):
         video = b"not really a video"
