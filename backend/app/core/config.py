@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     port: int = 8772
     frontend_port: int = 5173
 
+    # Serving a public site.
+    # Everyone reaches the site over HTTPS and it stays that way: browsers are told never to
+    # use plain HTTP for this address again, and remember that for a year.
+    https_only: bool = False
+
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't
     # subject to CORS, so nothing here is needed for normal use. Restricting it

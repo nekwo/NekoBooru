@@ -23,7 +23,7 @@ ones below it.
 | 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, ai, library |
 | 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
 | 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, media, ai |
-| 12 | `web` | serving the built frontend | core, accounts |
+| 12 | `web` | serving the built frontend, the headers of every answer | core, accounts |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
 ```mermaid
@@ -76,7 +76,7 @@ stop reaching the sync log.
 | uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `tray`, `routes/` |
-| web | `frontend` |
+| web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run) |
 | top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
 
 `process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.

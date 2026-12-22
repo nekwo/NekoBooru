@@ -9,6 +9,8 @@ from starlette.datastructures import Headers
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
 
+from .browser_policy import page_policy
+
 # Python would look these up in the Windows registry: 0.2 s the first time, and
 # whatever another program registered for .js after that.
 _MEDIA_TYPES = {
@@ -70,4 +72,7 @@ class PageFiles(_TypedFiles):
     def file_response(self, full_path, stat_result: os.stat_result, scope, status_code: int = 200) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code)
         response.headers["cache-control"] = "no-cache"
+        if Path(full_path).suffix.lower() == ".html":
+            # With "not modified" as well: a browser takes the headers of that answer for its copy.
+            response.headers["content-security-policy"] = page_policy(Path(full_path), stat_result)
         return response

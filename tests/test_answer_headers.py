@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import re
 import unittest
 from unittest.mock import patch
@@ -31,6 +33,33 @@ class AnswerHeadersTests(support.AutoTagApiTestCase):
         post = self._upload_image_post(tags=["kept_by_the_browser"])
         for url in (post["contentUrl"], post["thumbUrl"]):
             self.assertIn("immutable", self.client.get(url).headers["cache-control"])
+
+    def test_only_the_web_apps_own_scripts_run_and_nobody_frames_it(self):
+        from app.core import settings
+
+        page = self.client.get("/post/1")
+        rules = dict(rule.split(" ", 1) for rule in page.headers["content-security-policy"].split("; "))
+        inline = re.findall(r"<script>(.*?)</script>", page.text.replace("\r\n", "\n"), re.DOTALL)
+        hashes = [f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" for script in inline]
+        self.assertEqual(rules["script-src"], " ".join(["'self'", *hashes]))
+        self.assertEqual(rules["frame-ancestors"], "'none'")
+        # A browser puts the headers of this answer on the page it kept.
+        kept = self.client.get("/post/1", headers={"If-None-Match": page.headers["etag"]})
+        self.assertEqual(kept.status_code, 304)
+        self.assertEqual(kept.headers["content-security-policy"], page.headers["content-security-policy"])
+
+        post = self._upload_image_post(tags=["only_a_picture"])
+        for path in ("/", "/favicon.svg", "/api/posts", "/api/no-such-thing", post["contentUrl"], post["thumbUrl"]):
+            with self.subTest(path):
+                headers = self.client.get(path).headers
+                self.assertEqual(headers["x-content-type-options"], "nosniff")
+                self.assertIn("frame-ancestors 'none'", headers["content-security-policy"])
+                self.assertNotIn("strict-transport-security", headers)
+                if path != "/":  # an uploaded file among them: never a page that runs something
+                    self.assertTrue(headers["content-security-policy"].startswith("default-src 'none'"))
+                    self.assertNotIn("script-src", headers["content-security-policy"])
+        with patch.object(settings, "https_only", True):
+            self.assertIn("max-age=", self.client.get("/").headers["strict-transport-security"])
 
 
 if __name__ == "__main__":
