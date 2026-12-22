@@ -1,4 +1,5 @@
 """Who is asking, and what they may see or do."""
+from .admin_log import record_admin_action
 from .booru_access import booru_search_allowed, require_booru_search
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
 from .passwords import MIN_PASSWORD_LENGTH, hash_password
@@ -14,6 +15,7 @@ __all__ = [
     "hash_password",
     "hide_server_paths",
     "read_visible_owner_ids",
+    "record_admin_action",
     "require_booru_search",
     "visible_owner_ids",
     "visible_to",

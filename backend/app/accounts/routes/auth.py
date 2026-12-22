@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ...core import came_over_https, get_db, settings
 from ...models import ApiToken, User
+from ..admin_log import record_admin_action
 from ..auth import (
     create_session,
     generate_api_token,
@@ -199,6 +200,7 @@ async def create_user(
         raise HTTPException(status_code=409, detail="That username is already taken")
 
     user = await add_user(db, username, payload.password, is_admin=payload.isAdmin)
+    record_admin_action(db, admin, "account_created", user.username)
     await db.commit()
     return user.to_dict()
 
@@ -219,11 +221,17 @@ async def update_user(
     if payload.isActive is not None:
         if user.id == admin.id and not payload.isActive:
             raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
-        user.is_active = payload.isActive
+        if user.is_active != payload.isActive:
+            user.is_active = payload.isActive
+            record_admin_action(
+                db, admin, "account_activated" if payload.isActive else "account_deactivated", user.username
+            )
     if payload.isAdmin is not None:
         if user.id == admin.id and not payload.isAdmin:
             raise HTTPException(status_code=400, detail="You cannot remove your own admin access")
-        user.is_admin = payload.isAdmin
+        if user.is_admin != payload.isAdmin:
+            user.is_admin = payload.isAdmin
+            record_admin_action(db, admin, "admin_added" if payload.isAdmin else "admin_removed", user.username)
     if payload.password is not None:
         await set_password(
             db,
@@ -231,6 +239,7 @@ async def update_user(
             payload.password,
             keep_session=request.cookies.get(SESSION_COOKIE_NAME) if user.id == admin.id else None,
         )
+        record_admin_action(db, admin, "password_set", user.username)
 
     await db.commit()
     return user.to_dict()

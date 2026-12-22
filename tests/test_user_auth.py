@@ -313,6 +313,21 @@ class AuthApiTests(unittest.TestCase):
         self.client.patch(f"/api/auth/users/{bob['id']}", json={"isActive": True})
         self.client.post("/api/auth/logout")
 
+    def test_10_what_admins_did_is_listed_for_admins_only(self):
+        self.client.post("/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"})
+        made = self.client.post("/api/auth/users", json={"username": "listed", "password": "listed-password"}).json()
+        self.client.patch(f"/api/auth/users/{made['id']}", json={"password": "another-password", "isActive": True})
+
+        entries = self.client.get("/api/admin/log").json()["entries"]
+        self.assertEqual(
+            [(entry["admin"], entry["action"], entry["about"]) for entry in entries[:2]],
+            [("admin", "password_set", "listed"), ("admin", "account_created", "listed")],
+        )
+
+        self.client.post("/api/auth/login", json={"username": "listed", "password": "another-password"})
+        self.assertEqual(self.client.get("/api/admin/log").status_code, 403)
+        self.client.post("/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"})
+
     # ------------------------------------------------------------------
     # Sharing
     # ------------------------------------------------------------------

@@ -1,4 +1,5 @@
 """The database tables, and bringing a database up to them."""
+from .admin_action import AdminAction
 from .post import Post, PostTag, tag_detail_dict
 from .tag import Tag, TagCategory, TagImplication, TagAlias
 from .pool import Pool, PoolPost
@@ -16,6 +17,7 @@ from .schema import create_schema
 from .schema_change import schema_change_pending
 
 __all__ = [
+    "AdminAction",
     "ApiToken",
     "AutoTagJob",
     "AutoTagSuggestion",
