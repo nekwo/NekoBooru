@@ -105,13 +105,16 @@ async def get_changes(
 
     Only this user's own library is returned - see the module docstring.
     """
+    # Changes logged before the library had accounts name nobody; they are the
+    # history of the first account, which took that library over.
+    first_account = await db.scalar(select(User.id).order_by(User.is_admin.desc(), User.id).limit(1))
+    own = SyncLog.user_id == current_user.id
+    if current_user.id == first_account:
+        own |= SyncLog.user_id.is_(None)
     rows = (
         await db.execute(
             select(SyncLog)
-            .where(
-                SyncLog.id > since,
-                (SyncLog.user_id.is_(None)) | (SyncLog.user_id == current_user.id),
-            )
+            .where(SyncLog.id > since, own)
             .order_by(SyncLog.id.asc())
             .limit(limit)
         )
@@ -160,7 +163,7 @@ async def get_changes(
 
         elif etype == "pool":
             pool = (
-                await db.execute(select(Pool).where(Pool.uuid == key))
+                await db.execute(select(Pool).where(Pool.uuid == key, Pool.owner_id == current_user.id))
             ).scalars().first()
             if pool is None:
                 changes.append({"type": "pool", "op": "delete", "key": key})
@@ -169,7 +172,10 @@ async def get_changes(
 
         elif etype == "note":
             note = (
-                await db.execute(select(Note).where(Note.uuid == key))
+                await db.execute(
+                    select(Note).join(Post, Post.id == Note.post_id)
+                    .where(Note.uuid == key, Post.owner_id == current_user.id)
+                )
             ).scalars().first()
             if note is None:
                 changes.append({"type": "note", "op": "delete", "key": key})
@@ -178,7 +184,10 @@ async def get_changes(
 
         elif etype == "comment":
             comment = (
-                await db.execute(select(Comment).where(Comment.uuid == key))
+                await db.execute(
+                    select(Comment).join(Post, Post.id == Comment.post_id)
+                    .where(Comment.uuid == key, Post.owner_id == current_user.id)
+                )
             ).scalars().first()
             if comment is None:
                 changes.append({"type": "comment", "op": "delete", "key": key})

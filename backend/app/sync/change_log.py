@@ -39,26 +39,18 @@ async def backfill_sync_log_if_empty(session: AsyncSession) -> int:
     now = datetime.utcnow()
     rows: list[dict] = []
 
-    def add(entity_type: str, key) -> None:
-        if key:
-            rows.append({"entity_type": entity_type, "entity_key": str(key),
-                         "op": "upsert", "ts": now})
+    async def add(entity_type: str, query) -> None:
+        for key, user_id in (await session.execute(query)).all():
+            if key:
+                rows.append({"entity_type": entity_type, "entity_key": str(key),
+                             "op": "upsert", "ts": now, "user_id": user_id})
 
-    for (sha,) in (await session.execute(select(Post.sha256))).all():
-        add("post", sha)
-    for (name,) in (await session.execute(select(Tag.name))).all():
-        add("tag", name)
-    for (uuid_,) in (await session.execute(select(Pool.uuid))).all():
-        add("pool", uuid_)
-    for (uuid_,) in (await session.execute(select(Note.uuid))).all():
-        add("note", uuid_)
-    for (uuid_,) in (await session.execute(select(Comment.uuid))).all():
-        add("comment", uuid_)
-    fav_shas = await session.execute(
-        select(Post.sha256).join(Favorite, Favorite.post_id == Post.id)
-    )
-    for (sha,) in fav_shas.all():
-        add("favorite", sha)
+    await add("post", select(Post.sha256, Post.owner_id))
+    await add("tag", select(Tag.name, Tag.owner_id))
+    await add("pool", select(Pool.uuid, Pool.owner_id))
+    await add("note", select(Note.uuid, Post.owner_id).join(Post, Post.id == Note.post_id))
+    await add("comment", select(Comment.uuid, Post.owner_id).join(Post, Post.id == Comment.post_id))
+    await add("favorite", select(Post.sha256, Favorite.user_id).join(Favorite, Favorite.post_id == Post.id))
 
     if rows:
         await session.execute(insert(SyncLog.__table__), rows)

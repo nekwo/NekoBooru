@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 class SyncIsolationTests(unittest.TestCase):
-    """Phase 4: the Android/offline sync endpoints (routers/sync.py) only
+    """Phase 4: the Android/offline sync endpoints only
     ever see or touch the calling user's own library - tags included, since
     tags are private per library now, same as posts.
     """
@@ -229,6 +229,38 @@ class SyncIsolationTests(unittest.TestCase):
         pools = [change["data"]["postSha256s"] for change in changes if change["type"] == "pool"]
         self.assertEqual(pools, [[new["sha256"]]])
         self._logout()
+
+
+    def test_10_history_from_before_accounts_goes_to_the_first_account_only(self):
+        self._login("root", "rootpassword1")
+        sha = self.client.post("/api/sync/push", json={"changes": [
+            {"type": "post", "contentToken": self._upload_token((90, 91, 92)), "tags": ["roots_tag"]},
+        ]}).json()["results"][0]["sha256"]
+        self.client.post("/api/sync/push", json={"changes": [
+            {"type": "pool", "uuid": "root-pool", "name": "Private", "postSha256s": [sha]},
+            {"type": "comment", "uuid": "root-comment", "postSha256": sha, "text": "private"},
+            {"type": "note", "uuid": "root-note", "postSha256": sha, "text": "private"},
+        ]})
+
+        async def forget_who_changed_it():
+            from sqlalchemy import update
+            from app.core import async_session
+            from app.models import SyncLog
+
+            async with async_session() as session:
+                await session.execute(update(SyncLog).where(SyncLog.user_id == 1).values(user_id=None))
+                await session.commit()
+
+        self.client.portal.call(forget_who_changed_it)
+        kinds = {change["type"] for change in self.client.get("/api/sync/changes").json()["changes"] if change["op"] == "upsert"}
+        self.assertLessEqual({"post", "tag", "pool", "note", "comment"}, kinds)
+        self._logout()
+
+        self._login("bob", "bobpassword1")
+        body = self.client.get("/api/sync/changes").text
+        self._logout()
+        for secret in ("root-pool", "root-comment", "root-note", "roots_tag", sha):
+            self.assertNotIn(secret, body)
 
 
 if __name__ == "__main__":
