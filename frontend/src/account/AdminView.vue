@@ -55,4 +55,16 @@ const notices = useAdminNoticesStore()
   color: var(--text-primary);
   font-size: 0.8rem;
 }
+
+@media (max-width: 600px) {
+  .admin-nav {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .admin-nav a {
+    padding: 0.5rem 0.25rem;
+    font-size: 0.85rem;
+  }
+}
 </style>

@@ -17,6 +17,7 @@
     </button>
 
     <div v-if="open" class="user-body">
+      <p class="note since-inside">Account since {{ formatDate(user.createdAt) }}</p>
       <!-- An older server knows neither of the two. -->
       <AdminUserMay v-if="user.may" :user="user" :saving="saving" :save="save" />
       <AdminUserStorage v-if="user.storageUsed != null" :user="user" :saving="saving" :save="save" />
@@ -181,7 +182,19 @@ function formatDate(value) {
   padding: 0.35rem 1rem 1.1rem 2.2rem;
 }
 
+.since-inside {
+  display: none;
+}
+
 @media (max-width: 600px) {
+  .user-since {
+    display: none;
+  }
+
+  .since-inside {
+    display: block;
+  }
+
   .user-body {
     padding-left: 1rem;
   }
