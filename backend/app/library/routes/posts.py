@@ -18,7 +18,7 @@ from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
 from ...tags import replace_tags_for_post
-from . import posts_ai, posts_media, posts_optimize
+from . import favorites, posts_ai, posts_media, posts_optimize
 from .access import visible_post
 
 router = APIRouter(prefix="/api", tags=["posts"])
@@ -397,4 +397,5 @@ async def bulk_update_posts(
 
 
 router.include_router(posts_optimize.router)
+router.include_router(favorites.router)
 router.include_router(posts_media.router)
