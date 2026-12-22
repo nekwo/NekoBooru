@@ -77,7 +77,7 @@ function injectContentScript(tabId, frameId) {
     chrome.scripting.executeScript(
       {
         target: { tabId, frameIds: [frameId] },
-        files: ['shared/media-urls.js', 'capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
+        files: ['shared/instagram-user.js', 'shared/media-urls.js', 'capture/track-cursor-paste.js', 'capture/track-cursor-x.js', 'capture/track-cursor.js'],
       },
       () => {
         const error = chrome.runtime.lastError
