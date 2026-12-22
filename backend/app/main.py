@@ -230,9 +230,10 @@ if frontend_dist:
             from fastapi import HTTPException
             raise HTTPException(status_code=404)
         # Check if the requested path is an actual static file in frontend dist
+        # and nothing outside it: this route answers without a login.
         if full_path:
-            static_file = frontend_dist / full_path
-            if static_file.is_file():
+            static_file = (frontend_dist / full_path).resolve()
+            if static_file.is_relative_to(frontend_dist) and static_file.is_file():
                 return FileResponse(str(static_file))
         # Fall back to index.html for SPA routing
         index_path = frontend_dist / "index.html"
