@@ -25,7 +25,7 @@ from .auto_tagger import (
     tag_media,
     validate_options,
 )
-from .tagging import SOCIAL_USER_TAG, replace_tags_for_post
+from ..tags import replace_tags_for_post, SOCIAL_USER_TAG
 from .ai_analysis import save_analysis_from_result
 
 _active_task: asyncio.Task | None = None

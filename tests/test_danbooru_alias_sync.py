@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 class StoredNameTests(unittest.TestCase):
     def test_only_qualifier_parentheses_may_be_lost(self):
-        from app.services.danbooru_alias_sync import stored_name
+        from app.tags.danbooru_aliases import stored_name
 
         self.assertEqual(stored_name("momoi_(blue_archive)"), "momoi_blue_archive")
         self.assertEqual(stored_name("see-through"), "see-through")
@@ -23,7 +23,7 @@ class StoredNameTests(unittest.TestCase):
 
 class PlanTests(unittest.TestCase):
     def plan(self, pairs, tags, aliases=None):
-        from app.services.danbooru_alias_sync import plan_alias_sync
+        from app.tags.danbooru_aliases import plan_alias_sync
 
         return [(item.alias, item.target, item.action) for item in plan_alias_sync(pairs, tags, aliases or {})]
 
@@ -47,7 +47,7 @@ class PlanTests(unittest.TestCase):
 class FetchTests(unittest.TestCase):
     def test_pages_backwards_by_id_until_a_short_page(self):
         import httpx
-        from app.services import danbooru_alias_sync
+        from app.tags import danbooru_aliases
 
         pages = {
             None: [{"id": 3000 - i, "antecedent_name": f"a{i}", "consequent_name": f"c{i}"} for i in range(1000)],
@@ -61,8 +61,8 @@ class FetchTests(unittest.TestCase):
                 request = httpx.Request("GET", url)
                 return httpx.Response(200, json=pages[params.get("page")], request=request)
 
-        with patch.object(danbooru_alias_sync, "PAGE_SIZE", 1000):
-            pairs = asyncio.run(danbooru_alias_sync.fetch_danbooru_aliases(Client()))
+        with patch.object(danbooru_aliases, "PAGE_SIZE", 1000):
+            pairs = asyncio.run(danbooru_aliases.fetch_danbooru_aliases(Client()))
         self.assertEqual(asked, [None, "b2001"])
         self.assertEqual(len(pairs), 1001)
         self.assertEqual(pairs[-1], ("last_old", "last_new"))
@@ -156,7 +156,7 @@ class AliasSyncApiTests(unittest.TestCase):
         ]
 
         fetch = AsyncMock(return_value=pairs)
-        with patch("app.services.danbooru_alias_sync.fetch_danbooru_aliases", fetch):
+        with patch("app.tags.danbooru_aliases.fetch_danbooru_aliases", fetch):
             preview = self.client.post("/api/tag-aliases/danbooru-sync/preview")
         self.assertEqual(preview.status_code, 200, preview.text)
         body = preview.json()
@@ -188,7 +188,7 @@ class AliasSyncApiTests(unittest.TestCase):
         self.assertIsNone(self._tag("should_never_apply"))
 
         # A second run finds nothing left to do.
-        with patch("app.services.danbooru_alias_sync.fetch_danbooru_aliases", fetch):
+        with patch("app.tags.danbooru_aliases.fetch_danbooru_aliases", fetch):
             again = self.client.post("/api/tag-aliases/danbooru-sync/preview").json()
         self.assertEqual(again["counts"], {"merge": 0, "rename": 0, "alias": 0})
 
@@ -196,7 +196,7 @@ class AliasSyncApiTests(unittest.TestCase):
         import httpx
 
         failing = AsyncMock(side_effect=httpx.ConnectError("offline"))
-        with patch("app.services.danbooru_alias_sync.fetch_danbooru_aliases", failing):
+        with patch("app.tags.danbooru_aliases.fetch_danbooru_aliases", failing):
             response = self.client.post("/api/tag-aliases/danbooru-sync/preview")
         self.assertEqual(response.status_code, 502, response.text)
         self.assertIn("Danbooru", response.json()["detail"])

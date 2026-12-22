@@ -20,7 +20,7 @@ from sqlalchemy import select  # noqa: E402
 
 from app.core import async_session, create_backup, get_engine, settings  # noqa: E402
 from app.models import User  # noqa: E402
-from app.services.entity_tag_cleanup import clean_entity_tags  # noqa: E402
+from app.tags import clean_entity_tags  # noqa: E402
 from app.services.sync import register_sync_listeners  # noqa: E402
 
 

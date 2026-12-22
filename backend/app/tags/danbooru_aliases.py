@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Tag, TagAlias
 from ..core import normalize_tag
 from ..boorus import DANBOORU, DANBOORU_USER_AGENT
-from .tagging import TagAliasConflict, alias_tag
+from .aliases import TagAliasConflict, alias_tag
 
 PAGE_SIZE = 1000
 # Danbooru holds about 42 pages of active aliases; this only stops a paging

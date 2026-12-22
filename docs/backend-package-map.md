@@ -97,7 +97,7 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `router` | - |
 | media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
-| tags | `S/tagging` [339], `S/danbooru_alias_sync` [207], `S/entity_tag_cleanup` [120], `R/tags` [603] | - |
+| tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
 | ai | `S/auto_tagger/` (13 files), `S/auto_tag_jobs` [637], `S/ai_analysis` [396], `S/ai_runtime_installer` [470], `R/auto_tags` [386] | - |
 | library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
@@ -150,7 +150,7 @@ How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 - [x] `accounts`
 - [x] `media`
 - [x] `boorus`
-- [ ] `tags`
+- [x] `tags`
 - [ ] `ai`
 - [ ] `library`, including one owner for post creation
 - [ ] `uploads`

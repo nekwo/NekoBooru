@@ -158,8 +158,9 @@ backend/app/
   accounts/          sign-in, tokens, sharing, current user
   media/             FFmpeg, thumbnails, smaller copies, storage, pending uploads
   boorus/            every call to an outside booru: search, suggestions, imports, tag names
-  routers/           API endpoints not in a package yet (auto_tags, posts, tags, uploads, settings, ...)
-  services/          logic not in a package yet (auto_tagger, auto_tag_jobs, search, tagging, ...)
+  tags/              tags, aliases, categories, implications, putting tags on posts
+  routers/           API endpoints not in a package yet (auto_tags, posts, uploads, settings, ...)
+  services/          logic not in a package yet (auto_tagger, auto_tag_jobs, search, ...)
 frontend/src/
   views/             HomeView, PostView, UploadView, SettingsView, ...
   components/        reusable components

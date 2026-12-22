@@ -60,7 +60,7 @@ def sankaku_tags(con: sqlite3.Connection) -> list[dict]:
 
 async def apply_mappings(mappings: list[tuple[dict, str]]) -> list[str]:
     from app.core import async_session  # type: ignore
-    from app.services.tagging import TagAliasConflict, alias_tag  # type: ignore
+    from app.tags import alias_tag, TagAliasConflict  # type: ignore
     from app.startup import init_db  # type: ignore
 
     # Runs the app's own migrations first, so the Sankaku-name column exists

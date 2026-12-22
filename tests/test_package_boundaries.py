@@ -19,7 +19,7 @@ PACKAGES = {
     "accounts": "accounts",
     "media": "media",
     "boorus": "boorus",
-    "tags": "services.tagging services.danbooru_alias_sync services.entity_tag_cleanup routers.tags",
+    "tags": "tags",
     "ai": (
         "services.auto_tagger services.auto_tag_jobs services.ai_analysis services.ai_runtime_installer "
         "routers.auto_tags"
@@ -42,7 +42,7 @@ PACKAGES = {
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media", "boorus"}
+WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app", "app.routers", "app.services"}
 

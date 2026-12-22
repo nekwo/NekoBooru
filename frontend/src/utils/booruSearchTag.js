@@ -1,4 +1,4 @@
-// NekoBooru stores tag names flattened (backend/app/services/tagging.py
+// NekoBooru stores tag names flattened (backend/app/core/tag_names.py
 // normalize_tag): anything but letters, digits, _ : . - becomes "_" and is
 // trimmed, so Gelbooru's "seitokai_ni_mo_ana_wa_aru!" is kept as
 // "seitokai_ni_mo_ana_wa_aru" and "miyu_(blue_archive)" as "miyu_blue_archive".

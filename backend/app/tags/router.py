@@ -10,8 +10,8 @@ from sqlalchemy.orm import selectinload
 from ..core import booru_spelling, get_db, normalize_tag
 from ..accounts import get_current_user, visible_owner_ids
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
-from ..services import danbooru_alias_sync
-from ..services.tagging import TagAliasConflict, alias_tag, tag_spelling
+from . import danbooru_aliases
+from .aliases import TagAliasConflict, alias_tag, tag_spelling
 
 router = APIRouter(prefix="/api", tags=["tags"])
 
@@ -565,10 +565,10 @@ async def preview_danbooru_alias_sync(
 ):
     """What Danbooru's current aliases would merge, rename or add here. Changes nothing."""
     try:
-        pairs = await danbooru_alias_sync.fetch_danbooru_aliases()
+        pairs = await danbooru_aliases.fetch_danbooru_aliases()
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not read Danbooru's aliases: {exc}") from exc
-    return await danbooru_alias_sync.preview_alias_sync(db, current_user.id, pairs)
+    return await danbooru_aliases.preview_alias_sync(db, current_user.id, pairs)
 
 
 @router.post("/tag-aliases/danbooru-sync/apply")
@@ -579,7 +579,7 @@ async def apply_danbooru_alias_sync(
 ):
     """Apply the preview's pairs the user kept."""
     pairs = [(pair.alias, pair.target) for pair in request.pairs]
-    return await danbooru_alias_sync.apply_alias_sync(db, current_user.id, pairs)
+    return await danbooru_aliases.apply_alias_sync(db, current_user.id, pairs)
 
 
 @router.delete("/tag-aliases/{alias_id}")

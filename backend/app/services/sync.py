@@ -16,7 +16,7 @@ from sqlalchemy import event, func, insert, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog
-from .tagging import log_posts_with_tag
+from ..tags import log_posts_with_tag
 
 logger = logging.getLogger(__name__)
 

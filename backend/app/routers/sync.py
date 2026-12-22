@@ -27,7 +27,7 @@ from ..accounts import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
 from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
 from ..services.similarity import phash_for_media
-from ..services.tagging import process_tags_for_post, replace_tags_for_post
+from ..tags import process_tags_for_post, replace_tags_for_post
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 

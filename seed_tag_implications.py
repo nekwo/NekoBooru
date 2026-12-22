@@ -8,7 +8,7 @@ A character's series is a fact rather than a prediction, so the reliable signal
 can supply what the weak one misses.
 
 NekoBooru already expands tag implications on every write (see
-``services/tagging.py``), so an implication ``c.c. -> code_geass`` fixes this
+``app/tags/apply.py``), so an implication ``c.c. -> code_geass`` fixes this
 for every future post without touching thresholds or adding noise.
 
 Sources, tried in order per character:

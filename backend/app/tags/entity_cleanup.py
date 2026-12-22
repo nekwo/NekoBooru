@@ -21,7 +21,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Tag, TagAlias, TagCategory
 from ..core import normalize_tag
-from .tagging import _merge_tag
+from .aliases import merge_tag
 
 ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z]+);", re.I)
 # What normalize_tag() left of an apostrophe or ampersand. Only between two
@@ -114,7 +114,7 @@ async def clean_entity_tags(
                 target.display_name = display
             if target.category_id == general_id and source.category_id is not None:
                 target.category_id = source.category_id
-            await _merge_tag(db, source, target)
+            await merge_tag(db, source, target)
         await db.flush()
     if apply:
         await db.commit()

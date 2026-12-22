@@ -11,7 +11,7 @@ class AliasAwareSearchTests(unittest.TestCase):
     """A tag alias must be honored by search, not just by tag writes.
 
     Tagging a post with an alias already resolves to its target (see
-    tagging.process_tags_for_post). Search matched Tag rows directly with no
+    app.tags.process_tags_for_post). Search matched Tag rows directly with no
     equivalent lookup, so searching the alias spelling silently returned
     nothing even though the post was findable under its target tag.
     """

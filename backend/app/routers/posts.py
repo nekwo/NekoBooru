@@ -11,7 +11,7 @@ from ..accounts import get_current_user, visible_owner_ids
 from ..models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
 from ..media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
 from ..services.search import search_posts
-from ..services.tagging import process_tags_for_post, replace_tags_for_post
+from ..tags import process_tags_for_post, replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
 
 router = APIRouter(prefix="/api", tags=["posts"])
