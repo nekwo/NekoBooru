@@ -1,11 +1,29 @@
 """Bringing a database up to the current tables and columns."""
 from __future__ import annotations
 
+import uuid
+
 from ..core import Base, get_engine
 
 
 # Values of PRAGMA user_version: the one-off data repairs a database has had.
 USAGE_RECOUNTED = 1
+
+# SQLite cannot alter a table's constraints, so these two are rebuilt from here.
+CREATE_POST_TAGS = """
+CREATE TABLE post_tags (
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (post_id, tag_id)
+)
+"""
+CREATE_TAG_IMPLICATIONS = """
+CREATE TABLE tag_implications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    antecedent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    consequent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE
+)
+"""
 
 
 async def create_schema() -> None:
@@ -15,44 +33,73 @@ async def create_schema() -> None:
         await conn.run_sync(_migrate)
 
 
+def _migrate(conn) -> None:
+    """Lightweight, idempotent schema migrations for existing databases.
+
+    ``create_all`` only creates missing *tables*, never new columns on existing
+    ones, so a live database needs explicit ALTERs. The order matters where a
+    comment says so.
+    """
+    # Source spelling of a tag before normalize_tag() flattened it, so the UI
+    # can show "miyu (blue archive)" for the stored "miyu_blue_archive".
+    _add_column(conn, "tags", "display_name", "VARCHAR(255)")
+    # Soft-delete marker on posts.
+    _add_column(conn, "posts", "deleted_at", "DATETIME", index=True)
+    # Perceptual hash for near-duplicate / similarity search.
+    _add_column(conn, "posts", "phash", "VARCHAR(16)", index=True)
+    # Booru-style file id; content_md5.backfill_md5s() fills existing rows.
+    _add_column(conn, "posts", "md5", "VARCHAR(32)", index=True)
+    _give_uuids(conn)
+
+    # Multi-user: ownership columns. Nullable at the DB level - NULL means
+    # "not yet claimed" and is only possible on a pre-existing install before
+    # its first-admin bootstrap runs (see accounts/router.py), which backfills
+    # every such row to the new admin in one transaction.
+    for table in ("posts", "pools", "upload_jobs", "auto_tag_jobs"):
+        _add_column(conn, table, "owner_id", "INTEGER REFERENCES users(id)", index=True)
+    _make_tags_private(conn)
+    _repoint_stale_tag_references(conn)
+    _assign_unowned_tags(conn)
+
+    # sync_log: NULL user_id = a pre-bootstrap change from before any user
+    # existed; non-NULL = scoped to that user's own library (every entity,
+    # tags included, is per-user now).
+    _add_column(conn, "sync_log", "user_id", "INTEGER REFERENCES users(id)", index=True)
+    _make_favorites_per_user(conn)
+
+    # How Sankaku and e621 spell a tag they name differently. Added after
+    # _make_tags_private(), which copies a fixed column list.
+    _add_column(conn, "tags", "sankaku_name", "VARCHAR(255)")
+    _add_column(conn, "tags", "e621_name", "VARCHAR(255)")
+
+    # post_tags' primary key is (post_id, tag_id), which cannot answer "which
+    # posts carry tag X" - the lookup every tag search, negation and
+    # neighbor query makes. Without this SQLite built a throwaway automatic
+    # index over the whole junction table inside every such statement
+    # (~0.5 s each at ~360k rows). Placed after the post_tags rebuilds above,
+    # which recreate the table without it.
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_post_tags_tag_id ON post_tags(tag_id, post_id)"
+    )
+    _recount_tag_usage(conn)
+    _index_ai_analysis(conn)
+
+
 def _column_exists(conn, table: str, column: str) -> bool:
     rows = conn.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
     return any(row[1] == column for row in rows)
 
 
-def _migrate(conn):
-    """Lightweight, idempotent schema migrations for existing databases.
+def _add_column(conn, table: str, column: str, definition: str, *, index: bool = False) -> None:
+    if _column_exists(conn, table, column):
+        return
+    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    if index:
+        conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table}({column})")
 
-    ``create_all`` only creates missing *tables*, never new columns on existing
-    ones, so adding sync columns to a live DB needs explicit ALTERs.
-    """
-    import uuid as uuid_lib
 
-    # Source spelling of a tag before normalize_tag() flattened it, so the UI
-    # can show "miyu (blue archive)" for the stored "miyu_blue_archive".
-    if not _column_exists(conn, "tags", "display_name"):
-        conn.exec_driver_sql("ALTER TABLE tags ADD COLUMN display_name VARCHAR(255)")
-
-    # Soft-delete marker on posts.
-    if not _column_exists(conn, "posts", "deleted_at"):
-        conn.exec_driver_sql("ALTER TABLE posts ADD COLUMN deleted_at DATETIME")
-        conn.exec_driver_sql(
-            "CREATE INDEX IF NOT EXISTS ix_posts_deleted_at ON posts(deleted_at)"
-        )
-
-    # Perceptual hash for near-duplicate / similarity search.
-    if not _column_exists(conn, "posts", "phash"):
-        conn.exec_driver_sql("ALTER TABLE posts ADD COLUMN phash VARCHAR(16)")
-        conn.exec_driver_sql(
-            "CREATE INDEX IF NOT EXISTS ix_posts_phash ON posts(phash)"
-        )
-
-    # Booru-style file id; content_md5.backfill_md5s() fills existing rows.
-    if not _column_exists(conn, "posts", "md5"):
-        conn.exec_driver_sql("ALTER TABLE posts ADD COLUMN md5 VARCHAR(32)")
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_posts_md5 ON posts(md5)")
-
-    # Stable cross-device uuids on pools/notes/comments (+ backfill existing rows).
+def _give_uuids(conn) -> None:
+    """Stable cross-device uuids on pools, notes and comments, existing rows included."""
     for table in ("pools", "notes", "comments"):
         if not _column_exists(conn, table, "uuid"):
             conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN uuid VARCHAR(36)")
@@ -61,27 +108,19 @@ def _migrate(conn):
         ).fetchall()
         for (row_id,) in missing:
             conn.exec_driver_sql(
-                f"UPDATE {table} SET uuid = '{uuid_lib.uuid4()}' WHERE id = {row_id}"
+                f"UPDATE {table} SET uuid = '{uuid.uuid4()}' WHERE id = {row_id}"
             )
         conn.exec_driver_sql(
             f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_uuid ON {table}(uuid)"
         )
 
-    # Multi-user: ownership columns. Nullable at the DB level - NULL means
-    # "not yet claimed" and is only possible on a pre-existing install before
-    # its first-admin bootstrap runs (see accounts/router.py), which backfills
-    # every such row to the new admin in one transaction.
-    for table in ("posts", "pools", "upload_jobs", "auto_tag_jobs"):
-        if not _column_exists(conn, table, "owner_id"):
-            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN owner_id INTEGER REFERENCES users(id)")
-            conn.exec_driver_sql(
-                f"CREATE INDEX IF NOT EXISTS ix_{table}_owner_id ON {table}(owner_id)"
-            )
 
+def _make_tags_private(conn) -> None:
+    """Give tags, categories and aliases an owner, keeping every row and link."""
     # Multi-user: tags/categories/aliases become private per library (each
     # user's own vocabulary, shared only via LibraryShare) instead of one
     # instance-wide set. SQLite can't ALTER a UNIQUE constraint, so - like
-    # the favorites rebuild below - swap the old single-column unique index
+    # _make_favorites_per_user() - swap the old single-column unique index
     # for a new UNIQUE(owner_id, name) one via a full table rebuild.
     #
     # tags.category_id -> tag_categories and tag_aliases.target_id -> tags
@@ -118,135 +157,123 @@ def _migrate(conn):
     had_tags_owner = _column_exists(conn, "tags", "owner_id")
     had_categories_owner = _column_exists(conn, "tag_categories", "owner_id")
     had_aliases_owner = _column_exists(conn, "tag_aliases", "owner_id")
-    if not (had_tags_owner and had_categories_owner and had_aliases_owner):
-        # An interrupted earlier attempt (e.g. the dev server's autoreloader
-        # killing the process mid-migration) can leave a "_old" table behind
-        # from a rename that never got followed by its DROP. It's always
-        # safe to discard: we only reach this branch because the *live*
-        # table (checked just above) is still in its pre-migration form, so
-        # it - not some abandoned rename target - is the authoritative
-        # source of truth, and nothing could have written to the orphaned
-        # "_old" table since it was renamed away.
-        # Reverse dependency order (children before parents), same reasoning
-        # as the real drop pass below: a leftover tag_aliases_old could
-        # itself hold a live FK to a leftover tags_old.
-        for table in ("tag_aliases", "post_tags", "tag_implications", "tags", "tag_categories"):
-            conn.exec_driver_sql(f"DROP TABLE IF EXISTS {table}_old")
+    if had_tags_owner and had_categories_owner and had_aliases_owner:
+        return
+    # An interrupted earlier attempt (e.g. the dev server's autoreloader
+    # killing the process mid-migration) can leave a "_old" table behind
+    # from a rename that never got followed by its DROP. It's always
+    # safe to discard: we only get this far because the *live*
+    # table (checked just above) is still in its pre-migration form, so
+    # it - not some abandoned rename target - is the authoritative
+    # source of truth, and nothing could have written to the orphaned
+    # "_old" table since it was renamed away.
+    # Reverse dependency order (children before parents), same reasoning
+    # as the real drop pass below: a leftover tag_aliases_old could
+    # itself hold a live FK to a leftover tags_old.
+    for table in ("tag_aliases", "post_tags", "tag_implications", "tags", "tag_categories"):
+        conn.exec_driver_sql(f"DROP TABLE IF EXISTS {table}_old")
 
-        conn.exec_driver_sql("ALTER TABLE tag_categories RENAME TO tag_categories_old")
-        conn.exec_driver_sql("ALTER TABLE tags RENAME TO tags_old")
-        conn.exec_driver_sql("ALTER TABLE tag_aliases RENAME TO tag_aliases_old")
-        conn.exec_driver_sql("ALTER TABLE post_tags RENAME TO post_tags_old")
-        conn.exec_driver_sql("ALTER TABLE tag_implications RENAME TO tag_implications_old")
+    conn.exec_driver_sql("ALTER TABLE tag_categories RENAME TO tag_categories_old")
+    conn.exec_driver_sql("ALTER TABLE tags RENAME TO tags_old")
+    conn.exec_driver_sql("ALTER TABLE tag_aliases RENAME TO tag_aliases_old")
+    conn.exec_driver_sql("ALTER TABLE post_tags RENAME TO post_tags_old")
+    conn.exec_driver_sql("ALTER TABLE tag_implications RENAME TO tag_implications_old")
 
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tag_categories (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                owner_id INTEGER REFERENCES users(id),
-                name VARCHAR(50) NOT NULL,
-                color VARCHAR(7),
-                "order" INTEGER,
-                UNIQUE(owner_id, name)
-            )
-            """
+    conn.exec_driver_sql(
+        """
+        CREATE TABLE tag_categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER REFERENCES users(id),
+            name VARCHAR(50) NOT NULL,
+            color VARCHAR(7),
+            "order" INTEGER,
+            UNIQUE(owner_id, name)
         )
-        conn.exec_driver_sql(
-            'INSERT INTO tag_categories (id, owner_id, name, color, "order") '
-            f'SELECT id, {"owner_id" if had_categories_owner else "NULL"}, name, color, "order" '
-            "FROM tag_categories_old"
-        )
+        """
+    )
+    conn.exec_driver_sql(
+        'INSERT INTO tag_categories (id, owner_id, name, color, "order") '
+        f'SELECT id, {"owner_id" if had_categories_owner else "NULL"}, name, color, "order" '
+        "FROM tag_categories_old"
+    )
 
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tags (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                owner_id INTEGER REFERENCES users(id),
-                name VARCHAR(255) NOT NULL,
-                display_name VARCHAR(255),
-                category_id INTEGER REFERENCES tag_categories(id),
-                usage_count INTEGER,
-                created_at DATETIME,
-                UNIQUE(owner_id, name)
-            )
-            """
+    conn.exec_driver_sql(
+        """
+        CREATE TABLE tags (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER REFERENCES users(id),
+            name VARCHAR(255) NOT NULL,
+            display_name VARCHAR(255),
+            category_id INTEGER REFERENCES tag_categories(id),
+            usage_count INTEGER,
+            created_at DATETIME,
+            UNIQUE(owner_id, name)
         )
-        conn.exec_driver_sql(
-            f"INSERT INTO tags (id, owner_id, name, display_name, category_id, usage_count, created_at) "
-            f'SELECT id, {"owner_id" if had_tags_owner else "NULL"}, name, display_name, category_id, '
-            "usage_count, created_at FROM tags_old"
-        )
+        """
+    )
+    conn.exec_driver_sql(
+        f"INSERT INTO tags (id, owner_id, name, display_name, category_id, usage_count, created_at) "
+        f'SELECT id, {"owner_id" if had_tags_owner else "NULL"}, name, display_name, category_id, '
+        "usage_count, created_at FROM tags_old"
+    )
 
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tag_aliases (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                owner_id INTEGER REFERENCES users(id),
-                alias_name VARCHAR(255) NOT NULL,
-                target_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-                UNIQUE(owner_id, alias_name)
-            )
-            """
+    conn.exec_driver_sql(
+        """
+        CREATE TABLE tag_aliases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER REFERENCES users(id),
+            alias_name VARCHAR(255) NOT NULL,
+            target_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            UNIQUE(owner_id, alias_name)
         )
-        conn.exec_driver_sql(
-            "INSERT INTO tag_aliases (id, owner_id, alias_name, target_id) "
-            f'SELECT id, {"owner_id" if had_aliases_owner else "NULL"}, alias_name, target_id '
-            "FROM tag_aliases_old"
-        )
+        """
+    )
+    conn.exec_driver_sql(
+        "INSERT INTO tag_aliases (id, owner_id, alias_name, target_id) "
+        f'SELECT id, {"owner_id" if had_aliases_owner else "NULL"}, alias_name, target_id '
+        "FROM tag_aliases_old"
+    )
 
-        # "tags" (the new one, live again) exists by this point, so these
-        # REFERENCES clauses bind to it directly rather than getting rewritten.
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE post_tags (
-                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
-                tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-                PRIMARY KEY (post_id, tag_id)
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            "INSERT INTO post_tags (post_id, tag_id) SELECT post_id, tag_id FROM post_tags_old"
-        )
+    # "tags" (the new one, live again) exists by this point, so these
+    # REFERENCES clauses bind to it directly rather than getting rewritten.
+    conn.exec_driver_sql(CREATE_POST_TAGS)
+    conn.exec_driver_sql(
+        "INSERT INTO post_tags (post_id, tag_id) SELECT post_id, tag_id FROM post_tags_old"
+    )
 
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tag_implications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                antecedent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-                consequent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            "INSERT INTO tag_implications (id, antecedent_id, consequent_id) "
-            "SELECT id, antecedent_id, consequent_id FROM tag_implications_old"
-        )
+    conn.exec_driver_sql(CREATE_TAG_IMPLICATIONS)
+    conn.exec_driver_sql(
+        "INSERT INTO tag_implications (id, antecedent_id, consequent_id) "
+        "SELECT id, antecedent_id, consequent_id FROM tag_implications_old"
+    )
 
-        # Children before parents: post_tags_old/tag_implications_old/
-        # tag_aliases_old all still carry a live ON DELETE CASCADE reference
-        # to tags_old, so they must be dropped before tags_old is - dropping
-        # tags_old first would cascade-delete the very rows just copied out
-        # of them (this is exactly the data loss described above).
-        conn.exec_driver_sql("DROP TABLE tag_aliases_old")
-        conn.exec_driver_sql("DROP TABLE post_tags_old")
-        conn.exec_driver_sql("DROP TABLE tag_implications_old")
-        conn.exec_driver_sql("DROP TABLE tags_old")
-        conn.exec_driver_sql("DROP TABLE tag_categories_old")
+    # Children before parents: post_tags_old/tag_implications_old/
+    # tag_aliases_old all still carry a live ON DELETE CASCADE reference
+    # to tags_old, so they must be dropped before tags_old is - dropping
+    # tags_old first would cascade-delete the very rows just copied out
+    # of them (this is exactly the data loss described above).
+    conn.exec_driver_sql("DROP TABLE tag_aliases_old")
+    conn.exec_driver_sql("DROP TABLE post_tags_old")
+    conn.exec_driver_sql("DROP TABLE tag_implications_old")
+    conn.exec_driver_sql("DROP TABLE tags_old")
+    conn.exec_driver_sql("DROP TABLE tag_categories_old")
 
-        conn.exec_driver_sql(
-            "CREATE INDEX IF NOT EXISTS ix_tag_categories_owner_id ON tag_categories(owner_id)"
-        )
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tags_owner_id ON tags(owner_id)")
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tags_name ON tags(name)")
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tag_aliases_owner_id ON tag_aliases(owner_id)")
-        conn.exec_driver_sql(
-            "CREATE INDEX IF NOT EXISTS ix_tag_aliases_alias_name ON tag_aliases(alias_name)"
-        )
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tag_categories_owner_id ON tag_categories(owner_id)"
+    )
+    conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tags_owner_id ON tags(owner_id)")
+    conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tags_name ON tags(name)")
+    conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_tag_aliases_owner_id ON tag_aliases(owner_id)")
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tag_aliases_alias_name ON tag_aliases(alias_name)"
+    )
 
-    # Repair for an install that already ran an earlier, buggy build of the
-    # rebuild above (one that didn't know about post_tags/tag_implications -
-    # see the comment on the block above). That build left "tags" itself
+
+def _repoint_stale_tag_references(conn) -> None:
+    """Let posts and implications take tags again where a migration once broke them."""
+    # For an install that already ran an earlier, buggy build of
+    # _make_tags_private() (one that didn't know about post_tags and
+    # tag_implications - see the comment there). That build left "tags" itself
     # fine, but post_tags.tag_id and tag_implications.antecedent_id/
     # consequent_id still say "REFERENCES tags_old(id)" in their stored
     # schema - a table that no longer exists, since it was dropped at the
@@ -255,51 +282,38 @@ def _migrate(conn):
     # makes every subsequent INSERT into either table fail outright with
     # "no such table: main.tags_old" under PRAGMA foreign_keys=ON, so a post
     # or an implication can never regain a tag. This runs unconditionally
-    # (not gated on had_*_owner above, since that gate is already satisfied
-    # on an install this happened to) and just repoints the schema at the
+    # (not gated on a missing owner_id, since an install this happened to
+    # already has them all) and just repoints the schema at the
     # live "tags" table - it cannot recover rows already lost to the
     # cascade, only stop the ongoing breakage.
-    def _references_stale_tags_table(table: str) -> bool:
-        row = conn.exec_driver_sql(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name=:t", {"t": table}
-        ).fetchone()
-        return bool(row) and "tags_old" in row[0]
-
-    if _references_stale_tags_table("post_tags"):
+    if _references_tags_old(conn, "post_tags"):
         conn.exec_driver_sql("DROP TABLE IF EXISTS post_tags_old")
         conn.exec_driver_sql("ALTER TABLE post_tags RENAME TO post_tags_old")
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE post_tags (
-                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
-                tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-                PRIMARY KEY (post_id, tag_id)
-            )
-            """
-        )
+        conn.exec_driver_sql(CREATE_POST_TAGS)
         conn.exec_driver_sql(
             "INSERT INTO post_tags (post_id, tag_id) SELECT post_id, tag_id FROM post_tags_old"
         )
         conn.exec_driver_sql("DROP TABLE post_tags_old")
 
-    if _references_stale_tags_table("tag_implications"):
+    if _references_tags_old(conn, "tag_implications"):
         conn.exec_driver_sql("DROP TABLE IF EXISTS tag_implications_old")
         conn.exec_driver_sql("ALTER TABLE tag_implications RENAME TO tag_implications_old")
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE tag_implications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                antecedent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-                consequent_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE
-            )
-            """
-        )
+        conn.exec_driver_sql(CREATE_TAG_IMPLICATIONS)
         conn.exec_driver_sql(
             "INSERT INTO tag_implications (id, antecedent_id, consequent_id) "
             "SELECT id, antecedent_id, consequent_id FROM tag_implications_old"
         )
         conn.exec_driver_sql("DROP TABLE tag_implications_old")
 
+
+def _references_tags_old(conn, table: str) -> bool:
+    row = conn.exec_driver_sql(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=:t", {"t": table}
+    ).fetchone()
+    return bool(row) and "tags_old" in row[0]
+
+
+def _assign_unowned_tags(conn) -> None:
     # Legacy backfill: an install that already had users before this
     # migration ran left its tags/categories/aliases owner_id NULL (they
     # used to be one instance-wide vocabulary). Assign them to the earliest
@@ -319,78 +333,34 @@ def _migrate(conn):
                     f"UPDATE {table} SET owner_id = {int(legacy_owner)} WHERE owner_id IS NULL"
                 )
 
-    # sync_log: NULL user_id = a pre-bootstrap change from before any user
-    # existed; non-NULL = scoped to that user's own library (every entity,
-    # tags included, is per-user now).
-    if not _column_exists(conn, "sync_log", "user_id"):
-        conn.exec_driver_sql("ALTER TABLE sync_log ADD COLUMN user_id INTEGER REFERENCES users(id)")
-        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_sync_log_user_id ON sync_log(user_id)")
 
+def _make_favorites_per_user(conn) -> None:
     # favorites: was UNIQUE(post_id) system-wide; multi-user needs
     # UNIQUE(post_id, user_id) so each user favorites independently. SQLite
     # compiles a column-level unique=True into a table constraint that can't
     # be altered directly, so this rebuilds the table instead of ALTERing it.
-    if not _column_exists(conn, "favorites", "user_id"):
-        conn.exec_driver_sql("ALTER TABLE favorites RENAME TO favorites_old")
-        conn.exec_driver_sql(
-            """
-            CREATE TABLE favorites (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
-                user_id INTEGER REFERENCES users(id),
-                created_at DATETIME,
-                UNIQUE(post_id, user_id)
-            )
-            """
-        )
-        conn.exec_driver_sql(
-            "INSERT INTO favorites (id, post_id, user_id, created_at) "
-            "SELECT id, post_id, NULL, created_at FROM favorites_old"
-        )
-        conn.exec_driver_sql("DROP TABLE favorites_old")
-        conn.exec_driver_sql(
-            "CREATE INDEX IF NOT EXISTS ix_favorites_user_id ON favorites(user_id)"
-        )
-
-    # Sankaku's spelling of a tag it names differently. Added after the
-    # owner-migration rebuild of "tags" above, which copies a fixed column list.
-    if not _column_exists(conn, "tags", "sankaku_name"):
-        conn.exec_driver_sql("ALTER TABLE tags ADD COLUMN sankaku_name VARCHAR(255)")
-    if not _column_exists(conn, "tags", "e621_name"):
-        conn.exec_driver_sql("ALTER TABLE tags ADD COLUMN e621_name VARCHAR(255)")
-
-    # post_tags' primary key is (post_id, tag_id), which cannot answer "which
-    # posts carry tag X" - the lookup every tag search, negation and
-    # neighbor query makes. Without this SQLite built a throwaway automatic
-    # index over the whole junction table inside every such statement
-    # (~0.5 s each at ~360k rows). Placed after the post_tags rebuilds above,
-    # which recreate the table without it.
+    if _column_exists(conn, "favorites", "user_id"):
+        return
+    conn.exec_driver_sql("ALTER TABLE favorites RENAME TO favorites_old")
     conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_post_tags_tag_id ON post_tags(tag_id, post_id)"
-    )
-
-    _recount_tag_usage(conn)
-
-    conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_post_id ON post_ai_analysis(post_id)"
+        """
+        CREATE TABLE favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+            user_id INTEGER REFERENCES users(id),
+            created_at DATETIME,
+            UNIQUE(post_id, user_id)
+        )
+        """
     )
     conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_profile ON post_ai_analysis(profile)"
+        "INSERT INTO favorites (id, post_id, user_id, created_at) "
+        "SELECT id, post_id, NULL, created_at FROM favorites_old"
     )
+    conn.exec_driver_sql("DROP TABLE favorites_old")
     conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_model_id ON post_ai_analysis(model_id)"
+        "CREATE INDEX IF NOT EXISTS ix_favorites_user_id ON favorites(user_id)"
     )
-    try:
-        conn.exec_driver_sql(
-            """
-            CREATE VIRTUAL TABLE IF NOT EXISTS post_ai_analysis_fts
-            USING fts5(post_id UNINDEXED, search_text, tokenize='unicode61')
-            """
-        )
-    except Exception:
-        # Some SQLite builds omit FTS5. Search falls back to the regular
-        # post_ai_analysis.search_text column, so startup should keep working.
-        pass
 
 
 def _recount_tag_usage(conn) -> None:
@@ -411,3 +381,26 @@ def _recount_tag_usage(conn) -> None:
         """
     )
     conn.exec_driver_sql(f"PRAGMA user_version = {USAGE_RECOUNTED}")
+
+
+def _index_ai_analysis(conn) -> None:
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_post_id ON post_ai_analysis(post_id)"
+    )
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_profile ON post_ai_analysis(profile)"
+    )
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_model_id ON post_ai_analysis(model_id)"
+    )
+    try:
+        conn.exec_driver_sql(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS post_ai_analysis_fts
+            USING fts5(post_id UNINDEXED, search_text, tokenize='unicode61')
+            """
+        )
+    except Exception:
+        # Some SQLite builds omit FTS5. Search falls back to the regular
+        # post_ai_analysis.search_text column, so startup should keep working.
+        pass
