@@ -146,7 +146,7 @@ cd frontend && npm run build
 
 Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/<folder>/<name>.test.js`. A red test is a real failure.
 
-Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN`.
+Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN`. For a public server: `NEKO_TRUSTED_PROXIES`, `NEKO_ORIGIN_SECRET`, `NEKO_HTTPS_ONLY`, `NEKO_SETUP_CODE`, `NEKO_MANAGED`, `NEKO_API_DOCS`; every one is a field of `Settings` in `backend/app/core/config.py`.
 
 ---
 
