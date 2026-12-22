@@ -7,6 +7,8 @@ import threading
 import gc
 from pathlib import Path
 
+from PIL import Image
+
 from .cache import _hf_cache_dir, model_cache_status
 from .core import (
     AutoTagOptions,
@@ -318,7 +320,8 @@ class CamieTagger(OnnxTagger):
         self.ensure_loaded()
         import numpy as np  # type: ignore
 
-        arr = _imagenet_tensor(path, self._image_size)
+        image = _letterbox(_source_rgb(path), self._image_size, fill=(124, 116, 104), resample=Image.LANCZOS)
+        arr = _imagenet_tensor(image)
         input_name = self._session.get_inputs()[0].name
         outputs = self._session.run(None, {input_name: arr})
         logits = outputs[1] if len(outputs) >= 2 else outputs[0]

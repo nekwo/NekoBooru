@@ -15,6 +15,7 @@ from .core import (
 from .onnx_inputs import (
     _cached_file,
     _flatten_onnx_scores,
+    _imagenet_tensor,
     _letterbox,
     _onnx_input_image_size,
     _source_rgb,
@@ -26,17 +27,6 @@ HARUKA_RATING_NAMES = {"g": "general", "s": "sensitive", "q": "questionable", "e
 # The model card recommends 0.25 for artists; they score lower than other
 # categories, so the character threshold alone would hide almost all of them.
 HARUKA_ARTIST_THRESHOLD = 0.25
-
-
-def _haruka_tensor(path: Path, image_size: int):
-    """Haruka preprocessing: white letterbox, bicubic, [0,1], ImageNet mean/std, NCHW."""
-    import numpy as np  # type: ignore
-
-    arr = np.asarray(_letterbox(_source_rgb(path), image_size), dtype=np.float32) / 255.0
-    mean = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)
-    std = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)
-    arr = (arr - mean) / std
-    return np.transpose(arr, (2, 0, 1))[None, ...].astype(np.float32)
 
 
 def _read_haruka_metadata(path: Path) -> tuple[list[str], list[str], int]:
@@ -92,7 +82,7 @@ class HarukaTagger(OnnxTagger):
         self.ensure_loaded()
         import numpy as np  # type: ignore
 
-        arr = _haruka_tensor(path, self._image_size)
+        arr = _imagenet_tensor(_letterbox(_source_rgb(path), self._image_size))
         outputs = self._session.run(None, {self._input_name: arr})
         logits = _flatten_onnx_scores(outputs, np).astype(np.float64)
         probs = 1.0 / (1.0 + np.exp(-logits))

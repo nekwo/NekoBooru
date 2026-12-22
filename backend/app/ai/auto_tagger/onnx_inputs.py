@@ -237,17 +237,11 @@ def _normalize_tagger_category(value) -> str:
     return text or "general"
 
 
-def _imagenet_tensor(path: Path, image_size: int):
+def _imagenet_tensor(image):
+    """A square RGB image as a batch of one: [0,1], ImageNet mean/std, NCHW."""
     import numpy as np  # type: ignore
 
-    img = _source_rgb(path)
-    width, height = img.size
-    scale = min(image_size / width, image_size / height)
-    new_size = (max(1, int(width * scale)), max(1, int(height * scale)))
-    resized = img.resize(new_size, Image.LANCZOS)
-    canvas = Image.new("RGB", (image_size, image_size), (124, 116, 104))
-    canvas.paste(resized, ((image_size - new_size[0]) // 2, (image_size - new_size[1]) // 2))
-    arr = np.asarray(canvas, dtype=np.float32) / 255.0
+    arr = np.asarray(image, dtype=np.float32) / 255.0
     mean = np.asarray([0.485, 0.456, 0.406], dtype=np.float32)
     std = np.asarray([0.229, 0.224, 0.225], dtype=np.float32)
     arr = (arr - mean) / std
@@ -304,11 +298,11 @@ def _read_cl_vocabulary(path: Path) -> tuple[dict[int, str], dict[str, str]]:
     return idx_to_tag, tag_to_category
 
 
-def _letterbox(image, target: int):
+def _letterbox(image, target: int, *, fill=(255, 255, 255), resample=Image.BICUBIC):
     width, height = image.size
     scale = min(target / width, target / height)
     new_size = (max(1, int(width * scale)), max(1, int(height * scale)))
-    resized = image.resize(new_size, Image.BICUBIC)
-    canvas = Image.new("RGB", (target, target), (255, 255, 255))
+    resized = image.resize(new_size, resample)
+    canvas = Image.new("RGB", (target, target), fill)
     canvas.paste(resized, ((target - new_size[0]) // 2, (target - new_size[1]) // 2))
     return canvas
