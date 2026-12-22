@@ -12,7 +12,7 @@
         {{ group.title }}
         <span v-if="counts?.[group.id]" class="nav-count">{{ counts[group.id] }}</span>
       </span>
-      <span class="nav-hint">{{ authStore.isAdmin ? group.hint : group.memberHint || group.hint }}</span>
+      <span class="nav-hint">{{ hintOf(group) }}</span>
     </button>
   </nav>
 </template>
@@ -29,6 +29,11 @@ defineProps({
 defineEmits(['select'])
 
 const authStore = useAuthStore()
+
+function hintOf(group) {
+  if (!authStore.isAdmin) return group.memberHint || group.hint
+  return (authStore.managed && group.managedHint) || group.hint
+}
 </script>
 
 <style scoped>

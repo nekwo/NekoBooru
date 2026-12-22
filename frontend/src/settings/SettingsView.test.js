@@ -38,9 +38,9 @@ import api from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
-async function mountSettings({ isAdmin = true } = {}) {
+async function mountSettings({ isAdmin = true, managed } = {}) {
   const pinia = createPinia()
-  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin }
+  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin, managed }
   const wrapper = mount(SettingsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
   await flushPromises()
   return wrapper
@@ -242,6 +242,22 @@ describe('SettingsView', () => {
       expect(shownSettings(wrapper), word).toEqual([])
       expect(wrapper.text()).toContain('No setting matches')
     }
+  })
+
+  it('offers no update, restart, install or folder change on a server run by a container', async () => {
+    // The server refuses these there.
+    for (const refused of ['getUpdateStatus', 'getYtdlpStatus', 'getAiRuntimeProfiles']) api[refused].mockClear()
+    const wrapper = await mountSettings({ managed: true })
+    const ids = wrapper.findAll('[data-setting]').map((row) => row.attributes('data-setting'))
+    for (const gone of ['update-check', 'restart', 'data-folder', 'ai-runtime', 'ytdlp-status']) expect(ids).not.toContain(gone)
+    expect(ids).toEqual(expect.arrayContaining(['ai-status', 'cookies', 'port', 'about-status']))
+    for (const refused of ['getUpdateStatus', 'getYtdlpStatus', 'getAiRuntimeProfiles']) expect(api[refused]).not.toHaveBeenCalled()
+
+    for (const word of ['reboot', 'move data folder', 'upgrade']) {
+      await wrapper.get('#settings-search').setValue(word)
+      expect(shownSettings(wrapper), word).toEqual(['managed-server'])
+    }
+    expect(setting(wrapper, 'managed-server').text()).toContain('updated and restarted by whoever runs it')
   })
 
   it('saves the browser extension defaults', async () => {

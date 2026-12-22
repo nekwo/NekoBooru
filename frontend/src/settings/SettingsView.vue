@@ -107,9 +107,9 @@ import { useSettingsYtdlp } from './useSettingsYtdlp.js'
 import { useAuthStore } from '../account'
 
 const authStore = useAuthStore()
-const { isAdmin } = storeToRefs(authStore)
+const { isAdmin, managed } = storeToRefs(authStore)
 
-const groups = groupsFor(isAdmin.value)
+const groups = groupsFor(authStore)
 const layout = useSettingsLayout(groups)
 provide(settingsLayoutKey, layout)
 const { activeGroupId, selectGroup } = layout
@@ -118,7 +118,7 @@ const prefs = useSettingsPreferences()
 const server = useSettingsServer()
 const ytdlp = useSettingsYtdlp({ server })
 const autoTag = useSettingsAutoTag()
-const runtime = useSettingsRuntime({ autoTag, isAdmin })
+const runtime = useSettingsRuntime({ autoTag, isAdmin, managed })
 const models = useSettingsModels({ autoTag, runtime })
 const aiModels = useSettingsAiModels({ autoTag, models })
 const bulk = useSettingsBulkJob({ autoTag, models, isAdmin })
@@ -136,7 +136,7 @@ const { loadAccountSharing } = account
 
 const names = (list) => list.map((model) => model.name).join(' ')
 const search = useSettingsSearch({
-  isAdmin,
+  account: authStore,
   // Settings that name one of these in `needs` are on the page only while it is on.
   switches: computed(() => ({
     'ai-enabled': autoTagSettings.value.enabled === true,
@@ -164,8 +164,10 @@ function openGroup(id) {
 
 onMounted(async () => {
   loadSearchPredictionSetting()
-  const serverSettings = isAdmin.value ? [loadSettings(), loadExtensionSettings(), refreshYtdlpStatus()] : []
-  await Promise.all([...serverSettings, loadAutoTags(), loadRuntimeStatus(), loadUpdateStatus(true)])
+  const serverSettings = isAdmin.value ? [loadSettings(), loadExtensionSettings()] : []
+  // Not there on a server that is updated from outside.
+  const updates = managed.value ? [] : [loadUpdateStatus(true), ...(isAdmin.value ? [refreshYtdlpStatus()] : [])]
+  await Promise.all([...serverSettings, ...updates, loadAutoTags(), loadRuntimeStatus()])
   if (isAdmin.value) await loadAiModelDefaults()
   await loadAccountSharing()
 })

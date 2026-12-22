@@ -5,11 +5,14 @@
 // render an id that is missing, so a new setting starts as a row in this file
 // and search finds it from then on.
 //
-//   hint       what a group holds; memberHint is what a regular account reads
+//   hint       what a group holds; memberHint is what a regular account reads,
+//              managedHint an admin of a server run by a container
 //   scope      who a section affects: 'account', 'browser' or 'server'
 //   saves      when a section's changes are kept: 'now', 'button' or 'bar'
 //   adminOnly  on a section or a setting; regular accounts never get it, not
 //              on the page and not through search
+//   onManaged  'gone' on a section or a setting that a server run by a container
+//              refuses, 'only' on one that is there on such a server alone
 //   collapsed  starts closed: advanced, or long
 //   more       the longer explanation, behind "More detail"
 //   words      what people may type that the texts do not say
@@ -202,6 +205,7 @@ export const SETTINGS_GROUPS = [
         scope: 'server',
         saves: 'button',
         adminOnly: true,
+        onManaged: 'gone',
         collapsed: true,
         intro: 'yt-dlp fetches videos from pages on X/Twitter, YouTube, Reddit and similar sites. Links straight to a video file do not need it.',
         settings: [
@@ -252,6 +256,7 @@ export const SETTINGS_GROUPS = [
             description: 'The programs that run the models. They are a large extra download and not part of NekoBooru itself.',
             words: 'runtime install setup torch onnx cuda gpu nvidia cpu python packages',
             needs: 'ai-enabled',
+            onManaged: 'gone',
           },
           {
             id: 'ai-status',
@@ -547,6 +552,7 @@ export const SETTINGS_GROUPS = [
     title: 'Server',
     hint: 'Updates, storage, network',
     memberHint: 'Version and folders',
+    managedHint: 'Network, version, folders',
     sections: [
       {
         id: 'updates',
@@ -554,6 +560,7 @@ export const SETTINGS_GROUPS = [
         scope: 'server',
         saves: 'button',
         adminOnly: true,
+        onManaged: 'gone',
         settings: [
           {
             id: 'update-check',
@@ -592,6 +599,7 @@ export const SETTINGS_GROUPS = [
         title: 'Storage folder',
         scope: 'server',
         adminOnly: true,
+        onManaged: 'gone',
         collapsed: true,
         settings: [
           {
@@ -643,6 +651,14 @@ export const SETTINGS_GROUPS = [
         title: 'About this server',
         settings: [
           {
+            id: 'managed-server',
+            adminOnly: true,
+            onManaged: 'only',
+            title: 'Updates',
+            description: 'This server is updated and restarted by whoever runs it, not from here.',
+            words: 'upgrade version release reboot install ai software runtime yt-dlp storage move data folder docker container',
+          },
+          {
             id: 'about-status',
             title: 'Installed parts',
             description: 'Useful when something does not work or you ask for help.',
@@ -684,6 +700,7 @@ for (const group of SETTINGS_GROUPS) {
         section,
         group,
         adminOnly: section.adminOnly === true || setting.adminOnly === true,
+        onManaged: section.onManaged || setting.onManaged,
       })
     }
   }
@@ -691,9 +708,15 @@ for (const group of SETTINGS_GROUPS) {
 
 export const allSettings = [...settings.values()]
 
+// Whether a section or setting is there at all, for this account on this server.
+export function isOffered({ adminOnly, onManaged }, { isAdmin, managed }) {
+  if (adminOnly && !isAdmin) return false
+  return managed ? onManaged !== 'gone' : onManaged !== 'only'
+}
+
 // A group with nothing in it for this account is not shown at all.
-export function groupsFor(isAdmin) {
-  return isAdmin ? SETTINGS_GROUPS : SETTINGS_GROUPS.filter((group) => allSettings.some((setting) => setting.group.id === group.id && !setting.adminOnly))
+export function groupsFor(account) {
+  return SETTINGS_GROUPS.filter((group) => allSettings.some((setting) => setting.group.id === group.id && isOffered(setting, account)))
 }
 
 export function findSection(id) {

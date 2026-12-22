@@ -1,8 +1,8 @@
 // Search over the settings in settingsIndex.js. Finds single settings by their
-// title, texts and synonyms, and never looks at admin-only rows for a regular
-// account.
+// title, texts and synonyms, and never looks at rows that are not offered to
+// this account.
 import { computed, ref } from 'vue'
-import { SETTINGS_GROUPS, allSettings, findSetting } from './settingsIndex.js'
+import { SETTINGS_GROUPS, allSettings, findSetting, isOffered } from './settingsIndex.js'
 
 export const settingsSearchKey = Symbol('settingsSearch')
 
@@ -22,7 +22,8 @@ export function textMatches(text, terms) {
   return terms.every((term) => words.some((word) => wordMatches(word, term)))
 }
 
-export function useSettingsSearch({ isAdmin, switches, extraWords }) {
+// `account` is the auth store: who looks, and on what kind of server.
+export function useSettingsSearch({ account, switches, extraWords }) {
   const query = ref('')
   const terms = computed(() => {
     const words = wordsOf(query.value)
@@ -40,7 +41,7 @@ export function useSettingsSearch({ isAdmin, switches, extraWords }) {
 
   const found = computed(() => {
     if (!searching.value) return []
-    const allowed = allSettings.filter((setting) => isAdmin.value || !setting.adminOnly)
+    const allowed = allSettings.filter((setting) => isOffered(setting, account))
     const own = allowed.filter((setting) => textMatches(
       [setting.title, setting.description, setting.more, setting.words, extraWords.value[setting.id]].join(' '),
       terms.value,
@@ -60,7 +61,7 @@ export function useSettingsSearch({ isAdmin, switches, extraWords }) {
       const parent = blockedBy(setting)
       if (!parent) {
         shown.add(setting.id)
-      } else if (isAdmin.value || !parent.adminOnly) {
+      } else if (isOffered(parent, account)) {
         shown.add(parent.id)
         waiting[parent.id] = [...(waiting[parent.id] || []), setting.title]
       }

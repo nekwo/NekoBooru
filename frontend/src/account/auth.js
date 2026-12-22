@@ -19,6 +19,10 @@ export const useAuthStore = defineStore('auth', () => {
   // to decide whether the source picker and remote results exist at all.
   const canBrowseBoorus = computed(() => user.value?.canBrowseBoorus === true)
 
+  // Whoever runs the server updates it from outside (a container): what would
+  // change its program or its folders is refused, and not offered.
+  const managed = computed(() => user.value?.managed === true)
+
   async function fetchStatus() {
     const status = await api.getAuthStatus()
     hasUsers.value = status.hasUsers
@@ -98,6 +102,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isAdmin,
     canBrowseBoorus,
+    managed,
     fetchStatus,
     fetchMe,
     init,

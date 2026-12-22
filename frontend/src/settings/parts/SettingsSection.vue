@@ -21,7 +21,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { CollapsibleSection } from '../../ui'
-import { SAVES_LABELS, SCOPE_LABELS, findSection } from './settingsIndex.js'
+import { SAVES_LABELS, SCOPE_LABELS, findSection, isOffered } from './settingsIndex.js'
 import { settingsLayoutKey } from './useSettingsLayout.js'
 import { settingsSearchKey } from './useSettingsSearch.js'
 import { useAuthStore } from '../../account'
@@ -35,8 +35,8 @@ const authStore = useAuthStore()
 const layout = inject(settingsLayoutKey)
 const search = inject(settingsSearchKey)
 const section = findSection(props.id)
-// Not mounted at all for regular accounts, so it cannot load anything either.
-const allowed = computed(() => !section.adminOnly || authStore.isAdmin)
+// Not mounted at all where it is not offered, so it cannot load anything either.
+const allowed = computed(() => isOffered(section, authStore))
 </script>
 
 <style scoped>

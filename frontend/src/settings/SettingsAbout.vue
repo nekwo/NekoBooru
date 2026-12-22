@@ -1,5 +1,7 @@
 <template>
   <SettingsSection id="about">
+    <SettingItem id="managed-server" kind="group" />
+
     <SettingItem id="about-status" kind="group">
       <dl class="settings-facts">
         <div>

@@ -5,7 +5,7 @@ import api from '../api'
 import { useSavedCopy } from '../ui'
 import { waitForRestart } from './waitForRestart.js'
 
-export function useSettingsRuntime({ autoTag, isAdmin }) {
+export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
   const { refreshAutoTagStatus } = autoTag
 
   const runtimeStatus = ref({})
@@ -48,7 +48,8 @@ export function useSettingsRuntime({ autoTag, isAdmin }) {
     const ai = runtimeStatus.value.ai || {}
     if (ai.runtimeInstalled) return ai.profile || 'installed'
     const receiptError = ai.receipt?.error
-    return receiptError ? `receipt error: ${receiptError}` : 'An admin can set it up under AI tagging.'
+    if (receiptError) return `receipt error: ${receiptError}`
+    return managed.value ? '' : 'An admin can set it up under AI tagging.'
   })
 
   const runtimeToolSummary = computed(() => {
@@ -86,7 +87,7 @@ export function useSettingsRuntime({ autoTag, isAdmin }) {
     try {
       const [status, profiles] = await Promise.all([
         api.getRuntimeStatus(),
-        isAdmin.value ? api.getAiRuntimeProfiles() : {},
+        isAdmin.value && !managed.value ? api.getAiRuntimeProfiles() : {},
       ])
       runtimeStatus.value = status || {}
       aiRuntimeProfiles.value = profiles.profiles || []

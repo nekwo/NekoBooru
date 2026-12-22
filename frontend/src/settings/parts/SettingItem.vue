@@ -42,7 +42,7 @@
 import { computed, inject } from 'vue'
 import SettingsMark from './SettingsMark.vue'
 import SettingsStatus from './SettingsStatus.vue'
-import { findSetting } from './settingsIndex.js'
+import { findSetting, isOffered } from './settingsIndex.js'
 import { settingsSearchKey, textMatches } from './useSettingsSearch.js'
 import { useAuthStore } from '../../account'
 
@@ -60,7 +60,7 @@ const authStore = useAuthStore()
 const setting = findSetting(props.id)
 const controlId = `setting-${props.id}`
 const control = { id: controlId, 'aria-describedby': `${controlId}-text` }
-const allowed = computed(() => !setting.adminOnly || authStore.isAdmin)
+const allowed = computed(() => isOffered(setting, authStore))
 
 const search = inject(settingsSearchKey, null)
 const terms = computed(() => search?.terms.value || [])
