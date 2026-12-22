@@ -3,7 +3,7 @@
 // NekoBooru button injected into each post's action bar.
 //
 // Plain script sharing the content script's scope; listed before
-// track-cursor.js in manifest.json and in background.js's re-injection.
+// track-cursor.js in manifest.json and in the list worker.js injects.
 
 function isXHost() {
   return /(^|\.)x\.com$|(^|\.)twitter\.com$/.test(location.hostname.toLowerCase())

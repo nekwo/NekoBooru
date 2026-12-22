@@ -3,7 +3,7 @@
 // paste/drop or the composer's own file input.
 //
 // Plain script sharing the content script's scope; listed before
-// track-cursor.js in manifest.json and in background.js's re-injection.
+// track-cursor.js in manifest.json and in the list worker.js injects.
 
 const EDITABLE_SELECTOR = 'textarea, input, [contenteditable="true"], [role="textbox"]'
 

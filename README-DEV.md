@@ -90,6 +90,7 @@ nekobooru/
 ├── frontend/         # Vue.js frontend
 │   ├── src/          # One folder per feature, see docs/web-package-map.md
 │   └── vite.config.js
+├── browser-extension/ # MV3 extension, see docs/extension-package-map.md
 ├── data/             # Application data
 │   ├── posts/        # Uploaded media files
 │   └── thumbs/       # Thumbnail images

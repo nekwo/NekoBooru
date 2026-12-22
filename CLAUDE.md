@@ -101,7 +101,7 @@ Keep them minimal:
 - Fake only what leaves the process or is slow (other sites, model inference, ffmpeg), not our own code.
 - If a refactor breaks a test but no consumer would notice, the test is wrong: rewrite it against the consumer, or delete it. Prune such tests in files you are already changing, in their own commit; never delete the only cover for a consumer behaviour or a security rule.
 
-Two guards check the repo's structure instead, and stay the exception: package boundaries (`tests/test_package_boundaries.py`) and the shipped model-registry copies (`test_model_registry_is_served_once_for_every_surface`).
+Four guards check the repo's structure instead, and stay the exception: package boundaries (`tests/test_package_boundaries.py`), the web app's packages (`frontend/src/packageBoundaries.test.js`), the extension's folders (`frontend/src/extensionBoundaries.test.js`) and the shipped model-registry copies (`test_model_registry_is_served_once_for_every_surface`).
 
 ---
 
@@ -176,7 +176,14 @@ frontend/src/
   post/ upload/ gallery/ stats/ settings/    one screen each (gallery is the home grid)
   app/               header and router; main.js starts it
 frontend/dist/       COMMITTED build output
-browser-extension/   MV3 extension (fetches the AI model registry; ships a fallback copy)
+browser-extension/   MV3 extension, plain scripts in one folder per feature
+  shared/            helpers several features need (the web app imports two of them)
+  capture/           what is under the pointer in a page, X's media, popups next to the click
+  reverse-search/    SauceNAO, IQDB, TinEye, Google Lens, trace.moe
+  site-import/       one-click imports from Pixiv and the boorus
+  upload/            the upload popup (fetches the AI model registry; ships a fallback copy)
+  picker/ options/   the insert-media popup and the settings page
+  background/        the service worker's entry, wiring only
 tests/               backend unittest suite
 data/ config/ logs/ models/   gitignored runtime dirs
 ```
@@ -184,6 +191,8 @@ data/ config/ logs/ models/   gitignored runtime dirs
 Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Adding or moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
 
 The web app follows the same rule: every file under `frontend/src/` is in a package that only imports downwards through the other package's `index.js`, and no screen imports another (order and doors: [docs/web-package-map.md](docs/web-package-map.md), enforced by [packageBoundaries.test.js](frontend/src/packageBoundaries.test.js)).
+
+The extension's folders follow it too, with global objects as doors: [docs/extension-package-map.md](docs/extension-package-map.md), enforced by [extensionBoundaries.test.js](frontend/src/extensionBoundaries.test.js) in the frontend suite.
 
 Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/settings/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
 
