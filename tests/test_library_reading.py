@@ -178,6 +178,24 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         asyncio.run(start_with_the_old_version_s_counts())
         self.assertEqual(self.client.get("/api/tags/counted_twice").json()["usageCount"], 1)
 
+    def test_or_joins_any_number_of_tags_and_filters(self):
+        ids = {name: self._upload_image_post(tags=[name])["id"] for name in ("or_a", "or_b", "or_c")}
+        deleted = self._upload_image_post(tags=["or_a", "or_c"])
+        self.client.delete(f"/api/posts/{deleted['id']}")
+        for query, names in (
+            ("or_a OR or_b", "ab"),
+            ("or_a OR or_b OR or_c", "abc"),
+            ("or_a OR or_b OR or_c -or_b", "ac"),
+            ("type:gif OR or_c", "c"),
+            ("or_c OR type:gif", "c"),
+            # What the rating boxes add stays a limit, whatever comes before it.
+            ("or_a OR -safety:safe", ""),
+            ("!! OR or_b", "b"),
+        ):
+            with self.subTest(query=query):
+                found = [post["id"] for post in self.client.get("/api/posts", params={"q": query}).json()["results"]]
+                self.assertEqual(sorted(found), [ids[f"or_{letter}"] for letter in names])
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)

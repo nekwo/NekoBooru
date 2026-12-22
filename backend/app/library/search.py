@@ -123,51 +123,32 @@ def build_conditions(
     ``current_user_id`` scopes the ``fav:`` filter to that user's own
     favorites (each user favorites independently now), not the whole table.
     """
-    tokens = tokenize(query)
-
-    # Track conditions. Always exclude soft-deleted posts.
-    and_conditions = [Post.deleted_at.is_(None)]
-    or_groups = []
-    current_or_group = []
-
-    for token in tokens:
-        if token.type == TokenType.TAG:
+    # Every group must match, and a group matches when any of its conditions
+    # does. OR puts the next tag or filter in the group of the last one; a
+    # negated term always stands alone, so the gallery's -safety: boxes still
+    # apply after an unfinished "a OR".
+    groups: list[list] = []
+    joining = False
+    for token in tokenize(query):
+        if token.type == TokenType.OR:
+            joining = bool(groups)
+            continue
+        if token.type in (TokenType.TAG, TokenType.NEGATED_TAG):
             condition = _post_has_tag_name_like(token.value, alias_map)
-            if condition is None:
-                continue
-            if current_or_group:
-                current_or_group.append(condition)
-            else:
-                and_conditions.append(condition)
-
-        elif token.type == TokenType.NEGATED_TAG:
-            condition = _post_has_tag_name_like(token.value, alias_map)
-            if condition is not None:
-                and_conditions.append(not_(condition))
-
-        elif token.type == TokenType.OR:
-            if and_conditions:
-                current_or_group = [and_conditions.pop()]
-
-        elif token.type == TokenType.FILTER:
+        else:
             condition = apply_filter(token, current_user_id)
-            if condition is not None:
-                and_conditions.append(condition)
+        if condition is None:
+            continue
+        if token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER):
+            groups.append([not_(condition)])
+        elif joining:
+            groups[-1].append(condition)
+        else:
+            groups.append([condition])
+        joining = False
 
-        elif token.type == TokenType.NEGATED_FILTER:
-            condition = apply_filter(token, current_user_id)
-            if condition is not None:
-                and_conditions.append(not_(condition))
-
-        if current_or_group and token.type not in (TokenType.OR,) and token.type == TokenType.TAG:
-            if len(current_or_group) > 1:
-                or_groups.append(or_(*current_or_group))
-                current_or_group = []
-
-    if current_or_group:
-        or_groups.append(or_(*current_or_group))
-
-    return and_conditions + or_groups
+    # Soft-deleted posts never match.
+    return [Post.deleted_at.is_(None), *(or_(*group) for group in groups)]
 
 
 def _semantic_search_tokens(query: str) -> list[str]:
