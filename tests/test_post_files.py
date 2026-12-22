@@ -1,0 +1,104 @@
+"""A post's stored file when something goes wrong, or two requests bring the same file."""
+import io
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import auto_tag_support as support
+
+
+@contextmanager
+def disk_full_once_a_file_is_stored():
+    """The database cannot commit any more after a file reached storage."""
+    from sqlalchemy import event
+
+    from app.core import get_engine
+    from app.media import move_to_storage
+
+    full = threading.Event()
+
+    def store(*args):
+        stored = move_to_storage(*args)
+        full.set()
+        return stored
+
+    def commit(_connection):
+        if full.is_set():
+            full.clear()
+            raise OSError("disk full")
+
+    engine = get_engine().sync_engine
+    event.listen(engine, "commit", commit)
+    try:
+        with patch("app.library.stored_files.move_to_storage", side_effect=store):
+            yield
+    finally:
+        event.remove(engine, "commit", commit)
+
+
+class PostFileTests(support.AutoTagApiTestCase):
+    def _files(self):
+        from app.core import settings
+
+        return {path for root in (settings.posts_dir, settings.thumbs_dir) for path in root.rglob("*") if path.is_file()}
+
+    def _noise(self):
+        from PIL import Image
+
+        content = io.BytesIO()
+        Image.effect_noise((400, 400), 80).convert("RGB").save(content, "JPEG", quality=95)
+        return content.getvalue()
+
+    def _token(self, content):
+        upload = self.client.post("/api/uploads", files={"content": ("noise.jpg", content, "image/jpeg")})
+        self.assertEqual(upload.status_code, 200, upload.text)
+        return upload.json()["token"]
+
+    def _create(self, content):
+        return self.client.post("/api/posts", json={"contentToken": self._token(content), "autoTag": False})
+
+    def test_failed_creation_leaves_no_file_behind(self):
+        content, before = self._noise(), self._files()
+        with disk_full_once_a_file_is_stored():
+            self.assertEqual(self._create(content).status_code, 500)
+        self.assertEqual(self._files(), before)
+        self.assertEqual(self._create(content).status_code, 200)
+
+    def test_failed_replacement_keeps_the_original_file(self):
+        content = self._noise()
+        post = self._create(content).json()
+        before = self._files()
+        with disk_full_once_a_file_is_stored():
+            try:
+                self.client.post("/api/posts/bulk-optimize", json={"postIds": [post["id"]], "imageMaxDimension": 100})
+            except OSError:
+                pass
+        self.assertEqual(self.client.get(post["contentUrl"]).content, content)
+        self.assertEqual(self._files(), before)
+
+    def test_same_file_sent_twice_at_once_keeps_the_winners_file(self):
+        from app.media import create_thumbnail
+
+        content = self._noise()
+        both_past_the_duplicate_check = threading.Barrier(2, timeout=10)
+
+        def thumbnail(*args):
+            both_past_the_duplicate_check.wait()
+            return create_thumbnail(*args)
+
+        tokens = [self._token(content), self._token(content)]
+        with patch("app.library.stored_files.create_thumbnail", side_effect=thumbnail), ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(
+                lambda token: self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}), tokens
+            ))
+        created, refused = sorted(answers, key=lambda answer: answer.status_code)
+        self.assertEqual((created.status_code, refused.status_code), (200, 409), refused.text)
+        self.assertEqual(refused.json()["detail"]["postId"], created.json()["id"])
+        self.assertEqual(self.client.get(created.json()["contentUrl"]).content, content)
+        self.assertEqual(self.client.get(created.json()["thumbUrl"]).status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

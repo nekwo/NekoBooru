@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import threading
 import uuid
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
@@ -17,8 +16,8 @@ from ..core import async_session, settings
 from ..media import optimize_media_to_temp
 from ..models import Post
 from .optimize_previews import claim_preview, store_preview
-from .posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, refuse_known_file
-from .stored_files import inspect_file, store_file
+from .posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, refuse_known_file, replace_post_file
+from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
@@ -306,20 +305,5 @@ async def _use_output(request: OptimizeRequest, db: AsyncSession, post: Post, ou
             "copiedTags": len(tags),
         }
 
-    old_file = settings.posts_dir / post.content_path
-    old_thumb = settings.thumbs_dir / post.thumb_path
-    old_gif = settings.cache_dir / post.sha256[:2] / f"{post.sha256}.gif"
-    _, post.phash = await asyncio.to_thread(store_file, path, facts)
-    post.sha256 = facts.sha256
-    post.md5 = facts.md5
-    post.file_size = facts.file_size
-    post.width = facts.width
-    post.height = facts.height
-    post.duration = facts.duration
-    if facts.extension != post.extension.lower():
-        post.filename = f"{Path(post.filename).stem}{facts.extension}"
-        post.extension = facts.extension
-    post.updated_at = datetime.utcnow()
-    for old in (old_file, old_thumb, old_gif):
-        old.unlink(missing_ok=True)
+    await replace_post_file(db, post, path, facts)
     return result
