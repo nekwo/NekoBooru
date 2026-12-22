@@ -284,8 +284,8 @@ If your GPU is on a different LAN machine, keep the main server light and offloa
 
 All tagging (uploads, per-post, and bulk backfill jobs) is then forwarded to the worker's
 `/api/auto-tags/infer` endpoint. If the worker is offline, uploads are still saved — just untagged —
-and you'll see a warning. Setting `NEKO_TAGGER_WORKER_TOKEN` is recommended since the worker has no
-authentication otherwise.
+and you'll see a warning. The token is required: without one a worker answers only calls from its own
+machine.
 
 ## Building for Distribution
 

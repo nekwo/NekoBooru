@@ -11,7 +11,7 @@ NekoBooru — a self-hosted, multi-account booru-style image/video gallery.
 - **Browser extension**: MV3 extension in [browser-extension/](browser-extension/)
 - **Optional AI auto-tagging**: local ONNX/torch model stack, off by default and not part of the base install
 
-Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/accounts/](backend/app/accounts/) (session cookie or API token), and reads are limited to `visible_owner_ids()` from the same package. Besides the sign-in routes, `/api/health` and `/api/info`, one endpoint takes no user: `/api/auto-tags/infer`, which checks the tagger worker token instead. The backend binds loopback by default.
+Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/accounts/](backend/app/accounts/) (session cookie or API token), and reads are limited to `visible_owner_ids()` from the same package. Besides the sign-in routes, `/api/health` and `/api/info`, two endpoints take no user: `/api/auto-tags/infer` and `/api/auto-tags/worker-status`, which check the tagger worker token instead. The backend binds loopback by default.
 
 ---
 
@@ -225,7 +225,7 @@ Three separate mechanisms, easy to conflate:
 - **Downloads** are one job with a dynamic queue. `start_model_download()` appends to the running job instead of failing, and the worker re-reads the pending list each pass. The job is finalized under `_download_lock` in the same critical section that finds the queue empty — otherwise a model enqueued at that instant would be stranded in a finished job.
 - **Model loads** are a `_load_queue` drained by a single worker thread. `start_model_load()` for a second model queues it; it must never return the in-flight job for a different model, which is what used to leave the UI polling a load that would never happen.
 
-Bulk auto-tag jobs (`create_job` in [backend/app/ai/jobs.py](backend/app/ai/jobs.py)) are still one-at-a-time and reject with a 409 while one runs — they are DB-backed and not part of the queue above.
+Bulk auto-tag jobs (`create_job` in [backend/app/ai/jobs.py](backend/app/ai/jobs.py)) run one at a time from their own queue, one unfinished job per account (a second gets a 409). The queue lives in the process: a restart ends what was waiting.
 
 **ONNX helper toolkit** (reuse these rather than writing new preprocessing): `_create_onnx_session`, `_onnx_input_image_size`, `_generic_onnx_image_tensor`, `_imagenet_tensor`, `_flatten_onnx_scores`, `_cached_file`, `_cached_file_by_suffix`, `_cached_tag_metadata_file`, `_read_tag_rows_from_csv`, `_read_tag_rows_from_json`, `normalize_tag`, `safety_from_rating`.
 
