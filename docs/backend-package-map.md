@@ -118,7 +118,7 @@ light import does not load every route.
 
 | Package | Door |
 |---|---|
-| core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling` |
+| core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling`, `qualified_display_name` |
 | models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
 | accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
