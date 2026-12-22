@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..library import post_by_sha256
-from ..models import Comment, Favorite, Note, Pool, PoolPost, Post, SyncLog, Tag, User
+from ..models import Comment, Favorite, Note, Pool, PoolPost, Post, SyncLog, Tag
 
 
 async def latest_cursor(db: AsyncSession) -> int:
@@ -54,16 +54,10 @@ async def changes_since(db: AsyncSession, user_id: int, since: int, limit: int) 
 
     Several log rows for one entity are collapsed to its latest state.
     """
-    # Changes logged before the library had accounts name nobody; they are the
-    # history of the first account, which took that library over.
-    first_account = await db.scalar(select(User.id).order_by(User.is_admin.desc(), User.id).limit(1))
-    own = SyncLog.user_id == user_id
-    if user_id == first_account:
-        own |= SyncLog.user_id.is_(None)
     rows = (
         await db.execute(
             select(SyncLog)
-            .where(SyncLog.id > since, own)
+            .where(SyncLog.id > since, SyncLog.user_id == user_id)
             .order_by(SyncLog.id.asc())
             .limit(limit)
         )

@@ -245,11 +245,12 @@ class SyncIsolationTests(unittest.TestCase):
         async def forget_who_changed_it():
             from sqlalchemy import update
             from app.core import async_session
-            from app.models import SyncLog
+            from app.models import SyncLog, create_schema
 
             async with async_session() as session:
                 await session.execute(update(SyncLog).where(SyncLog.user_id == 1).values(user_id=None))
                 await session.commit()
+            await create_schema()  # as the next start does
 
         self.client.portal.call(forget_who_changed_it)
         kinds = {change["type"] for change in self.client.get("/api/sync/changes").json()["changes"] if change["op"] == "upsert"}
