@@ -2,6 +2,7 @@ import asyncio
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -49,6 +50,8 @@ class PerformancePathTests(unittest.TestCase):
         from app.process_wait import wait_for_exit
 
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+        # On Linux an exited child counts as running until its parent collects it.
+        threading.Thread(target=proc.wait, daemon=True).start()
         start = time.monotonic()
         self.assertTrue(wait_for_exit(proc.pid, timeout=10))
         self.assertLess(time.monotonic() - start, 5)
