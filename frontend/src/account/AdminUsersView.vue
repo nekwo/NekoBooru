@@ -47,7 +47,8 @@
         </div>
         <div class="form-group">
           <label>Password</label>
-          <input v-model="newUser.password" type="password" placeholder="Password" minlength="8" />
+          <input v-model="newUser.password" type="password" autocomplete="new-password" placeholder="Password" aria-describedby="new-user-password-help" />
+          <small id="new-user-password-help" class="field-help">At least {{ authStore.minPasswordLength }} characters.</small>
         </div>
         <div class="form-group checkbox-group">
           <label><input type="checkbox" v-model="newUser.isAdmin" /> Admin</label>
@@ -65,12 +66,13 @@
         <h2>Reset password for {{ resetTarget.username }}</h2>
         <div class="form-group">
           <label>New password</label>
-          <input v-model="resetPassword" type="password" placeholder="New password" minlength="8" />
+          <input v-model="resetPassword" type="password" autocomplete="new-password" placeholder="New password" aria-describedby="reset-password-help" />
+          <small id="reset-password-help" class="field-help">At least {{ authStore.minPasswordLength }} characters.</small>
         </div>
         <p v-if="resetError" class="login-error">{{ resetError }}</p>
         <div class="modal-actions">
           <button class="btn btn-secondary" @click="resetTarget = null">Cancel</button>
-          <button class="btn" :disabled="resetPassword.length < 8" @click="submitReset">Reset</button>
+          <button class="btn" :disabled="resetPassword.length < authStore.minPasswordLength" @click="submitReset">Reset</button>
         </div>
       </div>
     </div>
@@ -93,9 +95,12 @@ const resetTarget = ref(null)
 const resetPassword = ref('')
 const resetError = ref('')
 
-const canCreate = computed(() => newUser.value.username.length > 0 && newUser.value.password.length >= 8)
+const canCreate = computed(() => newUser.value.username.length > 0 && newUser.value.password.length >= authStore.minPasswordLength)
 
-onMounted(fetchUsers)
+onMounted(() => {
+  fetchUsers()
+  authStore.fetchStatus().catch(() => {}) // The server refuses a short password by itself.
+})
 
 async function fetchUsers() {
   error.value = ''
@@ -173,6 +178,10 @@ function formatDate(value) {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
+}
+
+.field-help {
+  color: var(--text-secondary);
 }
 
 .login-error {

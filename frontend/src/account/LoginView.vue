@@ -20,7 +20,8 @@
           </div>
           <div class="form-group">
             <label>Password</label>
-            <input v-model="password" type="password" autocomplete="new-password" required minlength="8" />
+            <input v-model="password" type="password" autocomplete="new-password" required :minlength="authStore.minPasswordLength" aria-describedby="password-help" />
+            <small id="password-help" class="field-help">At least {{ authStore.minPasswordLength }} characters.</small>
           </div>
           <div v-if="authStore.setupCodeNeeded" class="form-group">
             <label for="setup-code">Setup code</label>

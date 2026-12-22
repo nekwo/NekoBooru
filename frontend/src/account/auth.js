@@ -7,6 +7,8 @@ export const useAuthStore = defineStore('auth', () => {
   const hasUsers = ref(true)
   // The first account on a server others can reach needs the code it wrote to its log.
   const setupCodeNeeded = ref(false)
+  // The server's rule wherever a password is set, asked for with fetchStatus().
+  const minPasswordLength = ref(8)
   // Tracks whether fetchMe() has resolved at least once, so the router guard
   // can wait for it instead of redirecting to /login on the first render.
   const resolved = ref(false)
@@ -21,6 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
     const status = await api.getAuthStatus()
     hasUsers.value = status.hasUsers
     setupCodeNeeded.value = status.setupCodeNeeded === true
+    if (status.minPasswordLength > 0) minPasswordLength.value = status.minPasswordLength
     return status
   }
 
@@ -90,6 +93,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     hasUsers,
     setupCodeNeeded,
+    minPasswordLength,
     resolved,
     isAuthenticated,
     isAdmin,
