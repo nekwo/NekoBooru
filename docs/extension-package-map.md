@@ -42,8 +42,8 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
   name in any other script is private to its folder, although the browser would let
   everyone use it. Scripts of one folder may use each other's names freely.
 - `shared` is a shelf of independent helpers, so each file has its own object and a
-  page loads only the ones it needs. The web app imports `html-entities.js` and
-  `booru-import-rules.js` from here too.
+  page loads only the ones it needs. The web app imports `html-entities.js`,
+  `booru-import-rules.js` and `server-library.js` from here too.
 - Outsiders use the other doors in the service worker only, where `<folder>/worker.js`
   completes them. Pages and content scripts of different folders never meet in one
   scope; they send messages, which `background.js` passes to the right door.
@@ -60,6 +60,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 | `instagram-user` | `NekoBooruInstagram`: the account a post belongs to |
 | `media-urls` | `NekoBooruMediaUrls`: what an X, trace.moe or video-platform URL says |
 | `media-files` | `NekoBooruMediaFiles`: naming a file, and sending one in a message |
+| `server-library` | `NekoBooruServerLibrary`: where a new post goes, and what the server's refusals mean in words |
 | `tag-suggestions` | `NekoBooruTagSuggestions`: the list of tag names under a tag box |
 
 `shared/base.css` is the common look of the upload popup, the picker and the settings

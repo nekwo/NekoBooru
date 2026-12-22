@@ -313,6 +313,14 @@ test('a Danbooru original the extension cannot reach at all falls back to the ba
   assert.equal(rows[0].state, 'done')
 })
 
+test('what the server refuses is said in words', async () => {
+  const { rows } = await runImport(singleJob('5', {}), {
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ({ status: 403, body: { detail: { code: 'file_blocked', message: 'blocked' } } }),
+  })
+  assert.equal(rows[0].texts.at(-1), 'An admin has blocked this file on this server.')
+})
+
 ;(async () => {
   for (const { name, run } of tests) {
     try {

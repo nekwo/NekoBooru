@@ -177,7 +177,7 @@ frontend/src/
   app/               header and router; main.js starts it
 frontend/dist/       COMMITTED build output
 browser-extension/   MV3 extension, plain scripts in one folder per feature
-  shared/            helpers several features need (the web app imports two of them)
+  shared/            helpers several features need (the web app imports three of them)
   capture/           what is under the pointer in a page, X's media, popups next to the click
   reverse-search/    SauceNAO, IQDB, TinEye, Google Lens, trace.moe
   site-import/       one-click imports from Pixiv and the boorus

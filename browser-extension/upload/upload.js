@@ -519,7 +519,7 @@ async function updateCreatedPost() {
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || `HTTP ${res.status}`)
+    throw new Error(formatBackendError(err.detail) || `HTTP ${res.status}`)
   }
   createdPost = await res.json()
   await maybeSaveSemanticAnalysis(createdPost, { profile: 'extension_overwrite' })

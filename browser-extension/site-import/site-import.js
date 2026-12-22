@@ -504,7 +504,7 @@ async function api(url, options) {
 
 function formatError(detail) {
   if (typeof detail === 'string') return detail
-  return detail?.message || JSON.stringify(detail || 'Unknown error')
+  return globalThis.NekoBooruServerLibrary.refusalText(detail) || detail?.message || JSON.stringify(detail || 'Unknown error')
 }
 
 function renderItems(media, selectable = false) {

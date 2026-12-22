@@ -109,4 +109,21 @@ describe('API request headers', () => {
     expect(config.body).toBeInstanceOf(FormData)
     expect(config.headers).not.toHaveProperty('Content-Type')
   })
+
+  it('says in words what the server refuses, and that the account has changed', async () => {
+    const changed = vi.fn()
+    vi.stubGlobal('window', new EventTarget())
+    window.addEventListener('neko:rights-changed', changed)
+    const refuse = (code) => vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false, status: 403, json: async () => ({ detail: { code, message: 'server text' } }),
+    })))
+    refuse('storage_limit_reached')
+    await expect(api.createPost({})).rejects.toThrow('Your space on this server is full.')
+    expect(changed).not.toHaveBeenCalled()
+    refuse('must_share')
+    await expect(api.createPost({})).rejects.toThrow('On this server, everyone shares what they add.')
+    expect(changed).toHaveBeenCalledTimes(1)
+    refuse('something_else')
+    await expect(api.createPost({})).rejects.toThrow('server text')
+  })
 })

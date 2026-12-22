@@ -1,3 +1,5 @@
+import { refusalText, rightsChanged } from './refusals.js'
+
 // The one fetch wrapper every API module uses.
 export const API_BASE = '/api'
 export const BACKEND_LABEL = import.meta.env.VITE_BACKEND || 'the configured backend'
@@ -49,6 +51,13 @@ function transportError(error) {
   return error
 }
 
+// A failed answer's `detail` in words: a string, or { code, message }.
+export function errorText(detail) {
+  return typeof detail === 'object' && detail !== null
+    ? refusalText(detail) || detail.message || detail.code
+    : detail
+}
+
 export async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`
   const config = {
@@ -77,9 +86,10 @@ export async function request(endpoint, options = {}) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: 'Request failed' }))
     const detail = body?.detail ?? null
-    const message = typeof detail === 'object' && detail !== null
-      ? detail.message || detail.code
-      : detail
+    const message = errorText(detail)
+    // What this account may do is not what the page thinks: whoever shows it
+    // (posts/uploadLibrary.js) asks again.
+    if (rightsChanged(detail)) window.dispatchEvent(new CustomEvent('neko:rights-changed'))
     // Let a single listener (see main.js) clear auth state and redirect to
     // /login, instead of every call site checking response.status itself.
     // The auth endpoints handle their own 401s (wrong password, expired

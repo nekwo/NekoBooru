@@ -1,4 +1,4 @@
-import { API_BASE, BACKEND_LABEL, request } from './request.js'
+import { API_BASE, BACKEND_LABEL, errorText, request } from './request.js'
 
 // Uploads, upload jobs, post creation and server-side URL fetches.
 export const uploadsApi = {
@@ -61,8 +61,7 @@ export const uploadsApi = {
           resolve(payload)
           return
         }
-        const detail = payload?.detail
-        reject(new Error((typeof detail === 'object' ? detail?.message : detail) || `HTTP ${xhr.status}`))
+        reject(new Error(errorText(payload?.detail) || `HTTP ${xhr.status}`))
       }
       xhr.send(file)
     })

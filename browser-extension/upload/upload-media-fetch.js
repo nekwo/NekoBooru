@@ -244,7 +244,7 @@ async function uploadMediaUrlFromBrowser(url, typeHint = '', options = {}) {
   })
   if (!upRes.ok) {
     const err = await upRes.json().catch(() => ({}))
-    throw new Error(err.detail || `upload failed (HTTP ${upRes.status})`)
+    throw new Error(formatBackendError(err.detail) || `upload failed (HTTP ${upRes.status})`)
   }
   const data = await upRes.json()
   if (!data.token) throw new Error('no upload token returned')
@@ -458,7 +458,7 @@ async function getContentToken() {
   })
   if (!upRes.ok) {
     const err = await upRes.json().catch(() => ({}))
-    throw new Error(err.detail || `upload failed (HTTP ${upRes.status})`)
+    throw new Error(formatBackendError(err.detail) || `upload failed (HTTP ${upRes.status})`)
   }
   const data = await upRes.json()
   if (!data.token) throw new Error('no upload token returned')
@@ -468,6 +468,8 @@ async function getContentToken() {
 
 function formatBackendError(detail) {
   if (!detail || typeof detail === 'string') return detail || ''
+  const refusal = NekoBooruServerLibrary.refusalText(detail)
+  if (refusal) return refusal
   const parts = []
   if (detail.message) parts.push(detail.message)
   if (detail.host) parts.push(`host: ${detail.host}`)
