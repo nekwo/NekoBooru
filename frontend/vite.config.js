@@ -2,6 +2,67 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+// A browser downloads about six files at a time over HTTP/1.1, so a screen split
+// into a dozen small files holds up its own data. Smaller ones are joined to
+// another file wherever that changes nothing else.
+const SMALLEST_FILE = 20000
+
+// The screens a visit usually opens on, by the address that opens them.
+const OPENING_SCREENS = [
+  { path: '^/$', view: 'src/gallery/HomeView.vue' },
+  { path: '^/post/', view: 'src/post/PostView.vue' },
+]
+
+// The browser only learns which code a screen needs once the main script runs.
+// This puts the file names of the opening screens into index.html, so theirs
+// download next to the main script instead of after it.
+function preloadOpeningScreen() {
+  return {
+    name: 'preload-opening-screen',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const chunks = Object.values(bundle).filter((file) => file.type === 'chunk')
+        const entryFiles = filesOf(chunks.find((chunk) => chunk.isEntry), bundle)
+        const screens = OPENING_SCREENS.map(({ path, view }) => {
+          const chunk = chunks.find((entry) => entry.moduleIds.some((id) => id.replaceAll('\\', '/').endsWith(view)))
+          if (!chunk) throw new Error(`preload-opening-screen: no chunk for ${view}`)
+          return [path, [...filesOf(chunk, bundle)].filter((file) => !entryFiles.has(file))]
+        })
+        // Before the stylesheet: a script after one waits until it has loaded.
+        const script = `<script>(${addPreloads})(${JSON.stringify(screens)})</script>`
+        return html.replace('<link rel="stylesheet"', () => `${script}\n    <link rel="stylesheet"`)
+      },
+    },
+  }
+}
+
+function filesOf(chunk, bundle, found = new Set()) {
+  if (!chunk || found.has(chunk.fileName)) return found
+  found.add(chunk.fileName)
+  for (const css of chunk.viteMetadata?.importedCss || []) found.add(css)
+  for (const name of chunk.imports) filesOf(bundle[name], bundle, found)
+  return found
+}
+
+// Runs in the page, as text: it may use nothing from this file.
+function addPreloads(screens) {
+  const screen = screens.find(([path]) => new RegExp(path).test(location.pathname))
+  for (const file of screen ? screen[1] : []) {
+    const link = document.createElement('link')
+    if (file.endsWith('.css')) {
+      link.rel = 'preload'
+      link.as = 'style'
+      link.crossOrigin = '' // As Vite asks for it later: otherwise it is fetched twice.
+    } else {
+      link.rel = 'modulepreload'
+    }
+    link.href = `/${file}`
+    document.head.append(link)
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // Backend address for the dev /api proxy. Defaults to :8772; override by
   // setting VITE_BACKEND (env var or a gitignored frontend/.env.local or
@@ -11,11 +72,12 @@ export default defineConfig(({ mode }) => {
   const frontendPort = Number(env.VITE_FRONTEND_PORT || env.NEKO_FRONTEND_PORT || 5173)
 
   return {
-    plugins: [vue()],
+    plugins: [vue(), preloadOpeningScreen()],
     base: '/',
     build: {
       outDir: 'dist',
       assetsDir: 'assets',
+      rollupOptions: { output: { experimentalMinChunkSize: SMALLEST_FILE } },
     },
     server: {
       // src/boorus/sites/importRules.js imports browser-extension/shared/booru-import-rules.js,
