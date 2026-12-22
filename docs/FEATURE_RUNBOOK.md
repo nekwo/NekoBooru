@@ -64,7 +64,7 @@ the default you would take. [shared-boorus-plan.md](shared-boorus-plan.md) is an
 | A new table or column | The model, `_add_column` or a step in `models/schema.py` so old databases upgrade, and a check on a copy of an old one |
 | Something the phone should have | `sync/change_log.py`, `sync/pull.py` and `push.py`; on the phone the DTO, the entity and its mapping |
 | A new endpoint | A sign-in rule (step 4) and a call in the web app's `api` package |
-| A setting | A row in `settings/parts/settingsIndex.js`, or search cannot find it |
+| A setting | A row in `settings/parts/groups/`, or search cannot find it |
 | Something only an admin may do | `get_current_admin` on the server. Hiding the button is not enough |
 | A link or address the user gives | The public-address check (`uploads/public_fetch.py`): never a plain fetch |
 | A new kind of source or import | The booru rules in CLAUDE.md, shared by web app and extension |

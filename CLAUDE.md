@@ -194,7 +194,7 @@ The web app follows the same rule: every file under `frontend/src/` is in a pack
 
 The extension's folders follow it too, with global objects as doors: [docs/extension-package-map.md](docs/extension-package-map.md), enforced by [extensionBoundaries.test.js](frontend/src/extensionBoundaries.test.js) in the frontend suite.
 
-Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/settings/parts/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
+Every setting on the Settings page is a row in [settings/parts/groups/](frontend/src/settings/parts/groups/), read through [settingsIndex.js](frontend/src/settings/parts/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
 
 Booru plumbing has single owners; change the rule there, not in a client:
 

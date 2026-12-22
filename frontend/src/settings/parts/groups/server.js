@@ -1,0 +1,136 @@
+// The settings under "Server"; settingsIndex.js explains the fields.
+export const server = {
+  id: 'server',
+  title: 'Server',
+  hint: 'Updates, storage, network',
+  memberHint: 'Version and folders',
+  managedHint: 'Network, version, folders',
+  sections: [
+    {
+      id: 'updates',
+      title: 'Updates and restart',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      onManaged: 'gone',
+      settings: [
+        {
+          id: 'update-check',
+          title: 'NekoBooru version',
+          description: 'Checking asks GitHub for the newest release. Nothing is installed for you.',
+          words: 'update upgrade new release latest installer download check',
+        },
+        {
+          id: 'update-auto',
+          title: 'Check for updates automatically',
+          description: 'Looks when this page opens, at most twice a day.',
+          words: 'auto automatic github',
+        },
+        {
+          id: 'update-channel',
+          title: 'Which releases to offer',
+          description: 'Prereleases arrive earlier and are less tested.',
+          words: 'channel beta stable prerelease off',
+        },
+        {
+          id: 'update-source',
+          title: 'Where releases come from',
+          description: 'The GitHub owner and repository. Change it only if you build your own version.',
+          words: 'github owner repository repo fork',
+        },
+        {
+          id: 'restart',
+          title: 'Restart NekoBooru',
+          description: 'Needed after changing the network address. Everyone is disconnected for a moment.',
+          words: 'reboot reload stop start shut down',
+        },
+      ],
+    },
+    {
+      id: 'storage',
+      title: 'Storage folder',
+      scope: 'server',
+      adminOnly: true,
+      onManaged: 'gone',
+      collapsed: true,
+      settings: [
+        {
+          id: 'data-folder',
+          title: 'Data folder',
+          description: 'Where posts, thumbnails and the database are kept. Changing it copies everything to the new folder.',
+          more: 'The new folder must be empty and on a drive with enough space. The old folder is left as it is.',
+          words: 'directory path location drive disk move migrate storage library',
+        },
+      ],
+    },
+    {
+      id: 'network',
+      title: 'Network address',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      collapsed: true,
+      intro: 'Changes here take effect after a restart. A wrong value can make NekoBooru unreachable.',
+      settings: [
+        {
+          id: 'host',
+          title: 'Listen on',
+          description: '127.0.0.1 keeps NekoBooru on this computer. 0.0.0.0 lets phones and other computers on your network reach it.',
+          words: 'host ip address lan network phone localhost bind remote access',
+        },
+        {
+          id: 'port',
+          title: 'Port',
+          description: 'The number after the colon in NekoBooru’s address. Change it if another program already uses it.',
+          words: 'number address url 8772 tcp',
+        },
+        {
+          id: 'cors',
+          title: 'Other websites allowed to connect',
+          description: 'Addresses of web pages that may use this server, separated by commas. Add only ones you trust.',
+          words: 'cors origins browser security allowed domain',
+        },
+        {
+          id: 'dev-port',
+          title: 'Development port',
+          description: 'Only for working on NekoBooru’s own code. The installed app ignores it.',
+          words: 'vite frontend developer source',
+        },
+      ],
+    },
+    {
+      id: 'about',
+      title: 'About this server',
+      settings: [
+        {
+          id: 'managed-server',
+          adminOnly: true,
+          onManaged: 'only',
+          title: 'Updates',
+          description: 'This server is updated and restarted by whoever runs it, not from here.',
+          words: 'upgrade version release reboot install ai software runtime yt-dlp storage move data folder docker container',
+        },
+        {
+          id: 'about-status',
+          title: 'Installed parts',
+          description: 'Useful when something does not work or you ask for help.',
+          words: 'version runtime diagnostics ffmpeg ffprobe native host brave chrome tools packaged',
+        },
+        {
+          id: 'background-failures',
+          adminOnly: true,
+          title: 'Failed in the background',
+          description: 'Work the server did by itself, and everyone’s tagging jobs and uploads, that went wrong lately.',
+          words: 'error errors problem diagnostics log trouble broken jobs',
+        },
+        {
+          id: 'about-folders',
+          adminOnly: true,
+          title: 'Folders in use',
+          description: 'Where this server keeps its files.',
+          words: 'directory path location database posts thumbnails uploads config logs models',
+        },
+      ],
+    },
+  ],
+}
