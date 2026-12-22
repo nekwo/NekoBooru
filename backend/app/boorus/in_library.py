@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,7 +44,10 @@ async def in_library_lookup(
     md5s: dict[str, str] | None = None,
 ) -> dict:
     """Keys first by their own ``<site>_<id>`` tag, then the rest by file MD5:
-    a Gelbooru result is in the library when it was imported from Danbooru."""
+    a Gelbooru result is in the library when it was imported from Danbooru.
+
+    ``owner_ids`` has the user's own id first: several libraries may have the post, and
+    their own is the one they can edit."""
     if not keys:
         raise ValueError("No keys to look up")
     if len(keys) > MAX_LOOKUP_KEYS:
@@ -58,7 +62,7 @@ async def in_library_lookup(
     for offset in range(0, len(names), LOOKUP_CHUNK):
         chunk = names[offset:offset + LOOKUP_CHUNK]
         result = await db.execute(
-            select(Tag.name, func.min(Post.id))
+            select(Tag.name, Post.owner_id, func.min(Post.id))
             .join(PostTag, PostTag.c.tag_id == Tag.id)
             .join(Post, Post.id == PostTag.c.post_id)
             .where(
@@ -67,11 +71,11 @@ async def in_library_lookup(
                 Post.owner_id.in_(owner_ids),
                 Post.deleted_at.is_(None),
             )
-            .group_by(Tag.name)
+            .group_by(Tag.name, Post.owner_id)
         )
-        for name, post_id in result.all():
+        for name, post_id in _own_first(result.all(), owner_ids).items():
             for key in keys_by_tag.get(name, []):
-                found[key] = {"postId": int(post_id)}
+                found[key] = {"postId": post_id}
 
     keys_by_md5: dict[str, list[str]] = {}
     for key in keys:
@@ -81,15 +85,20 @@ async def in_library_lookup(
     hashes = list(keys_by_md5)
     for offset in range(0, len(hashes), LOOKUP_CHUNK):
         result = await db.execute(
-            select(Post.md5, func.min(Post.id))
+            select(Post.md5, Post.owner_id, func.min(Post.id))
             .where(
                 Post.md5.in_(hashes[offset:offset + LOOKUP_CHUNK]),
                 Post.owner_id.in_(owner_ids),
                 Post.deleted_at.is_(None),
             )
-            .group_by(Post.md5)
+            .group_by(Post.md5, Post.owner_id)
         )
-        for md5, post_id in result.all():
+        for md5, post_id in _own_first(result.all(), owner_ids).items():
             for key in keys_by_md5.get(md5, []):
-                found[key] = {"postId": int(post_id)}
+                found[key] = {"postId": post_id}
     return {"found": found}
+
+
+def _own_first(rows: Sequence[tuple[str, int, int]], owner_ids: list[int]) -> dict[str, int]:
+    """One post for each name among (name, owner, post) rows, by the order of the owners."""
+    return {name: post_id for name, _, post_id in sorted(rows, key=lambda row: owner_ids.index(row[1]), reverse=True)}

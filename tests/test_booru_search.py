@@ -112,7 +112,7 @@ class BooruSearchTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     # Files imported from one booru, for matching another booru's copy by MD5.
-    SEED_MD5S = {"a_danbooru": "d" * 32, "a_sankaku_deleted": "f" * 32, "b_e621": "e" * 32}
+    SEED_MD5S = {"a_danbooru": "d" * 32, "a_sankaku_deleted": "f" * 32, "b_e621": "e" * 32, "b_danbooru": "d" * 32}
 
     @classmethod
     def _seed_library(cls) -> dict:
@@ -126,6 +126,7 @@ class BooruSearchTests(unittest.TestCase):
             ("a_sankaku_deleted", cls.admin_id, ["sankaku_abc"], True),
             ("a_sankaku_mixed", cls.admin_id, ["sankaku_zjrmd0qxwad"], False),
             ("b_e621", cls.member_id, ["e621_5"], False),
+            ("b_danbooru", cls.member_id, [], False),
         ]
 
         async def _seed():
@@ -441,6 +442,17 @@ class BooruSearchTests(unittest.TestCase):
             "gelbooru:77": {"postId": self.posts["a_danbooru"]},
             "danbooru:1": {"postId": self.posts["a_danbooru"]},
         }})
+
+    def test_in_library_lookup_prefers_your_own_copy(self):
+        lookup = {"keys": ["gelbooru:77", "danbooru:1"], "md5s": {"gelbooru:77": "d" * 32}}
+        shared = self.admin.put("/api/auth/shares", json={"granteeUsernames": [MEMBER["username"]]})
+        self.assertEqual(shared.status_code, 200, shared.text)
+        try:
+            found = self.member.post("/api/booru-search/in-library", json=lookup).json()["found"]
+            self.assertEqual(found["gelbooru:77"], {"postId": self.posts["b_danbooru"]})
+            self.assertEqual(found["danbooru:1"], {"postId": self.posts["a_danbooru"]})
+        finally:
+            self.admin.put("/api/auth/shares", json={"granteeUsernames": []})
 
     def test_in_library_lookup_limits(self):
         empty = self.admin.post("/api/booru-search/in-library", json={"keys": []})
