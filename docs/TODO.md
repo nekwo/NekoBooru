@@ -18,7 +18,7 @@ claiming and landing rows are in [CLAUDE.md](../CLAUDE.md) ("Work tracking").
 
 | Program | Plan | State |
 |---|---|---|
-| Shared boorus: a server library, publishing part of a library, adding others' boorus, invites, a browse page | [shared-boorus-plan.md](shared-boorus-plan.md) | Draft; waiting for the owner's answers (section 8) |
+| Shared boorus: a server library, publishing part of a library, adding others' boorus, invites, a browse page | [shared-boorus-plan.md](shared-boorus-plan.md) | Planned; the owner's answers are in section 8 |
 
 Follow-ups from finished programs live in the queues above.
 

@@ -1,7 +1,7 @@
 # Shared boorus: browse and add other people's NekoBoorus
 
-Status: draft, written 2026-12-22. Nothing is built. The questions in section 8
-are the owner's; each open one has a default this plan assumes until answered.
+Status: draft, written 2026-12-22. Nothing is built. The owner answered the
+questions on 2026-12-22 (section 8); one is open, with the default this plan assumes.
 
 ## 1. Goal
 
@@ -69,7 +69,7 @@ moderated or kept free of spam. Importing a post stays something a person does.
 ### 4.2 Public API, version 1
 
 Under `/api/public/v1`. No session cookie is read here, and nothing here writes
-except redeeming an invite.
+except redeeming an invite and applying to the list.
 
 | Request | Answer |
 |---|---|
@@ -78,7 +78,9 @@ except redeeming an invite.
 | `GET /boorus/{name}/tags?q=` | tag suggestions with counts from published posts only |
 | `GET /boorus/{name}/media/{thumbs or posts}/{file}` | the picture |
 | `POST /boorus/{name}/invites/redeem` | a grant token, once |
-| `GET /boorus` | the boorus here that asked to be listed |
+| `GET /boorus` | the published boorus here that want to be found |
+| `GET /directory` | the list this server's admin keeps (section 7) |
+| `POST /directory/applications` | an application to be on that list, received |
 
 Rules:
 
@@ -88,11 +90,12 @@ Rules:
 - **The visitor's search is added to the publishing rule as a separate
   condition**, never joined to it as text: `a OR b` must not open the rest of
   the library. `fav:` and `pool:` are not available to visitors.
-- **Originals can hold a camera's GPS position.** Published originals are served
-  without their EXIF data, or only the thumbnail and a smaller copy are offered;
-  the owner chooses (question 4). When the data is removed the file no longer
-  matches its SHA-256, so the answer says so and import checks the post's hash
-  against its own list only.
+- **Originals can be downloaded**, always; there is no switch for it.
+- **Their EXIF data is removed first**, because it can hold where a photo was taken.
+  This is on by default and the owner can turn it off when the data is wanted. The way
+  up (orientation) is kept, and the picture is not compressed again. A file changed
+  this way no longer matches its SHA-256, so the answer says so, and import does not
+  take the difference for damage.
 - **Limits per address and per grant**, answered with 429 and `Retry-After`.
   Pages and `limit` are capped.
 - An unknown, unpublished or blocked booru all answer the same 404.
@@ -103,11 +106,12 @@ Rules:
 ### 4.3 Tables
 
 - `published_boorus`: owner (one each), name (unique here), title, description,
-  ratings, required tags, excluded tags, everything (yes/no), originals (yes/no),
+  ratings, required tags, excluded tags, everything (yes/no), keep EXIF (yes/no),
   show sources (yes/no), listed (yes/no), enabled.
 - `booru_grants`: booru, label, invite code hash, expires, redeemed at, token
-  hash, whether it covers the published part or the whole library, last used,
-  revoked. Like API tokens, only hashes are stored.
+  hash, last used, revoked. Like API tokens, only hashes are stored.
+- `directory_entries`: address, booru name, title, note from the applicant, state
+  (asked, listed, refused, removed), who decided and when.
 - `saved_boorus`: account, kind (`nekobooru`), server address, booru name, title,
   icon, grant token, order, added at. Unique per account and address.
   The token is needed in clear to use it: it stays on the server, never appears
@@ -130,6 +134,12 @@ Rules:
 - A server that fails or says "slow down" is left alone for a while, by the rule
   in `boorus/outbound.py`.
 
+**Invites.** One server switch, off by default and only for the admin, allows them.
+While it is on, an account may invite people on other servers to look at its whole
+library; for the server library only an admin may. There is nothing to choose per
+invite: who should see only the published part gets the booru's address. Turning the
+switch off stops the invites already given too, until it is on again.
+
 ### 4.5 The server library
 
 Today every account's library is private, and an owner shares it by naming accounts
@@ -151,6 +161,11 @@ thing with two additions: everyone has it, and some may add to it.
 - **Tags, aliases and pools** belong to the server library, not to who added a post.
   Contributors create tags by using them; renaming, merging and aliases are the admin's.
 - **Leaving.** Deleting an account keeps the posts it added there.
+- **EXIF data is removed** from what is added to it, as in 4.2, since a phone photo would
+  otherwise show every account where it was taken. On by default; the admin can turn
+  it off. Files in private libraries are never touched.
+- **Publishing it** is up to the admin. Nobody is asked post by post: the terms (4.6)
+  cover it.
 - **The phone** syncs only the account's own library, as today. A row can change that later.
 
 The same file must be allowed in two libraries first (row in
@@ -175,19 +190,42 @@ server library, so every account sees it.
 - The phone shows only its own library today, so a picture sent from it would seem to
   vanish. It must at least show what its account added there before this is offered.
 
+### 4.6 Terms
+
+An admin can turn on terms of use at any time and write their text. A starting text is
+offered; it says that what goes into the server library is seen by every account and
+may be published on the internet.
+
+- A new account accepts them at its first sign-in (accounts are made by an admin; there is
+  no sign-up page).
+- **Existing accounts accept them at their next sign-in or page load** after they are
+  turned on, or after the admin marks a change as needing it. Accepting covers what
+  the account added to the server library before.
+- Until then an account can read the terms, sign out, or delete what it added; nothing else.
+  The server refuses the rest, API tokens included, with an answer the clients understand.
+- Stored: the text's version, and for each account which version it accepted and when.
+
+### 4.7 What an account may do
+
+No roles and no permission system. There are admins and standard accounts, and a few
+plain ticks per account on the Users page: may browse boorus, may add to the server
+library, and the storage limit. Each is a row in the queues already; they share one
+place on that page and one function each in `accounts`. An invite tick can join them if
+the server switch turns out too coarse.
+
 ## 5. Web app
 
 - **Settings, "My public booru"**: on/off, name, what is let out, with a preview
   of exactly what a visitor sees and the number of posts, before it goes live.
-  Below it the invites: make, copy, see last use, revoke.
+  Below it the invites, while the server allows them: make, copy, see last use, revoke.
 - **Public page `/b/<name>`**: grid, search, post view, no sign-in. It has an
   "Add to my NekoBooru" button. Search engines are asked to stay out unless the
   owner allows them.
 - **Browse page** (new screen package `explore`): "My boorus" (order, remove),
   "Add by link" with a preview of name, icon and a few posts, and "Find more".
 - **Home search**: a saved booru is a source with its icon in the picker and in the
-  tag menu ("Search on ..."). Adult posts of a booru are blurred until the user
-  allows them for that booru.
+  tag menu ("Search on ..."). The rating boxes work for it as for every booru; adult
+  posts get no extra step.
 - **Import**: through the existing queue. The original source link is kept; if there
   is none, the post's address on that booru becomes the source.
 
@@ -223,18 +261,24 @@ stages, and the others need none of them.
 | 2 | Add a booru by link; search, view and import from it in the web app | `saved_boorus`, relay, NekoBooru adapter, "My boorus" | Large |
 | 3 | See and add the same boorus in the extension | Saved list in the menus, "Add this booru" | Medium |
 | 4 | Give a friend private access and take it back | `booru_grants`, invite links | Medium |
-| 5 | Find boorus to add | "Find more": boorus shown by those you added, and a reviewed public list | Medium |
+| 5 | Find boorus to add | "Find more": your server's own list, which others apply to, and boorus shown by those you added | Medium |
 | 6 | Follow a search on a booru and see what is new | A quiet check about once an hour, a "New" page, no pushing | Medium |
 
 Later, not planned: saved boorus in the Android app; adding other booru software
 (Danbooru, Gelbooru or Moebooru style sites) by link. The `kind` column leaves
 room for the second.
 
-**Finding boorus (stage 5)** has no central server that must stay up:
-1. *Neighbours*: a booru's owner may show which boorus they added. Off by default.
-2. *A public list*: one file in a public repository. Owners ask to be added and
-   someone reviews it. Each NekoBooru reads it once a day, and an admin can point
-   to another list or to none.
+**Finding boorus (stage 5)** has no central server and no central list:
+1. *Each server's own list.* Anyone who runs a NekoBooru can **apply** to be on another
+   server's list. That server's admin looks at each application by hand and lists or
+   refuses it. The list is public, and it fills the browse page of that server's accounts.
+   - An application comes from the applying server, not from a form anyone can fill in:
+     the receiving server asks the named booru back whether it applied, so nobody
+     can be put forward by someone else.
+   - One open application per booru, a limit per address, and an admin can stop taking
+     them. Listed boorus that stay unreachable are marked, not removed.
+   - Adult boorus are listed like any other.
+2. *Neighbours.* A booru's owner may show which boorus they added. Off by default.
 
 ### Tests that must exist
 
@@ -246,26 +290,35 @@ library.
 Stage D: with the setting on, every way of adding a post puts a standard account's in
 the server library, and asking for the private one is refused; posts from before stay
 invisible to others; only an admin can change the setting.
+Terms: an account that has not accepted is refused everything but reading them, signing out
+and deleting its own, with a session and with a token.
 Stage 1: an unpublished post cannot be reached by search, suggestion, id, file
 address or count; `OR`, `fav:` and `pool:` do not widen the result; no field
-beyond the list in 4.2 is sent; turning it off closes every address at once.
+beyond the list in 4.2 is sent; a published photo carries no GPS position; turning it
+off closes every address at once.
 Stage 2: an address into the home network is refused, also through a redirect; one
 account's saved boorus and tokens cannot be seen or used by another; SVG and
 HTML are not passed on; opening an add link adds nothing.
 Stage 4: an invite works once, not after it expires; a revoked grant fails on the
-next request; a grant for the published part does not reach the rest.
+next request, and so does every grant while the switch is off; a standard account cannot
+invite to the server library.
+Stage 5: an application for someone else's booru is dropped; only an admin sees and decides
+applications.
 
-## 8. Questions for the owner
+## 8. The owner's answers
 
-| # | Question | Default |
+All of 2026-12-22, except the open one.
+
+| # | Question | Answer |
 |---|---|---|
-| 1 | Is a booru one account's library, or may a server also have one for everybody? | **Answered 2026-12-22:** always one library; one of them can be the server library |
-| 2 | May an invite open the whole library, or only the published part? | The owner picks for each invite |
-| 3 | May visitors download originals? | Yes, if the owner ticks it |
-| 4 | Published originals: remove EXIF data, or offer only smaller copies? | Remove it |
-| 5 | Who looks after the public list, and by which rules? | You, by hand, no list until stage 5 |
-| 6 | Are boorus with adult posts allowed on the public list? | Yes, marked, and hidden until a user asks for them |
-| 7 | Who gets reports about a booru? | Its owner through a contact link, plus hiding it for yourself; the list's keeper can drop it from the list |
+| 1 | One account's library, or one for everybody too? | Always one library; one of them can be the server library |
+| 2 | What does an invite open? | The whole library. No choices per invite: one server switch, which only an admin can turn on. No permission system for now (4.7) |
+| 3 | May visitors download originals? | Yes, always |
+| 4 | Remove EXIF data? | Yes by default, with a switch for when it is wanted |
+| 5 | Who looks after the list of boorus? | Each server's admin, by hand; people apply to be listed |
+| 6 | Are boorus with adult posts allowed? | Yes, without extra restrictions |
+| 7 | Who gets reports about a booru? | **Open.** Default: its owner, through a contact link; for the server library its admins. Anyone can hide a booru for themselves, and an admin can take one off the list |
+| 8 | May the server library be published with other people's uploads in it? | Yes. The terms say so; an admin can turn them on at any time |
 
 ## 9. Risks
 
