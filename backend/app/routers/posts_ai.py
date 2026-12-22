@@ -42,7 +42,7 @@ async def get_post_ai_analysis(
     )
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Post not found")
-    from ..services.ai_analysis import list_post_analysis
+    from ..ai import list_post_analysis
 
     return {"postId": post_id, "results": await list_post_analysis(db, post_id)}
 
@@ -61,8 +61,7 @@ async def save_post_ai_analysis(
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Post not found")
 
-    from ..services.ai_analysis import list_post_analysis, save_analysis_from_result
-    from ..services.auto_tagger import load_options, validate_options
+    from ..ai import list_post_analysis, load_options, save_analysis_from_result, validate_options
 
     opts = validate_options({**load_options().__dict__, **(request.settings or {})})
     saved = await save_analysis_from_result(
@@ -92,7 +91,7 @@ async def update_saved_post_ai_analysis(
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Post not found")
 
-    from ..services.ai_analysis import update_post_analysis_description
+    from ..ai import update_post_analysis_description
 
     analysis = await update_post_analysis_description(db, post_id, analysis_id, request.description)
     if not analysis:
@@ -115,7 +114,7 @@ async def add_manual_post_ai_analysis(
     )
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Post not found")
-    from ..services.ai_analysis import list_post_analysis, set_manual_description
+    from ..ai import list_post_analysis, set_manual_description
 
     analysis = await set_manual_description(db, post_id, request.description)
     if not analysis:
@@ -134,7 +133,7 @@ async def delete_saved_post_ai_analysis(
     )
     if not result.scalars().first():
         raise HTTPException(status_code=404, detail="Post not found")
-    from ..services.ai_analysis import delete_post_analysis
+    from ..ai import delete_post_analysis
 
     deleted = await delete_post_analysis(db, post_id)
     await db.commit()
@@ -162,7 +161,7 @@ async def preview_auto_tags(
     current_user: User = Depends(get_current_user),
 ):
     """Preview AI tag suggestions for a single post without applying."""
-    from ..services.auto_tag_jobs import preview_post
+    from ..ai import preview_post
     await _require_own_post(post_id, current_user)
     body = body or {}
     try:
@@ -178,7 +177,7 @@ async def apply_auto_tags(
     current_user: User = Depends(get_current_user),
 ):
     """Apply AI tag suggestions, or edited suggestions, to a single post."""
-    from ..services.auto_tag_jobs import apply_post
+    from ..ai import apply_post
     await _require_own_post(post_id, current_user)
     body = body or {}
     try:

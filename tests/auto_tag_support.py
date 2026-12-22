@@ -141,7 +141,7 @@ class AutoTagApiTestCase(unittest.TestCase):
         self.client.put("/api/auto-tags/settings", json={"settings": settings})
 
     def _fake_result(self):
-        from app.services.auto_tagger import AutoTagResult
+        from app.ai.auto_tagger import AutoTagResult
 
         return AutoTagResult(
             tags=["red eyes", "close-up"],

@@ -16,7 +16,7 @@ class AutoTagSemanticTests(unittest.TestCase):
 
     def test_qwen_gets_a_shrunk_copy_of_large_images_only(self):
         from PIL import Image
-        from app.services import auto_tagger
+        from app.ai import auto_tagger
 
         with tempfile.TemporaryDirectory() as tmp:
             large, small = Path(tmp) / "large.png", Path(tmp) / "small.png"
@@ -32,7 +32,7 @@ class AutoTagSemanticTests(unittest.TestCase):
 
     def test_gguf_model_gets_tag_hints_without_identities_and_its_answer_is_cleaned(self):
         from PIL import Image
-        from app.services.auto_tagger import AutoTagOptions, QwenGgufSemanticTagger
+        from app.ai.auto_tagger import AutoTagOptions, QwenGgufSemanticTagger
 
         # A model stuck in a loop: a truncated, repeating tag list.
         looping = '{"tags": [' + ", ".join(['"cow_horn"', '"cow_tail"', '"animal_ears"', '"white_horn"'] * 16)
@@ -68,7 +68,7 @@ class AutoTagSemanticTests(unittest.TestCase):
         self.assertEqual(raw["tags"], result.tags)
 
     def test_semantic_answers_are_parsed_into_tags_and_safety(self):
-        from app.services.auto_tagger import _parse_semantic_json
+        from app.ai.auto_tagger import _parse_semantic_json
 
         for name, raw, safety, present, absent in (
             (
@@ -126,7 +126,7 @@ class AutoTagSemanticTests(unittest.TestCase):
                 self.assertFalse(absent & set(parsed["tags"]))
 
     def test_semantic_answers_lose_identity_guesses_and_frame_layout_talk(self):
-        from app.services.auto_tagger import _sanitize_qwen_semantic_payload
+        from app.ai.auto_tagger import _sanitize_qwen_semantic_payload
 
         identities = {"visualTagHints": {"characterTags": ["tifa_lockhart"], "copyrightTags": ["final_fantasy_vii"]}}
         for name, context, tags, rationale, clean_tags, present, absent in (

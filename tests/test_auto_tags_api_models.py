@@ -14,7 +14,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
     def test_concurrent_inference_is_serialized_without_blocking_the_api(self):
         """Several extension popups tagging at once must queue, not collide."""
         import threading
-        from app.services import auto_tagger
+        from app.ai import auto_tagger
 
         self._enable_auto_tags()
         token = self._upload_image_token()
@@ -60,7 +60,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(state["peak"], 1, "inference must not run concurrently")
 
     def test_worker_inference_needs_the_configured_token(self):
-        from app.routers import auto_tags
+        from app.ai.routes import auto_tags
 
         def infer(**headers):
             files = {"file": ("x.bin", b"x", "application/octet-stream")}
@@ -100,7 +100,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertEqual(by_id["qwen_gguf_q8"]["quantization"], "Q8_0")
 
     def test_model_registry_is_served_once_for_every_surface(self):
-        from app.services.auto_tagger import MODEL_REGISTRY, AutoTagOptions
+        from app.ai.auto_tagger import MODEL_REGISTRY, AutoTagOptions
 
         response = self.client.get("/api/auto-tags/registry")
         self.assertEqual(response.status_code, 200, response.text)
@@ -143,7 +143,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
         for selected in ("qwen", "qwen_gguf_q4"):
             self.client.put("/api/auto-tags/settings", json={"settings": {**before, "semanticModelId": selected}})
-            with patch("app.routers.auto_tags.start_model_download", return_value={"id": "job"}) as start:
+            with patch("app.ai.routes.auto_tags.start_model_download", return_value={"id": "job"}) as start:
                 response = self.client.post("/api/auto-tags/models/download-all")
             self.assertEqual(response.status_code, 200, response.text)
             ids = set(start.call_args.args[0])
@@ -151,12 +151,12 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             # CL Tagger is gated and 2.3 GB, so it is opt-in.
             self.assertFalse(({"cl", "qwen", "qwen_gguf_q4", "qwen_gguf_q8"} - {selected}) & ids)
 
-        with patch("app.routers.auto_tags.start_model_download", return_value={"id": "job"}) as start:
+        with patch("app.ai.routes.auto_tags.start_model_download", return_value={"id": "job"}) as start:
             self.assertEqual(self.client.post("/api/auto-tags/models/cl/download").json(), {"id": "job"})
         start.assert_called_once_with(["cl"])
 
     def test_model_download_cancel_marks_queued_models_cancelled(self):
-        from app.services import auto_tagger
+        from app.ai import auto_tagger
 
         now = time.time()
         with auto_tagger._download_lock:
@@ -203,7 +203,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 auto_tagger._download_job = previous_job
 
     def test_a_model_can_be_loaded_and_unloaded(self):
-        from app.services import auto_tagger
+        from app.ai import auto_tagger
 
         class FakeTagger:
             loaded = False
@@ -258,8 +258,8 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             clear_restart_handler()
 
     def test_delete_model_cache_removes_snapshot_models(self):
-        from app.services import auto_tagger
-        from app.services.auto_tagger import delete_model_cache, model_cache_status
+        from app.ai import auto_tagger
+        from app.ai.auto_tagger import delete_model_cache, model_cache_status
 
         repo_cache = (
             Path(self.tmp.name)

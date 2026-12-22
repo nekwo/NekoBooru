@@ -9,7 +9,7 @@ one namespace. Every name the old module had is re-exported here, and:
   ``auto_tagger._download_job`` and friends therefore see the live value.
 - Every other name is a plain re-export. A part looks up the names it imported
   in its own globals, so to redirect a caller inside a part, patch the name on
-  the part that calls it (``app.services.auto_tagger.dispatch.runtime_available``),
+  the part that calls it (``app.ai.auto_tagger.dispatch.runtime_available``),
   not on the package.
 
 Parts, in import order (each imports only from the ones before it):

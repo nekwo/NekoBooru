@@ -114,12 +114,12 @@ async def auto_tags_for_upload(token: str, current_user: User = Depends(get_curr
     if not temp_path or not temp_path.exists():
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
-    from ..services.auto_tag_jobs import _tag_media_async
+    from ..ai import tag_media_async
 
     # Off the event loop: inference takes seconds, and several extension popups
     # previewing at once would otherwise freeze the whole server, not just this
     # request.
-    result = await _tag_media_async(temp_path, None)
+    result = await tag_media_async(temp_path, None)
     return {
         "enabled": result.enabled,
         "model": result.model,
@@ -132,12 +132,18 @@ async def auto_tags_for_upload(token: str, current_user: User = Depends(get_curr
 
 
 async def _compute_auto_tag_preview(temp_path: Path, request: UploadAutoTagPreviewRequest, owner_id: int) -> dict:
-    from ..services.auto_tag_jobs import _tag_media_async, merge_similar_post_tags
-    from ..services.auto_tagger import load_options, merge_with_existing, promote_safety, validate_options
+    from ..ai import (
+        load_options,
+        merge_similar_post_tags,
+        merge_with_existing,
+        promote_safety,
+        tag_media_async,
+        validate_options,
+    )
     from ..services.similarity import compute_dhash, image_size
 
     opts = validate_options({**load_options().__dict__, **(request.settings or {})})
-    result = await _tag_media_async(temp_path, opts)
+    result = await tag_media_async(temp_path, opts)
 
     if opts.enabled and opts.inheritSimilarTags:
         phash = await asyncio.to_thread(compute_dhash, temp_path)

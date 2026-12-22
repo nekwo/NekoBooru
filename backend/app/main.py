@@ -19,9 +19,10 @@ link_ai_runtime()
 
 from .accounts import get_current_user
 from .accounts import router as auth_router
+from .ai.routes import auto_tags, runtime_install
 from .boorus.routes import search as booru_search, site_imports
 from .tags import router as tags_router
-from .routers import uploads, upload_jobs, posts, pools, notes, comments, sync, auto_tags, runtime, updates, settings as settings_router
+from .routers import uploads, upload_jobs, posts, pools, notes, comments, sync, runtime, updates, settings as settings_router
 from .startup import init_db
 
 # Configure logging
@@ -104,6 +105,7 @@ app.include_router(notes.router)
 app.include_router(comments.router)
 app.include_router(sync.router)
 app.include_router(auto_tags.router)
+app.include_router(runtime_install.router)
 app.include_router(runtime.router)
 app.include_router(updates.router)
 app.include_router(site_imports.router)

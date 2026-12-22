@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 
-from ..core import async_session, settings
-from ..accounts import get_current_admin, get_current_user
-from ..models import AutoTagJob, AutoTagSuggestion, User
-from ..services import auto_tag_jobs
-from ..boorus import delete_gelbooru_credentials, save_gelbooru_credentials
-from ..services.auto_tagger import (
+from ...core import async_session, settings
+from ...accounts import get_current_admin, get_current_user
+from ...models import AutoTagJob, AutoTagSuggestion, User
+from .. import jobs
+from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
+from ..auto_tagger import (
     _infer_local,
     cancel_model_download,
     delete_model_cache,
@@ -302,13 +302,13 @@ async def _require_own_job(job_id: int, current_user: User) -> None:
 
 @router.get("/estimate")
 async def estimate_auto_tag_job(mode: str = Query("lightly_tagged"), current_user: User = Depends(get_current_user)):
-    return await auto_tag_jobs.estimate(mode, owner_id=current_user.id)
+    return await jobs.estimate(mode, owner_id=current_user.id)
 
 
 @router.post("/jobs")
 async def create_auto_tag_job(body: JobCreateBody, current_user: User = Depends(get_current_user)):
     try:
-        job = await auto_tag_jobs.create_job(
+        job = await jobs.create_job(
             mode=body.mode,
             dry_run=body.dryRun,
             post_ids=body.postIds,
@@ -323,7 +323,7 @@ async def create_auto_tag_job(body: JobCreateBody, current_user: User = Depends(
 @router.get("/jobs/current")
 async def current_auto_tag_job(current_user: User = Depends(get_current_user)):
     # The queued slot is one shared, instance-wide hardware resource (see
-    # active_task_running in services/auto_tag_jobs.py), so this deliberately
+    # active_task_running in ai/jobs.py), so this deliberately
     # reflects whichever job is active regardless of owner - every user needs
     # to see "the GPU is busy" to make sense of their own 409s. Only counts/
     # mode are exposed here, never per-post tag content, so this doesn't leak
@@ -368,7 +368,7 @@ async def get_auto_tag_suggestions(
 async def cancel_auto_tag_job(job_id: int, current_user: User = Depends(get_current_user)):
     await _require_own_job(job_id, current_user)
     try:
-        return await auto_tag_jobs.cancel_job(job_id)
+        return await jobs.cancel_job(job_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -377,6 +377,6 @@ async def cancel_auto_tag_job(job_id: int, current_user: User = Depends(get_curr
 async def apply_auto_tag_job_suggestions(job_id: int, current_user: User = Depends(get_current_user)):
     await _require_own_job(job_id, current_user)
     try:
-        return await auto_tag_jobs.apply_job_suggestions(job_id)
+        return await jobs.apply_job_suggestions(job_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Job not found")

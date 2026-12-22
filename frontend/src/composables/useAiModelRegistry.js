@@ -1,5 +1,5 @@
 // The AI model registry, served by GET /api/auto-tags/registry and owned by
-// backend/app/services/auto_tagger/core.py (model_registry_payload). The
+// backend/app/ai/auto_tagger/core.py (model_registry_payload). The
 // Settings, post, upload and batch views derive their model lists, flag keys,
 // per-model labels and runtime packages, and the Anime / Realistic profile
 // stacks from it; none of them keeps a copy. Adding a tagger model needs no

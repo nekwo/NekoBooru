@@ -16,14 +16,14 @@ class PerformancePathTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
     def test_vocabulary_handles_more_scores_than_tags(self):
-        from app.services.auto_tagger import _TagVocabulary
+        from app.ai.auto_tagger import _TagVocabulary
 
         vocab = _TagVocabulary(["a", "b"], ["general", "general"])
         self.assertEqual(vocab.passing([0.9, 0.9, 0.9, 0.9], lambda _category: 0.5), [0, 1])
 
     def test_source_image_is_shrunk_once_and_shared(self):
         from PIL import Image
-        from app.services import auto_tagger
+        from app.ai import auto_tagger
 
         with tempfile.TemporaryDirectory() as tmp:
             panorama = Path(tmp) / "panorama.png"

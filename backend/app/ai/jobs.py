@@ -26,7 +26,7 @@ from .auto_tagger import (
     validate_options,
 )
 from ..tags import replace_tags_for_post, SOCIAL_USER_TAG
-from .ai_analysis import save_analysis_from_result
+from .analysis import save_analysis_from_result
 
 _active_task: asyncio.Task | None = None
 
@@ -133,7 +133,7 @@ def _no_model_output(result) -> bool:
     return bool(result.error) and result.error not in _SKIP_ERRORS and not result.rating and not result.safety
 
 
-async def _tag_media_async(path: Path, opts: AutoTagOptions):
+async def tag_media_async(path: Path, opts: AutoTagOptions):
     return await asyncio.to_thread(tag_media, path, opts)
 
 
@@ -428,7 +428,7 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
     # Post.content_path is storage-relative; resolve under settings.posts_dir.
     from ..core import settings
     full_path = settings.posts_dir / post.content_path
-    result = await _tag_media_async(full_path, opts)
+    result = await tag_media_async(full_path, opts)
     existing_tags = [tag.name for tag in (post.tags or [])]
 
     if _no_model_output(result):
@@ -489,7 +489,7 @@ async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
         if not post:
             raise ValueError("post not found")
         from ..core import settings
-        result = await _tag_media_async(settings.posts_dir / post.content_path, opts)
+        result = await tag_media_async(settings.posts_dir / post.content_path, opts)
 
         await merge_similar_post_tags(
             db, result, post.phash, post.id, opts, owner_id=post.owner_id, size=(post.width, post.height)

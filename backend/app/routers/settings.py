@@ -13,7 +13,7 @@ from ..accounts import get_current_admin, get_current_user, visible_owner_ids
 from ..models import Post, User
 from ..services.data_directory import migrate_data_directory
 from ..services import ytdlp_manager
-from ..services.auto_tagger import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
+from ..ai import MIRRORED_MODEL_FLAGS, MODEL_FLAG_KEYS
 
 # Fixed path for cookies file in config directory
 COOKIES_FILENAME = "ytdlp_cookies.txt"

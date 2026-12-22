@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from ..models import Post, Tag, PostTag, Favorite, PoolPost, TagAlias
 from ..core import normalize_tag
-from .ai_analysis import semantic_analysis_condition
+from ..ai import semantic_analysis_condition
 
 
 class TokenType(Enum):

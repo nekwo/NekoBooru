@@ -29,7 +29,7 @@ Instead:
 - **Locating files relative to code** — `Path(__file__).resolve().parents[N] / "..."`, never a literal root.
 - **Scripts** — use the script's own directory (`%~dp0` in batch, `$PSScriptRoot` in PowerShell, `$(dirname "$0")` in sh) and relative paths from there.
 - **Tests** — build temp dirs with `tempfile.TemporaryDirectory()` and point the `NEKO_*` env vars at them (see `AutoTagApiTestCase.setUpClass` in [tests/auto_tag_support.py](tests/auto_tag_support.py) for the established pattern).
-- **Docs and comments** — refer to repo-relative paths (`backend/app/services/auto_tagger/dispatch.py`), never absolute ones.
+- **Docs and comments** — refer to repo-relative paths (`backend/app/ai/auto_tagger/dispatch.py`), never absolute ones.
 - **Model files** — resolve through `model_cache_status(model_id)` and the `_cached_file*` helpers, never by constructing a snapshot path by hand.
 
 When you need to run a command against the project venv, use a repo-relative invocation (`venv/Scripts/python.exe` on Windows, `venv/bin/python` elsewhere) rather than pasting an absolute one into a committed file. Absolute paths typed into a terminal for a one-off command are fine; absolute paths *written into a file* are not.
@@ -64,7 +64,7 @@ If `--ff-only` is refused, main moved: go back to the worktree, rebase again, re
 
 **Running a wave of lanes efficiently** (few fat lanes, claim-then-dispatch, brief and report shapes, one batched landing): [docs/SUBAGENT_RUNBOOK.md](docs/SUBAGENT_RUNBOOK.md). Read it before orchestrating more than two subagents.
 
-**Serialize the conflict-prone paths.** `frontend/dist/` is committed and built with content-hashed filenames, so two agents that both touch `frontend/src/` produce guaranteed, unmergeable conflicts. Give frontend work to a single agent, or have agents change only `frontend/src/` and rebuild `dist` once at integration time on `main`. The same applies to any single large file several agents want — most of all the [backend/app/services/auto_tagger/](backend/app/services/auto_tagger/) package.
+**Serialize the conflict-prone paths.** `frontend/dist/` is committed and built with content-hashed filenames, so two agents that both touch `frontend/src/` produce guaranteed, unmergeable conflicts. Give frontend work to a single agent, or have agents change only `frontend/src/` and rebuild `dist` once at integration time on `main`. The same applies to any single large file several agents want — most of all the [backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/) package.
 
 ### 3. Rebuild the frontend when you change it
 
@@ -159,8 +159,9 @@ backend/app/
   media/             FFmpeg, thumbnails, smaller copies, storage, pending uploads
   boorus/            every call to an outside booru: search, suggestions, imports, tag names
   tags/              tags, aliases, categories, implications, putting tags on posts
-  routers/           API endpoints not in a package yet (auto_tags, posts, uploads, settings, ...)
-  services/          logic not in a package yet (auto_tagger, auto_tag_jobs, search, ...)
+  ai/                taggers, tagging jobs, saved analysis, AI package install
+  routers/           API endpoints not in a package yet (posts, uploads, settings, ...)
+  services/          logic not in a package yet (search, similarity, upload_jobs, sync, ...)
 frontend/src/
   views/             HomeView, PostView, UploadView, SettingsView, ...
   components/        reusable components
@@ -185,9 +186,9 @@ Booru plumbing has single owners; change the rule there, not in a client:
 
 ## The auto-tagging system
 
-Everything lives in the [backend/app/services/auto_tagger/](backend/app/services/auto_tagger/) package and is exposed by [backend/app/routers/auto_tags.py](backend/app/routers/auto_tags.py) under `/api/auto-tags`.
+Everything lives in the [backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/) package and is exposed by [backend/app/ai/routes/auto_tags.py](backend/app/ai/routes/auto_tags.py) under `/api/auto-tags`.
 
-The package's `__init__` re-exports every name, so `from app.services.auto_tagger import X` keeps working. A part looks up what it imported in its own globals, so a test patches the part that makes the call (`mock.patch("app.services.auto_tagger.dispatch.runtime_available")`); patching the package path only reaches callers outside the package. State that is rebound at runtime (`_download_job`, `_load_job`, CUDA flags) lives in `__init__` and the parts read it as `_at.<name>`. Parts, in import order (each imports only earlier ones):
+The package's `__init__` re-exports every name, so `from app.ai.auto_tagger import X` keeps working. A part looks up what it imported in its own globals, so a test patches the part that makes the call (`mock.patch("app.ai.auto_tagger.dispatch.runtime_available")`); patching the package path only reaches callers outside the package. State that is rebound at runtime (`_download_job`, `_load_job`, CUDA flags) lives in `__init__` and the parts read it as `_at.<name>`. Parts, in import order (each imports only earlier ones):
 
 - `core` — constants, `MODEL_REGISTRY`, `AutoTagOptions` / `AutoTagResult`, `_gpu_work_lock`, `normalize_tag`, `safety_from_rating`, and the UI registry (`MODEL_FLAGS`, `PROFILE_MODEL_DEFAULTS`, `model_registry_payload`)
 - `runtime` — torch / ONNX / llama.cpp detection, `_prepare_onnx_cuda_runtime`, `_create_onnx_session`
@@ -223,7 +224,7 @@ Three separate mechanisms, easy to conflate:
 - **Downloads** are one job with a dynamic queue. `start_model_download()` appends to the running job instead of failing, and the worker re-reads the pending list each pass. The job is finalized under `_download_lock` in the same critical section that finds the queue empty — otherwise a model enqueued at that instant would be stranded in a finished job.
 - **Model loads** are a `_load_queue` drained by a single worker thread. `start_model_load()` for a second model queues it; it must never return the in-flight job for a different model, which is what used to leave the UI polling a load that would never happen.
 
-Bulk auto-tag jobs (`auto_tag_jobs.create_job`) are still one-at-a-time and reject with a 409 while one runs — they are DB-backed and not part of the queue above.
+Bulk auto-tag jobs (`create_job` in [backend/app/ai/jobs.py](backend/app/ai/jobs.py)) are still one-at-a-time and reject with a 409 while one runs — they are DB-backed and not part of the queue above.
 
 **ONNX helper toolkit** (reuse these rather than writing new preprocessing): `_create_onnx_session`, `_onnx_input_image_size`, `_generic_onnx_image_tensor`, `_imagenet_tensor`, `_flatten_onnx_scores`, `_cached_file`, `_cached_file_by_suffix`, `_cached_tag_metadata_file`, `_read_tag_rows_from_csv`, `_read_tag_rows_from_json`, `normalize_tag`, `safety_from_rating`.
 
@@ -231,7 +232,7 @@ Bulk auto-tag jobs (`auto_tag_jobs.create_job`) are still one-at-a-time and reje
 
 A model id touches more places than you'd expect. Use `cl` or `pixai` (the two most recently added ONNX taggers) as the reference implementation and grep for one of them — every hit is a place you likely need a matching entry.
 
-Backend ([backend/app/services/auto_tagger/](backend/app/services/auto_tagger/)):
+Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
 1. `core.py`: `MODEL_REGISTRY` entry (id, name, repoId, purpose, downloadSize, vramRequirement, `allowPatterns` / `requiredFiles` / `requiredFileKinds`, plus `expectedTotalBytes` and `downloadAll: False` for large or gated repos).
 2. A tagger class + module-level singleton in `onnx_taggers.py` (ONNX) or `media_taggers.py` (others).
 3. `core.py`: `AutoTagOptions.<model>Enabled` field (defaults to `False`).

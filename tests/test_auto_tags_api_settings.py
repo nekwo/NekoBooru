@@ -245,8 +245,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             self.assertFalse(response.json()["gelbooruCredentialsConfigured"])
 
     def test_saved_auto_tag_settings_are_normalized(self):
-        from app.services.auto_tagger import DEFAULT_SEMANTIC_PROMPT, validate_options
-        from app.services.auto_tagger.core import LEGACY_SEMANTIC_PROMPTS
+        from app.ai.auto_tagger import DEFAULT_SEMANTIC_PROMPT, validate_options
+        from app.ai.auto_tagger.core import LEGACY_SEMANTIC_PROMPTS
 
         before = self.client.get("/api/auto-tags/settings").json()
         self.addCleanup(self.client.put, "/api/auto-tags/settings", json={"settings": before})

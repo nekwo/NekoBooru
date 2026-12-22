@@ -98,7 +98,7 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 | media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
-| ai | `S/auto_tagger/` (13 files), `S/auto_tag_jobs` [637], `S/ai_analysis` [396], `S/ai_runtime_installer` [470], `R/auto_tags` [386] | - |
+| ai (done) | `auto_tagger/` (13 files), `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` | - |
 | library | `S/search` [621], `S/similarity` [204], `S/content_md5` [64], `R/posts` [695], `R/posts_ai` [198], `R/posts_media` [132], `R/posts_optimize` [598], `R/pools` [253], `R/notes` [143], `R/comments` [113] | - |
 | uploads | `S/upload_jobs` [789], `S/upload_job_runners` [709], `S/fediverse_import` [214], `R/uploads` [305], `R/uploads_fetch` [497], `R/uploads_fediverse` [27], `R/upload_jobs` [384] | - |
 | sync | `S/sync` [219], `R/sync` [525] | its copy of post creation to library |
@@ -124,7 +124,7 @@ light import does not load every route.
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `fetch_danbooru_aliases`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |
-| ai | tagging: `tag_media`, `tag_media_async` (today `_tag_media_async`), `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
+| ai | tagging: `tag_media`, `tag_media_async`, `merge_with_existing`, `merge_similar_post_tags`, `promote_safety`, `preview_post`, `apply_post`; options: `load_options`, `validate_options`, `model_statuses`, `MODEL_FLAG_KEYS`, `MIRRORED_MODEL_FLAGS`; analysis: `save_analysis_from_result`, `list_post_analysis`, `update_post_analysis_description`, `set_manual_description`, `delete_post_analysis`, `semantic_analysis_condition`; install: `profiles`, `start_install`, `current_job`, `cancel_install` |
 | library | `create_post`, `CreatePostRequest`, `compute_dhash`, `image_size`, `phash_for_media`, `run_backfill` |
 | uploads | `recover_and_cleanup`, `cleanup_loop`, `stop_active_jobs` |
 | sync | `register_sync_listeners`, `backfill_sync_log_if_empty` |
@@ -151,7 +151,7 @@ How to move a package, and the traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
 - [x] `media`
 - [x] `boorus`
 - [x] `tags`
-- [ ] `ai`
+- [x] `ai`
 - [ ] `library`, including one owner for post creation
 - [ ] `uploads`
 - [ ] `sync`

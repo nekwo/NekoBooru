@@ -227,7 +227,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=["manual_tag"], safety="safe")
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._fake_result()):
+        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()):
             applied = self.client.post(f"/api/posts/{post['id']}/auto-tags/apply", json={})
 
         self.assertEqual(applied.status_code, 200, applied.text)
@@ -251,7 +251,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         result.character_tags.append("tokai_teio_peak_joy_umamusume")
         result.categories["tokai_teio_peak_joy_umamusume"] = "character"
         result.display_names["tokai_teio_peak_joy_umamusume"] = "tokai teio (peak joy) (umamusume)"
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=result):
+        with patch("app.ai.jobs.tag_media", return_value=result):
             preview = self.client.post(
                 f"/api/uploads/{token}/auto-tags/preview",
                 json={"tags": ["manual_tag"], "safety": "safe", "settings": {}},
@@ -273,8 +273,8 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=[], safety="safe")
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._fake_result()), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None):
+        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
             job_response = self.client.post(
                 "/api/auto-tags/jobs",
                 json={"mode": "selected", "dryRun": True, "postIds": [post["id"]], "settings": {}},

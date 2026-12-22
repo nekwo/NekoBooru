@@ -174,11 +174,11 @@ async def create_post(
         final_tags = list(request.tags or [])
         final_safety = request.safety
         auto_warning = None
-        from ..services.auto_tagger import load_options
+        from ..ai import load_options
         opts = load_options()
         should_auto_tag = opts.tagNewUploads if request.autoTag is None else request.autoTag
         if should_auto_tag:
-            from ..services.auto_tagger import merge_with_existing, promote_safety, tag_media
+            from ..ai import merge_with_existing, promote_safety, tag_media
             auto_result = tag_media(final_path, opts)
             final_tags, auto_categories = merge_with_existing(final_tags, auto_result, opts)
             auto_display_names = dict(auto_result.display_names)
@@ -233,7 +233,7 @@ async def create_post(
             display_names={**auto_display_names, **(request.tagDisplayNames or {})},
         )
         if should_auto_tag and getattr(opts, "saveSemanticAnalysis", False):
-            from ..services.ai_analysis import save_analysis_from_result
+            from ..ai import save_analysis_from_result
 
             await save_analysis_from_result(
                 db,
@@ -320,7 +320,7 @@ async def list_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """List posts with search and pagination."""
-    from ..services.auto_tagger import load_options
+    from ..ai import load_options
 
     owner_ids = await visible_owner_ids(db, current_user)
     posts, total = await search_posts(
@@ -430,7 +430,7 @@ async def post_neighbors(
     """
     from ..services.search import get_post_neighbors
 
-    from ..services.auto_tagger import load_options
+    from ..ai import load_options
 
     owner_ids = await visible_owner_ids(db, current_user)
     return await get_post_neighbors(

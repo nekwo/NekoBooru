@@ -23,7 +23,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         )
 
     def _failed_result(self):
-        from app.services.auto_tagger import AutoTagResult
+        from app.ai.auto_tagger import AutoTagResult
 
         # What dispatch returns when WD cannot run: an error, plus the media-type
         # tag post-processing appends regardless.
@@ -39,7 +39,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post()
 
-        with patch("app.services.auto_tag_jobs._model_unready", return_value="missing_runtime_dependency"):
+        with patch("app.ai.jobs._model_unready", return_value="missing_runtime_dependency"):
             response = self._start_job([post["id"]])
 
         self.assertEqual(response.status_code, 409, response.text)
@@ -49,8 +49,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         post = self._upload_image_post(tags=["kept_tag"], safety="unsafe")
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._failed_result()), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None):
+        with patch("app.ai.jobs.tag_media", return_value=self._failed_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
             response = self._start_job([post["id"]])
             self.assertEqual(response.status_code, 200, response.text)
             job = self._wait_for_job(response.json()["id"])
@@ -65,9 +65,9 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._enable_auto_tags()
         posts = [self._upload_image_post() for _ in range(3)]
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._failed_result()), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None), \
-                patch("app.services.auto_tag_jobs.EARLY_FAILURE_LIMIT", 2):
+        with patch("app.ai.jobs.tag_media", return_value=self._failed_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None), \
+                patch("app.ai.jobs.EARLY_FAILURE_LIMIT", 2):
             response = self._start_job([p["id"] for p in posts])
             self.assertEqual(response.status_code, 200, response.text)
             job = self._wait_for_job(response.json()["id"])
@@ -77,11 +77,11 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertIn("Stopped after the first 2 posts all failed", job["error"])
 
     def test_everything_turns_on_each_ready_model_and_every_write(self):
-        from app.services.auto_tag_jobs import everything_overrides
-        from app.services.auto_tagger import AutoTagOptions
+        from app.ai.jobs import everything_overrides
+        from app.ai.auto_tagger import AutoTagOptions
 
         ready = {"wd", "cl", "ocr", "qwen_gguf_q4"}
-        with patch("app.services.auto_tag_jobs._model_unready",
+        with patch("app.ai.jobs._model_unready",
                    side_effect=lambda m: None if m in ready else "model_not_downloaded"):
             overrides = everything_overrides(AutoTagOptions(semanticModelId="qwen"))
 
@@ -95,9 +95,9 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
     def test_everything_estimate_names_only_models_that_can_run(self):
         self._enable_auto_tags()
-        with patch("app.services.auto_tag_jobs._model_unready", return_value="missing_runtime_dependency"):
+        with patch("app.ai.jobs._model_unready", return_value="missing_runtime_dependency"):
             none_ready = self.client.get("/api/auto-tags/estimate?mode=everything").json()
-        with patch("app.services.auto_tag_jobs._model_unready",
+        with patch("app.ai.jobs._model_unready",
                    side_effect=lambda m: None if m in {"wd", "ocr"} else "model_not_downloaded"):
             some_ready = self.client.get("/api/auto-tags/estimate?mode=everything").json()
 
@@ -115,8 +115,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             seen_opts.append(opts)
             return self._fake_result()  # red_eyes, close-up, hatsune_miku; rated unsafe
 
-        with patch("app.services.auto_tag_jobs.tag_media", side_effect=fake_tag_media), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None):
+        with patch("app.ai.jobs.tag_media", side_effect=fake_tag_media), \
+                patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",
                 json={"mode": "everything", "dryRun": False, "settings": {}},
@@ -144,8 +144,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         ])
         target = self._upload_image_post()
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._fake_result()), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None):
+        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",
                 json={"mode": "selected", "dryRun": False, "postIds": [target["id"]],
@@ -176,8 +176,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertEqual(created.status_code, 200, created.text)
         target = self._upload_image_post()  # 32x32
 
-        with patch("app.services.auto_tag_jobs.tag_media", return_value=self._fake_result()), \
-                patch("app.services.auto_tag_jobs._model_unready", return_value=None):
+        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post(
                 "/api/auto-tags/jobs",
                 json={"mode": "selected", "dryRun": False, "postIds": [target["id"]],

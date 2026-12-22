@@ -13,7 +13,7 @@ class AutoTagResultTests(unittest.TestCase):
         support.add_backend_path()
 
     def test_video_frames_are_picked_across_the_clip_or_where_the_user_pinned_one(self):
-        from app.services.auto_tagger import AutoTagOptions, _fps_timestamps, _timestamps
+        from app.ai.auto_tagger import AutoTagOptions, _fps_timestamps, _timestamps
 
         for duration, options, expected in (
             (6.0, {"videoMaxFrames": 1}, [3.0]),
@@ -28,8 +28,8 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(_fps_timestamps(10.0, fps=2.0, max_frames=3), [0.25, 0.75, 1.25])
 
     def _tag_with_two_models(self, path, lookup):
-        from app.services import auto_tagger
-        from app.services.auto_tagger import AutoTagOptions, AutoTagResult
+        from app.ai import auto_tagger
+        from app.ai.auto_tagger import AutoTagOptions, AutoTagResult
 
         wd = AutoTagResult(
             tags=["1girl", "card_medium", "outline"], safety="unsafe", categories={"1girl": "general"}, model="wd", enabled=True
@@ -43,8 +43,8 @@ class AutoTagResultTests(unittest.TestCase):
             model="camie",
             enabled=True,
         )
-        with patch("app.services.auto_tagger.dispatch.runtime_available", return_value=True), \
-             patch("app.services.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
+        with patch("app.ai.auto_tagger.dispatch.runtime_available", return_value=True), \
+             patch("app.ai.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
              patch.object(auto_tagger._wd_tagger, "tag_image", return_value=wd), \
              patch.object(auto_tagger._camie_tagger, "tag_image", return_value=camie), \
              patch("app.boorus.copyrights_for_characters", **lookup):
@@ -74,7 +74,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(offline.copyright_tags, ["blue_archive"])
 
     def test_safety_rating_flags_nudity_and_sex_and_needs_confidence_for_safe(self):
-        from app.services.auto_tagger import AutoTagOptions, safety_from_rating
+        from app.ai.auto_tagger import AutoTagOptions, safety_from_rating
 
         opts = AutoTagOptions(unsafeThreshold=0.70, sketchyThreshold=0.45)
 
@@ -93,7 +93,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertIsNone(safety_from_rating({}, opts))
 
     def test_a_model_verdict_corrects_the_rating_in_both_directions(self):
-        from app.services.auto_tagger import AutoTagOptions, promote_safety
+        from app.ai.auto_tagger import AutoTagOptions, promote_safety
 
         opts = AutoTagOptions(applySafety=True)
         for current, verdict, expected in (
@@ -114,7 +114,7 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertEqual(promote_safety("unsafe", "safe", AutoTagOptions(applySafety=False)), "unsafe")
 
     def test_meaningful_ocr_text_filters_blank_or_junk_text(self):
-        from app.services.auto_tagger import _meaningful_ocr_text
+        from app.ai.auto_tagger import _meaningful_ocr_text
 
         self.assertFalse(_meaningful_ocr_text(""))
         self.assertFalse(_meaningful_ocr_text(" . "))
@@ -127,7 +127,7 @@ class AutoTagResultTests(unittest.TestCase):
 
     def test_qualified_display_name_keeps_only_the_parentheses(self):
         """Every tagger vocabulary is Danbooru-shaped, so one rule covers them all."""
-        from app.services.auto_tagger import normalize_tag, qualified_display_name
+        from app.ai.auto_tagger import normalize_tag, qualified_display_name
 
         # WD/PixAI/Camie write underscores; CL writes spaces. Same spelling.
         self.assertEqual(qualified_display_name("nami_(one_piece)"), "nami (one piece)")

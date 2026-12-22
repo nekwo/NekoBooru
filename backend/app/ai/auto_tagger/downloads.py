@@ -331,9 +331,9 @@ def _ensure_download_runtime(model_ids: list[str]) -> dict | None:
     if _llama_cpp_importable():
         return None
     try:
-        from .. import ai_runtime_installer
+        from .. import runtime_installer
 
-        return ai_runtime_installer.start_llama_cpp_install()
+        return runtime_installer.start_llama_cpp_install()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Unable to start llama.cpp runtime install for GGUF download: %s", exc)
         return {"status": "failed", "error": str(exc), "message": "Unable to start llama.cpp runtime install"}

@@ -101,7 +101,7 @@ def _native_host_status() -> dict:
 
 def _model_counts() -> dict:
     try:
-        from .auto_tagger import model_statuses
+        from ..ai import model_statuses
 
         models = model_statuses()
         return {
@@ -124,7 +124,7 @@ def runtime_status() -> dict:
     model_counts = _model_counts()
     ai_mode = "local"
     try:
-        from .auto_tagger import load_options
+        from ..ai import load_options
 
         opts = load_options()
         ai_mode = "remote" if opts.remoteEnabled else ("local" if opts.enabled else "disabled")
