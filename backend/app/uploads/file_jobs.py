@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import aiofiles
 
 from ..core import settings
-from ..media import MIME_TO_EXT, get_upload_path, normalize_upload_extension, remove_upload_token
+from ..media import get_upload_path, normalize_upload_extension, remove_upload_token
 from .fediverse_import import import_fediverse_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
@@ -33,6 +33,7 @@ from .job_state import (
     update_job,
 )
 from .public_fetch import public_client
+from .remote_files import ImportFailed, media_extension, parse_web_url
 
 
 async def create_ingest_job(
@@ -48,9 +49,10 @@ async def create_ingest_job(
     if kind not in {"local", "direct_url", "fediverse"}:
         raise JobError("unsupported_job_kind", "Unsupported upload job kind.")
     if kind in {"direct_url", "fediverse"}:
-        parsed = urlparse((source_url or "").strip())
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            raise JobError("invalid_url", "Enter a valid HTTP or HTTPS URL.")
+        try:
+            parse_web_url((source_url or "").strip())
+        except ImportFailed as exc:
+            raise JobError("invalid_url", "Enter a valid HTTP or HTTPS URL.") from exc
     if kind == "local":
         clean_name = Path(filename or "upload.bin").name
         if normalize_upload_extension(Path(clean_name).suffix) not in settings.allowed_extensions:
@@ -80,12 +82,9 @@ async def create_ingest_job(
     return await snapshot(job_id)
 
 
-def _media_extension(filename: str | None, content_type: str | None) -> str:
-    mime = (content_type or "").split(";", 1)[0].strip().lower()
-    extension = MIME_TO_EXT.get(mime) or normalize_upload_extension(Path(filename or "").suffix)
-    if extension == ".jpeg":
-        extension = ".jpg"
-    if extension not in settings.allowed_extensions:
+def _extension(filename: str | None, content_type: str | None) -> str:
+    extension = media_extension(content_type, filename)
+    if extension is None:
         raise JobError("unsupported_file_type", "The imported media type is not supported.")
     return extension
 
@@ -98,7 +97,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
     expected_size = int(metadata.get("size") or 0)
     if content_length is not None and content_length > settings.max_upload_size:
         raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
-    extension = _media_extension(metadata.get("filename"), metadata.get("mimeType"))
+    extension = _extension(metadata.get("filename"), metadata.get("mimeType"))
     directory = job_dir(job_id)
     part = directory / f"source.part{extension}"
     final = directory / f"source{extension}"
@@ -172,7 +171,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
                 async with client.stream("GET", job.source_url or "", headers={"User-Agent": "NekoBooru/4 remote-ingest", "Accept": "image/*,video/*,*/*"}) as response:
                     response.raise_for_status()
                     content_type = response.headers.get("content-type", "").split(";", 1)[0]
-                    extension = _media_extension(urlparse(str(response.url)).path, content_type)
+                    extension = _extension(urlparse(str(response.url)).path, content_type)
                     total = int(response.headers.get("content-length") or 0)
                     if total > settings.max_upload_size:
                         raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
@@ -224,7 +223,7 @@ async def run_fediverse(job_id: str, cancel: threading.Event) -> None:
             source_path = get_upload_path(token)
             if not source_path or not source_path.exists():
                 raise JobError("attachment_missing", "A resolved Fediverse attachment was unavailable.", retryable=True)
-            extension = _media_extension(item.get("filename"), mimetypes.guess_type(source_path.name)[0])
+            extension = _extension(item.get("filename"), mimetypes.guess_type(source_path.name)[0])
             final = directory / f"source-{index}{extension}"
             source_path.replace(final)
             remove_upload_token(token)

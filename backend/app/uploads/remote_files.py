@@ -8,6 +8,7 @@ import aiofiles
 import httpx
 
 from ..core import settings
+from ..media import MIME_TO_EXT, normalize_upload_extension
 
 
 class ImportFailed(Exception):
@@ -27,6 +28,14 @@ def parse_web_url(url: str) -> ParseResult:
     if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ImportFailed(400, "Invalid URL")
     return parsed
+
+
+def media_extension(content_type: str | None, path: str | None) -> str | None:
+    """The extension to store a file under, by its content type or else its name; None when it is not allowed."""
+    mime = (content_type or "").split(";", 1)[0].strip().lower()
+    extension = MIME_TO_EXT.get(mime) or normalize_upload_extension(Path(path or "").suffix)
+    extension = ".jpg" if extension == ".jpeg" else extension
+    return extension if extension in settings.allowed_extensions else None
 
 
 def file_name(path: str, fallback: str, extension: str) -> str:

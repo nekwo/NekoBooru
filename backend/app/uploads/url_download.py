@@ -4,16 +4,15 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
 
 from ..core import settings
-from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..media import register_upload
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
 from .public_fetch import public_client
-from .remote_files import ImportFailed, file_name, parse_web_url, save_response
+from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
 # Bytes received so far for downloads a caller asked to follow. A slow source
 # (Sankaku throttles video) otherwise looks exactly like a hung request.
@@ -82,7 +81,10 @@ async def _download(url: str, parsed, owner_id: int, referer: str | None, progre
         response.raise_for_status()
         if is_sankaku_hotlink_placeholder(response.url):
             raise ImportFailed(400, "Sankaku refused the download and sent its hotlink placeholder instead")
-        extension = _extension(response.headers.get("content-type", ""), parsed.path)
+        content_type = response.headers.get("content-type", "")
+        extension = media_extension(content_type, parsed.path)
+        if extension is None:
+            raise ImportFailed(400, f"This file type is not supported. Content-Type: {content_type}")
         path = settings.uploads_dir / f"{token}{extension}"
         progress = _follow(progress_id, int(response.headers.get("content-length") or 0) or None)
         try:
@@ -102,15 +104,3 @@ def _usable_referer(referer: str | None) -> str | None:
     except ValueError:
         return None
     return referer if parsed.scheme in {"http", "https"} and parsed.netloc else None
-
-
-def _extension(content_type: str, url_path: str) -> str:
-    content_type = content_type.split(";")[0].strip()
-    extension = MIME_TO_EXT.get(content_type)
-    if not extension:
-        extension = normalize_upload_extension(Path(url_path).suffix)
-        if extension not in settings.allowed_extensions:
-            raise ImportFailed(400, f"Could not determine file type. Content-Type: {content_type}")
-    if extension not in settings.allowed_extensions:
-        raise ImportFailed(400, f"File type {extension} not allowed. Allowed types: {settings.allowed_extensions}")
-    return extension

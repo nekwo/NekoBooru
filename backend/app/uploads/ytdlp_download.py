@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from ..core import settings
 from ..media import MIME_TO_EXT, register_upload
+from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
 from .remote_files import ImportFailed, parse_web_url
 from .url_download import download_url
@@ -57,9 +58,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
     # and download it as-is to preserve the original format.
     try:
         async with public_client(10.0) as check_client:
-            head_resp = await check_client.head(url, headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            })
+            head_resp = await check_client.head(url, headers={"User-Agent": BROWSER_USER_AGENT})
             ct = head_resp.headers.get('content-type', '').split(';')[0].strip()
             if ct in MIME_TO_EXT:
                 return await download_url(url, owner_id)

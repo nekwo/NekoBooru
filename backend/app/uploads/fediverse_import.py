@@ -11,9 +11,10 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core import settings
-from ..media import MIME_TO_EXT, normalize_upload_extension, register_upload
+from ..media import MIME_TO_EXT, register_upload
+from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
-from .remote_files import ImportFailed, file_name, parse_web_url, save_response
+from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
@@ -64,10 +65,7 @@ async def _fetch_misskey_attachments(host: str, path: str, client: httpx.AsyncCl
         if not media_url:
             continue
         mime = f.get("type", "")
-        ext = MIME_TO_EXT.get(mime)
-        if not ext:
-            ext_from_url = normalize_upload_extension(Path(urlparse(media_url).path).suffix.lower())
-            ext = ext_from_url if ext_from_url in settings.allowed_extensions else ".jpg"
+        ext = media_extension(mime, urlparse(media_url).path) or ".jpg"
         attachments.append({"url": media_url, "type": mime, "ext": ext})
 
     text = note.get("text", "") or ""
@@ -102,10 +100,7 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
                 ".png": "image/png", ".gif": "image/gif",
                 ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm",
             }.get(ext_from_url, "")
-        ext = MIME_TO_EXT.get(mime)
-        if not ext:
-            ext_from_url = normalize_upload_extension(Path(urlparse(media_url).path).suffix.lower())
-            ext = ext_from_url if ext_from_url in settings.allowed_extensions else ".jpg"
+        ext = media_extension(mime, urlparse(media_url).path) or ".jpg"
         attachments.append({"url": media_url, "type": mime, "ext": ext})
 
     tags = [t.get("name", "") for t in status.get("tags", []) if t.get("name")]
@@ -126,12 +121,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
     host = parsed.netloc
     path = parsed.path
 
-    browser_headers = {
-        'User-Agent': (
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-            'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-        ),
-    }
+    browser_headers = {"User-Agent": BROWSER_USER_AGENT}
 
     async with public_client(30.0) as client:
         try:

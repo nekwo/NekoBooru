@@ -15,6 +15,7 @@ from ..media import (
     register_upload,
     validate_pixiv_ugoira_url,
 )
+from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
 from .remote_files import ImportFailed, save_response
 
@@ -38,7 +39,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
         timeout = httpx.Timeout(120.0, connect=20.0)
         async with public_client(timeout) as client:
             async with client.stream("GET", url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+                "User-Agent": BROWSER_USER_AGENT,
                 "Accept": "application/zip,application/octet-stream,*/*",
                 "Referer": "https://www.pixiv.net/",
             }) as response:
