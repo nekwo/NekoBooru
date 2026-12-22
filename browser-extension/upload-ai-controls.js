@@ -39,7 +39,7 @@ async function runAiTag(event) {
     await loadAutoTagControls()
     applyAiTagProfile(profileId)
     if (!autoTagStatus.enabled) {
-      throw new Error('AI tagging is disabled. Enable Auto Tagging in NekoBooru Settings first.')
+      throw new Error('AI tagging is disabled. Turn on AI features in NekoBooru under Settings → AI tagging.')
     }
     const missingDeps = selectedMissingBackendPackages()
     if (missingDeps.length) {

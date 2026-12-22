@@ -245,7 +245,7 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
       autoTagStatus.value = await api.getAutoTagStatus()
       if (!autoTagStatus.value.enabled) {
         autoTagSuggestion.value = {
-          error: 'AI tagging is disabled. Enable Auto Tagging in Settings first.',
+          error: 'AI tagging is disabled. Turn on AI features under Settings → AI tagging.',
           suggestedTags: post.value.tags,
           suggestedSafety: post.value.safety,
         }

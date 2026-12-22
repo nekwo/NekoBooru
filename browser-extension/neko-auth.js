@@ -5,8 +5,8 @@
 // NekoBooru instances now require a logged-in account for essentially every
 // API call. A browser extension page is a different origin from the
 // instance, so it never has the instance's session cookie - instead, the
-// user generates a long-lived API token in the web UI (Settings > Account &
-// Sharing) and pastes it in here once. authFetch() attaches it as a bearer
+// user generates a long-lived API token in the web UI (Settings >
+// Account) and pastes it in here once. authFetch() attaches it as a bearer
 // token; callers that used to do a plain fetch(url, opts) should do
 // NekoAuth.authFetch(url, opts) instead - same signature, same Response.
 (function (root) {
