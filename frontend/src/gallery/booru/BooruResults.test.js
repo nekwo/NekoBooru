@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import BooruResults from './BooruResults.vue'
 
@@ -73,6 +73,28 @@ describe('BooruResults interleaved paging', () => {
     expect(pageInfo(wrapper)[0]).toBe('🐾 Page 3 of 4 🐾')
     expect(wrapper.findAll('.library-card')).toHaveLength(0)
     expect(wrapper.findAll('.remote-card').map((card) => card.attributes('data-key'))).toEqual(['danbooru:1'])
+  })
+
+  it('says that the search failed only when every source shown did', async () => {
+    const { wrapper, booru, library } = setup({ libraryPages: 0 })
+    library.posts = []
+    booru.feed = []
+    const text = async (danbooru, e621, libraryError) => {
+      booru.sections.danbooru.error = danbooru
+      booru.sections.e621.error = e621
+      library.error = libraryError
+      await nextTick()
+      return wrapper.get('.feed-empty').text()
+    }
+    const down = { kind: 'network' }
+    expect(await text(null, null, '')).toContain('No posts found')
+    expect(await text(down, down, 'The server is not answering.')).toBe('The search failed.')
+    expect(await text(down, null, '')).toBe('No posts from the sources that answered.')
+    expect(await text(null, null, 'The server is not answering.')).toBe('No posts from the sources that answered.')
+    booru.libraryShown = false
+    expect(await text(down, down, '')).toBe('The search failed.')
+    booru.sections.e621.loading = true
+    expect(await text(down, null, '')).toBe('Searching the boorus...')
   })
 
   it('shows "Page 1 of 1" with both buttons off when every source fits on one page', () => {

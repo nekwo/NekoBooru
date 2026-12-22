@@ -88,7 +88,7 @@
         />
       </div>
       <p v-if="!feedPosts.length && !(libraryOnFeedPage && library.posts.length)" class="feed-empty">
-        {{ booru.anyLoading ? 'Searching the boorus...' : library.error ? '' : 'No posts found, nyaa~' }}
+        {{ emptyText }}
       </p>
 
       <footer v-if="feedPage" class="feed-footer">
@@ -165,6 +165,16 @@ const feedPages = computed(() => {
     }
   }
   return { pages: pages || null, estimate }
+})
+
+// With no post to show: what that means depends on every source shown, the
+// library included. The strip above gives each failure's reason.
+const emptyText = computed(() => {
+  const sources = props.booru.libraryShown ? [props.library, ...sectionList.value] : sectionList.value
+  if (sources.some((source) => source.loading)) return 'Searching the boorus...'
+  const failed = sources.filter((source) => source.error).length
+  if (!failed) return 'No posts found, nyaa~'
+  return failed === sources.length ? 'The search failed.' : 'No posts from the sources that answered.'
 })
 
 // A later page exists when the library has one or a source on the feed's
