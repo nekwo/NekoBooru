@@ -26,13 +26,14 @@ function sleep(ms) {
 
 /**
  * createInLibraryLookup(api)
- *   -> { found, lookup(keys, md5s?): Promise<void>, lookupNow(key, md5?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
+ *   -> { found, lookup(keys, md5s?): Promise<void>, lookupNow(key, md5?, library?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
  *
  * `found` is a reactive Map<key, { postId, shared? }> holding only keys that are in
  * a library you may see. `lookup` skips keys already asked (or known), waits
  * COALESCE_MS for more, then posts chunks of CHUNK_SIZE; its promise settles
  * when that batch is done and never rejects. `lookupNow` is for the import
- * queue: one key, no coalescing, no cache of a negative answer, errors thrown.
+ * queue: one key, no coalescing, no cache of a negative answer, errors thrown;
+ * `library` is the one the import goes to, and `shared` then means it has none.
  * `md5s` (key -> MD5 of the booru's original) lets the server also match a
  * copy of the same file imported from another booru.
  */
@@ -101,12 +102,15 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
     })
   }
 
-  async function lookupNow(key, md5) {
+  async function lookupNow(key, md5, library) {
     if (!isRemoteKey(key)) return null
     remember(key, md5)
-    const data = await api.lookupInLibrary([key], md5sFor([key]))
-    asked.add(key)
+    const data = await api.lookupInLibrary([key], md5sFor([key]), library)
     const value = data?.found?.[key]
+    // Seen from the server library, `shared` says nothing about your own, which
+    // is what the badges show.
+    if (value && library === 'server') return entry(Number(value.postId), value.shared)
+    asked.add(key)
     if (value) record({ [key]: value })
     else found.delete(key)
     return found.get(key) || null

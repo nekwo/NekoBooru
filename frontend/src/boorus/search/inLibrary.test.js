@@ -79,7 +79,7 @@ describe('createInLibraryLookup', () => {
     await expect(lookup.lookupNow('danbooru:1')).resolves.toEqual({ postId: 42 })
     await expect(lookup.lookupNow('danbooru:2')).resolves.toBeNull()
     expect(api.lookupInLibrary).toHaveBeenCalledTimes(2)
-    expect(api.lookupInLibrary).toHaveBeenLastCalledWith(['danbooru:2'], {})
+    expect(api.lookupInLibrary).toHaveBeenLastCalledWith(['danbooru:2'], {}, undefined)
     await expect(lookup.lookupNow('nekobooru:2')).resolves.toBeNull()
     const broken = createInLibraryLookup({ lookupInLibrary: vi.fn().mockRejectedValue(new Error('x')) })
     await expect(broken.lookupNow('danbooru:1')).rejects.toThrow('x')
@@ -95,7 +95,16 @@ describe('createInLibraryLookup', () => {
     ])
     expect(api.lookupInLibrary).toHaveBeenCalledWith(['gelbooru:7', 'sankaku:x'], { 'gelbooru:7': 'a'.repeat(32) })
     await lookup.lookupNow('e621:9', 'b'.repeat(32))
-    expect(api.lookupInLibrary).toHaveBeenLastCalledWith(['e621:9'], { 'e621:9': 'b'.repeat(32) })
+    expect(api.lookupInLibrary).toHaveBeenLastCalledWith(['e621:9'], { 'e621:9': 'b'.repeat(32) }, undefined)
+  })
+
+  it('asks from the library an import goes to, and keeps the badge about your own', async () => {
+    const answers = { mine: { postId: 7, shared: false }, server: { postId: 50, shared: false } }
+    const api = { lookupInLibrary: vi.fn(async (keys, md5s, library = 'mine') => ({ found: { 'danbooru:1': answers[library] } })) }
+    const lookup = createInLibraryLookup(api)
+    await lookup.lookupNow('danbooru:1')
+    await expect(lookup.lookupNow('danbooru:1', undefined, 'server')).resolves.toEqual({ postId: 50 })
+    expect(lookup.found.get('danbooru:1')).toEqual({ postId: 7 })
   })
 
   it('mark() records an import and stops later lookups of that key', async () => {

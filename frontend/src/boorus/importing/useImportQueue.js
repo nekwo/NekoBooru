@@ -334,17 +334,16 @@ export function useImportQueue({
     }
   }
 
-  // The copy already in the library this item goes to. One that only somebody
-  // else shares is none for your own.
+  // The copy already in the library this item goes to.
   async function existingPost(item) {
     let found
     try {
-      found = await inLibrary?.lookupNow?.(item.key)
+      found = await inLibrary?.lookupNow?.(item.key, undefined, item.library)
     } catch {
       return null
     }
     const postId = Number(found?.postId)
-    if (!(postId > 0) || (found.shared && item.library !== 'server')) return null
+    if (!(postId > 0) || found.shared) return null
     const post = await api.getPost(postId)
     return isInLibrary(post, item.library) ? { ...post, id: postId } : null
   }

@@ -114,8 +114,13 @@ describe('useImportQueue', () => {
   it('looks for a copy in the library a post goes to, and leaves what others added there', async () => {
     const theirs = { id: 50, tags: ['old'], inServerLibrary: true, sharedBy: 'everyone', canEdit: false }
     const api = fakeApi({ getPost: vi.fn(async (id) => (id === 50 ? theirs : { id, tags: ['mine'], sharedBy: null, inServerLibrary: false })) })
-    const copies = { 'danbooru:1': { postId: 50, shared: true }, 'danbooru:2': { postId: 7 } }
-    const queue = useImportQueue({ api, inLibrary: { lookupNow: async (key) => copies[key] }, library: () => 'server' })
+    // Both libraries have the first, only your own has the second.
+    const copies = { 'danbooru:1': { mine: 7, server: 50 }, 'danbooru:2': { mine: 8 } }
+    const lookupNow = async (key, md5, library = 'mine') => {
+      const postId = copies[key][library]
+      return postId ? { postId } : { postId: copies[key].mine, shared: true }
+    }
+    const queue = useImportQueue({ api, inLibrary: { lookupNow }, library: () => 'server' })
     queue.options.poolId = 9
     queue.enqueue([remotePost('danbooru', 1), remotePost('danbooru', 2)])
     const run = queue.start()
@@ -154,7 +159,7 @@ describe('useImportQueue', () => {
     queue.enqueue([post])
     await queue.start()
 
-    expect(inLibrary.lookupNow).toHaveBeenCalledWith('danbooru:1')
+    expect(inLibrary.lookupNow).toHaveBeenCalledWith('danbooru:1', undefined, undefined)
     expect(api.getPost).toHaveBeenCalledWith(42)
     expect(api.fetchFromUrl).not.toHaveBeenCalled()
     expect(api.createPost).not.toHaveBeenCalled()
