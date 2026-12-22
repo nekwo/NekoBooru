@@ -198,6 +198,24 @@ class AutoTagResultTests(unittest.TestCase):
         with patch("httpx.get", fake_get):
             self.assertEqual(copyrights_for_characters(["rare_heroine"]), {"rare_heroine": "small_series"})
 
+    def test_a_remote_worker_keeps_the_readable_tag_names(self):
+        import json
+
+        import httpx
+
+        from app.ai.auto_tagger import AutoTagOptions, AutoTagResult, result_to_json, tag_media
+
+        names = {"miyu_blue_archive": "miyu (blue archive)"}
+        answer = json.loads(result_to_json(AutoTagResult(character_tags=list(names), display_names=names, enabled=True)))
+        opts = AutoTagOptions(enabled=True, remoteEnabled=True, remoteUrl="http://worker.test")
+        # A worker from before the field answers without it.
+        older = {key: value for key, value in answer.items() if key != "displayNames"}
+        for body, expected in ((answer, names), (older, {})):
+            with patch("httpx.post", return_value=httpx.Response(200, json=body)), \
+                 patch("app.ai.auto_tagger.dispatch.tagger_worker_token", return_value=None):
+                result = tag_media(Path(__file__), opts)
+            self.assertEqual((result.character_tags, result.display_names), (list(names), expected))
+
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.boorus.copyrights import candidate_names
 
