@@ -6,7 +6,6 @@ from typing import Optional
 
 from sqlalchemy import select, and_, or_, not_, func, false
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from ..models import Post, Tag, PostTag, Favorite, PoolPost, TagAlias
 from ..core import normalize_tag
@@ -403,7 +402,6 @@ async def search_posts(
     semantic_search: bool = False,
     owner_ids: list[int] | None = None,
     current_user_id: int | None = None,
-    eager_load: bool = True,
 ) -> tuple[list[Post], int]:
     """Search posts with tag-based query syntax.
 
@@ -411,19 +409,14 @@ async def search_posts(
     with them; ``None`` means unrestricted (only used by internal/maintenance
     callers, never a user-facing endpoint).
 
-    ``eager_load=False`` returns bare Post rows; the list endpoint serializes
-    tags and favorites itself with two flat queries instead of hydrating
-    thousands of ORM objects per page.
+    The posts come without their tags and favorites; the list endpoint reads
+    those itself with two flat queries instead of hydrating thousands of ORM
+    objects per page.
     """
     conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
     total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
 
     stmt = select(Post).where(*conditions)
-    if eager_load:
-        stmt = stmt.options(
-            selectinload(Post.tags).selectinload(Tag.category),
-            selectinload(Post.favorites),
-        )
 
     # Apply sorting. Break ties by id (same direction) so the order is stable and
     # matches get_post_neighbors() exactly.

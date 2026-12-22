@@ -168,7 +168,6 @@ async def list_posts(
         semantic_search=load_options().semanticSearchEnabled,
         owner_ids=owner_ids,
         current_user_id=current_user.id,
-        eager_load=False,
     )
 
     return {
