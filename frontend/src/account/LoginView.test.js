@@ -40,3 +40,16 @@ it('says how long to wait after too many attempts', async () => {
   expect(wrapper.get('[role="alert"]').text()).toBe('Too many attempts. Try again in 2 minutes.')
   expect(replace).not.toHaveBeenCalled()
 })
+
+it('asks for the setup code only when the server wants one, and shows why it was refused', async () => {
+  answers['/api/auth/status'] = [200, { hasUsers: false }]
+  expect((await open()).find('#setup-code').exists()).toBe(false)
+
+  answers['/api/auth/status'] = [200, { hasUsers: false, setupCodeNeeded: true, minPasswordLength: 8 }]
+  answers['/api/auth/bootstrap-admin'] = [403, { detail: { code: 'setup_code_wrong', message: 'That is not the setup code.' } }]
+  const wrapper = await open()
+  await wrapper.get('#setup-code').setValue('WRONG')
+  await send(wrapper, { username: 'neko', 'new-password': 'long enough' })
+  expect(JSON.parse(fetch.mock.lastCall[1].body)).toEqual({ username: 'neko', password: 'long enough', setupCode: 'WRONG' })
+  expect(wrapper.get('[role="alert"]').text()).toBe('That is not the setup code.')
+})

@@ -5,6 +5,8 @@ import { api } from '../api'
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const hasUsers = ref(true)
+  // The first account on a server others can reach needs the code it wrote to its log.
+  const setupCodeNeeded = ref(false)
   // Tracks whether fetchMe() has resolved at least once, so the router guard
   // can wait for it instead of redirecting to /login on the first render.
   const resolved = ref(false)
@@ -18,6 +20,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchStatus() {
     const status = await api.getAuthStatus()
     hasUsers.value = status.hasUsers
+    setupCodeNeeded.value = status.setupCodeNeeded === true
     return status
   }
 
@@ -67,8 +70,8 @@ export const useAuthStore = defineStore('auth', () => {
     return adoptSignedInUser(await api.login(username, password))
   }
 
-  async function bootstrapAdmin(username, password) {
-    return adoptSignedInUser(await api.bootstrapAdmin(username, password))
+  async function bootstrapAdmin(username, password, setupCode) {
+    return adoptSignedInUser(await api.bootstrapAdmin(username, password, setupCode))
   }
 
   async function logout() {
@@ -86,6 +89,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     hasUsers,
+    setupCodeNeeded,
     resolved,
     isAuthenticated,
     isAdmin,

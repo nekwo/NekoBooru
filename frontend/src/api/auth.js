@@ -7,10 +7,10 @@ export const authApi = {
     return request('/auth/status')
   },
 
-  async bootstrapAdmin(username, password) {
+  async bootstrapAdmin(username, password, setupCode) {
     return request('/auth/bootstrap-admin', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, setupCode }),
     })
   },
 
