@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
@@ -117,6 +118,15 @@ class Settings(BaseSettings):
     # that they came over HTTPS (X-Forwarded-Proto). See core/visitor.py.
     trusted_proxies: str = ""
 
+    # Pictures and thumbnails in a bucket of an object storage that speaks S3, in place of the
+    # data folder. All but the region and the prefix are needed; only the environment sets them.
+    s3_endpoint: str = ""  # https://..., without the bucket
+    s3_bucket: str = ""
+    s3_region: str = "us-east-1"
+    s3_key_id: str = ""
+    s3_secret: SecretStr = SecretStr("")
+    s3_prefix: str = ""  # a folder in the bucket
+
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't
     # subject to CORS, so nothing here is needed for normal use. Restricting it
@@ -132,12 +142,29 @@ class Settings(BaseSettings):
 
     class Config:
         env_prefix = "NEKO_"
+        # A mistake in one setting must not write the others, secrets among them, to the log.
+        hide_input_in_errors = True
 
     @field_validator("trusted_proxies")
     @classmethod
     def refuse_unreadable_networks(cls, value: str) -> str:
         parse_networks(value)
         return value
+
+    @model_validator(mode="after")
+    def refuse_half_an_object_storage(self):
+        needed = {
+            "NEKO_S3_ENDPOINT": self.s3_endpoint,
+            "NEKO_S3_BUCKET": self.s3_bucket,
+            "NEKO_S3_KEY_ID": self.s3_key_id,
+            "NEKO_S3_SECRET": self.s3_secret.get_secret_value(),
+        }
+        missing = [name for name, value in needed.items() if not value]
+        if missing and len(missing) < len(needed):
+            raise ValueError(f"Object storage also needs {', '.join(missing)}")
+        if self.s3_endpoint and not re.fullmatch(r"https?://[^/?#@\s]+/?", self.s3_endpoint):
+            raise ValueError("NEKO_S3_ENDPOINT is an address such as https://s3.example.com, without the bucket")
+        return self
 
     @model_validator(mode="after")
     def set_derived_paths(self):

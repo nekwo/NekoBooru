@@ -18,6 +18,7 @@ from ..media import (
     check_media,
     convert_video_to_gif,
     create_thumbnail,
+    files_are_here,
     original,
     thumbnail,
     write_without_metadata,
@@ -84,6 +85,15 @@ def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:
     return thumb, phash_for_media(source, thumb, facts.extension)
 
 
+def send_ahead(source: Path, thumb: Path, facts: FileFacts) -> None:
+    """Copy both to an object storage, which can take long, before the database is locked for place_file()."""
+    stored, preview = original(facts.sha256, facts.extension), thumbnail(facts.sha256)
+    if stored.size() != facts.file_size:
+        stored.copy_from(source)
+    if thumb.exists() and not preview.exists():
+        preview.copy_from(thumb)
+
+
 def place_file(source: Path, thumb: Path, facts: FileFacts) -> None:
     """Move both into storage. What another library's post of this file put there stays as it is."""
     stored = original(facts.sha256, facts.extension)
@@ -140,7 +150,10 @@ async def gif_copy(video: StoredFile, sha256: str) -> Path | None:
 
 
 def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> None:
-    """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg)."""
+    """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg).
+
+    Raises StorageUnavailable when an object storage does not remove it.
+    """
     removals = [original(sha256, extension).remove]
     if not keep_previews:
         removals += [thumbnail(sha256).remove, lambda: _gif_path(sha256).unlink(missing_ok=True)]

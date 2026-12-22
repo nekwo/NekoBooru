@@ -20,7 +20,8 @@ from .pending_uploads import (
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
 from .serving import has_copy
-from .storage import StoredFile, original, storage_folders, thumbnail
+from .object_storage import StorageUnavailable
+from .storage import StoredFile, files_are_here, original, storage_folders, thumbnail
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool
 from .tools import (
@@ -39,6 +40,7 @@ __all__ = [
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
     "MediaRefused",
+    "StorageUnavailable",
     "StoredFile",
     "VIDEO_EXTENSIONS",
     "accept_upload",
@@ -50,6 +52,7 @@ __all__ = [
     "convert_video_to_gif",
     "create_thumbnail",
     "encode_seconds",
+    "files_are_here",
     "get_image_dimensions",
     "get_media_info",
     "get_upload_path",

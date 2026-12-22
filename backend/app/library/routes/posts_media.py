@@ -3,6 +3,7 @@
 Included into posts.router.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Optional
 
@@ -12,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...accounts import for_signed_in_user, visible_to
-from ...media import VIDEO_EXTENSIONS, content_type, has_copy, original, thumbnail
+from ...media import VIDEO_EXTENSIONS, content_type, files_are_here, has_copy, original, thumbnail
 from ...models import Post, User
 from ..stored_files import gif_copy
 
@@ -77,7 +78,7 @@ async def serve_post_media(
     headers = {"etag": f'"{post.sha256}"', "cache-control": _KEEP_FOR_GOOD}
     if has_copy(request.headers.get("if-none-match"), headers["etag"]):
         return Response(status_code=304, headers=headers)
-    answer = await stored.answer(content_type(ext), headers)
+    answer = await stored.answer(request, content_type(ext), headers)
     if answer is None:
         raise HTTPException(status_code=404, detail="File not found")
     return answer
@@ -91,15 +92,18 @@ async def serve_thumbnail(
 ):
     """Serve thumbnail files."""
 
-    def find(db: Session, user: User) -> Response:
-        post = _media_post(filename, user, db)
-        response = None
-        if f"{subdir}/{filename}" == post.thumb_path:
-            response = thumbnail(post.sha256).small_answer(
-                "image/jpeg", _KEEP_FOR_GOOD, request.headers.get("if-none-match")
-            )
-        if response is None:
-            raise HTTPException(status_code=404, detail="Thumbnail not found")
-        return response
+    def answer() -> Response | None:
+        return thumbnail(filename[:64]).small_answer("image/jpeg", _KEEP_FOR_GOOD, request.headers.get("if-none-match"))
 
-    return await for_signed_in_user(request, find)
+    def find(db: Session, user: User) -> Response | None:
+        if f"{subdir}/{filename}" != _media_post(filename, user, db).thumb_path:
+            raise HTTPException(status_code=404, detail="Thumbnail not found")
+        # From the disk in the same trip; an object storage must not hold up who else signs in.
+        return answer() if files_are_here() else None
+
+    response = await for_signed_in_user(request, find)
+    if response is None and not files_are_here():
+        response = await asyncio.to_thread(answer)
+    if response is None:
+        raise HTTPException(status_code=404, detail="Thumbnail not found")
+    return response

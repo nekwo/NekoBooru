@@ -22,12 +22,13 @@ from ..accounts import (
     require_storage_for,
     rights_of,
 )
+from ..media import files_are_here
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .blocked_files import refuse_blocked_file
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
-from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata
+from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata, send_ahead
 
 
 class DuplicatePost(Exception):
@@ -256,6 +257,9 @@ async def store_file(
     thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
     placing, freed = False, None
     try:
+        if not files_are_here():
+            placing = True
+            await asyncio.to_thread(send_ahead, source, thumb, facts)
         in_the_way = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
         if in_the_way is not None and in_the_way.deleted_at is not None:
             freed = in_the_way.sha256, in_the_way.extension
@@ -269,7 +273,7 @@ async def store_file(
         await db.rollback()
         if placing:
             await remove_unused_file(db, facts.sha256, facts.extension)
-        elif isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
+        if isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
             # Someone added the same file since the caller's check.
             await refuse_known_file(db, facts, to)
             raise DuplicatePost(facts.sha256, None) from exc

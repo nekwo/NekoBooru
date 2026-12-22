@@ -15,8 +15,16 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..core import async_session, get_engine
-from ..media import check_ffmpeg_available, create_thumbnail, get_media_info, original, photo_is_turned, thumbnail
+from ..core import DiskFull, async_session, get_engine
+from ..media import (
+    StorageUnavailable,
+    check_ffmpeg_available,
+    create_thumbnail,
+    get_media_info,
+    original,
+    photo_is_turned,
+    thumbnail,
+)
 from ..models import SIZES_UPRIGHT, Post, data_repair_done, mark_data_repair_done
 from .similarity import phash_for_media
 from .stored_files import replace_thumbnail
@@ -82,6 +90,8 @@ def _corrections(posts: list[Post]) -> list[Correction]:
     for post in posts:
         try:
             correction = _photo_correction(post) if post.extension in PHOTOS else _video_correction(post)
+        except (StorageUnavailable, DiskFull):  # says nothing about this post: all of it again at the next start
+            raise
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the pass
             logger.warning("Could not check whether post %s is turned: %s", post.id, exc)
             continue

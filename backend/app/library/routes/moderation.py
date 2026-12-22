@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,10 +57,12 @@ async def list_reports(db: AsyncSession = Depends(get_db)):
 
 
 @admin_router.get("/reports/{report_id}/file")
-async def get_reported_file(report_id: int, db: AsyncSession = Depends(get_db)):
+async def get_reported_file(report_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     stored = await reported_file(db, report_id)
     # Not kept by the browser: once the report is closed, the admin may not see it any more.
-    answer = stored and await stored.answer(content_type(stored.extension), {"cache-control": "private, no-store"})
+    answer = stored and await stored.answer(
+        request, content_type(stored.extension), {"cache-control": "private, no-store"}
+    )
     if answer is None:
         raise HTTPException(status_code=404, detail="Report not found")
     return answer

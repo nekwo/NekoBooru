@@ -7,6 +7,8 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core import record_failure
+from ..media import StorageUnavailable
 from ..models import Post
 from ..tags import replace_tags_for_post
 from .stored_files import remove_file
@@ -32,6 +34,9 @@ async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> N
         if extension not in still_used:
             await asyncio.to_thread(remove_file, sha256, extension, keep_previews=bool(still_used))
         await db.commit()
+    except StorageUnavailable as exc:
+        record_failure(f"Removing the file {sha256}{extension} from the object storage", exc)
+        await db.rollback()
     except Exception:
         logger.exception("Could not remove the unused file %s%s", sha256, extension)
         await db.rollback()

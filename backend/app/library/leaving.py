@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import delete, select, update
 
 from ..accounts import leaving_accounts, remove_account
 from ..ai import end_jobs_of
 from ..core import async_session, record_failure
-from ..media import remove_uploads_of
+from ..media import files_are_here, remove_uploads_of
 from ..models import Post
 from .stored_files import remove_file
 
@@ -71,5 +72,6 @@ async def _remove_posts(owner_id: int) -> None:
 
 
 def _remove_files(files: set[tuple[str, str]], still_used: set[str]) -> None:
-    for sha256, extension in files:
-        remove_file(sha256, extension, keep_previews=sha256 in still_used)
+    # An object storage takes its time for each, and the database is locked meanwhile.
+    with ThreadPoolExecutor(1 if files_are_here() else 16) as at_once:
+        list(at_once.map(lambda file: remove_file(*file, keep_previews=file[0] in still_used), files))
