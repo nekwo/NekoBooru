@@ -23,6 +23,7 @@ from ..session_cookie import clear_session_cookie, set_session_cookie
 from ..setup_code import check_setup_code, setup_code_needed
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
+from ..sign_up import sign_up_mode
 from ..storage import storage_used, storage_used_by_all
 from ..users import add_first_admin, has_any_user, new_user, save_new_user, set_password
 
@@ -91,6 +92,7 @@ async def auth_status(request: Request, db: AsyncSession = Depends(get_db)):
         "hasUsers": has_users,
         "setupCodeNeeded": not has_users and setup_code_needed(request),
         "minPasswordLength": MIN_PASSWORD_LENGTH,
+        "signUp": await sign_up_mode(db),
     }
 
 

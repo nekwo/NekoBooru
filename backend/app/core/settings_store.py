@@ -136,6 +136,14 @@ class SettingsManager:
         """Persist the booru search switch."""
         self._store(booruSearch=values)
 
+    def get_sign_up_settings(self) -> dict:
+        """Get how people make accounts ({"mode": "off" | "code" | "open"}; empty when unset)."""
+        return self._section("signUp")
+
+    def set_sign_up_settings(self, values: dict) -> None:
+        """Persist how people make accounts."""
+        self._store(signUp=values)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")

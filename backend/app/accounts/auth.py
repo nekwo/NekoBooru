@@ -61,13 +61,13 @@ async def sign_out_everywhere(db: AsyncSession, user_id: int, keep_session: str 
     await db.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
 
 
-def _hash_token(raw_token: str) -> str:
+def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 async def generate_api_token(db: AsyncSession, user_id: int, label: str) -> tuple[ApiToken, str]:
     raw_token = secrets.token_urlsafe(32)
-    token = ApiToken(user_id=user_id, label=label or "Extension", token_hash=_hash_token(raw_token))
+    token = ApiToken(user_id=user_id, label=label or "Extension", token_hash=hash_token(raw_token))
     db.add(token)
     await db.flush()
     return token, raw_token
@@ -77,7 +77,7 @@ def get_api_token_user(db: DbSession, raw_token: str) -> User | None:
     row = db.execute(
         select(User, ApiToken)
         .join(ApiToken, ApiToken.user_id == User.id)
-        .where(ApiToken.token_hash == _hash_token(raw_token))
+        .where(ApiToken.token_hash == hash_token(raw_token))
     ).first()
     now = datetime.utcnow()
     if row is None or not row.User.is_active:
