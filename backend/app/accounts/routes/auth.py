@@ -23,7 +23,7 @@ from ..setup_code import check_setup_code, setup_code_needed
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
 from ..storage import storage_used, storage_used_by_all
-from ..users import add_first_admin, add_user, has_any_user, set_password
+from ..users import add_first_admin, has_any_user, new_user, save_new_user, set_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -113,10 +113,7 @@ async def bootstrap_admin(
     async with _first_account:
         if await has_any_user(db):
             raise HTTPException(status_code=409, detail="An admin account already exists")
-        if not payload.username.strip():
-            raise HTTPException(status_code=422, detail="A username is required")
-
-        admin = await add_first_admin(db, payload.username.strip(), payload.password)
+        admin = await add_first_admin(db, payload.username, payload.password)
         session_id = await create_session(db, admin.id)
         await db.commit()
     _set_session_cookie(request, response, session_id)
@@ -210,16 +207,9 @@ async def create_user(
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    username = payload.username.strip()
-    if not username:
-        raise HTTPException(status_code=422, detail="A username is required")
-    existing = await db.execute(select(User).where(User.username == username))
-    if existing.scalars().first() is not None:
-        raise HTTPException(status_code=409, detail="That username is already taken")
-
-    user = await add_user(db, username, payload.password, is_admin=payload.isAdmin)
+    user = await new_user(payload.username, payload.password, is_admin=payload.isAdmin)
     record_admin_action(db, admin, "account_created", user.username)
-    await db.commit()
+    await save_new_user(db, user)
     return _for_admins(user, 0)
 
 

@@ -185,6 +185,19 @@ class SignInTests(ServerTestCase):
             f"/api/auth/{path}", json={"username": username, "password": password}
         )
 
+    def test_two_names_that_look_the_same_are_not_both_given_out(self):
+        self.account("Nora \u00c4")
+
+        def name_given(name):
+            answer = self.server.post("/api/auth/users", json={"username": name, "password": "a password"})
+            return answer.status_code, (answer.json().get("detail") or {}).get("code")
+
+        for same in ("Nora \u00c4", " nora \u00e4 ", "NORA A\u0308"):
+            self.assertEqual(name_given(same), (409, "username_taken"), same)
+        for refused in ("", "  ", "x" * 65, "no\nra", "nora\u200b", "\u202earon"):
+            self.assertEqual(name_given(refused), (422, "username_invalid"), ascii(refused))
+        self.assertEqual(name_given("x" * 64), (200, None))
+
     def test_a_stranger_is_slowed_then_refused_and_the_owner_is_not(self):
         olga = self.account("olga")
         with clock() as (now, waits):
