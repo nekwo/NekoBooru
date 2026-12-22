@@ -14,13 +14,13 @@ ones below it.
 |---|---|---|---|
 | 1 | `core` | config, paths, database engine, settings store, hashing, tag-name spelling, backup, the visitor's address, limits on guessing | nothing |
 | 2 | `models` | tables, schema creation, migrations, default categories | core |
-| 3 | `accounts` | users, sessions, tokens, shares, who may see or do what | core, models |
+| 3 | `accounts` | users, sessions, tokens, shares, signing up, terms, who may see or do what and how much room they get | core, models |
 | 4 | `media` | ffmpeg, thumbnails, encoding, files waiting to become posts | core |
 | 5 | `boorus` | every call to an outside booru | core, models, accounts |
 | 6 | `tags` | tags, aliases, categories, merging, cleanup | core, models, accounts, boorus |
 | 7 | `ai` | taggers, tagging jobs, stored analysis, AI runtime install | core, models, accounts, media, boorus, tags |
 | 8 | `library` | posts, search, similarity, pools, notes, comments | core, models, accounts, media, boorus, tags, ai |
-| 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, ai, library |
+| 9 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, boorus, ai, library |
 | 10 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
 | 11 | `system` | settings screen, updates, diagnostics, restart, yt-dlp | core, models, accounts, media, ai |
 | 12 | `web` | serving the built frontend, the headers of every answer | core, accounts |
@@ -67,12 +67,12 @@ stop reaching the sync log.
 |---|---|
 | core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `disk_room` (whether there is room for new files), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing), `hashing`, `tag_names` |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
-| accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `setup_code`, `admin_log` (what admins did), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `routes/` |
+| accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing`, `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `refusals` (how a route says no), `server_paths`, `routes/` |
 | media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit), `upload_check` (what a file really is, and its limits), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
-| boorus | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
+| boorus | `hosts` (which addresses are a booru's), `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `post_tagging`, `similar_tags`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
-| library | `posts` (creating a post, replacing its file), `editing`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`; `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
+| library | `posts` (creating a post, replacing its file), `editing`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | uploads | fetching, from public hosts only: `public_addresses`, `public_fetch`, `public_proxy`, `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`, `turns` (sharing the slots between accounts); `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `tray`, `routes/` |
@@ -98,6 +98,12 @@ is decided. The order of the parts is in `auto_tagger/__init__.py`.
 Every file enters a library through `library/posts.py`: `create_post` for a new post,
 `replace_post_file` for an optimized one. Uploads, sync and upload jobs turn its
 exceptions into their own answers.
+
+Whether an account may do something is asked in `accounts/permissions.py`: `require_links` and
+`require_ai` on a route, `may_still` where work had to wait. Every new way to fetch a link
+or run a model asks there. Every table with an owner column belongs in `OWNER_COLUMNS`
+(`accounts/users.py`), or deleting an account fails on it. A package above `library` whose
+work belongs to an account ends it through `before_leaving`, as `uploads` does.
 
 How to add a feature: [FEATURE_RUNBOOK.md](FEATURE_RUNBOOK.md). How to move code, and the
 traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
