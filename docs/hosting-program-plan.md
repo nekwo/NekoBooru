@@ -27,7 +27,7 @@ means the code sits in the wrong package.
 
 ## Waves
 
-Wave 1 landed 2026-12-22 (`24ae18f`).
+Wave 1 landed 2026-12-22 (`24ae18f`), wave 2 the same day (`4a8099a`).
 
 | Wave | Lanes | Rows |
 |---|---|---|
