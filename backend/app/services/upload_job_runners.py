@@ -95,7 +95,7 @@ async def _run_fediverse(job_id: str, cancel: threading.Event) -> None:
         await jobs.update_job(job_id, status="downloading", operation="fediverse", ready_for=None, stages=jobs._stages("fediverse"), overall_progress=0, message="Resolving Fediverse post", error=None, cancel_requested=False)
         await jobs.set_progress(job_id, "fediverse", "resolve", 5, "Resolving Fediverse post")
         async with jobs._network_slots:
-            result = await import_fediverse_post(job.source_url or "")
+            result = await import_fediverse_post(job.source_url or "", job.owner_id)
         if cancel.is_set():
             raise jobs.JobCancelled()
         imported = result.get("uploads") or []

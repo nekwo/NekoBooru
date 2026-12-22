@@ -4,6 +4,7 @@ from .pending_uploads import (
     get_upload_path,
     MIME_TO_EXT,
     normalize_upload_extension,
+    own_upload_path,
     register_upload,
     remove_upload_token,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "normalize_frames",
     "normalize_upload_extension",
     "optimize_media_to_temp",
+    "own_upload_path",
     "prefer_unshimmed_media_tools",
     "preview_command",
     "preview_decodes",

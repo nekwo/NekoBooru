@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
 from PIL import Image
@@ -124,7 +125,7 @@ class PixivUgoiraTests(unittest.TestCase):
                     patch.object(uploads, "check_ffmpeg_available", return_value=True), \
                     patch.object(uploads, "convert_ugoira_zip_to_mp4", side_effect=fake_convert), \
                     patch.object(uploads, "public_client", return_value=FakeClient()):
-                result = asyncio.run(uploads.upload_from_pixiv_ugoira(request))
+                result = asyncio.run(uploads.upload_from_pixiv_ugoira(request, SimpleNamespace(id=1)))
 
             token = result["token"]
             self.assertEqual(result["frameCount"], 1)

@@ -25,7 +25,7 @@ from sqlalchemy.orm import selectinload
 from ..core import get_db
 from ..accounts import get_current_user
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog, User
-from ..media import get_upload_path, remove_upload_token
+from ..media import own_upload_path, remove_upload_token
 from ..library import DuplicatePost, FileInAnotherLibrary, NewPost, create_post, post_by_sha256
 from ..tags import replace_tags_for_post
 
@@ -267,8 +267,8 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # New content uploaded offline -> materialize from the upload token.
     if ch.contentToken:
-        temp_path = get_upload_path(ch.contentToken)
-        if not temp_path or not temp_path.exists():
+        temp_path = own_upload_path(ch.contentToken, owner_id)
+        if not temp_path:
             return {"clientId": ch.clientId, "type": "post", "status": "error",
                     "message": "Invalid or expired content token"}
         new = NewPost(

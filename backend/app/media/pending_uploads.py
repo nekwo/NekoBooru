@@ -22,6 +22,10 @@ MIME_TO_EXT = {
 # In production, you might want to use Redis or a database table
 upload_tokens: dict[str, Path] = {}
 
+# A file beside the upload names the account that uploaded it, so that is known
+# after a restart too.
+_OWNER_SUFFIX = ".owner"
+
 
 def normalize_upload_extension(extension: str) -> str:
     """Map browser/OS JPEG variants to the app's canonical stored extension."""
@@ -31,8 +35,28 @@ def normalize_upload_extension(extension: str) -> str:
     return ext
 
 
+def _owner_file(token: str) -> Path:
+    return Path(settings.uploads_dir) / f"{token}{_OWNER_SUFFIX}"
+
+
+def own_upload_path(token: str, user_id: int) -> Path | None:
+    """The file behind an upload token, for the account that uploaded it and nobody else.
+
+    Every route that takes a token from a client asks here. None as well when
+    the file is gone or its owner is not on record.
+    """
+    path = get_upload_path(token)
+    if path is None or not path.exists():
+        return None
+    try:
+        owner = _owner_file(token).read_text(encoding="ascii")
+    except (OSError, ValueError):
+        return None
+    return path if owner == str(user_id) else None
+
+
 def get_upload_path(token: str) -> Path | None:
-    """Get the temporary file path for an upload token.
+    """Get the temporary file path for an upload token, whoever uploaded it.
 
     ``upload_tokens`` is in-process, so a restart — a crash, an update, the dev
     server reloading on a file change — drops every pending token and the user
@@ -54,17 +78,21 @@ def get_upload_path(token: str) -> Path | None:
     uploads_dir = Path(settings.uploads_dir)
     if not uploads_dir.is_dir():
         return None
-    recovered = next((item for item in uploads_dir.glob(f"{token}.*") if item.is_file()), None)
+    recovered = next(
+        (item for item in uploads_dir.glob(f"{token}.*") if item.suffix != _OWNER_SUFFIX and item.is_file()), None
+    )
     if recovered:
         upload_tokens[token] = recovered
     return recovered
 
 
-def register_upload(token: str, path: Path) -> None:
-    """Remember where an upload's file is until it becomes a post."""
+def register_upload(token: str, path: Path, owner_id: int) -> None:
+    """Remember where an upload's file is, and whose it is, until it becomes a post."""
+    _owner_file(token).write_text(str(owner_id), encoding="ascii")
     upload_tokens[token] = path
 
 
 def remove_upload_token(token: str):
     """Remove an upload token after processing."""
-    upload_tokens.pop(token, None)
+    if upload_tokens.pop(token, None):
+        _owner_file(token).unlink(missing_ok=True)

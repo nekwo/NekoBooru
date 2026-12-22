@@ -187,7 +187,7 @@ async def upload_from_url(request: UrlFetchRequest, current_user: User = Depends
                         progress["done"] = True
 
             # Store token mapping
-            register_upload(token, temp_path)
+            register_upload(token, temp_path, current_user.id)
 
             # Generate a filename from the URL
             filename = url_path.name if url_path.name else f"image{extension}"
@@ -435,7 +435,7 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
             )
 
         # Store token mapping
-        register_upload(token, downloaded_file)
+        register_upload(token, downloaded_file, current_user.id)
 
         # Generate filename from title
         safe_title = "".join(c for c in info['title'] if c.isalnum() or c in ' -_').strip()[:100]

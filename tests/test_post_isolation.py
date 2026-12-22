@@ -301,6 +301,48 @@ class PostIsolationTests(unittest.TestCase):
         self.assertEqual(self.client.get(theirs["contentUrl"]).content, output)
         self._logout()
 
+    def test_11_an_upload_token_works_only_for_the_account_that_uploaded(self):
+        from app.core import settings
+        from app.media import pending_uploads
+
+        self._login("alice", "alicepassword1")
+        token = self.client.post("/api/uploads", files={"content": ("a.png", b"alice's picture")}).json()["token"]
+        started = self.client.post(f"/api/uploads/{token}/auto-tags/preview/start", json={}).json()
+        poll = f"/api/uploads/auto-tags/preview-jobs/{started['jobId']}"
+        self.assertEqual(self.client.get(poll).status_code, 200)
+        self._logout()
+
+        uses = [
+            ("GET", f"/api/uploads/{token}/content", None),
+            ("GET", f"/api/uploads/{token}/auto-tags", None),
+            ("POST", f"/api/uploads/{token}/auto-tags/preview", {}),
+            ("POST", f"/api/uploads/{token}/auto-tags/preview/start", {}),
+            ("GET", poll, None),
+            ("POST", "/api/posts", {"contentToken": token, "autoTag": False}),
+        ]
+        push = {"changes": [{"type": "post", "op": "upsert", "contentToken": token}]}
+        self._login("bob", "bobpassword1")
+        for restarted in (False, True):
+            if restarted:
+                pending_uploads.upload_tokens.clear()
+            for method, path, body in uses:
+                with self.subTest(restarted=restarted, method=method, path=path):
+                    self.assertEqual(self.client.request(method, path, json=body).status_code, 404)
+            self.assertEqual(self.client.post("/api/sync/push", json=push).json()["results"][0]["status"], "error")
+        self._logout()
+
+        self._login("alice", "alicepassword1")
+        content = f"/api/uploads/{token}/content"
+        pending_uploads.upload_tokens.clear()
+        self.assertEqual(self.client.get(content).content, b"alice's picture")
+        # A file whose uploader is not on record is nobody's.
+        pending_uploads.upload_tokens.clear()
+        for path in settings.uploads_dir.glob(f"{token}.*"):
+            if path.suffix != ".png":
+                path.unlink()
+        self.assertEqual(self.client.get(content).status_code, 404)
+        self._logout()
+
 
 if __name__ == "__main__":
     unittest.main()

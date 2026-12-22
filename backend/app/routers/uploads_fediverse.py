@@ -22,6 +22,6 @@ async def upload_from_fediverse(request: FediverseRequest, current_user: User = 
     and returns a token per attachment along with suggested tags.
     """
     try:
-        return await import_fediverse_post(request.url)
+        return await import_fediverse_post(request.url, current_user.id)
     except FediverseImportError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

@@ -127,8 +127,8 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
     return attachments, tags, clean
 
 
-async def import_fediverse_post(url: str) -> dict:
-    """Download a post's attachments, with an upload token for each and suggested tags."""
+async def import_fediverse_post(url: str, owner_id: int) -> dict:
+    """Download a post's attachments, with an upload token of ``owner_id``'s for each and suggested tags."""
     url = url.strip()
 
     try:
@@ -189,7 +189,7 @@ async def import_fediverse_post(url: str) -> dict:
                 async with aiofiles.open(temp_path, "wb") as f:
                     await f.write(media_resp.content)
 
-                register_upload(token, temp_path)
+                register_upload(token, temp_path, owner_id)
                 url_path = Path(urlparse(media_url).path)
                 filename = url_path.name if url_path.name else f"media{actual_ext}"
                 if Path(filename).suffix.lower() != actual_ext:

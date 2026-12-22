@@ -16,9 +16,9 @@ from ..models import User
 from ..media import (
     check_ffmpeg_available,
     convert_ugoira_zip_to_mp4,
-    get_upload_path,
     normalize_frames,
     normalize_upload_extension,
+    own_upload_path,
     register_upload,
     validate_pixiv_ugoira_url,
 )
@@ -71,7 +71,7 @@ async def upload_file(content: UploadFile = File(...), current_user: User = Depe
         raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
 
     # Store token mapping
-    register_upload(token, temp_path)
+    register_upload(token, temp_path, current_user.id)
 
     return {"token": token}
 
@@ -99,8 +99,8 @@ async def get_upload_content(token: str, current_user: User = Depends(get_curren
     hand it back, which also gives the popup something to scrub for frame
     selection. FileResponse answers Range requests, so seeking works.
     """
-    temp_path = get_upload_path(token)
-    if not temp_path or not temp_path.exists():
+    temp_path = own_upload_path(token, current_user.id)
+    if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
     return FileResponse(
         temp_path,
@@ -111,8 +111,8 @@ async def get_upload_content(token: str, current_user: User = Depends(get_curren
 @router.get("/{token}/auto-tags")
 async def auto_tags_for_upload(token: str, current_user: User = Depends(get_current_user)):
     """Preview optional model tags for an uploaded token."""
-    temp_path = get_upload_path(token)
-    if not temp_path or not temp_path.exists():
+    temp_path = own_upload_path(token, current_user.id)
+    if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
     from ..ai import tag_media_async
@@ -180,8 +180,8 @@ async def preview_auto_tags_for_upload(
     inference (video frames, Whisper, etc.) can exceed a proxy's gateway
     timeout and surface as an HTTP 504.
     """
-    temp_path = get_upload_path(token)
-    if not temp_path or not temp_path.exists():
+    temp_path = own_upload_path(token, current_user.id)
+    if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
     return await _compute_auto_tag_preview(temp_path, request, current_user.id)
 
@@ -190,7 +190,7 @@ async def preview_auto_tags_for_upload(
 # request returns immediately; the client polls for the result. This avoids
 # gateway 504s on long-running model runs (video/Whisper/Qwen) when the
 # instance is reached through a reverse proxy or tunnel.
-# job_id -> {status, result, error, created, task}
+# job_id -> {ownerId, status, result, error, created, task}
 preview_jobs: dict[str, dict] = {}
 PREVIEW_JOB_TTL_SECONDS = 900
 
@@ -223,13 +223,15 @@ async def start_preview_auto_tags_for_upload(
     token: str, request: UploadAutoTagPreviewRequest, current_user: User = Depends(get_current_user)
 ):
     """Kick off an AI tag preview in the background and return a job id to poll."""
-    temp_path = get_upload_path(token)
-    if not temp_path or not temp_path.exists():
+    temp_path = own_upload_path(token, current_user.id)
+    if not temp_path:
         raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
     _prune_preview_jobs()
     job_id = str(uuid.uuid4())
-    job = {"status": "running", "result": None, "error": None, "created": time.time()}
+    job = {
+        "ownerId": current_user.id, "status": "running", "result": None, "error": None, "created": time.time()
+    }
     preview_jobs[job_id] = job
     # Hold a reference so the task is not garbage-collected mid-run.
     job["task"] = asyncio.create_task(_run_preview_job(job_id, temp_path, request, current_user.id))
@@ -240,7 +242,7 @@ async def start_preview_auto_tags_for_upload(
 async def get_preview_auto_tags_job(job_id: str, current_user: User = Depends(get_current_user)):
     """Poll an AI tag preview job started via the start endpoint."""
     job = preview_jobs.get(job_id)
-    if not job:
+    if not job or job["ownerId"] != current_user.id:
         raise HTTPException(status_code=404, detail="Preview job not found or expired")
     return {
         "jobId": job_id,
@@ -293,7 +295,7 @@ async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: Us
                         await output.write(chunk)
 
         await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
-        register_upload(token, output_path)
+        register_upload(token, output_path, current_user.id)
         registered = True
         return {
             "token": token,

@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from ...core import get_db, normalize_tag, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
-from ...media import get_upload_path, remove_upload_token
+from ...media import own_upload_path, remove_upload_token
 from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import search_posts
 from ...tags import replace_tags_for_post
@@ -80,9 +80,9 @@ async def create_post_from_upload(
     # A rollback expires current_user, and reading it afterwards would need a query outside an await.
     current_user_id = current_user.id
 
-    temp_path = get_upload_path(request.contentToken)
-    if not temp_path or not temp_path.exists():
-        raise HTTPException(status_code=400, detail="Invalid or expired content token")
+    temp_path = own_upload_path(request.contentToken, current_user_id)
+    if not temp_path:
+        raise HTTPException(status_code=404, detail="Invalid or expired content token")
 
     owner_ids = await visible_owner_ids(db, current_user)
     new = NewPost(
