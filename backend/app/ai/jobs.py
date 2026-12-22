@@ -29,6 +29,8 @@ from ..tags import replace_tags_for_post, SOCIAL_USER_TAG
 from .analysis import save_analysis_from_result
 
 _active_task: asyncio.Task | None = None
+# Holds the slot while create_job prepares the task: that awaits a backup.
+_starting = False
 
 UNFINISHED_STATUSES = ("queued", "running", "cancelling")
 # A job whose first posts all fail is misconfigured, not unlucky; stop it
@@ -55,7 +57,7 @@ class NoModelOutput(RuntimeError):
 
 
 def active_task_running() -> bool:
-    return _active_task is not None and not _active_task.done()
+    return _starting or _active_task is not None and not _active_task.done()
 
 
 async def close_interrupted_jobs() -> None:
@@ -307,8 +309,23 @@ async def create_job(
     overrides: dict | None = None,
     owner_id: int,
 ) -> AutoTagJob:
+    global _active_task, _starting
     if active_task_running():
         raise RuntimeError("auto-tag job already running")
+    _starting = True
+    try:
+        job, candidates = await _prepare_job(
+            mode=mode, dry_run=dry_run, post_ids=post_ids, overrides=overrides, owner_id=owner_id
+        )
+        _active_task = asyncio.create_task(run_job(job.id, candidates))
+    finally:
+        _starting = False
+    return job
+
+
+async def _prepare_job(
+    *, mode: str, dry_run: bool, post_ids: list[int] | None, overrides: dict | None, owner_id: int
+) -> tuple[AutoTagJob, list[int]]:
     base = load_options()
     raw = {**base.__dict__, **(overrides or {})}
     opts = validate_options(raw)
@@ -340,9 +357,7 @@ async def create_job(
         db.add(job)
         await db.commit()
         await db.refresh(job)
-        global _active_task
-        _active_task = asyncio.create_task(run_job(job.id, candidates))
-        return job
+        return job, candidates
 
 
 async def candidate_post_ids(

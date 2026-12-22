@@ -85,6 +85,28 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertIn("Interrupted", job["error"])
         self.assertEqual(self.client.get(f"/api/auto-tags/jobs/{cancelled}").json()["status"], "cancelled")
 
+    def test_only_one_of_two_simultaneous_jobs_starts_and_a_failed_start_frees_the_slot(self):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+
+        self._enable_auto_tags()
+        post = self._upload_image_post()
+
+        async def slow_backup(label):
+            await asyncio.sleep(0.5)
+
+        with patch("app.ai.jobs.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
+            with patch("app.core.create_backup", side_effect=OSError("disk full")):
+                self.assertEqual(self._start_job([post["id"]]).status_code, 409)
+            with patch("app.core.create_backup", slow_backup), ThreadPoolExecutor(2) as pool:
+                started = list(pool.map(self._start_job, [[post["id"]]] * 2))
+            for response in started:
+                if response.status_code == 200:
+                    self._wait_for_job(response.json()["id"])
+
+        self.assertEqual(sorted(response.status_code for response in started), [200, 409])
+
     def test_job_stops_when_its_first_posts_all_fail(self):
         self._enable_auto_tags()
         posts = [self._upload_image_post() for _ in range(3)]
