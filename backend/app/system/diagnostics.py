@@ -10,7 +10,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from ..ai import ai_venv_python, installed_receipt, load_options, model_statuses
-from ..core import APP_VERSION, settings
+from ..core import APP_VERSION, disk_status, settings
 from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
 from .restart import restart_status
@@ -162,6 +162,7 @@ def runtime_status() -> dict:
             },
             **model_counts,
         },
+        "disk": disk_status(),
         "nativeHost": _native_host_status(),
         "restart": restart_status(),
     }

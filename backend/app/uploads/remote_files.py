@@ -7,7 +7,7 @@ from urllib.parse import ParseResult, urlparse
 import aiofiles
 import httpx
 
-from ..core import settings
+from ..core import DiskFull, require_disk_room, settings
 from ..media import MIME_TO_EXT, normalize_upload_extension
 
 
@@ -18,6 +18,14 @@ class ImportFailed(Exception):
         super().__init__(f"{status_code}: {detail}")
         self.status_code = status_code
         self.detail = detail
+
+
+def require_room(needed: int = 0) -> None:
+    """Fail the import when the disk has no room for so many more bytes."""
+    try:
+        require_disk_room(needed)
+    except DiskFull as exc:
+        raise ImportFailed(507, str(exc)) from exc
 
 
 def parse_web_url(url: str) -> ParseResult:
@@ -49,9 +57,11 @@ async def save_response(
 ) -> int:
     """Write the body to disk and return its size. What breaks off part way, or passes the limit, is removed."""
     limit = limit or settings.max_direct_upload_size
+    declared = int(response.headers.get("content-length") or 0)
     refused = ImportFailed(413, too_large or f"The file is larger than the limit of {limit // 1024**2} MB")
-    if int(response.headers.get("content-length") or 0) > limit:
+    if declared > limit:
         raise refused
+    require_room(declared)
     size = 0
     try:
         async with aiofiles.open(path, "wb") as out:
@@ -59,6 +69,7 @@ async def save_response(
                 size += len(chunk)
                 if size > limit:
                     raise refused
+                require_room()
                 await out.write(chunk)
                 if on_bytes is not None:
                     on_bytes(size)

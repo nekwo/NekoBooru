@@ -12,7 +12,7 @@ from ..core import settings
 from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
 from .public_fetch import public_client
-from .remote_files import ImportFailed, parse_web_url
+from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
 from .ytdlp import cookie_file, public_youtube_dl
 
@@ -83,6 +83,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             'extract_flat': False,
             'noplaylist': True,  # Only download single video, not playlists
             'merge_output_format': 'mp4',  # Prefer mp4 output
+            'progress_hooks': [lambda _progress: require_room()],
         }
 
         # Prefer one-shot cookies supplied by the browser extension for locked

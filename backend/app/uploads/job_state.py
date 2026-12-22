@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core import async_session, calculate_sha256, settings
+from ..core import DiskFull, async_session, calculate_sha256, require_disk_room, settings
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
@@ -87,6 +87,14 @@ async def require_job(job_id: str) -> UploadJob:
     return job
 
 
+def require_room(needed: int = 0) -> None:
+    """Fail the job when the disk has no room for so many more bytes."""
+    try:
+        require_disk_room(needed)
+    except DiskFull as exc:
+        raise JobError("disk_full", str(exc), retryable=True) from exc
+
+
 async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tuple[str, bool]:
     """The new job's id and True, or the id of the one this key already made and False."""
     # Per account: the same key from someone else is a different job.
@@ -96,6 +104,7 @@ async def create_job(owner_id: int, idempotency_key: str | None, **fields) -> tu
             existing = await session.scalar(select(UploadJob.id).where(UploadJob.idempotency_key == key))
             if existing:
                 return existing, False
+        require_room()
         job = UploadJob(
             owner_id=owner_id, idempotency_key=key, status="created", expires_at=datetime.utcnow() + JOB_TTL, **fields
         )
@@ -120,7 +129,8 @@ async def _refuse_too_many(session: AsyncSession, owner_id: int, about_to_add: i
 
 
 async def refuse_another_job(owner_id: int) -> None:
-    """Raise when this account has as many unfinished jobs as it may, before an ended one starts again."""
+    """Raise when this account may have no more unfinished jobs, or the disk is full, before an ended one starts again."""
+    require_room()
     async with async_session() as session:
         await _refuse_too_many(session, owner_id, about_to_add=1)
 

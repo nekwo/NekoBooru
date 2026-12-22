@@ -33,6 +33,7 @@ from .job_state import (
     network_slots,
     register_artifact,
     require_job,
+    require_room,
     set_progress,
     snapshot,
     start,
@@ -116,6 +117,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
     expected_size = int(metadata.get("size") or 0)
     if content_length is not None and content_length > settings.max_upload_size:
         raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
+    require_room(content_length or expected_size)
     extension = _extension(metadata.get("filename"), metadata.get("mimeType"))
     directory = job_dir(job_id)
     part = directory / f"source.part{extension}"
@@ -134,6 +136,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
                 transferred += len(chunk)
                 if transferred > settings.max_upload_size:
                     raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
+                require_room()
                 await handle.write(chunk)
                 now = time.monotonic()
                 if now - last_emit >= 0.25:
@@ -185,6 +188,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
                     total = int(response.headers.get("content-length") or 0)
                     if total > settings.max_upload_size:
                         raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
+                    require_room(total)
                     part = directory / f"source.part{extension}"
                     transferred = 0
                     await set_progress(job_id, "direct", "download", 10, "Downloading remote media")
@@ -195,6 +199,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
                             transferred += len(chunk)
                             if transferred > settings.max_upload_size:
                                 raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
+                            require_room()
                             await handle.write(chunk)
                             percent = min(99, int(transferred / total * 100)) if total else 1
                             await set_progress(job_id, "direct", "download", 10 + int(percent * 0.8), "Downloading remote media", metrics={"downloadedBytes": transferred, "totalBytes": total or None})

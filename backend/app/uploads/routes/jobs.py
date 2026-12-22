@@ -70,6 +70,7 @@ _STATUS_CODES = {
     "preview_required": 409,
     "artifact_not_ready": 409,
     "too_many_jobs": 429,
+    "disk_full": 507,
 }
 
 

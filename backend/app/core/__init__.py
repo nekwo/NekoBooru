@@ -3,7 +3,8 @@ from .attempts import AttemptLimit, take_turn
 from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
-from .database import Base, async_session, get_db, get_engine
+from .database import async_session, Base, get_db, get_engine
+from .disk_room import disk_status, DiskFull, require_disk_room
 from .hashing import calculate_md5, calculate_sha256
 from .managed import refuse_when_managed
 from .settings_store import SettingsManager
@@ -22,6 +23,7 @@ __all__ = [
     "APP_VERSION",
     "AttemptLimit",
     "Base",
+    "DiskFull",
     "SettingsManager",
     "async_session",
     "backup_before_upgrade",
@@ -33,6 +35,7 @@ __all__ = [
     "came_over_https",
     "came_through_a_proxy",
     "create_backup",
+    "disk_status",
     "get_bundle_dir",
     "get_db",
     "get_engine",
@@ -41,6 +44,7 @@ __all__ = [
     "record_failure",
     "recorded_failures",
     "refuse_when_managed",
+    "require_disk_room",
     "settings",
     "take_turn",
     "visitor_address",

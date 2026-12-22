@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from ...core import settings
+from ...core import DiskFull, require_disk_room, settings
 from ...accounts import get_current_user
 from ...models import User
 from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
@@ -76,11 +76,16 @@ async def upload_file(request: Request, current_user: User = Depends(get_current
     Upload a file and get a token for creating a post.
     Compatible with szurubooru API.
     """
-    content = await _read_upload(request)
     try:
-        return await _save_upload(content, current_user.id)
-    finally:
-        await content.close()
+        declared = request.headers.get("content-length", "")
+        require_disk_room(int(declared) if declared.isdigit() else 0)
+        content = await _read_upload(request)
+        try:
+            return await _save_upload(content, current_user.id)
+        finally:
+            await content.close()
+    except DiskFull as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
 
 
 async def _save_upload(content: UploadFile, owner_id: int) -> dict:
@@ -103,13 +108,14 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
     try:
         async with aiofiles.open(temp_path, "wb") as f:
             while chunk := await content.read(1024 * 1024):  # 1MB chunks
+                require_disk_room()
                 await f.write(chunk)
         await asyncio.to_thread(accept_upload, token, temp_path, owner_id)
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except BaseException as e:
         temp_path.unlink(missing_ok=True)
-        if not isinstance(e, Exception):
+        if isinstance(e, DiskFull) or not isinstance(e, Exception):
             raise
         raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
 

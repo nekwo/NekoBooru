@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from ..media import MediaRefused, check_video
-from .job_state import JobCancelled, JobError
+from .job_state import JobCancelled, JobError, require_room
 from .ytdlp import cookie_file, public_youtube_dl
 
 
@@ -40,6 +40,7 @@ def download_section(
         nonlocal last_emit
         if cancel.is_set():
             raise JobCancelled()
+        require_room()
         name = str(data.get("tmpfilename") or data.get("filename") or "")
         if data.get("status") in {"downloading", "finished"}:
             got = int(data.get("downloaded_bytes") or 0)
@@ -86,11 +87,12 @@ def download_section(
         with public_youtube_dl(opts) as ydl:
             info = ydl.extract_info(url, download=False)
             expected_total = _estimated_range_bytes(info, float(info.get("duration") or 0))
+            require_room(_estimated_range_bytes(info, end_seconds - start_seconds))
             if not whole:
                 estimate = _estimated_range_bytes(info, end_seconds - start_seconds)
                 threading.Thread(target=_watch_partial_files, args=(dest_dir, prefix, estimate, done, progress), daemon=True).start()
             ydl.process_ie_result(info, download=True)
-    except JobCancelled:
+    except (JobCancelled, JobError):
         raise
     except Exception as exc:
         raise JobError("range_download_failed", f"Could not download the selected range: {exc}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc

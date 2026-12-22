@@ -54,6 +54,8 @@ class Settings(BaseSettings):
 
     # Upload settings
     max_upload_size: int = 100 * 1024 * 1024  # 100MB, for upload jobs
+    # New uploads and downloads are refused while less than this is free. 0: never.
+    min_free_disk_mb: int = 1024
     max_unfinished_upload_jobs: int = 100  # for each account; they end by themselves after a day
     # One file sent to POST /api/uploads or to a tagger worker, or fetched by
     # /from-url or a fediverse import. These never

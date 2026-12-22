@@ -170,6 +170,9 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                 })
             except MediaRefused as exc:
                 refused = exc
+            except ImportFailed as exc:
+                if exc.status_code == 507:  # the next one finds no room either
+                    raise
             except Exception:
                 continue  # Skip individual failed attachments
 
