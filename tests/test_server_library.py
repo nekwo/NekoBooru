@@ -266,6 +266,42 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual((new["addedBy"], new["tags"]), ("ben", []))
         self.assertEqual(self.ann.post(f"/api/posts/{hers['id']}/restore").status_code, 404)
 
+    def test_its_tags_and_pools_are_the_admins(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        post = self._added(self.ann, library="server", tags=["old_name"])
+        own = self._added(self.client, tags=["old_name"])
+        there = {"library": "server"}
+        writes = (
+            ("PUT", "/api/tags/old_name", {"name": "new_name", "category": "artist"}),
+            ("POST", "/api/tags", {"name": "other_name"}),
+            ("POST", "/api/tag-implications", {"antecedent": "new_name", "consequent": "other_name"}),
+            ("POST", "/api/tag-aliases", {"alias": "short_name", "target": "new_name"}),
+            ("DELETE", "/api/tags/other_name", None),
+        )
+        for method, path, body in (*writes, ("GET", "/api/tag-aliases", None), ("GET", "/api/tag-categories", None)):
+            self.assertEqual(self._refusal(self.ann.request(method, path, json=body, params=there)), "not_allowed", path)
+        self.assertEqual(self._refusal(self.ann.post("/api/pools", json={"name": "best", **there})), "not_allowed")
+
+        for method, path, body in writes:
+            answer = self.client.request(method, path, json=body, params=there)
+            self.assertEqual(answer.status_code, 200, answer.text)
+        self.assertEqual(self.ann.get(f"/api/posts/{post['id']}").json()["tags"], ["new_name"])
+        self.assertEqual(self.client.get(f"/api/posts/{own['id']}").json()["tags"], ["old_name"])
+        aliases = self.client.get("/api/tag-aliases", params=there).json()
+        self.assertEqual([alias["aliasName"] for alias in aliases], ["short_name"])
+        recorded = self.client.get("/api/admin/log").json()["entries"][len(writes) - 1]
+        self.assertEqual(
+            (recorded["action"], recorded["about"]),
+            ("server_tags_changed", "old_name renamed to new_name and put under artist"),
+        )
+
+        pool = self.client.post("/api/pools", json={"name": "best", **there}).json()
+        self.client.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [post["id"], own["id"]]})
+        shown = self.ann.get(f"/api/pools/{pool['id']}").json()
+        self.assertEqual((shown["canEdit"], shown["inServerLibrary"]), (False, True))
+        self.assertEqual([entry["id"] for entry in shown["posts"]], [post["id"]])
+
     def test_only_an_admin_chooses_it_and_that_is_recorded(self):
         path = "/api/admin/server-library"
         for method, url, body in (("GET", path, None), ("PUT", path, {"name": "ann"}), ("GET", f"{path}/preview?name=ben", None)):

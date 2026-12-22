@@ -1,4 +1,5 @@
-from typing import Optional
+from dataclasses import dataclass
+from typing import Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -8,7 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
 from ..core import get_db, normalize_tag, qualified_display_name
-from ..accounts import LIBRARY_PATTERN, for_signed_in_user, get_current_user, visible_owner_ids
+from ..accounts import (
+    LIBRARY_PATTERN,
+    for_signed_in_user,
+    get_current_user,
+    library_to_manage,
+    record_admin_action,
+    visible_libraries,
+    visible_owner_ids,
+)
 from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_name
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
@@ -18,6 +27,28 @@ from .search import add_booru_suggestions, category_colors, search_tags, suggest
 from .site_names import name_on_site
 
 router = APIRouter(prefix="/api", tags=["tags"])
+
+
+@dataclass
+class ManagedTags:
+    """The library whose tags, categories, aliases and implications a request is about."""
+
+    db: AsyncSession
+    user: User
+    owner_id: int
+
+    def record(self, about: str) -> None:
+        """Tell the other admins of a change to the server library's; call it before the change is committed."""
+        if self.owner_id != self.user.id:
+            record_admin_action(self.db, self.user, "server_tags_changed", about)
+
+
+async def managed_tags(
+    library: Literal["mine", "server"] = Query("mine", description="Yours, or for admins the server library's"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ManagedTags:
+    return ManagedTags(db, current_user, await library_to_manage(db, current_user, library))
 
 
 def _stored_name(raw: str) -> tuple[str, str | None]:
@@ -35,9 +66,8 @@ async def _refuse_alias_name(db: AsyncSession, owner_id: int, name: str) -> None
         raise HTTPException(status_code=409, detail=f"{name} is already an alias of {alias.target.name}")
 
 
-async def _own_tag(db: AsyncSession, user: User, name: str) -> Tag:
-    """This user's own tag: a shared library's tags are read-only."""
-    tag = await tag_named(db, user.id, name)
+async def _managed_tag(tags: ManagedTags, name: str) -> Tag:
+    tag = await tag_named(tags.db, tags.owner_id, name)
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
     return tag
@@ -57,8 +87,8 @@ async def _visible_tag(db: AsyncSession, user: User, name: str, *options) -> Tag
     return tag
 
 
-async def _own_category(db: AsyncSession, user: User, name: str) -> TagCategory:
-    category = await category_named(db, user.id, name)
+async def _managed_category(tags: ManagedTags, name: str) -> TagCategory:
+    category = await category_named(tags.db, tags.owner_id, name)
     if not category:
         raise HTTPException(status_code=400, detail=f"Unknown category: {name}")
     return category
@@ -93,12 +123,13 @@ async def list_tags(
     limit: int = Query(50, ge=1, le=200),
     sort: str = Query("usage"),  # usage, name, date
     order: str = Query("desc"),
+    library: str = Query("", pattern=LIBRARY_PATTERN, description="Whose tags: mine, server, user:<name>, or all you may see"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """List tags with search and pagination, scoped to what this user can see
     (their own library plus anything shared with them)."""
-    owner_ids = await visible_owner_ids(db, current_user)
+    owner_ids = list(await visible_libraries(db, current_user, library))
     tags, total = await search_tags(db, owner_ids, q, page, limit, sort, order)
 
     return {
@@ -162,17 +193,18 @@ async def get_tag(tag_name: str, current_user: User = Depends(get_current_user),
 
 @router.post("/tags")
 async def create_tag(
-    request: CreateTagRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    request: CreateTagRequest, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
-    """Create a new tag in this user's own library."""
+    """Create a new tag."""
     name, display_name = _stored_name(request.name)
-    if await tag_named(db, current_user.id, name):
+    if await tag_named(db, tags.owner_id, name):
         raise HTTPException(status_code=409, detail="Tag already exists")
-    await _refuse_alias_name(db, current_user.id, name)
-    category = await _own_category(db, current_user, request.category)
+    await _refuse_alias_name(db, tags.owner_id, name)
+    category = await _managed_category(tags, request.category)
 
-    tag = Tag(owner_id=current_user.id, name=name, display_name=display_name, category_id=category.id)
+    tag = Tag(owner_id=tags.owner_id, name=name, display_name=display_name, category_id=category.id)
     db.add(tag)
+    tags.record(f"{name} added")
     await db.commit()
     await db.refresh(tag, ["category"])
 
@@ -204,26 +236,28 @@ async def resolve_e621_name(
 async def update_tag(
     tag_name: str,
     request: UpdateTagRequest,
-    current_user: User = Depends(get_current_user),
+    tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """Update a tag in this user's own library."""
-    tag = await _own_tag(db, current_user, tag_name)
+    """Update a tag."""
+    tag = await _managed_tag(tags, tag_name)
+    changes = (request.name and f"renamed to {request.name}", request.category and f"put under {request.category}")
+    tags.record(f"{tag_name} {' and '.join(filter(None, changes))}")
 
     if request.name is not None:
         new_name, display_name = _stored_name(request.name)
         # Check for conflicts
         if new_name != tag.name:
-            if await tag_named(db, current_user.id, new_name):
+            if await tag_named(db, tags.owner_id, new_name):
                 raise HTTPException(status_code=409, detail="Tag name already taken")
-            await _refuse_alias_name(db, current_user.id, new_name)
+            await _refuse_alias_name(db, tags.owner_id, new_name)
             tag.name = new_name
             tag.display_name = display_name
         elif display_name:
             tag.display_name = display_name
 
     if request.category is not None:
-        tag.category_id = (await _own_category(db, current_user, request.category)).id
+        tag.category_id = (await _managed_category(tags, request.category)).id
 
     await db.commit()
     await db.refresh(tag, ["category"])
@@ -232,11 +266,12 @@ async def update_tag(
 
 @router.delete("/tags/{tag_name}")
 async def delete_tag(
-    tag_name: str, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    tag_name: str, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
-    """Delete a tag from this user's own library."""
-    tag = await _own_tag(db, current_user, tag_name)
+    """Delete a tag."""
+    tag = await _managed_tag(tags, tag_name)
 
+    tags.record(f"{tag_name} deleted")
     await db.execute(log_posts_with_tag(tag.id))
     await db.delete(tag)
     await db.commit()
@@ -245,10 +280,10 @@ async def delete_tag(
 
 # Tag Categories
 @router.get("/tag-categories")
-async def list_categories(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """List this user's own tag categories - the palette they tag against."""
+async def list_categories(tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)):
+    """List the library's tag categories - the palette its posts are tagged against."""
     result = await db.execute(
-        select(TagCategory).where(TagCategory.owner_id == current_user.id).order_by(TagCategory.order)
+        select(TagCategory).where(TagCategory.owner_id == tags.owner_id).order_by(TagCategory.order)
     )
     categories = list(result.scalars().all())
     return [c.to_dict() for c in categories]
@@ -259,14 +294,14 @@ async def list_categories(current_user: User = Depends(get_current_user), db: As
 async def list_implications(
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=200),
-    current_user: User = Depends(get_current_user),
+    tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """List this user's own tag implications."""
+    """List the library's tag implications."""
     stmt = (
         select(TagImplication)
         .join(Tag, Tag.id == TagImplication.antecedent_id)
-        .where(Tag.owner_id == current_user.id)
+        .where(Tag.owner_id == tags.owner_id)
         .options(
             selectinload(TagImplication.antecedent),
             selectinload(TagImplication.consequent),
@@ -282,14 +317,14 @@ async def list_implications(
 @router.post("/tag-implications")
 async def create_implication(
     request: CreateImplicationRequest,
-    current_user: User = Depends(get_current_user),
+    tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a tag implication between two of this user's own tags."""
-    antecedent = await tag_named(db, current_user.id, normalize_tag(request.antecedent))
+    """Create a tag implication between two tags of the library."""
+    antecedent = await tag_named(db, tags.owner_id, normalize_tag(request.antecedent))
     if not antecedent:
         raise HTTPException(status_code=404, detail=f"Tag not found: {request.antecedent}")
-    consequent = await tag_named(db, current_user.id, normalize_tag(request.consequent))
+    consequent = await tag_named(db, tags.owner_id, normalize_tag(request.consequent))
     if not consequent:
         raise HTTPException(status_code=404, detail=f"Tag not found: {request.consequent}")
 
@@ -305,6 +340,7 @@ async def create_implication(
 
     impl = TagImplication(antecedent_id=antecedent.id, consequent_id=consequent.id)
     db.add(impl)
+    tags.record(f"{antecedent.name} implies {consequent.name}")
     await db.commit()
     await db.refresh(impl, ["antecedent", "consequent"])
 
@@ -313,13 +349,13 @@ async def create_implication(
 
 @router.delete("/tag-implications/{impl_id}")
 async def delete_implication(
-    impl_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    impl_id: int, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
-    """Delete a tag implication, if its antecedent tag belongs to this user."""
+    """Delete a tag implication, if its antecedent tag belongs to the library."""
     result = await db.execute(
         select(TagImplication)
         .join(Tag, Tag.id == TagImplication.antecedent_id)
-        .where(TagImplication.id == impl_id, Tag.owner_id == current_user.id)
+        .where(TagImplication.id == impl_id, Tag.owner_id == tags.owner_id)
     )
     impl = result.scalars().first()
 
@@ -327,6 +363,7 @@ async def delete_implication(
         raise HTTPException(status_code=404, detail="Implication not found")
 
     await db.delete(impl)
+    tags.record("implication removed")
     await db.commit()
     return {"success": True}
 
@@ -336,14 +373,14 @@ async def delete_implication(
 async def list_aliases(
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=200),
-    current_user: User = Depends(get_current_user),
+    tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """List this user's own tag aliases."""
+    """List the library's tag aliases."""
     stmt = (
         select(TagAlias)
         .options(selectinload(TagAlias.target))
-        .where(TagAlias.owner_id == current_user.id)
+        .where(TagAlias.owner_id == tags.owner_id)
         .offset((page - 1) * limit)
         .limit(limit)
     )
@@ -354,17 +391,18 @@ async def list_aliases(
 
 @router.post("/tag-aliases")
 async def create_alias(
-    request: CreateAliasRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    request: CreateAliasRequest, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
-    """Create a tag alias pointing at one of this user's own tags.
+    """Create a tag alias pointing at one of the library's tags.
 
     An alias name that is already a tag is merged into the target: its posts
     move over and the old tag is removed. A target that does not exist yet
     takes over the alias tag by renaming it.
     """
+    tags.record(f"{request.alias} is an alias of {request.target}")
     try:
         result = await alias_tag(
-            db, current_user.id, request.alias, request.target, sankaku_name=request.sankakuName
+            db, tags.owner_id, request.alias, request.target, sankaku_name=request.sankakuName
         )
     except TagAliasConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -387,40 +425,43 @@ class AliasSyncApplyRequest(BaseModel):
 
 @router.post("/tag-aliases/danbooru-sync/preview")
 async def preview_danbooru_alias_sync(
-    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
     """What Danbooru's current aliases would merge, rename or add here. Changes nothing."""
     try:
         pairs = await fetch_danbooru_aliases()
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not read Danbooru's aliases: {exc}") from exc
-    return await danbooru_aliases.preview_alias_sync(db, current_user.id, pairs)
+    return await danbooru_aliases.preview_alias_sync(db, tags.owner_id, pairs)
 
 
 @router.post("/tag-aliases/danbooru-sync/apply")
 async def apply_danbooru_alias_sync(
     request: AliasSyncApplyRequest,
-    current_user: User = Depends(get_current_user),
+    tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
     """Apply the preview's pairs the user kept."""
     pairs = [(pair.alias, pair.target) for pair in request.pairs]
-    return await danbooru_aliases.apply_alias_sync(db, current_user.id, pairs)
+    tags.record(f"{len(pairs)} aliases taken over from Danbooru")
+    await db.commit()  # each pair is saved, or given up, by itself
+    return await danbooru_aliases.apply_alias_sync(db, tags.owner_id, pairs)
 
 
 @router.delete("/tag-aliases/{alias_id}")
 async def delete_alias(
-    alias_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    alias_id: int, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
-    """Delete a tag alias from this user's own library."""
+    """Delete a tag alias."""
     result = await db.execute(
-        select(TagAlias).where(TagAlias.id == alias_id, TagAlias.owner_id == current_user.id)
+        select(TagAlias).where(TagAlias.id == alias_id, TagAlias.owner_id == tags.owner_id)
     )
     alias = result.scalars().first()
 
     if not alias:
         raise HTTPException(status_code=404, detail="Alias not found")
 
+    tags.record(f"{alias.alias_name} is no longer an alias")
     await db.delete(alias)
     await db.commit()
     return {"success": True}

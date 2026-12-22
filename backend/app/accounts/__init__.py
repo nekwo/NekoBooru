@@ -20,6 +20,7 @@ from .server_library import ServerLibrary, find_server_library, library_for_new_
 from .sharing import (
     Libraries,
     LIBRARY_PATTERN,
+    library_to_manage,
     read_visible_libraries,
     read_visible_owner_ids,
     Rights,
@@ -53,6 +54,7 @@ __all__ = [
     "hide_server_paths",
     "leaving_accounts",
     "library_for_new_post",
+    "library_to_manage",
     "may_still",
     "read_visible_libraries",
     "read_visible_owner_ids",

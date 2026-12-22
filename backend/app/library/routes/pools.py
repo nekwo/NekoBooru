@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ...core import get_db
-from ...accounts import Libraries, get_current_user, rights_of, visible_libraries
+from ...accounts import Libraries, get_current_user, library_to_manage, rights_of, visible_libraries
 from ...models import Pool, PoolPost, Post, User
 from ..lookup import post_page_dicts
 
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/pools", tags=["pools"])
 class CreatePoolRequest(BaseModel):
     name: str
     description: Optional[str] = None
+    library: Optional[Literal["mine", "server"]] = None  # "server" for admins
 
 
 class UpdatePoolRequest(BaseModel):
@@ -127,10 +128,11 @@ async def create_pool(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new pool."""
-    pool = Pool(owner_id=current_user.id, name=request.name, description=request.description)
+    owner_id = await library_to_manage(db, current_user, request.library)
+    pool = Pool(owner_id=owner_id, name=request.name, description=request.description)
     db.add(pool)
     await db.commit()
-    return pool.to_dict(0)
+    return _pool_dict(pool, 0, await visible_libraries(db, current_user))
 
 
 @router.put("/{pool_id}")

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ..models import LibraryShare, Post, ServerLibraryChoice, User
-from .server_library import ServerLibrary, read_server_library
+from .refusals import NotAllowed
+from .server_library import ServerLibrary, find_server_library, read_server_library
 
 
 # What a list's ``library`` parameter may be: "mine", "server", "user:<name>", or nothing for all.
@@ -45,6 +46,19 @@ class Rights:
 
 async def rights_of(db: AsyncSession, user: User) -> Rights:
     return _rights(user, await db.run_sync(read_server_library))
+
+
+async def library_to_manage(db: AsyncSession, user: User, library: str | None) -> int:
+    """Whose tags or pools a request is about: this user's own, or with "server" the server library's.
+
+    Those are for whoever may change that whole library; contributors only use its tags. Raises NotAllowed.
+    """
+    if library != "server":
+        return user.id
+    server = await find_server_library(db)
+    if server is None or server.owner_id not in _rights(user, server).libraries:
+        raise NotAllowed("Only an admin can change the tags and pools of the server library.")
+    return server.owner_id
 
 
 def _rights(user: User, server: ServerLibrary | None) -> Rights:
