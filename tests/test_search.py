@@ -352,6 +352,7 @@ class HashSearchTests(unittest.TestCase):
         filename_md5 = "5b0a745707109a96fe76320c74aa04ab"
         source_md5 = "bf25b66d031d7658d9790cdf73a73e2e"
         content_sha = "abcdef12" + "3" * 56
+        file_md5 = "0123456789abcdef" * 2
 
         async def exercise():
             engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -379,6 +380,7 @@ class HashSearchTests(unittest.TestCase):
                         Post(
                             sha256="5" * 64,
                             filename="unrelated.jpg",
+                            md5=file_md5,
                             extension=".jpg",
                             file_size=1,
                             safety="safe",
@@ -394,6 +396,8 @@ class HashSearchTests(unittest.TestCase):
                         f"hash:{filename_md5}": 1,
                         source_md5: 1,
                         f"md5:{source_md5}": 1,
+                        f"md5:{file_md5.upper()}": 1,
+                        f"-md5:{file_md5}": 2,
                         content_sha: 1,
                         "hash:abcdef12": 1,
                         "sha256:abcdef12": 1,

@@ -9,7 +9,9 @@ from .query import (
     build_conditions,
     fuzzy_name_match,
     plain_words,
+    posts_with_hash,
     safety_filters,
+    searched_hashes,
     searched_tag,
     searched_tag_names,
     tokenize,
@@ -134,11 +136,18 @@ async def _matching_conditions(
     """
     semantic = await _semantic_expansion_conditions(session, query, owner_ids) if semantic_search else []
     if semantic:
-        conditions = [*build_conditions(safety_filters(query), {}, current_user_id), *semantic]
+        conditions = [*build_conditions(safety_filters(query), {}, {}, current_user_id), *semantic]
     else:
-        names = searched_tag_names(tokenize(query))
+        tokens = tokenize(query)
+        names = searched_tag_names(tokens)
         alias_map = await _alias_target_map(session, names, owner_ids)
-        conditions = build_conditions(query, await _matching_tag_ids(session, names, alias_map), current_user_id)
+        tag_ids = await _matching_tag_ids(session, names, alias_map)
+        # Read once too: each of these looks at every post.
+        hash_ids = {
+            searched: list((await session.execute(posts_with_hash(*searched))).scalars())
+            for searched in searched_hashes(tokens)
+        }
+        conditions = build_conditions(query, tag_ids, hash_ids, current_user_id)
     if owner_ids is not None:
         conditions.append(Post.owner_id.in_(owner_ids))
     return conditions

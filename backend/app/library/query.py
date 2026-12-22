@@ -45,8 +45,10 @@ FILTER_KEYS = {
 }
 
 
+_HASH_KEYS = {"hash", "md5", "sha256"}
+
 _BARE_HASH_RE = re.compile(r"^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$")
-_HASH_PREFIX_RE = re.compile(r"^[0-9a-fA-F]{8,64}$")
+_HASH_PREFIX_RE = re.compile(r"^[0-9a-f]{8,64}$")
 
 
 _COMPARISONS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "=": operator.eq}
@@ -101,12 +103,14 @@ def tokenize(query: str) -> list[Token]:
 def build_conditions(
     query: str,
     tag_ids: dict[str, list[int]],
+    hash_ids: dict[tuple[str, str], list[int]],
     current_user_id: int | None = None,
 ) -> list:
     """Translate a search query into a list of SQLAlchemy WHERE conditions.
 
     ``tag_ids`` holds the ids of the tags each of ``searched_tag_names()``
-    matches, from ``search._matching_tag_ids()``.
+    matches, from ``search._matching_tag_ids()``; ``hash_ids`` the ids of the
+    posts each of ``searched_hashes()`` matches.
 
     ``current_user_id`` scopes the ``fav:`` filter to that user's own
     favorites (each user favorites independently now), not the whole table.
@@ -124,7 +128,7 @@ def build_conditions(
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG):
             condition = _post_has_searched_tag(token.value, tag_ids)
         else:
-            condition = apply_filter(token, current_user_id)
+            condition = apply_filter(token, hash_ids, current_user_id)
         if condition is None:
             continue
         negated = token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER)
@@ -206,6 +210,34 @@ def searched_tag_names(tokens: list[Token]) -> set[str]:
     return {name for name in names if name}
 
 
+def _searched_hash(token: Token) -> tuple[str, str] | None:
+    """What a hash filter looks for, as (kind, digits); None when that is no hash."""
+    digits = token.value.strip().lower()
+    if not _HASH_PREFIX_RE.fullmatch(digits):
+        return None
+    if token.filter_key != "md5":
+        return "sha256", digits
+    return ("md5", digits) if len(digits) == 32 else None
+
+
+def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
+    return {found for token in tokens if token.filter_key in _HASH_KEYS and (found := _searched_hash(token))}
+
+
+def posts_with_hash(kind: str, digits: str):
+    """SELECT the ids of the posts with this hash, their file's own or one they came with."""
+    if kind == "md5":
+        own = Post.md5 == digits
+    else:  # a prefix; "g" comes after every digit
+        own = and_(Post.sha256 >= digits, Post.sha256 < f"{digits}g")
+    # Booru downloads commonly keep the hash of the original in sample_<md5>.jpg or the source
+    # URL. No index helps to find it there, so this reads every post - also when the file's own
+    # hash matched, for another post may be a copy of that one.
+    pattern = f"%{digits}%"
+    named = or_(Post.filename.like(pattern), Post.source.like(pattern))
+    return select(Post.id).where(own).union(select(Post.id).where(named))
+
+
 def safety_filters(query: str) -> str:
     """Just the query's safety: filters, which semantic expansion must keep.
 
@@ -221,7 +253,7 @@ def safety_filters(query: str) -> str:
     return " ".join(kept)
 
 
-def apply_filter(token: Token, current_user_id: int | None = None):
+def apply_filter(token: Token, hash_ids: dict[tuple[str, str], list[int]], current_user_id: int | None = None):
     """Apply a filter token to the query."""
     key = token.filter_key
     value = token.value
@@ -255,26 +287,13 @@ def apply_filter(token: Token, current_user_id: int | None = None):
         if value in EXTENSIONS_BY_TYPE:
             return Post.extension.in_(EXTENSIONS_BY_TYPE[value])
 
-    elif key in ("hash", "md5", "sha256"):
-        normalized = str(value or "").strip().lower()
-        if not _HASH_PREFIX_RE.fullmatch(normalized):
+    elif key in _HASH_KEYS:
+        searched = _searched_hash(token)
+        if searched is None:
             # Invalid explicit filters must return no posts rather than being
             # silently ignored and exposing the entire library.
             return false()
-        if key == "md5" and len(normalized) != 32:
-            return false()
-
-        external_hash = or_(
-            func.lower(Post.filename).like(f"%{normalized}%"),
-            func.lower(func.coalesce(Post.source, "")).like(f"%{normalized}%"),
-        )
-        if key == "md5":
-            # NekoBooru stores content SHA-256, but booru downloads commonly
-            # preserve the remote MD5 in sample_<md5>.jpg or the source URL.
-            return external_hash
-
-        content_hash = func.lower(Post.sha256).like(f"{normalized}%")
-        return or_(content_hash, external_hash)
+        return Post.id.in_(among(hash_ids[searched]))
 
     # sort: is a request parameter; typed into the search it filters nothing.
     return None
