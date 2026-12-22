@@ -1,4 +1,4 @@
-"""Managed optional AI runtime installer job scaffolding."""
+"""Installing the optional AI packages: one install job at a time, and the check that they work."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -143,6 +144,13 @@ def start_install(profile_id: str, force: bool = False) -> dict:
             "receipt": receipt,
         }
 
+    return _start_job(
+        lambda job_id: _run_install(job_id, profile_id), profile=profile_id, message="Queued AI runtime install"
+    )
+
+
+def _start_job(run: Callable[[str], None], **fields) -> dict:
+    """Start ``run`` with a new job's id, or answer the job that has not finished yet."""
     global _job
     with _job_lock:
         if _job and _job.get("status") in _UNFINISHED:
@@ -150,17 +158,16 @@ def start_install(profile_id: str, force: bool = False) -> dict:
         _job = {
             "id": str(uuid.uuid4()),
             "status": "queued",
-            "profile": profile_id,
             "progress": 0,
-            "message": "Queued AI runtime install",
             "startedAt": time.time(),
             "updatedAt": time.time(),
             "finishedAt": None,
             "error": None,
             "output": "",
+            **fields,
         }
         snapshot = json.loads(json.dumps(_job))
-    threading.Thread(target=_run_install, args=(snapshot["id"], profile_id), daemon=True).start()
+    threading.Thread(target=run, args=(snapshot["id"],), daemon=True).start()
     return snapshot
 
 
@@ -193,26 +200,12 @@ def start_llama_cpp_install(force: bool = False) -> dict:
             "message": "llama.cpp runtime already installed and verified",
         }
 
-    global _job
-    with _job_lock:
-        if _job and _job.get("status") in _UNFINISHED:
-            return json.loads(json.dumps(_job))
-        _job = {
-            "id": str(uuid.uuid4()),
-            "status": "queued",
-            "profile": "llama-cpp-cuda" if _has_nvidia_gpu() else "llama-cpp-cpu",
-            "scope": "llama_cpp",
-            "progress": 0,
-            "message": "Queued llama.cpp runtime install",
-            "startedAt": time.time(),
-            "updatedAt": time.time(),
-            "finishedAt": None,
-            "error": None,
-            "output": "",
-        }
-        snapshot = json.loads(json.dumps(_job))
-    threading.Thread(target=_run_llama_cpp_install, args=(snapshot["id"],), daemon=True).start()
-    return snapshot
+    return _start_job(
+        _run_llama_cpp_install,
+        profile="llama-cpp-cuda" if _has_nvidia_gpu() else "llama-cpp-cpu",
+        scope="llama_cpp",
+        message="Queued llama.cpp runtime install",
+    )
 
 
 def _set_job(job_id: str, **updates) -> None:
@@ -286,8 +279,7 @@ def _run_llama_cpp_install(job_id: str) -> None:
     try:
         _next_step(job_id, status="running", progress=5, message="Preparing llama.cpp runtime")
         py = _python_for_runtime_install()
-        index = LLAMA_CPP_CUDA_WHEEL_INDEX if _has_nvidia_gpu() else LLAMA_CPP_CPU_WHEEL_INDEX
-        label = "CUDA" if _has_nvidia_gpu() else "CPU"
+        index, label = (LLAMA_CPP_CUDA_WHEEL_INDEX, "CUDA") if _has_nvidia_gpu() else (LLAMA_CPP_CPU_WHEEL_INDEX, "CPU")
         _next_step(job_id, progress=20, message=f"Installing llama.cpp {label} wheel")
         _run(
             job_id,
@@ -428,10 +420,7 @@ def _verify_runtime(py: Path) -> dict:
         "except Exception as exc: info['llamaCppError']=str(exc)\n"
         "print(json.dumps(info))\n"
     )
-    proc = subprocess.run([str(py), "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=30)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stdout[-2000:] or "runtime verification failed")
-    return json.loads(proc.stdout.strip().splitlines()[-1])
+    return _checked_json(py, script, "runtime verification failed")
 
 
 def _verify_llama_cpp_available() -> bool:
@@ -466,9 +455,13 @@ def _verify_llama_cpp_runtime(py: Path) -> dict:
         "import llama_cpp\n"
         "print(json.dumps({'verified': True, 'llamaCpp': getattr(llama_cpp, '__version__', 'unknown')}))\n"
     )
+    return _checked_json(py, script, "llama.cpp runtime verification failed")
+
+
+def _checked_json(py: Path, script: str, failure: str) -> dict:
     proc = subprocess.run([str(py), "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=30)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stdout[-2000:] or "llama.cpp runtime verification failed")
+        raise RuntimeError(proc.stdout[-2000:] or failure)
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
