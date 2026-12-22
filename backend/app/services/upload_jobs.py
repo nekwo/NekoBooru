@@ -21,7 +21,7 @@ from sqlalchemy.orm import selectinload
 
 from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
-from ..media import check_ffmpeg_available
+from ..media import MIME_TO_EXT, check_ffmpeg_available, normalize_upload_extension
 from .public_fetch import public_youtube_dl
 from .upload_job_runners import (
     RENDER_PROFILES,
@@ -465,8 +465,7 @@ async def create_ingest_job(
             raise JobError("invalid_url", "Enter a valid HTTP or HTTPS URL.")
     if kind == "local":
         clean_name = Path(filename or "upload.bin").name
-        extension = clean_name.lower().endswith(".jfif") and ".jpg" or Path(clean_name).suffix.lower()
-        if extension not in settings.allowed_extensions and extension != ".jpg":
+        if normalize_upload_extension(Path(clean_name).suffix) not in settings.allowed_extensions:
             raise JobError("unsupported_file_type", "This local file type is not supported.")
         if size is not None and (size < 0 or size > settings.max_upload_size):
             raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
@@ -608,16 +607,8 @@ async def _run_probe(job_id: str, cancel: threading.Event) -> None:
 
 def _media_extension(filename: str | None, content_type: str | None) -> str:
     mime = (content_type or "").split(";", 1)[0].strip().lower()
-    mime_extensions = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/gif": ".gif",
-        "image/webp": ".webp",
-        "video/mp4": ".mp4",
-        "video/webm": ".webm",
-    }
-    extension = mime_extensions.get(mime) or Path(filename or "").suffix.lower()
-    if extension == ".jpeg" or extension == ".jfif":
+    extension = MIME_TO_EXT.get(mime) or normalize_upload_extension(Path(filename or "").suffix)
+    if extension == ".jpeg":
         extension = ".jpg"
     if extension not in settings.allowed_extensions:
         raise JobError("unsupported_file_type", "The imported media type is not supported.")

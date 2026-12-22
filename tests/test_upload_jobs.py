@@ -435,14 +435,11 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(partial.status_code, 206, partial.text)
         self.assertEqual(partial.content, content[:8])
 
-    def _run_fediverse_job(self, handler):
+    def _run_link_job(self, handler, kind="fediverse", url="https://social.test/@neko/123"):
         import httpx
 
         with patch("app.services.public_fetch._test_transport", httpx.MockTransport(handler)):
-            response = self.client.post(
-                "/api/upload-jobs",
-                json={"kind": "fediverse", "sourceUrl": "https://social.test/@neko/123"},
-            )
+            response = self.client.post("/api/upload-jobs", json={"kind": kind, "sourceUrl": url})
             self.assertEqual(response.status_code, 202, response.text)
             return self._wait_for(response.json()["id"], {"content_ready", "failed"})
 
@@ -500,7 +497,7 @@ class UploadJobApiTests(unittest.TestCase):
             return httpx.Response(404)
 
         before = set(settings.uploads_dir.glob("*"))
-        completed = self._run_fediverse_job(handler)
+        completed = self._run_link_job(handler)
 
         self.assertEqual(completed["status"], "content_ready", completed)
         self.assertEqual(completed["readyFor"], "publish")
@@ -512,6 +509,15 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(contents, {b"/media/one.png", b"/media/two.png"})
         self.assertEqual(set(settings.uploads_dir.glob("*")), before)
 
+    def test_a_direct_link_takes_the_types_the_url_upload_takes(self):
+        import httpx
+
+        def handler(_request):
+            return httpx.Response(200, content=b"jpeg", headers={"content-type": "image/jfif"})
+
+        ready = self._run_link_job(handler, kind="direct_url", url="https://img.test/view")
+        self.assertEqual(ready["status"], "content_ready", ready)
+
     def test_fediverse_job_reports_a_post_without_media(self):
         import httpx
 
@@ -520,7 +526,7 @@ class UploadJobApiTests(unittest.TestCase):
                 return httpx.Response(200, json={"media_attachments": []})
             return httpx.Response(404)
 
-        failed = self._run_fediverse_job(handler)
+        failed = self._run_link_job(handler)
 
         self.assertEqual(failed["status"], "failed", failed)
         self.assertIn("No media attachments found in this post", failed["error"]["message"])
