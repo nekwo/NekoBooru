@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -133,6 +134,31 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self._status(method, f"/api/posts/{post['id']}/{path}", body), 404)
+
+    def test_missing_similarity_hashes_are_filled_on_request(self):
+        first, second = self._upload_image_post(), self._upload_image_post()
+        similar = f"/api/posts/{first['id']}/similar"
+
+        async def forget_hashes():
+            from sqlalchemy import update
+
+            from app.core import async_session
+            from app.models import Post
+
+            async with async_session() as session:
+                await session.execute(update(Post).where(Post.id.in_([first["id"], second["id"]])).values(phash=None))
+                await session.commit()
+
+        asyncio.run(forget_hashes())
+        self.assertEqual(self.client.get(similar).json()["results"], [])
+        self.client.post("/api/posts/similarity/backfill")
+        deadline = time.monotonic() + 10
+        while (status := self.client.get("/api/posts/similarity/backfill").json())["job"]["status"] == "running":
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        self.assertEqual((status["job"]["status"], status["job"]["updated"], status["missing"]), ("completed", 2, 0))
+        # Flat images all hash alike.
+        self.assertIn(second["id"], [item["post"]["id"] for item in self.client.get(similar).json()["results"]])
 
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()

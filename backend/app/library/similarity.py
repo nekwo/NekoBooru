@@ -13,10 +13,13 @@ import logging
 from pathlib import Path
 
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from ..core import async_session, settings
 from ..models import Post, Tag
+from .backfill import fill_missing
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +63,6 @@ def phash_for_media(content_path: Path, thumb_path: Path | None, extension: str)
     if target and Path(target).exists():
         return compute_dhash(Path(target))
     return None
-
-
-def hamming(a: str, b: str) -> int:
-    return bin(int(a, 16) ^ int(b, 16)).count("1")
 
 
 async def find_similar(
@@ -113,8 +112,6 @@ async def find_similar(
     if not scored:
         return []
 
-    from sqlalchemy.orm import selectinload
-
     ids = [pid for pid, _ in scored]
     posts = (
         await session.execute(
@@ -134,6 +131,8 @@ async def find_similar(
 # --- One-time backfill of hashes for posts uploaded before this feature -------
 
 _backfill: dict | None = None
+# The running pass; the event loop alone would not keep it alive.
+_backfill_task: asyncio.Task | None = None
 
 
 def backfill_status() -> dict | None:
@@ -141,63 +140,34 @@ def backfill_status() -> dict | None:
 
 
 async def count_missing(session: AsyncSession) -> int:
-    from sqlalchemy import func
-
-    return (
-        await session.execute(
-            select(func.count(Post.id)).where(
-                Post.phash.is_(None), Post.deleted_at.is_(None)
-            )
-        )
-    ).scalar() or 0
+    stmt = select(func.count(Post.id)).where(Post.phash.is_(None), Post.deleted_at.is_(None))
+    return (await session.execute(stmt)).scalar() or 0
 
 
 def start_backfill() -> dict:
     """Kick off a background pass that hashes every post missing a phash."""
-    global _backfill
+    global _backfill, _backfill_task
     if _backfill and _backfill.get("status") == "running":
         return dict(_backfill)
     _backfill = {"status": "running", "processed": 0, "updated": 0, "total": 0, "error": None}
-    asyncio.create_task(_run_backfill())
+    _backfill_task = asyncio.create_task(_run_backfill(_backfill))
     return dict(_backfill)
 
 
-async def _run_backfill() -> None:
-    from ..core import async_session, settings
+def _stored_phash(post: Post) -> str | None:
+    return phash_for_media(settings.posts_dir / post.content_path, settings.thumbs_dir / post.thumb_path, post.extension)
 
-    global _backfill
+
+async def _run_backfill(job: dict) -> None:
+    def progress(hashed: bool) -> None:
+        job["processed"] += 1
+        job["updated"] += hashed
+
     try:
         async with async_session() as session:
-            _backfill["total"] = await count_missing(session)
-
-        while True:
-            async with async_session() as session:
-                batch = (
-                    await session.execute(
-                        select(Post).where(
-                            Post.phash.is_(None), Post.deleted_at.is_(None)
-                        ).limit(50)
-                    )
-                ).scalars().all()
-                if not batch:
-                    break
-                for post in batch:
-                    content = settings.posts_dir / post.content_path
-                    thumb = settings.thumbs_dir / post.thumb_path
-                    ph = await asyncio.to_thread(
-                        phash_for_media, content, thumb, post.extension
-                    )
-                    _backfill["processed"] += 1
-                    if ph:
-                        post.phash = ph
-                        _backfill["updated"] += 1
-                    else:
-                        # Mark unhashable rows so the loop terminates instead of
-                        # re-selecting them forever.
-                        post.phash = ""
-                await session.commit()
-        _backfill["status"] = "completed"
+            job["total"] = await count_missing(session)
+        await fill_missing("phash", _stored_phash, progress=progress)
+        job["status"] = "completed"
     except Exception as exc:  # noqa: BLE001
         logger.warning("phash backfill failed: %s", exc)
-        if _backfill is not None:
-            _backfill.update(status="failed", error=str(exc))
+        job.update(status="failed", error=str(exc))

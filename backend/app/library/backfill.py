@@ -1,0 +1,45 @@
+"""Computing a column from the stored files, for posts saved before it existed."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+
+from sqlalchemy import select
+
+from ..core import async_session
+from ..models import Post
+
+BATCH = 50
+
+
+async def fill_missing(
+    column: str,
+    compute: Callable[[Post], str | None],
+    *,
+    pause: float = 0,
+    progress: Callable[[bool], None] | None = None,
+) -> int:
+    """Set ``column`` on every live post where it is NULL; returns how many got a value.
+
+    ``compute`` reads one post's files in a worker thread. When it has no answer
+    the column becomes "", so the post is not selected again. ``pause`` is
+    breathing room between files; ``progress`` hears after each one whether it
+    got a value.
+    """
+    missing = getattr(Post, column).is_(None)
+    filled = 0
+    while True:
+        async with async_session() as session:
+            batch = (
+                await session.execute(select(Post).where(missing, Post.deleted_at.is_(None)).limit(BATCH))
+            ).scalars().all()
+            if not batch:
+                return filled
+            for post in batch:
+                value = await asyncio.to_thread(compute, post) or ""
+                setattr(post, column, value)
+                filled += bool(value)
+                if progress:
+                    progress(bool(value))
+                await asyncio.sleep(pause)
+            await session.commit()
