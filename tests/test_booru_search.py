@@ -86,7 +86,6 @@ class BooruSearchTests(unittest.TestCase):
         # Own settings.json: the switch must never leak into another class.
         config_file = tmp_root / "config" / "settings.json"
         config_file.parent.mkdir(parents=True, exist_ok=True)
-        cls._previous_config_file = settings.config_file
         settings.config_file = config_file
 
         reset_engine_for_tests()
@@ -110,7 +109,7 @@ class BooruSearchTests(unittest.TestCase):
         cls.admin.__exit__(None, None, None)
         from app.core import get_engine, settings
 
-        settings.config_file = cls._previous_config_file
+        settings.config_file = None
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
             if value is None:
