@@ -90,6 +90,8 @@ async def choose_server_library(
     choice.remove_metadata = remove_metadata
     await db.flush()
     after = await server_library_settings(db)
+    if after["name"] != name:  # this is the only writer now; the account was shut out since it was looked up
+        raise CannotBeServerLibrary(f"There is no active account called {name}.")
     if before["name"] != after["name"]:
         record_admin_action(db, admin, "server_library_chosen" if name else "server_library_ended", name or before["name"])
     if before["everyoneShares"] != after["everyoneShares"]:

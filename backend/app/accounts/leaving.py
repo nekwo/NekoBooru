@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session
-from ..models import Tag, TagCategory, TagImplication, User
+from ..models import ServerLibraryChoice, Tag, TagCategory, TagImplication, User
 from .auth import sign_out_everywhere
 from .refusals import Refusal
 from .users import OWNER_COLUMNS
@@ -32,6 +32,13 @@ async def start_leaving(db: AsyncSession, user: User) -> None:
         others = select(func.count(User.id)).where(User.is_admin.is_(True), User.is_active.is_(True))
         if not await db.scalar(others):
             raise Refusal(409, "last_admin", "This is the only admin. Make somebody else an admin first.")
+    if await db.scalar(select(ServerLibraryChoice.id).where(ServerLibraryChoice.owner_id == user.id)):
+        raise Refusal(
+            409,
+            "is_server_library",
+            f"The library of {user.username} is the server library, with what others added to it. "
+            "An admin has to choose another one, or none, first.",
+        )
     await sign_out_everywhere(db, user.id)
 
 

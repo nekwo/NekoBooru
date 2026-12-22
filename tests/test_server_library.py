@@ -343,6 +343,38 @@ class ServerLibraryTests(ServerLibraryTestCase):
         carl.delete(f"/api/posts/{added['id']}")
         self.assertEqual(self._refusal(carl.post(f"/api/posts/{added['id']}/restore")), "storage_limit_reached")
 
+    def test_it_outlives_who_added_to_it_and_cannot_be_deleted_itself(self):
+        dora = self._account("dora")
+        self._change_account(dora, may={"addToServerLibrary": True})
+        content = picture(next(self.colors))
+        shared, private = self._added(dora, content, library="server", tags=["doras_word"]), self._added(dora)
+        theirs = self._added(self.gallery)
+        dora.put("/api/auth/shares", json={"granteeUsernames": ["ann"]})
+        for person, post in ((dora, theirs), (self.ann, private)):
+            self.assertEqual(person.post(f"/api/posts/{post['id']}/report", json={"reason": "Look"}).status_code, 200)
+
+        for answer in (
+            self.client.delete(f"/api/admin/users/{self.gallery.user_id}"),
+            self.gallery.post("/api/account/delete", json={"password": "gallery-password"}),
+        ):
+            self.assertEqual((answer.status_code, answer.json()["detail"]["code"]), (409, "is_server_library"))
+        self.assertEqual(self.gallery.get("/api/auth/me").status_code, 200)
+
+        used = self.gallery.get("/api/account/storage").json()["used"]
+        self.assertEqual(dora.post("/api/account/delete", json={"password": "dora-password"}).status_code, 200)
+        for _ in range(200):  # its row goes last
+            if self.gallery.get("/api/account/storage").json()["used"] == used + len(content):
+                break
+            time.sleep(0.02)
+        kept = self.ann.get(f"/api/posts/{shared['id']}").json()
+        self.assertEqual((kept["sharedBy"], kept["addedBy"], kept["tags"]), ("gallery", None, ["doras_word"]))
+        self.assertEqual(self.ann.get(kept["contentUrl"]).content, content)
+        self.assertEqual(self.gallery.get("/api/account/storage").json()["used"], used + len(content))
+        # What dora reported stays reported; a report of dora's own post went with it.
+        reports = self.client.get("/api/admin/reports").json()
+        self.assertEqual([(report["post"]["id"], report["reportedBy"]) for report in reports], [(theirs["id"], None)])
+        self.client.post(f"/api/admin/reports/{reports[0]['id']}/dismiss")
+
     def test_only_an_admin_chooses_it_and_that_is_recorded(self):
         path = "/api/admin/server-library"
         for method, url, body in (("GET", path, None), ("PUT", path, {"name": "ann"}), ("GET", f"{path}/preview?name=ben", None)):
