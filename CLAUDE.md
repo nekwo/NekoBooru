@@ -161,8 +161,11 @@ backend/app/
   tags/              tags, aliases, categories, implications, putting tags on posts
   ai/                taggers, tagging jobs, saved analysis, AI package install
   library/           posts, search, similar posts, pools, notes, comments
-  routers/           API endpoints not in a package yet (uploads, settings, ...)
-  services/          logic not in a package yet (upload_jobs, sync, update_service, ...)
+  uploads/           files, URLs, yt-dlp, Fediverse and Pixiv imports, upload jobs
+  sync/              change log, pull and push for the Android app
+  system/            settings, app and yt-dlp updates, restart, diagnostics, tray icon
+  web/               serving the built web app
+  startup.py         preparing the database before the app starts
 frontend/src/
   views/             HomeView, PostView, UploadView, SettingsView, ...
   components/        reusable components
@@ -174,7 +177,7 @@ tests/               backend unittest suite
 data/ config/ logs/ models/   gitignored runtime dirs
 ```
 
-Backend modules are grouped into packages that may only import downwards (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Moving or adding backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
+Every backend module sits in a package that may only import downwards, through the other package's door (order and doors: [docs/backend-package-map.md](docs/backend-package-map.md)). [tests/test_package_boundaries.py](tests/test_package_boundaries.py) enforces it; place every new module in its `PACKAGES` list. Adding or moving backend code follows [docs/PACKAGE_RUNBOOK.md](docs/PACKAGE_RUNBOOK.md).
 
 Every setting on the Settings page is a row in [settingsIndex.js](frontend/src/components/settings/settingsIndex.js) (title, text, who it affects, search words); a control not listed there cannot be found by search.
 

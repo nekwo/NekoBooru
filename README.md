@@ -135,10 +135,18 @@ nekobooru/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py        # FastAPI app
-│   │   ├── core/          # Settings, database, shared basics
-│   │   ├── routers/       # API endpoints
+│   │   ├── core/          # Configuration, database, shared basics
 │   │   ├── models/        # SQLAlchemy models
-│   │   └── services/      # Business logic
+│   │   ├── accounts/      # Sign-in, tokens, sharing
+│   │   ├── media/         # FFmpeg, thumbnails, stored files
+│   │   ├── boorus/        # Calls to outside boorus
+│   │   ├── tags/          # Tags, aliases, categories
+│   │   ├── ai/            # Auto-tagging
+│   │   ├── library/       # Posts, search, pools, notes, comments
+│   │   ├── uploads/       # Uploads, imports, upload jobs
+│   │   ├── sync/          # Sync with the Android app
+│   │   ├── system/        # Settings, updates, diagnostics
+│   │   └── web/           # Serving the web app
 │   ├── run.py             # Dev server
 │   └── requirements.txt
 ├── frontend/

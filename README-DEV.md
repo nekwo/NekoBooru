@@ -85,10 +85,7 @@ If you get a "port already in use" error:
 ```
 nekobooru/
 ├── backend/          # FastAPI backend
-│   ├── app/
-│   │   ├── routers/  # API endpoints
-│   │   ├── models/   # Database models
-│   │   └── services/ # Business logic
+│   ├── app/          # One folder per feature, see docs/backend-package-map.md
 │   └── run.py        # Development server
 ├── frontend/         # Vue.js frontend
 │   ├── src/
