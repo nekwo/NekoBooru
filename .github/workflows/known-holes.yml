@@ -1,0 +1,104 @@
+name: Known security holes
+
+# Lists the holes already known in what we did not write: the npm packages the web app is
+# built with, and everything in the container image (Debian's packages, FFmpeg among them,
+# and the Python ones, Pillow and yt-dlp too).
+#
+# Once a week for the published image. That run fails, and GitHub mails whoever watches the
+# repository, when something serious has a fix: then it is time for a new release. A release
+# calls this for the image it has just made, and is never held up. Pushes do not run it.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      image:
+        description: 'The image to look into'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  # A release passes the image it made; a run of its own takes the latest.
+  RELEASED: ${{ inputs.image }}
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Look up the web app's packages
+        working-directory: frontend
+        run: |
+          # It ends with 1 when it finds any; one without a report could not look.
+          npm audit --package-lock-only --json > audit.json || true
+          jq --exit-status '.metadata.vulnerabilities' audit.json > /dev/null || { cat audit.json; exit 1; }
+          {
+            echo "## npm packages"
+            echo
+            jq --raw-output '
+              if (.vulnerabilities | length) == 0 then "No known holes."
+              else "| Package | Severity | Fix available | Hole |", "|---|---|---|---|",
+                (.vulnerabilities[] | "| \(.name) | \(.severity) | \(if .fixAvailable then "yes" else "no" end) | \([.via[] | if type == "object" then .url else "through " + . end] | join(" ")) |")
+              end' audit.json
+          } | tee --append "$GITHUB_STEP_SUMMARY"
+      - name: Fail when something serious can be fixed
+        if: env.RELEASED == ''
+        working-directory: frontend
+        run: |
+          jq --exit-status '[.vulnerabilities[] | select(.fixAvailable and (.severity == "high" or .severity == "critical"))] == []' audit.json
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Get the image
+        id: image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="${RELEASED:-ghcr.io/${GITHUB_REPOSITORY,,}:latest}"
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if ! docker pull "$image"; then
+            [ -z "$RELEASED" ] || exit 1
+            echo "::notice::There is no published image yet, so this looks into one built from here."
+            image=nekobooru:here
+            docker build --tag "$image" .
+          fi
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+      - name: Look up its packages
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ steps.image.outputs.name }}
+          fail-build: false
+          output-format: json
+          output-file: holes.json
+      - name: Report
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          {
+            echo "## $IMAGE"
+            echo
+            jq --raw-output '
+              def row: "| \(.artifact.name) \(.artifact.version) | \(.vulnerability.severity) | \(.vulnerability.fix.versions | join(", ")) | \(.vulnerability.id) |";
+              def rank: {Critical: 0, High: 1, Medium: 2, Low: 3}[.vulnerability.severity] // 4;
+              [.matches[] | select(.vulnerability.fix.state == "fixed")] as $fixed
+              | [.matches[] | select(.vulnerability.fix.state != "fixed")] as $open
+              | "\($fixed | length) with a fix, \($open | length) without one yet.",
+                "", "| Package | Severity | Fixed in | Hole |", "|---|---|---|---|",
+                ($fixed | sort_by(rank)[] | row),
+                "", "Without a fix, serious only:", "", "| Package | Severity | Fixed in | Hole |", "|---|---|---|---|",
+                ($open | sort_by(rank)[] | select(rank < 2) | row)' holes.json
+          } | tee --append "$GITHUB_STEP_SUMMARY"
+      - name: Fail when something serious can be fixed
+        if: env.RELEASED == ''
+        run: |
+          jq --exit-status '[.matches[] | select(.vulnerability.fix.state == "fixed" and (.vulnerability.severity == "High" or .vulnerability.severity == "Critical"))] == []' holes.json

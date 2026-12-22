@@ -150,6 +150,16 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ github.sha }}
 
+  # Reports what is known to be wrong with the packages in it; holds nothing up.
+  known-holes:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/known-holes.yml
+    with:
+      image: ${{ needs.image.outputs.name }}
+
   # ---------------------------------------------------------------------------
   # Collect every artifact and attach to the release (tag pushes only). The
   # main app runs from source now - only the browser extension and the
