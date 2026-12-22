@@ -34,6 +34,20 @@
       <button type="button" class="btn btn-secondary btn-sm" @click="loadRuntimeStatus">Check again</button>
     </SettingItem>
 
+    <!-- An older server does not say. -->
+    <SettingItem v-if="runtimeStatus.backgroundFailures" id="background-failures" kind="group">
+      <p v-if="!runtimeStatus.backgroundFailures.length" class="settings-state is-ok">Nothing failed</p>
+      <dl v-else class="settings-facts">
+        <div v-for="failure in runtimeStatus.backgroundFailures" :key="failure.what">
+          <dt>{{ failure.what }}</dt>
+          <dd>
+            {{ failure.message }}
+            <small v-if="failure.at">Last on {{ localTime(failure.at) }}</small>
+          </dd>
+        </div>
+      </dl>
+    </SettingItem>
+
     <SettingItem id="about-folders" kind="group">
       <dl class="settings-facts">
         <div v-for="[name, path] in folders" :key="name">
@@ -64,6 +78,11 @@ const props = defineProps({
 
 const { runtimeStatus, runtimeAiSummary, runtimeToolSummary, loadRuntimeStatus } = props.runtime
 const { currentSettings } = props.server
+
+// The server writes UTC, mostly without saying so.
+function localTime(at) {
+  return new Date(/(Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}Z`).toLocaleString()
+}
 
 const folders = computed(() => {
   const paths = runtimeStatus.value.paths || {}

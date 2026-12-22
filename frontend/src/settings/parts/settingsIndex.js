@@ -665,6 +665,13 @@ export const SETTINGS_GROUPS = [
             words: 'version runtime diagnostics ffmpeg ffprobe native host brave chrome tools packaged',
           },
           {
+            id: 'background-failures',
+            adminOnly: true,
+            title: 'Failed in the background',
+            description: 'Work the server did by itself, and everyone’s tagging jobs and uploads, that went wrong lately.',
+            words: 'error errors problem diagnostics log trouble broken jobs',
+          },
+          {
             id: 'about-folders',
             adminOnly: true,
             title: 'Folders in use',

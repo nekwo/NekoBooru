@@ -244,6 +244,14 @@ describe('SettingsView', () => {
     }
   })
 
+  it('shows the admin what failed in the background', async () => {
+    const failure = { what: 'Uploads', message: '3 failed in the last 7 days.', at: '2026-12-22T10:00:00', count: 3 }
+    api.getRuntimeStatus.mockResolvedValueOnce({ backgroundFailures: [failure] })
+    expect(setting(await mountSettings(), 'background-failures').text()).toContain('3 failed in the last 7 days.')
+    api.getRuntimeStatus.mockResolvedValueOnce({ backgroundFailures: [] })
+    expect(setting(await mountSettings(), 'background-failures').text()).toContain('Nothing failed')
+  })
+
   it('offers no update, restart, install or folder change on a server run by a container', async () => {
     // The server refuses these there.
     for (const refused of ['getUpdateStatus', 'getYtdlpStatus', 'getAiRuntimeProfiles']) api[refused].mockClear()
