@@ -26,10 +26,12 @@
   // NekoBooru flattens tag names to letters, digits and _ : . - only, so a
   // Danbooru tag like "seitokai_ni_mo_ana_wa_aru!" keeps its spelling only as
   // the display name - which is also what the tag menu's booru searches use.
-  // All-symbol tags ("?", "@_@") flatten to nothing and get none.
+  // The same rule as the server's qualified_display_name()
+  // (backend/app/core/tag_names.py): an emoticon gets none, because ">:d"
+  // flattens to ":d", which is another tag.
   function booruDisplayName(raw) {
-    const tag = String(raw ?? '').trim()
-    return /[^\p{L}\p{N}_:.-]/u.test(tag) && /[\p{L}\p{N}]/u.test(tag) ? tag.replace(/_/g, ' ') : ''
+    const text = String(raw ?? '').toLowerCase().replace(/[\s_]+/g, ' ').trim()
+    return /[^\p{L}\p{N}\s:.-]/u.test(text) && /[\p{L}\p{N}]{2}/u.test(text) ? text : ''
   }
 
   // { key: display name } for the tags that need one. The extension keys by
