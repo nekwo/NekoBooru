@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from pydantic import PrivateAttr, model_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from ..runtime_paths import runtime_paths
 from .settings_store import SettingsManager
@@ -35,7 +35,6 @@ class Settings(BaseSettings):
     # discover` one process imports this module once, and a frozen config_file
     # let the test suite read and overwrite the owner's real settings.json.
     base_dir: Path = get_base_dir()
-    _config_file_override: Path | None = PrivateAttr(default=None)
 
     # Thumbnail settings
     thumb_size: int = 300
@@ -110,18 +109,11 @@ class Settings(BaseSettings):
 
     @property
     def config_file(self) -> Path:
-        if self._config_file_override is not None:
-            return self._config_file_override
         explicit = _env_dir("NEKO_CONFIG_FILE")
         if explicit:
             return explicit
         env_dir = _env_dir("NEKO_CONFIG_DIR")
         return env_dir / "settings.json" if env_dir else runtime_paths.config_file
-
-    @config_file.setter
-    def config_file(self, value: Path | None) -> None:
-        # Tests pin a settings file directly; None returns to the environment/default.
-        self._config_file_override = Path(value) if value is not None else None
 
     @property
     def ytdlp_cookies_file(self) -> Path:

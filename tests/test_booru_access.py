@@ -41,16 +41,11 @@ class BooruAccessTests(unittest.TestCase):
             sys.path.insert(0, backend_path)
 
         from fastapi.testclient import TestClient
-        from app.core import settings
         from app.core.database import reset_engine_for_tests
         from app.main import app
 
-        # settings.config_file is fixed by whichever test class imported
-        # app.core first; point it at this class's own settings.json so the
-        # switch never leaks into (or out of) another class.
         cls.config_file = tmp_root / "config" / "settings.json"
         cls.config_file.parent.mkdir(parents=True, exist_ok=True)
-        settings.config_file = cls.config_file
 
         reset_engine_for_tests()
 
@@ -71,9 +66,8 @@ class BooruAccessTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.admin.__exit__(None, None, None)
-        from app.core import get_engine, settings
+        from app.core import get_engine
 
-        settings.config_file = None
         asyncio.run(get_engine().dispose())
         for key, value in cls._previous_env.items():
             if value is None:
