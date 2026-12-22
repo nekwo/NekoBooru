@@ -1,6 +1,7 @@
 """A post's stored file when something goes wrong, or two requests bring the same file."""
 import io
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -58,6 +59,24 @@ class PostFileTests(support.AutoTagApiTestCase):
 
     def _create(self, content):
         return self.client.post("/api/posts", json={"contentToken": self._token(content), "autoTag": False})
+
+    def test_optimized_copy_becomes_a_post_of_its_own(self):
+        content = self._noise()
+        original = self.client.post(
+            "/api/posts", json={"contentToken": self._token(content), "autoTag": False, "tags": ["kept_tag"], "safety": "sketchy"}
+        ).json()
+        job = self.client.post(
+            "/api/posts/optimize-jobs", json={"postIds": [original["id"]], "imageMaxDimension": 100, "applyMode": "create"}
+        ).json()
+        deadline = time.monotonic() + 10
+        while job["status"] in {"queued", "running"} and time.monotonic() < deadline:
+            time.sleep(0.05)
+            job = self.client.get(f"/api/posts/optimize-jobs/{job['id']}").json()
+        self.assertEqual((job["status"], job["optimized"]), ("completed", 1), job)
+        copy = self.client.get(f"/api/posts/{job['results'][0]['newPostId']}").json()
+        self.assertEqual((copy["tags"], copy["safety"], copy["width"]), (["kept_tag"], "sketchy", 100))
+        self.assertEqual(self.client.get(copy["thumbUrl"]).status_code, 200)
+        self.assertEqual(self.client.get(original["contentUrl"]).content, content)
 
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()
