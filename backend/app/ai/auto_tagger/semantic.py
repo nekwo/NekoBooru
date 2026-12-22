@@ -19,13 +19,18 @@ from .core import (
 )
 
 
+MAX_SEMANTIC_PROMPT_CHARS = 8000
+# Saving used to cut the default at 4,000 characters; what that stored is the default, not an edit.
+_CUT_DEFAULT_PROMPT = DEFAULT_SEMANTIC_PROMPT[:4000].strip()
+
+
 def _clean_semantic_prompt(value: Any) -> str:
     prompt = str(value or "").strip()
     if not prompt:
         return DEFAULT_SEMANTIC_PROMPT
-    if prompt in LEGACY_SEMANTIC_PROMPTS:
+    if prompt in LEGACY_SEMANTIC_PROMPTS or prompt == _CUT_DEFAULT_PROMPT:
         return DEFAULT_SEMANTIC_PROMPT
-    return prompt[:4000]
+    return prompt[:MAX_SEMANTIC_PROMPT_CHARS]
 
 
 def _semantic_prompt(opts: AutoTagOptions) -> str:

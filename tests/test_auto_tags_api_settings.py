@@ -259,7 +259,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             ("videoFrameTime", -3, 0.0),
             ("videoFrameTime", "nonsense", None),
             ("semanticPrompt", "Return tags about city_pop.", "Return tags about city_pop."),
-            ("semanticPrompt", "x" * 5000, "x" * 4000),
+            ("semanticPrompt", "x" * 9000, "x" * 8000),
         ):
             saved = self.client.put("/api/auto-tags/settings", json={"settings": {**before, key: sent}})
             self.assertEqual(saved.status_code, 200, saved.text)
@@ -268,6 +268,17 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         # An empty prompt, or a saved copy of an older built-in one, becomes the current default.
         for prompt in ("  ", next(iter(LEGACY_SEMANTIC_PROMPTS))):
             self.assertEqual(validate_options({"semanticPrompt": prompt}).semanticPrompt, DEFAULT_SEMANTIC_PROMPT)
+
+    def test_saving_settings_keeps_the_whole_default_prompt(self):
+        from app.ai.auto_tagger import DEFAULT_SEMANTIC_PROMPT
+
+        settings = self.client.get("/api/auto-tags/settings").json()
+        # Whole, or already cut by a save from an older version.
+        for stored in (DEFAULT_SEMANTIC_PROMPT, DEFAULT_SEMANTIC_PROMPT[:4000]):
+            saved = self.client.put(
+                "/api/auto-tags/settings", json={"settings": {**settings, "semanticPrompt": stored}}
+            ).json()
+            self.assertEqual(saved["semanticPrompt"], DEFAULT_SEMANTIC_PROMPT)
 
 
 if __name__ == "__main__":
