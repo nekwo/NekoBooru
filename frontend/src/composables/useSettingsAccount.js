@@ -4,6 +4,7 @@ import api from '../api/client'
 import { useSavedCopy } from './useSavedCopy'
 
 export function useSettingsAccount() {
+  const accountState = ref('loading') // 'loading', 'ready' or 'failed'
   const directoryUsernames = ref([])
   const shareSelection = ref([])
   const sharedWithMe = ref([])
@@ -30,9 +31,11 @@ export function useSettingsAccount() {
       markSharesSaved()
       sharedWithMe.value = me.sharedWithMe || []
       apiTokens.value = tokens
+      accountState.value = 'ready'
     } catch (err) {
       // Settings page still works even if this section's fetch fails.
       console.error('Failed to load account/sharing settings', err)
+      accountState.value = 'failed'
     }
   }
 
@@ -87,6 +90,7 @@ export function useSettingsAccount() {
     return new Date(value).toLocaleDateString()
   }
   return {
+    accountState,
     directoryUsernames,
     shareSelection,
     sharedWithMe,

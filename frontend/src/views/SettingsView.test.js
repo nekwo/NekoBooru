@@ -34,6 +34,7 @@ vi.mock('../api/client', () => {
   return { api, default: api }
 })
 
+import api from '../api/client'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -96,6 +97,14 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('none')
     await wrapper.findAll('.settings-nav button').find((b) => b.text().startsWith('Server')).trigger('click')
     expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('')
+  })
+
+  it('does not claim there are no other accounts when they could not be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    api.getDirectory.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountSettings()
+    expect(setting(wrapper, 'share-library').text()).toContain('Could not load this')
+    expect(setting(wrapper, 'share-library').text()).not.toContain('no other accounts')
   })
 
   it('leaves out what only an admin can change, but keeps tagging your own library', async () => {

@@ -9,7 +9,8 @@
     </SettingItem>
 
     <SettingItem id="share-library" kind="group">
-      <p v-if="!directoryUsernames.length" class="settings-note">
+      <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
+      <p v-else-if="!directoryUsernames.length" class="settings-note">
         There are no other accounts yet. {{ authStore.isAdmin ? 'Add one on the Users page.' : 'Ask an admin to add one.' }}
       </p>
       <template v-else>
@@ -30,7 +31,8 @@
     </SettingItem>
 
     <SettingItem id="shared-with-me" kind="group">
-      <p class="account-line">{{ sharedWithMe.join(', ') || 'Nobody shares a library with you yet.' }}</p>
+      <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
+      <p v-else class="account-line">{{ sharedWithMe.join(', ') || 'Nobody shares a library with you yet.' }}</p>
     </SettingItem>
   </SettingsSection>
 
@@ -72,6 +74,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import SettingItem from './SettingItem.vue'
 import SettingsSaveRow from './SettingsSaveRow.vue'
 import SettingsSection from './SettingsSection.vue'
@@ -88,6 +91,7 @@ const props = defineProps({
 const authStore = useAuthStore()
 
 const {
+  accountState,
   directoryUsernames,
   shareSelection,
   sharedWithMe,
@@ -104,6 +108,8 @@ const {
   revokeToken,
   formatDate,
 } = props.account
+
+const notLoaded = computed(() => (accountState.value === 'failed' ? 'Could not load this. Reload the page to try again.' : 'Loading...'))
 </script>
 
 <style scoped>
