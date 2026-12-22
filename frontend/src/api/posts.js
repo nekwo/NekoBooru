@@ -163,6 +163,11 @@ export const postsApi = {
     })
   },
 
+  // postIds: every post of the pool, in the order it should have.
+  async reorderPool(poolId, postIds) {
+    return request(`/pools/${poolId}/reorder`, { method: 'PUT', body: JSON.stringify({ postIds }) })
+  },
+
   async removePostFromPool(poolId, postId) {
     return request(`/pools/${poolId}/posts/${postId}`, { method: 'DELETE' })
   },

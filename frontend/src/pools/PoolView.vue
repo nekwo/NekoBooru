@@ -141,22 +141,21 @@ function onDragStart(index) {
 async function onDrop(targetIndex) {
   if (!editable.value || dragIndex.value === null || dragIndex.value === targetIndex) return
 
-  const posts = [...pool.value.posts]
+  const { id, posts: before } = pool.value
+  const posts = [...before]
   const [moved] = posts.splice(dragIndex.value, 1)
   posts.splice(targetIndex, 0, moved)
 
   pool.value.posts = posts
+  const shown = pool.value.posts
   dragIndex.value = null
 
-  // Save new order
   try {
-    await fetch(`/api/pools/${pool.value.id}/reorder`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ postIds: posts.map(p => p.id) }),
-    })
+    await api.reorderPool(id, posts.map((post) => post.id))
   } catch (e) {
-    console.error('Failed to save order:', e)
+    // Show the order the server still has, unless the pool changed meanwhile.
+    if (pool.value?.posts === shown) pool.value.posts = before
+    alert('The new order was not saved: ' + e.message)
   }
 }
 </script>
