@@ -5,6 +5,22 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, Uniq
 from ..core import Base
 
 
+class BlockedFile(Base):
+    """A file nobody on this server can add any more."""
+
+    __tablename__ = "blocked_files"
+
+    sha256 = Column(String(64), primary_key=True)
+    # The same file before its metadata was taken out, or null.
+    original_sha256 = Column(String(64), nullable=True, index=True)
+    reason = Column(Text, nullable=True)  # as it was reported, or null
+    blocked_by = Column(String(64), nullable=False)  # the admin's name, which outlives the account
+    at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {"sha256": self.sha256, "at": self.at.isoformat(), "blockedBy": self.blocked_by, "reason": self.reason}
+
+
 class PostReport(Base):
     """Somebody telling the admins about a post another account shares with them."""
 

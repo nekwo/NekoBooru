@@ -22,6 +22,7 @@ from ...boorus import find_exact_online_matches
 from ...models import Post, User
 from ...media import MediaRefused, own_upload_path, remove_upload_token
 from ...tags import replace_tags_for_post
+from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts
 from ..lookup import post_by_id, post_dict, post_page_dicts
 from ..moving import move_to_server_library
@@ -309,6 +310,7 @@ async def restore_post(
     post = await post_by_id(db, post_id, (await rights_of(db, current_user)).posts)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
+    await refuse_blocked_file(db, post.sha256, post.original_sha256)
 
     post.deleted_at = None
     post.updated_at = datetime.utcnow()

@@ -94,6 +94,13 @@ def claim_preview(
     return {**preview, "path": preview_path}
 
 
+def forget_previews(post_ids: set[int]) -> list[Path]:
+    """Forget the smaller copies of posts that are gone for good; returns their files, for the caller to remove."""
+    with _previews_lock:
+        of_these = [preview_id for preview_id, preview in _previews.items() if preview["postId"] in post_ids]
+        return [_previews.pop(preview_id)["path"] for preview_id in of_these]
+
+
 def own_preview(preview_id: str, user_id: int) -> tuple[Path, str] | None:
     """The preview's file and extension, or None if it is gone or another user's."""
     _drop_stale_previews()

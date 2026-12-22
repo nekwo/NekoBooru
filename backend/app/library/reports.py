@@ -75,6 +75,11 @@ async def reported_file(db: AsyncSession, report_id: int) -> Path | None:
     return settings.posts_dir / post.content_path if post else None
 
 
+async def report_reasons(db: AsyncSession, post_id: int) -> list[str]:
+    """Why a post is reported; empty when nobody has, or all of it was dismissed."""
+    return list(await db.scalars(_open_reports(PostReport.reason).where(Post.id == post_id).order_by(PostReport.id)))
+
+
 async def dismiss_report(db: AsyncSession, admin: User, report_id: int) -> bool:
     report = await db.scalar(_open_reports(PostReport).where(PostReport.id == report_id))
     if report is None:

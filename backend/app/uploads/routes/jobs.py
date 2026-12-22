@@ -68,6 +68,7 @@ class RenderRequest(BaseModel):
 _STATUS_CODES = {
     "must_share": 403,
     "server_library_closed": 403,
+    "file_blocked": 403,
     "job_not_found": 404,
     "artifact_not_found": 404,
     "job_busy": 409,

@@ -1,4 +1,4 @@
-"""Reporting a post, and what the admins do about it."""
+"""Reporting a post, and what the admins do about posts and files that should not be here."""
 from __future__ import annotations
 
 from typing import Annotated
@@ -12,7 +12,9 @@ from ...accounts import Refusal, get_current_admin, get_current_user
 from ...core import AttemptLimit, get_db, take_turn
 from ...media import content_type
 from ...models import User
+from ..blocked_files import blocked_files, unblock_file
 from ..reports import AlreadyReported, dismiss_report, open_reports, report_post, reported_file
+from ..take_down import take_down
 from .access import visible_post
 
 router = APIRouter(prefix="/api", tags=["moderation"])
@@ -24,6 +26,11 @@ _REPORTS = AttemptLimit(20, forget_every=10 * 60)
 
 class ReportRequest(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class RemoveRequest(BaseModel):
+    block: bool = False
+    everywhere: bool = False
 
 
 @router.post("/posts/{post_id}/report")
@@ -63,6 +70,29 @@ async def get_reported_file(report_id: int, db: AsyncSession = Depends(get_db)):
 async def dismiss(report_id: int, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     if not await dismiss_report(db, admin, report_id):
         raise HTTPException(status_code=404, detail="Report not found")
+    return {"ok": True}
+
+
+@admin_router.post("/posts/{post_id}/remove")
+async def remove_post(
+    post_id: int, request: RemoveRequest, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    """Take a post you can see, or that is reported, off the server for good."""
+    done = await take_down(db, admin, post_id, block=request.block, everywhere=request.everywhere)
+    if done is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return done
+
+
+@admin_router.get("/blocked-files")
+async def list_blocked_files(db: AsyncSession = Depends(get_db)):
+    return await blocked_files(db)
+
+
+@admin_router.delete("/blocked-files/{sha256}")
+async def allow_file_again(sha256: str, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    if not await unblock_file(db, admin, sha256):
+        raise HTTPException(status_code=404, detail="This file is not blocked")
     return {"ok": True}
 
 

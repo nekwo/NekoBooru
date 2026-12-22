@@ -6,7 +6,7 @@ from .pool import Pool, PoolPost
 from .note import Note
 from .comment import Comment
 from .favorite import Favorite
-from .moderation import PostReport
+from .moderation import BlockedFile, PostReport
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
 from .auto_tag import AutoTagJob, AutoTagSuggestion
@@ -24,6 +24,7 @@ __all__ = [
     "ApiToken",
     "AutoTagJob",
     "AutoTagSuggestion",
+    "BlockedFile",
     "Comment",
     "Favorite",
     "LibraryShare",

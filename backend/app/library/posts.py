@@ -23,6 +23,7 @@ from ..accounts import (
 )
 from ..models import Post, User
 from ..tags import process_tags_for_post
+from .blocked_files import refuse_blocked_file
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
 from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata
@@ -106,7 +107,10 @@ async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination)
 
     Nor is it that somebody deleted it from the server library: who may not
     restore that post may add the file, which then takes its place.
+
+    A file an admin blocked is refused for everybody, whatever is here already.
     """
+    await refuse_blocked_file(db, facts.sha256, facts.original_sha256)
     post = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
     if post is not None and (post.deleted_at is None or to.rights.may_change(post)):
         raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_change(post))
@@ -256,6 +260,7 @@ async def store_file(
             freed = in_the_way.sha256, in_the_way.extension
             await erase_post(db, in_the_way)
         await write_rows(phash)
+        await refuse_blocked_file(db, facts.sha256, facts.original_sha256)  # blocked since the first check
         placing = True
         await asyncio.to_thread(place_file, source, thumb, facts)
         await db.commit()
