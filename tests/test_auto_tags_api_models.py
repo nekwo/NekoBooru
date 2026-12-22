@@ -2,6 +2,7 @@ import json
 import os
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -83,6 +84,38 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 request.join(timeout=10)
 
         self.assertEqual(released, [True, True], "the API did not answer while a download was starting")
+
+    def test_unloading_or_deleting_a_model_waits_for_tagging_without_stalling_the_api(self):
+        import threading
+
+        from app.ai import auto_tagger
+
+        tagging_done, done_first = threading.Event(), []
+
+        class FakeTagger:
+            def is_loaded(self):
+                return False
+
+            def unload(self):
+                done_first.append(tagging_done.is_set())
+                return True
+
+        fake, real = FakeTagger(), auto_tagger.models._tagger_for_model
+        with patch.object(auto_tagger.models, "_tagger_for_model", lambda mid: fake if mid == "camie" else real(mid)):
+            for method, path in (("POST", "models/camie/unload"), ("DELETE", "models/camie")):
+                tagging_done.clear()
+                auto_tagger._gpu_work_lock.acquire()
+                with ThreadPoolExecutor(2) as pool:
+                    asked = pool.submit(self.client.request, method, f"/api/auto-tags/{path}")
+                    try:
+                        time.sleep(0.3)
+                        other = pool.submit(self.client.get, "/api/auto-tags/models/load-job")
+                        self.assertEqual(other.result(timeout=3).status_code, 200)
+                    finally:
+                        tagging_done.set()
+                        auto_tagger._gpu_work_lock.release()
+                    self.assertEqual(asked.result(timeout=10).status_code, 200)
+        self.assertEqual(done_first, [True, True])
 
     def test_cancelling_an_ai_runtime_install_ends_as_cancelled_before_another_can_start(self):
         import threading

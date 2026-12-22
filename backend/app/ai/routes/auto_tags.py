@@ -199,7 +199,8 @@ async def get_auto_tag_load_job(current_user: User = Depends(get_current_user)):
 @router.post("/models/{model_id}/unload")
 async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
-        return unload_model(model_id)
+        # Waits for the tagging run that is using the models.
+        return await asyncio.to_thread(unload_model, model_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
@@ -207,7 +208,7 @@ async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(
 @router.delete("/models/{model_id}")
 async def delete_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
-        return delete_model_cache(model_id)
+        return await asyncio.to_thread(delete_model_cache, model_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:

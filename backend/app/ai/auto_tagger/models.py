@@ -275,8 +275,9 @@ def delete_model_cache(model_id: str) -> dict:
         if _at._download_job and _at._download_job.get("status") in {"queued", "running"}:
             raise RuntimeError("Wait for the active model download to finish before deleting model files")
 
-    tagger = _tagger_for_model(model_id)
-    was_loaded = bool(tagger.unload())
+    # As in unload_model: the weights may be in use.
+    with _gpu_work_lock:
+        was_loaded = bool(_tagger_for_model(model_id).unload())
     meta = MODEL_REGISTRY[model_id]
     if meta.get("storage") == "local_files":
         cache_path = _qwen_gguf_dir(model_id)
