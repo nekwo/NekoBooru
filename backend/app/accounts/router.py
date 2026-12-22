@@ -18,7 +18,7 @@ from .auth import (
 )
 from .booru_access import booru_search_allowed
 from .current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
-from .passwords import hash_new_password
+from .passwords import MIN_PASSWORD_LENGTH, hash_new_password
 from .sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from .sign_in import check_sign_in
 from .users import add_first_admin, add_user, has_any_user
@@ -80,7 +80,7 @@ def _set_session_cookie(response: Response, session_id: str) -> None:
 
 @router.get("/status")
 async def auth_status(db: AsyncSession = Depends(get_db)):
-    return {"hasUsers": await has_any_user(db)}
+    return {"hasUsers": await has_any_user(db), "minPasswordLength": MIN_PASSWORD_LENGTH}
 
 
 @router.post("/bootstrap-admin")
@@ -88,8 +88,8 @@ async def bootstrap_admin(payload: BootstrapAdminRequest, response: Response, db
     async with _first_account:
         if await has_any_user(db):
             raise HTTPException(status_code=409, detail="An admin account already exists")
-        if not payload.username.strip() or not payload.password:
-            raise HTTPException(status_code=422, detail="Username and password are required")
+        if not payload.username.strip():
+            raise HTTPException(status_code=422, detail="A username is required")
 
         admin = await add_first_admin(db, payload.username.strip(), payload.password)
         session_id = await create_session(db, admin.id)
@@ -179,8 +179,8 @@ async def create_user(
     db: AsyncSession = Depends(get_db),
 ):
     username = payload.username.strip()
-    if not username or not payload.password:
-        raise HTTPException(status_code=422, detail="Username and password are required")
+    if not username:
+        raise HTTPException(status_code=422, detail="A username is required")
     existing = await db.execute(select(User).where(User.username == username))
     if existing.scalars().first() is not None:
         raise HTTPException(status_code=409, detail="That username is already taken")
@@ -211,7 +211,7 @@ async def update_user(
         if user.id == admin.id and not payload.isAdmin:
             raise HTTPException(status_code=400, detail="You cannot remove your own admin access")
         user.is_admin = payload.isAdmin
-    if payload.password:
+    if payload.password is not None:
         user.password_hash = await hash_new_password(payload.password)
         # Whoever had the old password may still be signed in with it.
         await sign_out_everywhere(

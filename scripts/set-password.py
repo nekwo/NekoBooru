@@ -16,7 +16,7 @@ if not (Path.cwd() / "backend").exists():
     sys.exit("Run this from the NekoBooru repo root (the folder containing backend/ and data/).")
 sys.path.insert(0, str(Path.cwd() / "backend"))
 
-from app.accounts import hash_password  # noqa: E402
+from app.accounts import MIN_PASSWORD_LENGTH, hash_password  # noqa: E402
 
 db_path = Path.cwd() / "data" / "nekobooru.db"
 if not db_path.exists():
@@ -41,9 +41,9 @@ else:
         sys.exit("No account with that id.")
     target = match[0]
 
-pw = getpass.getpass("New password (min 8 chars, not echoed): ")
-if len(pw) < 8:
-    sys.exit("Password must be at least 8 characters.")
+pw = getpass.getpass(f"New password (min {MIN_PASSWORD_LENGTH} chars, not echoed): ")
+if len(pw) < MIN_PASSWORD_LENGTH:
+    sys.exit(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
 if pw != getpass.getpass("Confirm password: "):
     sys.exit("Passwords did not match - nothing changed.")
 

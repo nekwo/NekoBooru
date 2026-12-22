@@ -86,6 +86,23 @@ class FirstAccountTests(ServerTestCase):
         with ThreadPoolExecutor(2) as both:
             self.assertEqual(sorted(both.map(claim, ("one", "two"))), [200, 409])
 
+    def test_a_short_password_is_refused_wherever_one_is_set(self):
+        least = self.server.get("/api/auth/status").json()["minPasswordLength"]
+        self.assertEqual(least, 8)
+        short = {"username": "someone", "password": "x" * (least - 1)}
+        browser = self.visitor()
+        refused = [browser.post("/api/auth/bootstrap-admin", json=short)]
+        admin = browser.post("/api/auth/bootstrap-admin", json=ADMIN).json()
+        refused.append(browser.post("/api/auth/users", json=short))
+        refused.append(browser.patch(f"/api/auth/users/{admin['id']}", json={"password": short["password"]}))
+        for answer in refused:
+            self.assertEqual((answer.status_code, answer.json()["detail"]["code"]), (422, "password_too_short"))
+
+        # One from before the rule still opens its account.
+        with patch("app.accounts.passwords.MIN_PASSWORD_LENGTH", 1):
+            self.assertEqual(browser.post("/api/auth/users", json=short).status_code, 200)
+        self.assertEqual(self.visitor().post("/api/auth/login", json=short).status_code, 200)
+
 
 class SignInTests(ServerTestCase):
     @classmethod

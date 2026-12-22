@@ -11,6 +11,10 @@ import hmac
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+from fastapi import HTTPException
+
+MIN_PASSWORD_LENGTH = 8
+
 _PBKDF2_ITERATIONS = 600_000
 _PBKDF2_ALGO = "sha256"
 # Checked when nobody has the name, so that the wait does not tell which names exist.
@@ -19,7 +23,21 @@ _NOBODY = f"pbkdf2_{_PBKDF2_ALGO}${_PBKDF2_ITERATIONS}${'00' * 16}${'00' * 32}"
 _threads = ThreadPoolExecutor(max_workers=2, thread_name_prefix="passwords")
 
 
+class PasswordTooShort(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=422,
+            detail={
+                "code": "password_too_short",
+                "message": f"A password needs at least {MIN_PASSWORD_LENGTH} characters.",
+            },
+        )
+
+
 def hash_password(raw: str) -> str:
+    """How a new password is stored. Every way to set one comes through here, so this is where a short one stops."""
+    if len(raw) < MIN_PASSWORD_LENGTH:
+        raise PasswordTooShort
     salt = os.urandom(16)
     digest = hashlib.pbkdf2_hmac(_PBKDF2_ALGO, raw.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
     return f"pbkdf2_{_PBKDF2_ALGO}${_PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
