@@ -4,19 +4,18 @@
   // background.js importScripts, site-import.html) and come in through
   // require() under Node tests: shared host/tag helpers, Sankaku jobs, and
   // the page-control selectors.
-  const part = (name, file) => root[name] || require(file)
   const {
     normalizeTag, pixivArtworkId, isGelbooruHost, gelbooruPostId, safebooruPostId, isDanbooruHost, danbooruPostId,
     IMPORT_CATEGORIES, sanitizedImportTags, importDimension, booruImportSafety, booruDisplayNames,
-  } = part('NekoBooruSiteImportShared', './site-import-shared.js')
+  } = root.NekoBooruSiteImportShared || require('./site-import-shared.js')
   const {
     isSankakuHost, sankakuPostId, sankakuLegacyPostUrl, sankakuOriginalFromPage, sankakuHeadingCategory,
     sankakuPageSafety, sankakuPageImportJob, sankakuSafety, sankakuAccessToken, sankakuImportJob, sanitizeSankakuImportJob,
-  } = part('NekoBooruSiteImportSankaku', './site-import-sankaku.js')
+  } = root.NekoBooruSiteImportSankaku || require('./site-import-sankaku.js')
   const {
     selectDanbooruOptionsAnchor, selectDanbooruSectionsAnchor, selectDanbooruSearchAnchor, selectGelbooruActionFavorite,
     selectPixivShareControl, selectSankakuFlagControl, selectedSiteImportMedia, downloadProgressText, siteImportPostBody,
-  } = part('NekoBooruSiteImportControls', './site-import-controls.js')
+  } = root.NekoBooruSiteImportControls || require('./site-import-controls.js')
 
   // The Gelbooru engine's dapi JSON HTML-escapes text ('girls&#039;_frontline',
   // '&gt;_&lt;'); html-entities.js owns the decoder.
