@@ -269,15 +269,15 @@ describe('SettingsView', () => {
     for (const refused of ['getUpdateStatus', 'getYtdlpStatus', 'getAiRuntimeProfiles']) api[refused].mockClear()
     const wrapper = await mountSettings({ managed: true })
     const ids = wrapper.findAll('[data-setting]').map((row) => row.attributes('data-setting'))
-    for (const gone of ['update-check', 'restart', 'data-folder', 'ai-runtime', 'ytdlp-status']) expect(ids).not.toContain(gone)
-    expect(ids).toEqual(expect.arrayContaining(['ai-status', 'cookies', 'port', 'about-status']))
+    for (const gone of ['update-check', 'restart', 'data-folder', 'host', 'port', 'ai-runtime', 'ytdlp-status']) expect(ids).not.toContain(gone)
+    expect(ids).toEqual(expect.arrayContaining(['ai-status', 'cookies', 'about-status']))
     for (const refused of ['getUpdateStatus', 'getYtdlpStatus', 'getAiRuntimeProfiles']) expect(api[refused]).not.toHaveBeenCalled()
 
-    for (const word of ['reboot', 'move data folder', 'upgrade']) {
+    for (const word of ['reboot', 'move data folder', 'upgrade', 'port']) {
       await wrapper.get('#settings-search').setValue(word)
       expect(shownSettings(wrapper), word).toEqual(['managed-server'])
     }
-    expect(setting(wrapper, 'managed-server').text()).toContain('updated and restarted by whoever runs it')
+    expect(setting(wrapper, 'managed-server').text()).toContain('updated and restarted by whoever runs it, who also sets its network address')
   })
 
   it('offers a text for the terms, and shows them only once it says who to ask', async () => {

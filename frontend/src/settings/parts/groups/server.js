@@ -4,7 +4,7 @@ export const server = {
   title: 'Server',
   hint: 'Updates, terms, storage, network',
   memberHint: 'Version and terms',
-  managedHint: 'Terms, network, version, folders',
+  managedHint: 'Terms, version, folders',
   sections: [
     {
       id: 'updates',
@@ -97,6 +97,7 @@ export const server = {
       scope: 'server',
       saves: 'button',
       adminOnly: true,
+      onManaged: 'gone',
       collapsed: true,
       intro: 'Changes here take effect after a restart. A wrong value can make NekoBooru unreachable.',
       settings: [
@@ -134,9 +135,9 @@ export const server = {
           id: 'managed-server',
           adminOnly: true,
           onManaged: 'only',
-          title: 'Updates',
-          description: 'This server is updated and restarted by whoever runs it, not from here.',
-          words: 'upgrade version release reboot install ai software runtime yt-dlp storage move data folder docker container',
+          title: 'Updates and network address',
+          description: 'This server is updated and restarted by whoever runs it, who also sets its network address. None of that is done from here.',
+          words: 'host port ip cors origins network upgrade version release reboot install ai software runtime yt-dlp storage move data folder docker container',
         },
         {
           id: 'about-status',
