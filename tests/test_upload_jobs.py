@@ -303,6 +303,12 @@ class UploadJobApiTests(unittest.TestCase):
         run_sample.assert_not_awaited()
         decode_check.assert_not_called()
 
+        self.client.post(f"/api/upload-jobs/{job['id']}/publish", json={"artifactId": job["artifacts"][0]["id"], "revision": job["revision"]})
+        published = self._wait_for(job["id"], {"completed", "failed"})
+        self.assertEqual(published["status"], "completed", published)
+        analysis = self.client.get(f"/api/posts/{published['resultPostId']}/ai-analysis").json()
+        self.assertIn(self._metadata()["title"], str(analysis))
+
     def test_whole_video_job_can_be_x_ready(self):
         from unittest.mock import AsyncMock
 

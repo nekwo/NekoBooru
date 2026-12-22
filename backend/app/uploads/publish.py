@@ -173,7 +173,7 @@ async def _save_source_description(post_id: int, source: dict) -> None:
     description = source_description(source)
     if not description:
         return
-    from ...ai import set_manual_description
+    from ..ai import set_manual_description
 
     async with async_session() as session:
         await set_manual_description(session, post_id, description, profile="source", model_name=PROVIDER_LABELS.get(str(source.get("provider")), "Source"))

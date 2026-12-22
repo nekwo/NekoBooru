@@ -59,6 +59,8 @@ def imported_modules(module: str, source: str, is_package: bool, modules) -> set
                 parts = module.split(".")
                 parent = parts[: len(parts) - node.level + (1 if is_package else 0)]
                 base = ".".join(parent + ([node.module] if node.module else []))
+            if node.level and base not in modules:
+                raise AssertionError(f"{module} line {node.lineno} imports {base or 'above app'}, which does not exist")
             if base.split(".")[0] != "app":
                 continue
             for alias in node.names:
