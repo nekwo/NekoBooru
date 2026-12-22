@@ -8,7 +8,10 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ADMIN = {"username": "admin", "password": "correct horse battery staple"}
@@ -47,6 +50,20 @@ class ServerTestCase(unittest.TestCase):
         visitor = TestClient(self.server.app, client=(address, 50000), headers=headers)
         visitor.portal = self.server.portal
         return visitor
+
+
+@contextmanager
+def clock():
+    """Time as the limits see it, moved by hand; the waits they ask for are only noted down."""
+    # From the real time on: what is counted here stays counted for the tests that follow,
+    # which is why each of these uses names and addresses of its own.
+    now, waits = SimpleNamespace(seconds=monotonic()), []
+
+    async def note(seconds):
+        waits.append(seconds)
+
+    with patch("app.core.attempts.monotonic", lambda: now.seconds), patch("app.core.attempts.sleep", note):
+        yield now, waits
 
 
 class FirstAccountTests(ServerTestCase):
@@ -101,6 +118,61 @@ class SignInTests(ServerTestCase):
             work[name] = (refused.status_code, refused.json(), [call.args[3] for call in hashed.call_args_list])
         self.assertEqual(work["admin"][0], 401)
         self.assertEqual(work["nobody"], work["admin"])
+
+    def account(self, name: str) -> dict:
+        """A new account to sign in to, its password quick to check."""
+        login = {"username": name, "password": f"password of {name}"}
+        with patch("app.accounts.passwords._PBKDF2_ITERATIONS", 1):
+            self.assertEqual(self.server.post("/api/auth/users", json=login).status_code, 200)
+        return login
+
+    def sign_in(self, address: str, username: str, password: str = "wrong", path: str = "login", **headers):
+        return self.visitor(address, **headers).post(
+            f"/api/auth/{path}", json={"username": username, "password": password}
+        )
+
+    def test_a_stranger_is_slowed_then_refused_and_the_owner_is_not(self):
+        olga = self.account("olga")
+        with clock() as (now, waits):
+            signed_in = self.visitor("192.0.2.1")
+            self.assertEqual(signed_in.post("/api/auth/login", json=olga).status_code, 200)
+
+            answers = [self.sign_in("198.51.100.1", "olga").status_code for _ in range(10)]
+            self.assertEqual(answers, [401] * 10)
+            self.assertGreater(len(waits), 2)
+            self.assertEqual(waits, sorted(waits))
+            # Neither the right password nor another name or door helps any more.
+            for attempt in (olga, {"username": "nobody"}, {"username": "olga", "path": "token-login"}):
+                refused = self.sign_in("198.51.100.1", **attempt)
+                self.assertEqual(refused.status_code, 429, attempt)
+            detail = refused.json()["detail"]
+            self.assertEqual((detail["code"], detail["retryAfter"]), ("too_many_attempts", 60))
+            self.assertEqual(refused.headers["Retry-After"], "60")
+
+            self.assertEqual(signed_in.get("/api/auth/me").status_code, 200)
+            self.assertEqual(self.sign_in("192.0.2.2", **olga).status_code, 200)
+
+            now.seconds += 60
+            self.assertEqual(self.sign_in("198.51.100.1", **olga).status_code, 200)
+
+    def test_guessing_from_many_addresses_is_refused_but_the_owner_still_gets_in(self):
+        peter = self.account("peter")
+        with clock():
+            self.assertEqual(self.sign_in("192.0.2.11", **peter).status_code, 200)
+            answers = [self.sign_in(f"203.0.113.{n}", "peter").status_code for n in range(60)]
+            self.assertEqual(answers, [401] * 50 + [429] * 10)
+            self.assertEqual(self.sign_in("192.0.2.11", **peter).status_code, 200)
+            # From somewhere new they wait for one turn, not until the guessing is forgotten.
+            self.assertLessEqual(self.sign_in("192.0.2.12", **peter).json()["detail"]["retryAfter"], 30)
+
+    def test_visitors_behind_a_trusted_proxy_are_counted_apart(self):
+        rita = self.account("rita")
+        with clock(), patch.object(self.settings, "trusted_proxies", "10.0.0.2"):
+            for _ in range(11):
+                stranger = self.sign_in("10.0.0.2", "rita", **{"X-Forwarded-For": "198.51.100.9"})
+            self.assertEqual(stranger.status_code, 429)
+            someone_else = self.sign_in("10.0.0.2", **rita, **{"X-Forwarded-For": "198.51.100.10"})
+            self.assertEqual(someone_else.status_code, 200)
 
 
 if __name__ == "__main__":

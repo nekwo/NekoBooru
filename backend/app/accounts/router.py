@@ -100,7 +100,7 @@ async def bootstrap_admin(payload: BootstrapAdminRequest, response: Response, db
 
 @router.post("/login")
 async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    user = await check_sign_in(payload.username, payload.password)
+    user = await check_sign_in(request, payload.username, payload.password)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
     _set_session_cookie(response, session_id)
@@ -108,7 +108,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 
 
 @router.post("/token-login")
-async def token_login(payload: TokenLoginRequest, db: AsyncSession = Depends(get_db)):
+async def token_login(payload: TokenLoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
     """Username/password -> a fresh API token, for clients that can't hold a session cookie.
 
     A browser extension page is a different site from the instance, so a
@@ -118,7 +118,7 @@ async def token_login(payload: TokenLoginRequest, db: AsyncSession = Depends(get
     normal login form instead of asking the user to paste a token generated
     in the web UI.
     """
-    user = await check_sign_in(payload.username, payload.password)
+    user = await check_sign_in(request, payload.username, payload.password)
     token, raw_token = await generate_api_token(db, user.id, payload.label)
     await db.commit()
     data = user.to_dict()

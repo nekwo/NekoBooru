@@ -1,4 +1,5 @@
 """What every other package stands on: settings, the database, and text and file basics."""
+from .attempts import AttemptLimit, take_turn
 from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
@@ -19,6 +20,7 @@ from .visitor import (
 
 __all__ = [
     "APP_VERSION",
+    "AttemptLimit",
     "Base",
     "SettingsManager",
     "async_session",
@@ -40,7 +42,8 @@ __all__ = [
     "recorded_failures",
     "refuse_when_managed",
     "settings",
-    "watched",
+    "take_turn",
     "visitor_address",
     "visitor_network",
+    "watched",
 ]
