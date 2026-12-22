@@ -29,6 +29,9 @@ CREATE TABLE tag_implications (
 async def create_schema() -> None:
     """Create missing tables, then migrate the ones an older version left."""
     async with get_engine().begin() as conn:
+        # Python's sqlite3 only opens a transaction at the first INSERT or UPDATE, so without
+        # this an upgrade that is cut off keeps the renamed tables and loses what was in them.
+        await conn.exec_driver_sql("BEGIN IMMEDIATE")
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_migrate)
 
@@ -159,13 +162,8 @@ def _make_tags_private(conn) -> None:
     if had_tags_owner and had_categories_owner and had_aliases_owner:
         return
     # An interrupted earlier attempt (e.g. the dev server's autoreloader
-    # killing the process mid-migration) can leave a "_old" table behind
-    # from a rename that never got followed by its DROP. It's always
-    # safe to discard: we only get this far because the *live*
-    # table (checked just above) is still in its pre-migration form, so
-    # it - not some abandoned rename target - is the authoritative
-    # source of truth, and nothing could have written to the orphaned
-    # "_old" table since it was renamed away.
+    # killing the process mid-migration) could leave a "_old" table behind
+    # in versions before create_schema() ran in one transaction.
     # Reverse dependency order (children before parents), same reasoning
     # as the real drop pass below: a leftover tag_aliases_old could
     # itself hold a live FK to a leftover tags_old.
