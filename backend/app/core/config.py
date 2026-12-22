@@ -1,5 +1,4 @@
 import os
-import sys
 from pathlib import Path
 from pydantic import PrivateAttr, model_validator
 from pydantic_settings import BaseSettings
