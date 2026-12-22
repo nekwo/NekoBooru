@@ -118,6 +118,31 @@ class PostFileTests(support.AutoTagApiTestCase):
         with Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)) as thumb:
             self.assertLess(thumb.width, thumb.height)
 
+    def _turned_photo(self):
+        """A photo stored lying down, red on its left, which its EXIF note puts on top."""
+        from PIL import Image
+
+        photo = Image.new("RGB", (400, 200), (0, 200, 0))
+        photo.paste((250, 0, 0), (0, 0, 200, 200))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        content = io.BytesIO()
+        photo.save(content, "JPEG", exif=exif)
+        return content.getvalue()
+
+    def _assert_shown_upright(self, url):
+        from PIL import Image
+
+        with Image.open(io.BytesIO(self.client.get(url).content)) as shown:
+            self.assertEqual(shown.width * 2, shown.height)
+            self.assertNotIn(0x0112, shown.getexif())
+            self.assertGreater(shown.getpixel((shown.width // 2, 5))[0], 200)
+
+    def test_a_turned_photo_is_upright(self):
+        post = self._create(self._turned_photo(), "phone.jpg").json()
+        self.assertEqual((post["width"], post["height"]), (200, 400))
+        self._assert_shown_upright(post["thumbUrl"])
+
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()
         with disk_full_once_a_file_is_stored():

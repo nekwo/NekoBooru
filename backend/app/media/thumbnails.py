@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import settings
+from .orientation import upright
 from .tools import check_ffmpeg_available, media_input, subprocess_options
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ def create_image_thumbnail(source: Path, dest: Path) -> bool:
                 img = img.convert("RGB")
             # Calculate thumbnail size preserving aspect ratio
             img.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
-            img.save(dest, "JPEG", quality=settings.thumb_quality)
+            upright(img).save(dest, "JPEG", quality=settings.thumb_quality)
         return True
     except Exception:
         return False

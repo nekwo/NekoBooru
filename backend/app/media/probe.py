@@ -5,13 +5,15 @@ from pathlib import Path
 
 from PIL import Image
 
+from .orientation import exif_orientation
 from .tools import media_input, subprocess_options
 
 
 def get_image_dimensions(file_path: Path) -> tuple[int, int]:
-    """Get width and height of an image."""
+    """Width and height of an image as it is shown."""
     with Image.open(file_path) as img:
-        return img.size
+        width, height = img.size
+        return (height, width) if exif_orientation(img) >= 5 else (width, height)
 
 
 def get_video_info(file_path: Path) -> dict:
