@@ -307,7 +307,7 @@ function onFileSelect(e) {
 
 .toast.warning {
   background: var(--warning, #b8860b);
-  color: white;
+  color: #2d2a26;
   bottom: 5rem;
 }
 

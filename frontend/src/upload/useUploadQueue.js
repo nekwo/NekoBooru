@@ -160,10 +160,14 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
+  let toastTimer = null
+  let warningTimer = null
+
   function showToast(message) {
     successMessage.value = message
     showSuccessToast.value = true
-    setTimeout(() => {
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
       showSuccessToast.value = false
     }, 3000)
   }
@@ -171,7 +175,8 @@ export function useUploadQueue({ autoTagUploads }) {
   function showWarning(message) {
     warningMessage.value = message
     showWarningToast.value = true
-    setTimeout(() => {
+    clearTimeout(warningTimer)
+    warningTimer = setTimeout(() => {
       showWarningToast.value = false
     }, 5000)
   }
