@@ -38,11 +38,22 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(path, params={"userId": 9999}).status_code, 404)
 
         self._sign_in("guest")
-        self.assertEqual(self.client.get(path).json(), guests.json())
+        seen_by_guest = self.client.get(path).json()
+        for key in guests.json().keys() - {"databaseSize", "databaseSizeFormatted"}:  # signing in writes
+            self.assertEqual(seen_by_guest[key], guests.json()[key], key)
         self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
 
     def _status(self, method, path, body=None):
         return self.client.request(method, path, json=body).status_code
+
+    def test_the_database_size_includes_writes_not_checkpointed_yet(self):
+        from app.core import settings
+
+        shown = self.client.get("/api/settings/dashboard").json()["databaseSize"]
+        main = settings.database_path.stat().st_size
+        log = settings.database_path.with_name(f"{settings.database_path.name}-wal").stat().st_size
+        self.assertGreater(log, 0)
+        self.assertEqual(shown, main + log)
 
     def test_a_shared_library_can_be_read_but_not_changed(self):
         post, other = self._upload_image_post(), self._upload_image_post()

@@ -1,7 +1,6 @@
 """What a library holds, in numbers."""
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -30,7 +29,10 @@ def format_size(size_bytes: int) -> str:
 
 
 def database_size() -> int:
-    return os.path.getsize(settings.database_path) if settings.database_path.exists() else 0
+    """The database with its write-ahead log, where recent writes stay until a checkpoint."""
+    path = settings.database_path
+    files = (path, path.with_name(f"{path.name}-wal"))
+    return sum(file.stat().st_size for file in files if file.exists())
 
 
 @dataclass
