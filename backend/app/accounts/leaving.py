@@ -9,23 +9,18 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
-from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session
 from ..models import Tag, TagCategory, TagImplication, User
 from .auth import sign_out_everywhere
+from .refusals import Refusal
 from .users import OWNER_COLUMNS
 
 _PORTION = 500
 # Between portions, for whoever else waits to write.
 PAUSE_SECONDS = 0.02
-
-
-class MayNotLeave(HTTPException):
-    def __init__(self, code: str, message: str):
-        super().__init__(status_code=409, detail={"code": code, "message": message})
 
 
 async def start_leaving(db: AsyncSession, user: User) -> None:
@@ -36,7 +31,7 @@ async def start_leaving(db: AsyncSession, user: User) -> None:
     if user.is_admin:
         others = select(func.count(User.id)).where(User.is_admin.is_(True), User.is_active.is_(True))
         if not await db.scalar(others):
-            raise MayNotLeave("last_admin", "This is the only admin. Make somebody else an admin first.")
+            raise Refusal(409, "last_admin", "This is the only admin. Make somebody else an admin first.")
     await sign_out_everywhere(db, user.id)
 
 

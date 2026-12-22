@@ -1,13 +1,14 @@
 """What an account may do: one tick each, set by an admin on the Users page."""
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends
 from sqlalchemy import select
 
 from ..models import User
 from .booru_access import booru_search_allowed, refuse_boorus
 from .current_user import get_current_user
 from .lookup_db import in_lookup_session
+from .refusals import NotAllowed
 
 BROWSE_BOORUS, DOWNLOAD_LINKS, USE_AI = "browseBoorus", "downloadLinks", "useAi"
 ADD_TO_SERVER_LIBRARY = "addToServerLibrary"
@@ -23,14 +24,6 @@ _REFUSALS = {
     USE_AI: "An admin has not allowed this account to use the AI.",
     ADD_TO_SERVER_LIBRARY: "An admin has not allowed this account to add to the server library.",
 }
-
-
-class NotAllowed(HTTPException):
-    def __init__(self, message: str):
-        super().__init__(status_code=403, detail={"code": "not_allowed", "message": message})
-
-    def __str__(self) -> str:
-        return self.detail["message"]
 
 
 def ticks(user: User) -> dict[str, bool]:

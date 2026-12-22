@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import (
+    Refusal,
     check_own_password,
     clear_session_cookie,
     get_current_admin,
@@ -46,8 +47,7 @@ async def delete_account(
     user_id: int, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
 ):
     if user_id == admin.id:
-        message = "Delete your own account from your account page, with your password."
-        raise HTTPException(status_code=400, detail={"code": "own_account", "message": message})
+        raise Refusal(400, "own_account", "Delete your own account from your account page, with your password.")
     user = await db.get(User, user_id)
     if user is None or user.leaving_at is not None:
         raise HTTPException(status_code=404, detail="User not found")

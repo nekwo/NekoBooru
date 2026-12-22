@@ -3,25 +3,23 @@ from __future__ import annotations
 
 import unicodedata
 
-from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import User
+from .refusals import Refusal
 
 MAX_LENGTH = User.username.type.length
 
 
-class UsernameRefused(HTTPException):
+class UsernameRefused(Refusal):
     def __init__(self, message: str):
-        super().__init__(status_code=422, detail={"code": "username_invalid", "message": message})
+        super().__init__(422, "username_invalid", message)
 
 
-class UsernameTaken(HTTPException):
+class UsernameTaken(Refusal):
     def __init__(self):
-        super().__init__(
-            status_code=409, detail={"code": "username_taken", "message": "That username is already taken."}
-        )
+        super().__init__(409, "username_taken", "That username is already taken.")
 
 
 def clean_username(name: str) -> str:

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import NoReturn
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends
 
 from ..core import settings, SettingsManager
-from .current_user import get_current_user
 from ..models import User
+from .current_user import get_current_user
+from .refusals import Refusal
 
 DISABLED_MESSAGE = "Booru search is disabled on this instance. An admin can enable it in Settings."
 NOT_ALLOWED_MESSAGE = "An admin has not allowed this account to use boorus."
@@ -24,7 +25,7 @@ def booru_search_allowed(user: User) -> bool:
 
 def refuse_boorus(user: User) -> NoReturn:
     message = DISABLED_MESSAGE if user.can_browse_boorus else NOT_ALLOWED_MESSAGE
-    raise HTTPException(status_code=403, detail={"code": "booru_search_disabled", "message": message})
+    raise Refusal(403, "booru_search_disabled", message)
 
 
 async def require_booru_search(current_user: User = Depends(get_current_user)) -> User:

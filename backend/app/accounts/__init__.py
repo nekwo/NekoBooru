@@ -9,11 +9,11 @@ from .permissions import (
     check_may,
     DOWNLOAD_LINKS,
     may_still,
-    NotAllowed,
     require_ai,
     require_links,
     USE_AI,
 )
+from .refusals import Refusal
 from .server_paths import hide_server_paths
 from .session_cookie import clear_session_cookie
 from .sharing import (
@@ -26,7 +26,7 @@ from .sharing import (
     visible_to,
 )
 from .sign_in import check_own_password
-from .storage import require_storage, require_storage_left, StorageLimitReached, who_added
+from .storage import require_storage, require_storage_left, who_added
 
 __all__ = [
     "BROWSE_BOORUS",
@@ -34,8 +34,7 @@ __all__ = [
     "LIBRARY_PATTERN",
     "Libraries",
     "MIN_PASSWORD_LENGTH",
-    "NotAllowed",
-    "StorageLimitReached",
+    "Refusal",
     "USE_AI",
     "booru_search_allowed",
     "check_may",

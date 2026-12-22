@@ -4,13 +4,14 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import AttemptLimit, SettingsManager, settings, take_turn, visitor_network
 from ..models import SignUpCode, User
 from .auth import hash_token
+from .refusals import Refusal
 from .users import has_any_user, new_user, save_new_user
 
 OFF, WITH_CODE, OPEN = "off", "code", "open"
@@ -18,11 +19,6 @@ MODES = (OFF, WITH_CODE, OPEN)
 
 # Successes count too: a stranger should neither try many codes and names nor make many accounts.
 _BY_ADDRESS = AttemptLimit(10, forget_every=5 * 60)
-
-
-class _Refused(HTTPException):
-    def __init__(self, code: str, message: str):
-        super().__init__(status_code=403, detail={"code": code, "message": message})
 
 
 async def sign_up_mode(db: AsyncSession) -> str:
@@ -45,7 +41,7 @@ async def sign_up(db: AsyncSession, request: Request, username: str, password: s
     """A new standard account, saved."""
     mode = await sign_up_mode(db)
     if mode == OFF:
-        raise _Refused("sign_up_off", "Accounts on this server are made by an admin.")
+        raise Refusal(403, "sign_up_off", "Accounts on this server are made by an admin.")
     await db.commit()  # frees the connection while this waits and hashes
     await take_turn((_BY_ADDRESS, visitor_network(request)))
     if mode == WITH_CODE and await db.scalar(select(SignUpCode.id).where(*_usable(code))) is None:
@@ -74,8 +70,8 @@ def _usable(code: str) -> tuple:
     )
 
 
-def _wrong_code() -> HTTPException:
-    return _Refused("sign_up_code_wrong", "This code does not work, or no longer. Ask whoever gave it to you.")
+def _wrong_code() -> Refusal:
+    return Refusal(403, "sign_up_code_wrong", "This code does not work, or no longer. Ask whoever gave it to you.")
 
 
 def _hash(code: str) -> str:

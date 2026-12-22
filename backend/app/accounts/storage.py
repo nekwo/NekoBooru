@@ -1,36 +1,22 @@
 """How much room an account's posts take, and the limit an admin may set on it."""
 from __future__ import annotations
 
-from fastapi import HTTPException
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session
 from ..models import Post, User
+from .refusals import NotAllowed, Refusal
 
 
-class AccountLeaving(HTTPException):
-    def __init__(self):
-        message = "This account is being deleted."
-        super().__init__(status_code=403, detail={"code": "not_allowed", "message": message})
-
-    def __str__(self) -> str:
-        return self.detail["message"]
-
-
-class StorageLimitReached(HTTPException):
+class StorageLimitReached(Refusal):
     def __init__(self, limit: int):
         super().__init__(
-            status_code=403,
-            detail={
-                "code": "storage_limit_reached",
-                "message": f"This account may use {_size(limit)}, and there is no room left for this. "
-                "Delete posts to make room, or ask an admin for more.",
-            },
+            403,
+            "storage_limit_reached",
+            f"This account may use {_size(limit)}, and there is no room left for this. "
+            "Delete posts to make room, or ask an admin for more.",
         )
-
-    def __str__(self) -> str:
-        return self.detail["message"]
 
 
 def who_added() -> ColumnElement[int]:
@@ -62,7 +48,7 @@ async def require_storage(db: AsyncSession, user_id: int, needed: int = 0) -> No
     """
     limit, leaving_at = (await db.execute(select(User.storage_limit, User.leaving_at).where(User.id == user_id))).one()
     if leaving_at is not None:
-        raise AccountLeaving
+        raise NotAllowed("This account is being deleted.")
     if limit is not None and await storage_used(db, user_id) + needed > limit:
         raise StorageLimitReached(limit)
 
