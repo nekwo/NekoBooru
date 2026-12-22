@@ -81,6 +81,19 @@ def _stored_name(raw: str) -> tuple[str, str | None]:
     return name, spelling.replace("_", " ") if spelling != name else None
 
 
+async def _refuse_alias_name(db: AsyncSession, owner_id: int, name: str) -> None:
+    """A tag under an alias's name could never be used: tagging resolves the alias first."""
+    alias = (
+        await db.execute(
+            select(TagAlias)
+            .options(selectinload(TagAlias.target))
+            .where(TagAlias.alias_name == name, TagAlias.owner_id == owner_id)
+        )
+    ).scalars().first()
+    if alias:
+        raise HTTPException(status_code=409, detail=f"{name} is already an alias of {alias.target.name}")
+
+
 class CreateTagRequest(BaseModel):
     name: str
     category: str = "general"
@@ -263,6 +276,7 @@ async def create_tag(
     )
     if existing.scalars().first():
         raise HTTPException(status_code=409, detail="Tag already exists")
+    await _refuse_alias_name(db, current_user.id, name)
 
     # Get category
     cat_result = await db.execute(
@@ -355,6 +369,7 @@ async def update_tag(
             )
             if existing.scalars().first():
                 raise HTTPException(status_code=409, detail="Tag name already taken")
+            await _refuse_alias_name(db, current_user.id, new_name)
             tag.name = new_name
             tag.display_name = display_name
         elif display_name:
@@ -436,7 +451,7 @@ async def create_implication(
     """Create a tag implication between two of this user's own tags."""
     # Get source tag
     ant_result = await db.execute(
-        select(Tag).where(Tag.name == request.antecedent.lower(), Tag.owner_id == current_user.id)
+        select(Tag).where(Tag.name == normalize_tag(request.antecedent), Tag.owner_id == current_user.id)
     )
     antecedent = ant_result.scalars().first()
     if not antecedent:
@@ -444,7 +459,7 @@ async def create_implication(
 
     # Get target tag
     con_result = await db.execute(
-        select(Tag).where(Tag.name == request.consequent.lower(), Tag.owner_id == current_user.id)
+        select(Tag).where(Tag.name == normalize_tag(request.consequent), Tag.owner_id == current_user.id)
     )
     consequent = con_result.scalars().first()
     if not consequent:

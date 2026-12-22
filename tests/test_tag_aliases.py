@@ -180,6 +180,19 @@ class TagAliasMergeTests(unittest.TestCase):
         implications = [(row["antecedent"], row["consequent"]) for row in self.client.get("/api/tag-implications").json()]
         self.assertIn(("ayane_doa", "dead_or_alive"), implications)
 
+    def test_an_implication_takes_the_names_as_typed(self):
+        self._post(["honoka_doa", "long_hair"])
+        made = self.client.post("/api/tag-implications", json={"antecedent": "Honoka_(doa)", "consequent": "long hair"})
+        self.assertEqual(made.status_code, 200, made.text)
+        self.assertEqual((made.json()["antecedent"], made.json()["consequent"]), ("honoka_doa", "long_hair"))
+
+    def test_a_tag_cannot_take_the_name_of_an_alias(self):
+        self._post(["taken_target", "taken_other"])
+        self.client.post("/api/tag-aliases", json={"alias": "taken_alias", "target": "taken_target"})
+        created = self.client.post("/api/tags", json={"name": "taken_alias"})
+        renamed = self.client.put("/api/tags/taken_other", json={"name": "taken_alias"})
+        self.assertEqual((created.status_code, renamed.status_code), (409, 409))
+
     def _synced_by(self, change):
         """The sync feed after ``change()``: {(type, key): change}, as a client that was up to date sees it."""
         pull = lambda since: self.client.get("/api/sync/changes", params={"since": since, "limit": 2000}).json()
