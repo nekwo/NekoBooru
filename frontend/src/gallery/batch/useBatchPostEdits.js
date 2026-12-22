@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
+import { sameLibrary, usePostsStore } from '../../posts'
 
 // Direct edits to the selected library posts: bulk tag/rating changes,
 // adding to a pool, and soft-delete.
@@ -157,6 +158,15 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     poolModalOpen.value = true
   }
 
+  // Of the selection, what this pool can hold: posts of its own library.
+  function idsForPool(pool) {
+    const known = new Map(selectedItems.value.map((post) => [post.id, post]))
+    return selectedIds.value.filter((id) => {
+      const post = known.get(id) || usePostsStore().knownPost(id)
+      return !post || sameLibrary(post, pool)
+    })
+  }
+
   async function confirmAddToPool() {
     if (!canConfirmPool.value || busy.value) return
     busy.value = true
@@ -164,6 +174,9 @@ export function useBatchPostEdits({ selection, operations, browser }) {
       beginBatchOperation('Adding selected posts to pool', 'Preparing pool selection.', selectedIds.value.length)
       let poolId = chosenPoolId.value
       let poolName = ''
+      const ids = idsForPool(pools.value.find((pool) => pool.id === Number(poolId)))
+      const others = selectedIds.value.length - ids.length
+      if (!ids.length) throw new Error('These posts are in another library than that pool.')
       if (poolId === '__new__') {
         updateBatchOperation('Creating the new pool.', 35)
         const created = await api.createPool({ name: newPoolName.value.trim() })
@@ -173,10 +186,11 @@ export function useBatchPostEdits({ selection, operations, browser }) {
         poolId = Number(poolId)
         poolName = pools.value.find((p) => p.id === poolId)?.name || 'pool'
       }
-      updateBatchOperation(`Adding ${selectedIds.value.length} post(s) to "${poolName}".`, 65)
-      await api.addPostsToPool(poolId, [...selectedIds.value])
-      completeBatchOperation(`Added ${selectedIds.value.length} post(s) to "${poolName}". Selection is still active.`)
-      showMessage(`Added ${selectedIds.value.length} post(s) to "${poolName}".`)
+      updateBatchOperation(`Adding ${ids.length} post(s) to "${poolName}".`, 65)
+      await api.addPostsToPool(poolId, ids)
+      const note = others ? ` ${others} in another library could not go in it.` : ''
+      completeBatchOperation(`Added ${ids.length} post(s) to "${poolName}".${note} Selection is still active.`, ids.length)
+      showMessage(`Added ${ids.length} post(s) to "${poolName}".${note}`)
       poolModalOpen.value = false
     } catch (e) {
       failBatchOperation(e.message)

@@ -16,6 +16,7 @@
         <p class="pool-desc">{{ pool.description || 'No description' }}</p>
         <div class="pool-meta">
           <span>{{ pool.postCount }} posts</span>
+          <span v-if="pool.sharedBy">Shared by {{ pool.sharedBy }}</span>
           <span>{{ formatDate(pool.createdAt) }}</span>
         </div>
       </router-link>
@@ -142,6 +143,8 @@ function formatDate(dateStr) {
 
 .pool-meta {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   justify-content: space-between;
   font-size: 0.75rem;
 }

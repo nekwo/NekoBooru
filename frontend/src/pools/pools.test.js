@@ -10,6 +10,11 @@ describe('loadAllPools', () => {
     expect(api.getPools).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves out pools somebody shares, which take no posts of yours', async () => {
+    const api = { getPools: vi.fn(async () => ({ results: [pool(1), { ...pool(2), sharedBy: 'alice', canEdit: false }], total: 2 })) }
+    expect((await loadAllPools(api)).map((p) => p.id)).toEqual([1])
+  })
+
   it('drops a pool that shifted onto the next page and honours the page guard', async () => {
     const api = { getPools: vi.fn(async ({ page }) => ({ results: [pool(page), pool(page + 1)], total: 99 })) }
     expect((await loadAllPools(api, { pageSize: 2, maxPages: 3 })).map((p) => p.id)).toEqual([1, 2, 3, 4])

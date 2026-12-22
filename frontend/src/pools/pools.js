@@ -1,4 +1,6 @@
-// Every pool for a pool picker. GET /api/pools pages at most 100 per request,
+import { mayEdit } from '../posts'
+
+// Every pool you may add to, for a pool picker. GET /api/pools pages at most 100 per request,
 // so a single call left larger libraries' later pools unselectable.
 export const POOL_PAGE_SIZE = 100
 // A runaway guard, not a product limit: 50 pages is 5000 pools.
@@ -11,7 +13,7 @@ export async function loadAllPools(api, { pageSize = POOL_PAGE_SIZE, maxPages = 
     const data = await api.getPools({ limit: pageSize, page })
     const rows = Array.isArray(data?.results) ? data.results : []
     for (const pool of rows) {
-      if (pool?.id == null || seen.has(pool.id)) continue
+      if (pool?.id == null || seen.has(pool.id) || !mayEdit(pool)) continue
       seen.add(pool.id)
       pools.push(pool)
     }

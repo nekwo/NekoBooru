@@ -77,8 +77,10 @@
       <div v-if="showPoolModal" class="modal-overlay" @click.self="showPoolModal = false">
         <div class="modal">
           <h2>Add to Pool</h2>
-          <select v-model="selectedPool" class="pool-select">
-            <option value="">Select a pool...</option>
+          <p v-if="poolsState === 'failed'" role="alert">The pools could not be loaded.</p>
+          <p v-else-if="poolsState === 'ready' && !pools.length">There is no pool this post can go in yet.</p>
+          <select v-else v-model="selectedPool" class="pool-select" aria-label="Pool">
+            <option value="">{{ poolsState === 'loading' ? 'Loading pools...' : 'Select a pool...' }}</option>
             <option v-for="pool in pools" :key="pool.id" :value="pool.id">
               {{ pool.name }}
             </option>
@@ -101,7 +103,8 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { mayEdit, postUrl, takeEarlyAnswer, usePostsStore } from '../posts'
+import { loadAllPools } from '../pools'
+import { mayEdit, postUrl, sameLibrary, takeEarlyAnswer, usePostsStore } from '../posts'
 import { TagSidebar } from '../tags'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
@@ -136,6 +139,7 @@ const TAG_SCROLL_THRESHOLD = 12
 const tagListScrolls = computed(() => (post.value?.tagDetails || post.value?.tags || []).length > TAG_SCROLL_THRESHOLD)
 const showPoolModal = ref(false)
 const pools = ref([])
+const poolsState = ref('loading') // 'loading', 'ready' or 'failed'
 const selectedPool = ref('')
 const mediaViewer = ref(null)
 
@@ -329,15 +333,21 @@ function untilLoaded() {
 
 function openPoolModal() {
   showPoolModal.value = true
-  loadPools()
+  selectedPool.value = ''
+  loadPools(post.value)
 }
 
-async function loadPools() {
+async function loadPools(target) {
+  poolsState.value = 'loading'
+  pools.value = []
   try {
-    const result = await api.getPools()
-    pools.value = result.results
+    const found = await loadAllPools(api)
+    if (post.value?.id !== target.id) return
+    pools.value = found.filter((pool) => sameLibrary(pool, target))
+    poolsState.value = 'ready'
   } catch (e) {
     console.error('Failed to load pools:', e)
+    if (post.value?.id === target.id) poolsState.value = 'failed'
   }
 }
 

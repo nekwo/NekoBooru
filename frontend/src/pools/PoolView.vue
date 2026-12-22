@@ -5,8 +5,11 @@
         <h1>{{ pool.name }}</h1>
         <p v-if="pool.description" class="description">{{ pool.description }}</p>
         <div class="meta">{{ pool.postCount }} posts</div>
+        <p v-if="pool.sharedBy" class="meta">
+          Shared by <strong>{{ pool.sharedBy }}</strong><template v-if="!editable">. You can look at it, but not change it.</template>
+        </p>
       </div>
-      <div class="pool-actions">
+      <div v-if="editable" class="pool-actions">
         <button class="btn btn-secondary" @click="showEditModal = true">Edit</button>
         <button class="btn btn-danger" @click="deletePool">Delete Pool</button>
       </div>
@@ -18,7 +21,8 @@
         :key="post.id"
         class="pool-post"
         :style="thumbFrameStyle(mediaRatio(post.width, post.height))"
-        draggable="true"
+        :class="{ movable: editable }"
+        :draggable="editable"
         @dragstart="onDragStart(index)"
         @dragover.prevent
         @drop="onDrop(index)"
@@ -26,13 +30,13 @@
         <router-link :to="`/post/${post.id}`">
           <img :src="post.thumbUrl" :alt="post.filename" />
         </router-link>
-        <button class="remove-btn" @click="removePost(post.id)">&times;</button>
+        <button v-if="editable" class="remove-btn" @click="removePost(post.id)">&times;</button>
         <div class="post-index">{{ index + 1 }}</div>
       </div>
     </div>
 
     <div v-if="pool.posts.length === 0" class="empty-state">
-      This pool is empty. Add posts from the post view!
+      This pool is empty.<template v-if="editable"> Add posts from the post view!</template>
     </div>
 
     <!-- Edit Modal -->
@@ -59,15 +63,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { mediaRatio, thumbFrameStyle } from '../posts'
+import { mayEdit, mediaRatio, thumbFrameStyle } from '../posts'
 
 const route = useRoute()
 const router = useRouter()
 
 const pool = ref(null)
+// A pool somebody shares is only to look at.
+const editable = computed(() => mayEdit(pool.value))
 const loading = ref(true)
 const showEditModal = ref(false)
 const editData = ref({ name: '', description: '' })
@@ -130,7 +136,7 @@ function onDragStart(index) {
 }
 
 async function onDrop(targetIndex) {
-  if (dragIndex.value === null || dragIndex.value === targetIndex) return
+  if (!editable.value || dragIndex.value === null || dragIndex.value === targetIndex) return
 
   const posts = [...pool.value.posts]
   const [moved] = posts.splice(dragIndex.value, 1)
@@ -196,10 +202,13 @@ async function onDrop(targetIndex) {
   background: var(--bg-secondary);
   border-radius: 0.5rem;
   overflow: hidden;
+}
+
+.pool-post.movable {
   cursor: grab;
 }
 
-.pool-post:active {
+.pool-post.movable:active {
   cursor: grabbing;
 }
 
