@@ -11,9 +11,9 @@ from ...core import get_db, normalize_tag, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
-from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
+from ...models import Post, Tag, User
 from ...media import own_upload_path, remove_upload_token
-from ..lookup import post_by_id
+from ..lookup import post_by_id, post_page_dicts
 from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
@@ -117,45 +117,6 @@ async def create_post_from_upload(
     return response
 
 
-async def _serialize_post_page(db: AsyncSession, posts: list[Post], current_user_id: int) -> list[dict]:
-    """Post.to_dict() for a page of posts, fetching tags and favorites as flat rows.
-
-    A page averages ~40 tags per post; selectinload() hydrated every one as a
-    Tag (plus its category) ORM object, which cost more than the search itself.
-    Ordered by tag_id per post, the same order the selectinload returned.
-    """
-    ids = [post.id for post in posts]
-    if not ids:
-        return []
-    details: dict[int, list[dict]] = {post_id: [] for post_id in ids}
-    rows = await db.execute(
-        select(
-            PostTag.c.post_id, Tag.name, Tag.display_name, Tag.sankaku_name, Tag.e621_name, Tag.usage_count,
-            TagCategory.name, TagCategory.color,
-        )
-        .select_from(PostTag)
-        .join(Tag, Tag.id == PostTag.c.tag_id)
-        .outerjoin(TagCategory, TagCategory.id == Tag.category_id)
-        .where(PostTag.c.post_id.in_(ids))
-        .order_by(PostTag.c.post_id, PostTag.c.tag_id)
-    )
-    for post_id, *columns in rows.all():
-        details[post_id].append(tag_detail_dict(*columns))
-    favorited = set(
-        (
-            await db.execute(
-                select(Favorite.post_id).where(
-                    Favorite.post_id.in_(ids), Favorite.user_id == current_user_id
-                )
-            )
-        ).scalars().all()
-    )
-    return [
-        post.to_dict(current_user_id, tag_details=details[post.id], is_favorited=post.id in favorited)
-        for post in posts
-    ]
-
-
 @router.get("/posts")
 async def list_posts(
     q: str = Query("", description="Search query"),
@@ -176,7 +137,7 @@ async def list_posts(
     )
 
     return {
-        "results": await _serialize_post_page(db, posts, current_user.id),
+        "results": await post_page_dicts(db, posts, current_user.id),
         "total": total,
         "page": page,
         "limit": limit,
