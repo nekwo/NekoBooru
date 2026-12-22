@@ -272,7 +272,7 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         from app.boorus import outbound, suggest
 
-        # An HTTP-date or missing Retry-After falls back to a default wait.
+        # A past HTTP-date or missing Retry-After falls back to a default wait.
         for header in ({"Retry-After": "120"}, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, {}):
             suggest.clear_cache()
             requests = []

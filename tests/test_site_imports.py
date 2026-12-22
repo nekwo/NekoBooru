@@ -166,17 +166,21 @@ class SiteImportTests(unittest.TestCase):
             (httpx.ReadTimeout, "responding too slowly"),
             (httpx.ConnectTimeout, "could not be reached"),
             (httpx.ConnectError, "could not be reached"),
+            # The extension waits and retries when it reads this status.
+            (None, "HTTP 429"),
         ):
             seen = []
 
             def fail(request):
                 seen.append(request.extensions["timeout"])
+                if error is None:
+                    return httpx.Response(429)
                 raise error("failed", request=request)
 
             def client(**kwargs):
                 return real_client(transport=httpx.MockTransport(fail), **kwargs)
 
-            with self.subTest(error=error.__name__), patch.object(
+            with self.subTest(message=message), patch.object(
                 dapi, "gelbooru_credentials", return_value=("10", "secret")
             ), patch.object(gelbooru.httpx, "AsyncClient", client):
                 with self.assertRaisesRegex(RuntimeError, message):

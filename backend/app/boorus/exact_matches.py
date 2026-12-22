@@ -88,13 +88,13 @@ def _sankaku_match(row: dict) -> dict | None:
 
 
 def parse_sankaku_matches(payload) -> list[dict]:
-    rows = payload if isinstance(payload, list) else []
-    return [match for row in rows if isinstance(row, dict) if (match := _sankaku_match(row))]
+    found = payload if isinstance(payload, list) else []
+    return [match for row in found if isinstance(row, dict) if (match := _sankaku_match(row))]
 
 
 def parse_danbooru_matches(payload) -> list[dict]:
-    rows = payload if isinstance(payload, list) else []
-    return [match for row in rows if isinstance(row, dict) if (match := _danbooru_match(row))]
+    found = payload if isinstance(payload, list) else []
+    return [match for row in found if isinstance(row, dict) if (match := _danbooru_match(row))]
 
 
 def parse_gelbooru_matches(payload) -> list[dict]:

@@ -14,7 +14,7 @@ UPSTREAMS = {
     "gelbooru": ("Gelbooru", f"{GELBOORU}/index.php"),
     "safebooru": ("Safebooru", f"{SAFEBOORU}/index.php"),
 }
-CREDENTIALS_MISSING = "Gelbooru needs an API user id and key saved in Settings → AI auto-tagging → Gelbooru"
+CREDENTIALS_MISSING = "Gelbooru needs an API user id and key; save them in NekoBooru under Settings → Search and tags"
 
 
 class UpstreamThrottled(RuntimeError):
@@ -24,9 +24,7 @@ class UpstreamThrottled(RuntimeError):
 
 
 class UpstreamError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
-        super().__init__(message)
-        self.status = status
+    """The site failed, could not be reached, or answered nonsense."""
 
 
 def gelbooru_configured() -> bool:
@@ -66,19 +64,23 @@ async def request(params: dict[str, str | int], timeout: float | httpx.Timeout, 
             retry_after(response.headers.get("retry-after")),
         )
     if status >= 400:
-        raise UpstreamError(f"{label} returned HTTP {status}", status)
+        raise UpstreamError(f"{label} returned HTTP {status}")
     return response
 
 
-async def fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout, *, site: str = "gelbooru"):
+async def fetch_json(
+    params: dict[str, str | int], timeout: float | httpx.Timeout, *, site: str = "gelbooru", empty_ok: bool = False
+):
+    """The site's answer. A search without results is an empty body; ``empty_ok`` reads that as None."""
     response = await request(params, timeout, site)
-    if not response.content.strip():
+    if empty_ok and not response.content.strip():
         return None
     try:
         return response.json()
     except ValueError as exc:
-        status = response.status_code
-        raise UpstreamError(f"{UPSTREAMS[site][0]} returned an invalid response (HTTP {status})", status) from exc
+        raise UpstreamError(
+            f"{UPSTREAMS[site][0]} returned an invalid response (HTTP {response.status_code})"
+        ) from exc
 
 
 def rows(payload, key: str) -> list[dict]:

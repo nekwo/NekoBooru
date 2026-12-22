@@ -21,6 +21,7 @@ from ..models import Post, Tag, PostTag
 from ..core import normalize_tag
 from . import gelbooru
 from .dapi import DEFAULT_TIMEOUT, GELBOORU_TIMEOUT, fetch_json, gelbooru_auth, request, rows, USER_AGENT
+from .outbound import GELBOORU
 
 SOURCES = ("danbooru", "e621", "sankaku", "gelbooru", "safebooru")
 
@@ -29,7 +30,7 @@ SOURCES = ("danbooru", "e621", "sankaku", "gelbooru", "safebooru")
 # through this relay. Only Gelbooru's own media hosts and paths, https only.
 GELBOORU_MEDIA_HOST = re.compile(r"^(?:img\d*|video-cdn\d*)\.gelbooru\.com$")
 GELBOORU_MEDIA_PATHS = ("/thumbnails/", "/samples/", "/images/")
-GELBOORU_REFERER = "https://gelbooru.com/"
+GELBOORU_REFERER = f"{GELBOORU}/"
 MEDIA_TIMEOUT = 30.0
 MEDIA_HEADERS = ("content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified")
 _media_transport: httpx.AsyncBaseTransport | None = None  # tests swap in an httpx.MockTransport
@@ -99,7 +100,7 @@ async def gelbooru_search_page(
     timeout: float | httpx.Timeout = GELBOORU_TIMEOUT,
 ) -> dict:
     params = _dapi_params(tags, page, limit)
-    payload = await fetch_json({**params, **gelbooru_auth()}, timeout, site="gelbooru")
+    payload = await fetch_json({**params, **gelbooru_auth()}, timeout, empty_ok=True)
     return {
         "site": "gelbooru",
         "page": int(page),
@@ -143,7 +144,7 @@ async def _safebooru_total(query: str, timeout: float) -> int | None:
 
 async def safebooru_search_page(tags: str, page: int, limit: int, *, timeout: float = DEFAULT_TIMEOUT) -> dict:
     params = _dapi_params(tags, page, limit)
-    payload = await fetch_json(params, timeout, site="safebooru")
+    payload = await fetch_json(params, timeout, site="safebooru", empty_ok=True)
     posts = [row for row in payload if isinstance(row, dict)] if isinstance(payload, list) else []
     # Asked only after the page succeeded, so a throttled site gets no extra request.
     total = await _safebooru_total(str(params["tags"]), timeout)
@@ -237,7 +238,7 @@ async def gelbooru_categories(
         raise ValueError("No tags to categorise")
     if len(names) > MAX_CATEGORY_TAGS:
         raise ValueError(f"At most {MAX_CATEGORY_TAGS} tags can be categorised at once")
-    categories = await gelbooru._tag_categories(names, gelbooru_auth(), timeout)
+    categories = await gelbooru.tag_categories(names, gelbooru_auth(), timeout)
     return {"categories": categories}
 
 

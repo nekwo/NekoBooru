@@ -37,13 +37,6 @@ def delete_gelbooru_credentials() -> None:
     suggest.clear_cache()
 
 
-async def _fetch_json(params: dict[str, str | int], timeout: float | httpx.Timeout):
-    payload = await fetch_json(params, timeout)
-    if payload is None:
-        raise RuntimeError("Gelbooru returned an empty response")
-    return payload
-
-
 def _safety(rating: str) -> str:
     value = str(rating or "").strip().lower()
     if value in {"e", "explicit"}:
@@ -58,7 +51,7 @@ async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeo
     if post_id <= 0:
         raise ValueError("Invalid Gelbooru post ID")
     auth = gelbooru_auth()
-    payload = await _fetch_json(
+    payload = await fetch_json(
         {
             "page": "dapi",
             "s": "post",
@@ -78,7 +71,7 @@ async def gelbooru_post_for_import(post_id: int, *, timeout: float | httpx.Timeo
         raise LookupError("Gelbooru did not return an original file URL")
 
     tags = _post_tags(post)
-    categories = await _tag_categories(tags, auth, timeout)
+    categories = await tag_categories(tags, auth, timeout)
     return _import_payload(post, post_id, file_url, tags, categories)
 
 
@@ -98,7 +91,7 @@ _TAG_CATEGORY_TTL = 24 * 60 * 60
 _tag_category_cache: dict[str, tuple[float, str]] = {}
 
 
-async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float | httpx.Timeout) -> dict[str, str]:
+async def tag_categories(tags: list[str], auth: dict[str, str], timeout: float | httpx.Timeout) -> dict[str, str]:
     now = time.monotonic()
     categories = {tag: "general" for tag in tags}
     unknown = []
@@ -113,7 +106,7 @@ async def _tag_categories(tags: list[str], auth: dict[str, str], timeout: float 
     for offset in range(0, len(unknown), 80):
         chunk = unknown[offset:offset + 80]
         try:
-            tag_payload = await _fetch_json(
+            tag_payload = await fetch_json(
                 {
                     "page": "dapi",
                     "s": "tag",
@@ -184,7 +177,7 @@ async def gelbooru_search_for_import(
         raise ValueError("No Gelbooru posts to import")
     auth = gelbooru_auth()
     query = " ".join(str(tags or "").split())[:500]
-    payload = await _fetch_json(
+    payload = await fetch_json(
         {
             "page": "dapi",
             "s": "post",
@@ -208,7 +201,7 @@ async def gelbooru_search_for_import(
             continue
         try:
             answer = rows(
-                await _fetch_json(
+                await fetch_json(
                     {"page": "dapi", "s": "post", "q": "index", "json": 1, "id": post_id, **auth},
                     timeout,
                 ),
@@ -232,7 +225,7 @@ async def gelbooru_search_for_import(
             found.append((post_id, post, file_url))
 
     all_tags = list(dict.fromkeys(tag for _, post, _ in found for tag in _post_tags(post)))
-    categories = await _tag_categories(all_tags, auth, timeout)
+    categories = await tag_categories(all_tags, auth, timeout)
     return {
         "tags": query,
         "posts": [

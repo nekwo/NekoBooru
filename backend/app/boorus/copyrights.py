@@ -7,12 +7,8 @@ fell below the threshold, beaten to the cutoff by an unrelated copyright at
 behind - but a character's series is a fact rather than a prediction, so the
 reliable head can supply what the weak one misses.
 
-Used two ways:
-
-* ``seed_tag_implications.py`` writes the mapping into tag implications ahead of
-  time, for offline expansion on every tag write.
-* Auto-tagging can call :func:`copyrights_for_characters` live, which also
-  covers characters no implication was ever seeded for.
+Auto-tagging calls :func:`copyrights_for_characters` live, which also covers
+characters no tag implication exists for.
 
 Everything here is best-effort and additive. A slow or unreachable booru must
 never fail or delay tagging, so failures are swallowed and results are cached
@@ -272,8 +268,3 @@ def copyrights_for_characters(
         if copyright_name:
             found[tag] = copyright_name
     return found
-
-
-def clear_cache() -> None:
-    with _cache_lock:
-        _cache.clear()
