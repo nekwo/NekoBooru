@@ -28,7 +28,7 @@
     },
     {
       "matches": ["*://trace.moe/*"],
-      "js": ["reverse-search/trace-moe-core.js", "reverse-search/trace-moe-buttons.js"],
+      "js": ["shared/media-urls.js", "reverse-search/trace-moe-core.js", "reverse-search/trace-moe-buttons.js"],
       "run_at": "document_idle"
     },
     {

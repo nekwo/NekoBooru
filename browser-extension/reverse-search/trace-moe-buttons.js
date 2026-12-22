@@ -15,16 +15,13 @@
 (() => {
   const BUTTON_CLASS = 'nekobooru-trace-download'
 
-  // ?size=l is the largest clip trace.moe serves; the player may show s/m.
+  // The player may show a smaller size than the largest one trace.moe serves.
   function traceVideoUrl(raw) {
     if (!raw) return ''
     try {
       const url = new URL(raw, location.href)
       if (url.hostname !== 'api.trace.moe' || !url.pathname.startsWith('/video/')) return ''
-      url.searchParams.set('size', 'l')
-      url.searchParams.delete('mute')
-      url.hash = ''
-      return url.href
+      return NekoBooruMediaUrls.normalizeUploadSrcUrl(url.href)
     } catch {
       return ''
     }
