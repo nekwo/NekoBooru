@@ -17,10 +17,13 @@ from .analysis import save_analysis_from_result
 from .auto_tagger import (
     MODEL_REGISTRY,
     QWEN_SEMANTIC_MODEL_IDS,
+    SUPPORTED_IMAGE_EXTS,
+    SUPPORTED_VIDEO_EXTS,
     AutoTagOptions,
-    options_for_request,
+    load_options,
     merge_with_existing,
     model_cache_status,
+    options_for_request,
     promote_safety,
     runtime_available,
     semantic_model_id,
@@ -277,18 +280,12 @@ async def candidate_post_ids(
     if mode == "selected":
         stmt = stmt.where(Post.id.in_(post_ids or []))
     elif mode == "images":
-        stmt = stmt.where(Post.extension.in_([".jpg", ".jpeg", ".png", ".webp", ".gif"]))
+        stmt = stmt.where(Post.extension.in_(SUPPORTED_IMAGE_EXTS))
     elif mode == "videos":
-        stmt = stmt.where(Post.extension.in_([".webm", ".mp4"]))
+        stmt = stmt.where(Post.extension.in_(SUPPORTED_VIDEO_EXTS))
     elif mode == "untagged":
         stmt = stmt.outerjoin(PostTag, PostTag.c.post_id == Post.id).group_by(Post.id).having(func.count(PostTag.c.tag_id) == 0)
-    elif mode == "lightly_tagged":
-        stmt = (
-            stmt.outerjoin(PostTag, PostTag.c.post_id == Post.id)
-            .group_by(Post.id)
-            .having(func.count(PostTag.c.tag_id) <= opts.lightlyTaggedMaxTags)
-        )
-    elif mode not in {"all", EVERYTHING_MODE}:
+    elif mode not in {"all", EVERYTHING_MODE}:  # "lightly_tagged", and any mode not known here
         stmt = (
             stmt.outerjoin(PostTag, PostTag.c.post_id == Post.id)
             .group_by(Post.id)
@@ -298,8 +295,8 @@ async def candidate_post_ids(
     return [int(row[0]) for row in rows.all()]
 
 
-async def estimate(mode: str, owner_id: int, overrides: dict | None = None) -> dict:
-    opts = options_for_request(overrides)
+async def estimate(mode: str, owner_id: int) -> dict:
+    opts = load_options()
     counts: dict = {"total": 0, "images": 0, "videos": 0, "gifs": 0}
     if mode == EVERYTHING_MODE:
         # Name what "every model" means on this install before the job starts.
@@ -319,7 +316,7 @@ async def estimate(mode: str, owner_id: int, overrides: dict | None = None) -> d
         for (ext,) in rows.all():
             if ext == ".gif":
                 counts["gifs"] += 1
-            elif ext in (".mp4", ".webm"):
+            elif ext in SUPPORTED_VIDEO_EXTS:
                 counts["videos"] += 1
             else:
                 counts["images"] += 1
@@ -484,6 +481,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
                 await create_backup(label=f"pre-apply-job-{job_id}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-apply backup: {exc}")
+        opts = validate_options(json.loads(job.settings_snapshot or "{}"))
         applied = 0
         for suggestion in suggestions:
             post = (
@@ -508,12 +506,8 @@ async def apply_job_suggestions(job_id: int) -> dict:
             await replace_tags_for_post(
                 db, post, tags, categories=categories, display_names=display_names
             )
-            if suggestion.suggested_safety in {"safe", "sketchy", "unsafe"}:
-                opts = validate_options(json.loads(job.settings_snapshot or "{}"))
-                post.safety = promote_safety(post.safety or "safe", suggestion.suggested_safety, opts)
-            else:
-                opts = validate_options(json.loads(job.settings_snapshot or "{}"))
-            if getattr(opts, "saveSemanticAnalysis", False):
+            post.safety = promote_safety(post.safety or "safe", suggestion.suggested_safety, opts)
+            if opts.saveSemanticAnalysis:
                 await save_analysis_from_result(
                     db,
                     post.id,
