@@ -116,5 +116,10 @@ or run a model asks there. Every table with an owner column belongs in `OWNER_CO
 (`accounts/users.py`), or deleting an account fails on it. A package above `library` whose
 work belongs to an account ends it through `before_leaving`, as `uploads` does.
 
+Work that would fill the machine takes a turn, so that one account cannot keep it from the others:
+downloads in `uploads`' `network_slots`, conversions in `media.transcode_slots`. A job waits with
+`turn(account)`, a request with `turn_for_request(account)`, which answers 503 `server_busy` after
+half a minute.
+
 How to add a feature: [FEATURE_RUNBOOK.md](FEATURE_RUNBOOK.md). How to move code, and the
 traps: [PACKAGE_RUNBOOK.md](PACKAGE_RUNBOOK.md).
