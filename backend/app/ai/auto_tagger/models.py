@@ -42,11 +42,26 @@ from .remote_worker import _remote_worker_status
 from .runtime import (
     _llama_cpp_importable,
     _onnx_providers,
+    ONNX_TAGGER_MODEL_IDS,
     _torch_runtime_info,
     _transformers_pipeline_available,
 )
 
 logger = logging.getLogger(__package__)
+
+
+_TAGGERS = {
+    "wd": _wd_tagger,
+    "pixai": _pixai_tagger,
+    "camie": _camie_tagger,
+    "cl": _cl_tagger,
+    "haruka": _haruka_tagger,
+    "ocr": _ocr_tagger,
+    "whisper": _whisper_tagger,
+    "qwen": _qwen_tagger,
+    "qwen_gguf_q4": _qwen_gguf_q4_tagger,
+    "qwen_gguf_q8": _qwen_gguf_q8_tagger,
+}
 
 
 _load_lock = threading.Lock()
@@ -60,11 +75,7 @@ def _onnx_runtime_info() -> dict:
         "available": find_spec("onnxruntime") is not None,
         "availableProviders": [],
         "preferredProviders": [],
-        "wdProviders": list(_wd_tagger.providers),
-        "pixaiProviders": list(_pixai_tagger.providers),
-        "camieProviders": list(_camie_tagger.providers),
-        "clProviders": list(_cl_tagger.providers),
-        "harukaProviders": list(_haruka_tagger.providers),
+        **{f"{model_id}Providers": list(_TAGGERS[model_id].providers) for model_id in ONNX_TAGGER_MODEL_IDS},
     }
     if not info["available"]:
         return info
@@ -144,27 +155,9 @@ def current_model_load_job() -> dict | None:
 
 
 def _tagger_for_model(model_id: str):
-    if model_id == "wd":
-        return _wd_tagger
-    if model_id == "pixai":
-        return _pixai_tagger
-    if model_id == "camie":
-        return _camie_tagger
-    if model_id == "cl":
-        return _cl_tagger
-    if model_id == "haruka":
-        return _haruka_tagger
-    if model_id == "ocr":
-        return _ocr_tagger
-    if model_id == "whisper":
-        return _whisper_tagger
-    if model_id == "qwen":
-        return _qwen_tagger
-    if model_id == "qwen_gguf_q4":
-        return _qwen_gguf_q4_tagger
-    if model_id == "qwen_gguf_q8":
-        return _qwen_gguf_q8_tagger
-    raise ValueError(f"Unknown model: {model_id}")
+    if model_id not in _TAGGERS:
+        raise ValueError(f"Unknown model: {model_id}")
+    return _TAGGERS[model_id]
 
 
 def _semantic_tagger_for_options(opts: AutoTagOptions):
@@ -380,16 +373,8 @@ def model_statuses() -> list[dict]:
 
 
 def _model_runtime_providers(model_id: str) -> list[str]:
-    if model_id == "wd":
-        return list(_wd_tagger.providers)
-    if model_id == "pixai":
-        return list(_pixai_tagger.providers)
-    if model_id == "camie":
-        return list(_camie_tagger.providers)
-    if model_id == "cl":
-        return list(_cl_tagger.providers)
-    if model_id == "haruka":
-        return list(_haruka_tagger.providers)
+    if model_id in ONNX_TAGGER_MODEL_IDS:
+        return list(_TAGGERS[model_id].providers)
     if model_id in {"qwen_gguf_q4", "qwen_gguf_q8"} and _llama_cpp_importable():
         return ["llama.cpp"]
     return []
@@ -416,7 +401,7 @@ def vocabulary_tags(model_id: str, files: dict) -> list[str] | None:
 
 
 def runtime_available(model_id: str) -> bool:
-    if model_id in {"wd", "pixai", "camie", "cl", "haruka"}:
+    if model_id in ONNX_TAGGER_MODEL_IDS:
         return bool(_onnx_runtime_info().get("available")) and find_spec("numpy") is not None
     if model_id in {"ocr", "whisper"}:
         return find_spec("transformers") is not None and find_spec("torch") is not None

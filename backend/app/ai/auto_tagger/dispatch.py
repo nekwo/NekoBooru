@@ -32,10 +32,9 @@ from .media_io import (
     _sample_video_frames,
     _timestamps,
 )
-from .haruka_tagger import _haruka_tagger
 from .media_taggers import _ocr_tagger, _whisper_tagger
 from .models import _tagger_for_model, runtime_available
-from .onnx_taggers import _camie_tagger, _cl_tagger, _pixai_tagger, _wd_tagger
+from .onnx_taggers import _wd_tagger
 from .options import load_options, semantic_model_id
 from .remote_worker import _tag_media_remote
 from .runtime import _disable_onnx_cuda, _is_cuda_context_fatal, ONNX_TAGGER_MODEL_IDS
@@ -147,6 +146,15 @@ def _tag_image(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     return _combine_results(results)
 
 
+def _enabled_image_enrichers(opts: AutoTagOptions) -> list[str]:
+    """The ONNX taggers that run beside WD, which videos sample frames for on its own."""
+    return [
+        model_id
+        for model_id in ONNX_TAGGER_MODEL_IDS
+        if model_id != "wd" and getattr(opts, MODEL_REGISTRY[model_id]["settingKey"])
+    ]
+
+
 def _optional_image_results(
     path: Path,
     opts: AutoTagOptions,
@@ -155,24 +163,11 @@ def _optional_image_results(
     include_qwen: bool = True,
 ) -> list[AutoTagResult]:
     results: list[AutoTagResult] = []
-    if opts.pixaiEnabled:
-        pixai = _unavailable_model_result("pixai") or _run_optional("pixai", lambda: _pixai_tagger.tag_image(path, opts))
-        results.append(pixai)
-        _add_visual_tag_hints(context, [pixai])
-    if opts.characterModelEnabled:
-        camie = _unavailable_model_result("camie") or _run_optional("camie", lambda: _camie_tagger.tag_image(path, opts))
-        results.append(camie)
-        _add_visual_tag_hints(context, [camie])
-    if opts.clEnabled:
-        cl = _unavailable_model_result("cl") or _run_optional("cl", lambda: _cl_tagger.tag_image(path, opts))
-        results.append(cl)
-        _add_visual_tag_hints(context, [cl])
-    if opts.harukaEnabled:
-        haruka = _unavailable_model_result("haruka") or _run_optional(
-            "haruka", lambda: _haruka_tagger.tag_image(path, opts)
-        )
-        results.append(haruka)
-        _add_visual_tag_hints(context, [haruka])
+    for model_id in _enabled_image_enrichers(opts):
+        tagger = _tagger_for_model(model_id)
+        tagged = _unavailable_model_result(model_id) or _run_optional(model_id, lambda: tagger.tag_image(path, opts))
+        results.append(tagged)
+        _add_visual_tag_hints(context, [tagged])
     if opts.ocrEnabled:
         ocr = _unavailable_model_result("ocr") or _run_optional("ocr", lambda: _ocr_tagger.read_image(path))
         results.append(ocr)
@@ -198,9 +193,7 @@ def _tag_video_with_enrichers(path: Path, opts: AutoTagOptions) -> AutoTagResult
         results.append(whisper)
         if whisper.evidence.get("transcript"):
             context["transcript"] = whisper.evidence.get("transcript")
-    visual_enrichers = (
-        opts.pixaiEnabled or opts.characterModelEnabled or opts.clEnabled or opts.harukaEnabled or opts.ocrEnabled
-    )
+    visual_enrichers = bool(_enabled_image_enrichers(opts)) or opts.ocrEnabled
     qwen_enricher = opts.qwenEnabled or opts.semanticPoliticalEnabled
     if visual_enrichers:
         frames = _sample_video_frames(path, opts, frame_count=opts.videoMaxFrames, prefix="visual-frames-")
