@@ -9,6 +9,25 @@ import auto_tag_support as support
 class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
     """Settings endpoints around auto-tagging: extension and AI model defaults, secrets, yt-dlp cookies."""
 
+    def test_only_an_admin_is_shown_the_worker_address(self):
+        from fastapi.testclient import TestClient
+
+        self._set_auto_tag_settings(remoteEnabled=True, remoteUrl="http://worker.test")
+        login = {"username": "bob", "password": "hunter2222"}
+        created = self.client.post("/api/auth/users", json=login)
+        self.assertEqual(created.status_code, 200, created.text)
+        bob = TestClient(self.client.app)
+        self.assertEqual(bob.post("/api/auth/login", json=login).status_code, 200)
+
+        with patch("httpx.get", side_effect=OSError("no answer from worker.test")):
+            for path in ("settings", "status"):
+                admin_sees, bob_sees = (c.get(f"/api/auto-tags/{path}") for c in (self.client, bob))
+                self.assertIn("http://worker.test", admin_sees.text)
+                self.assertNotIn("worker.test", bob_sees.text)
+                self.assertEqual(bob_sees.json().keys(), admin_sees.json().keys())
+        # The post page asks these two whether a worker does the tagging.
+        self.assertTrue(bob_sees.json()["remote"]["enabled"] and bob_sees.json()["remote"]["url"])
+
     def test_extension_upload_defaults_can_be_saved(self):
         default_response = self.client.get("/api/settings/extension")
         self.assertEqual(default_response.status_code, 200, default_response.text)

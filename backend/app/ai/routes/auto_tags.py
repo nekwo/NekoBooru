@@ -107,7 +107,10 @@ def _host_is_loopback(host: str) -> bool:
 
 @router.get("/settings")
 async def get_auto_tag_settings(current_user: User = Depends(get_current_user)):
-    return load_options().__dict__
+    answer = dict(load_options().__dict__)
+    if not current_user.is_admin:
+        answer["remoteUrl"] = ""
+    return answer
 
 
 @router.put("/settings")
@@ -125,7 +128,17 @@ async def get_auto_tag_registry(current_user: User = Depends(get_current_user)):
 async def get_auto_tag_status(current_user: User = Depends(get_current_user)):
     # The first call imports torch and probes CUDA (seconds); in a thread it
     # no longer stalls every other request behind it.
-    return hide_server_paths(await asyncio.to_thread(tagger_status), current_user)
+    return _hide_worker_address(hide_server_paths(await asyncio.to_thread(tagger_status), current_user), current_user)
+
+
+def _hide_worker_address(answer: dict, user: User) -> dict:
+    """Where the worker runs is for admins to know; that there is one is not."""
+    remote = answer.get("remote")
+    if user.is_admin or not remote:
+        return answer
+    # What follows the colon is the network library's own words, which can name the host.
+    error = str(remote["error"]).split(":")[0] if remote["error"] else None
+    return {**answer, "remote": {**remote, "url": "(worker address)" if remote["url"] else "", "error": error}}
 
 
 @router.get("/models")
