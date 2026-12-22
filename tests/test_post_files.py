@@ -56,13 +56,13 @@ class PostFileTests(support.AutoTagApiTestCase):
         Image.effect_noise((400, 400), 80).convert("RGB").save(content, "JPEG", quality=95)
         return content.getvalue()
 
-    def _token(self, content):
-        upload = self.client.post("/api/uploads", files={"content": ("noise.jpg", content, "image/jpeg")})
+    def _token(self, content, name="noise.jpg"):
+        upload = self.client.post("/api/uploads", files={"content": (name, content)})
         self.assertEqual(upload.status_code, 200, upload.text)
         return upload.json()["token"]
 
-    def _create(self, content):
-        return self.client.post("/api/posts", json={"contentToken": self._token(content), "autoTag": False})
+    def _create(self, content, name="noise.jpg"):
+        return self.client.post("/api/posts", json={"contentToken": self._token(content, name), "autoTag": False})
 
     def test_optimized_copy_becomes_a_post_of_its_own(self):
         content = self._noise()
@@ -102,6 +102,21 @@ class PostFileTests(support.AutoTagApiTestCase):
             )
         self.assertEqual(created.status_code, 200, created.text)
         self.assertFalse(created.json()["width"], created.json())
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_a_rotated_video_has_its_upright_size(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as raw:
+            for args in (
+                ["-f", "lavfi", "-i", "testsrc=size=96x48:duration=1", "-pix_fmt", "yuv420p", "stored.mp4"],
+                ["-display_rotation", "90", "-i", "stored.mp4", "-c", "copy", "phone.mp4"],
+            ):
+                subprocess.run(["ffmpeg", "-v", "error", *args], check=True, timeout=60, cwd=raw)
+            post = self._create((Path(raw) / "phone.mp4").read_bytes(), "phone.mp4").json()
+        self.assertEqual((post["width"], post["height"]), (48, 96))
+        with Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)) as thumb:
+            self.assertLess(thumb.width, thumb.height)
 
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()

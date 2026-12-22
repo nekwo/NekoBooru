@@ -80,8 +80,14 @@ def get_video_info(file_path: Path) -> dict:
     }
 
 
+def upright_size(info: dict) -> tuple[int | None, int | None]:
+    """The size a video is shown at: a phone stores it lying on its side, with a note to turn it."""
+    width, height = info.get("width"), info.get("height")
+    return (height, width) if abs(info.get("rotation") or 0) % 180 == 90 else (width, height)
+
+
 def get_media_info(file_path: Path, extension: str) -> dict:
-    """Get media dimensions and duration."""
+    """Get media dimensions and duration, the size as the media is shown."""
     ext = extension.lower()
     if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
         try:
@@ -90,5 +96,7 @@ def get_media_info(file_path: Path, extension: str) -> dict:
         except Exception:
             return {"width": None, "height": None, "duration": None}
     elif ext in (".webm", ".mp4"):
-        return get_video_info(file_path)
+        info = get_video_info(file_path)
+        width, height = upright_size(info)
+        return {**info, "width": width, "height": height}
     return {"width": None, "height": None, "duration": None}

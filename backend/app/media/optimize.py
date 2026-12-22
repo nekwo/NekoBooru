@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .probe import get_video_info
+from .probe import get_video_info, upright_size
 from .tools import check_ffmpeg_available, media_input, subprocess_options
 from .video_encode import VideoEncode, run_encode
 
@@ -168,11 +168,8 @@ def _optimize_video_to_temp(
     source_info = get_video_info(source)
     duration = source_info.get("duration") or 0
     source_codec = str(source_info.get("codec") or "").lower()
-    source_width = int(source_info.get("width") or 0)
-    source_height = int(source_info.get("height") or 0)
-    if abs(int(source_info.get("rotation") or 0)) % 180 == 90:
-        # The stored picture lies on its side; FFmpeg turns it upright before the filters.
-        source_width, source_height = source_height, source_width
+    # FFmpeg turns a rotated picture upright before the filters.
+    source_width, source_height = (size or 0 for size in upright_size(source_info))
     source_max_dimension = max(
         source_width,
         source_height,
