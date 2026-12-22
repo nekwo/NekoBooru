@@ -96,6 +96,7 @@ a = Analysis(
         'app.uploads',
         'app.sync',
         'app.system',
+        'app.web',
     ],
     hookspath=[],
     hooksconfig={},

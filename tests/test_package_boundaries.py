@@ -25,12 +25,13 @@ PACKAGES = {
     "uploads": "uploads",
     "sync": "sync",
     "system": "system",
+    "web": "web",
     "main": "main startup",
 }
 ORDER = list(PACKAGES)
 PACKAGE_OF = {f"app.{module}": package for package, modules in PACKAGES.items() for module in modules.split()}
 # Packages that have their folder, so the rest may import only from their door.
-WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library", "uploads", "sync", "system"}
+WITH_DOOR = {"core", "models", "accounts", "media", "boorus", "tags", "ai", "library", "uploads", "sync", "system", "web"}
 # Folders that only hold modules of several packages.
 CONTAINERS = {"app"}
 
