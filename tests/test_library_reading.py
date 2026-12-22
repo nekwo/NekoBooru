@@ -27,6 +27,21 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         response = self.client.post("/api/auth/login", json={"username": username, "password": password})
         self.assertEqual(response.status_code, 200, response.text)
 
+    def test_only_an_admin_sees_another_accounts_numbers(self):
+        self._upload_image_post()
+        for path in ("/api/settings/dashboard", "/api/settings/stats"):
+            with self.subTest(path=path):
+                self._sign_in("test-admin")
+                own = self.client.get(path).json()
+                guests = self.client.get(path, params={"userId": self.guest_id})
+                self.assertEqual(guests.status_code, 200, guests.text)
+                self.assertNotEqual(guests.json(), own)
+                self.assertEqual(self.client.get(path, params={"userId": 9999}).status_code, 404)
+
+                self._sign_in("guest")
+                self.assertEqual(self.client.get(path).json(), guests.json())
+                self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)
