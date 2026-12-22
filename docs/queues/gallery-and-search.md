@@ -7,4 +7,7 @@ the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 - [ ] **Replacing a post's file changes its sha256 but logs no delete for the old one, so a synced device keeps the old post beside the new one; log it as a tag rename does** · sync · `_post_update` in `backend/app/services/sync.py` · UNCLAIMED
-- [ ] **Downloading a video as GIF runs FFmpeg in the async endpoint and holds up every other request; run it in a thread** · post media · `serve_post_media` in `backend/app/library/routes/posts_media.py` · UNCLAIMED
+- [ ] **Hash backfill status shows any account the whole instance's counts; count only the caller's libraries (and scope or admin-gate the job)** · library · `count_missing` in `backend/app/library/similarity.py`, `get_similarity_backfill` in `backend/app/library/routes/posts.py` · UNCLAIMED
+- [ ] **A pool still lists and counts deleted posts, whose links answer 404** · pools · `get_pool` in `backend/app/library/routes/pools.py`, `Pool.to_dict` in `backend/app/models/pool.py` · UNCLAIMED
+- [ ] **`search_posts(eager_load=True)` is used only by tests; drop the parameter and the eager branch** · search · `backend/app/library/search.py`, `list_posts` in `backend/app/library/routes/posts.py` · UNCLAIMED
+- [ ] **`/api/stats` and `/api/settings/stats` have no caller; remove both and `getStats`** · library · `backend/app/library/routes/stats.py`, `frontend/src/api/posts.js` · UNCLAIMED
