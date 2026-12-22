@@ -49,6 +49,7 @@ vi.mock('../api', () => {
 })
 
 import PostView from './PostView.vue'
+import { useAuthStore } from '../account/auth.js'
 import { usePostsStore } from '../posts/posts.js'
 
 let mounted = null
@@ -295,6 +296,33 @@ describe('PostView', () => {
     listed[8]([comment(2, 'one')])
     await flushPromises()
     expect(shown()).toEqual(['one', 'two'])
+  })
+
+  it('keeps an unsent comment for its own post, and only until sign-out', async () => {
+    const wrapper = await mountPost({ gridPosts: [POST, { ...POST, id: 8 }] })
+    const box = () => wrapper.get('.comment-form textarea').element.value
+    const step = async (key, id) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }))
+      await vi.waitFor(() => expect(wrapper.get('.post-info-id').text()).toContain(`#${id}`))
+    }
+    const { api } = await import('../api')
+    api.getPost.mockImplementation(async (id) => ({ ...POST, id: Number(id) }))
+    api.getPostNeighbors.mockImplementation(async (id) => (Number(id) === 7 ? { prev: null, next: 8 } : { prev: 7, next: null }))
+    const auth = useAuthStore()
+    auth.user = { id: 1, username: 'neko' }
+
+    await wrapper.get('.comment-form textarea').setValue('half a thought')
+    await step('ArrowRight', 8)
+    expect(box()).toBe('')
+    await step('ArrowLeft', 7)
+    expect(box()).toBe('half a thought')
+
+    auth.clear()
+    auth.user = { id: 2, username: 'someone else' }
+    await flushPromises()
+    expect(box()).toBe('')
+    api.getPost.mockImplementation(async () => structuredClone(POST))
+    api.getPostNeighbors.mockImplementation(async () => ({ prev: null, next: 8 }))
   })
 
   it('edits tags in the raw editor with autocomplete and saves them', async () => {

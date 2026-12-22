@@ -37,8 +37,9 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import api from '../api'
+import { useCommentDraftsStore } from './commentDrafts.js'
 
 const props = defineProps({
   postId: {
@@ -53,7 +54,11 @@ const props = defineProps({
 })
 
 const comments = ref([])
-const newComment = ref('')
+const drafts = useCommentDraftsStore()
+const newComment = computed({
+  get: () => drafts.draftFor(props.postId),
+  set: (text) => drafts.keepDraft(props.postId, text),
+})
 // The posts a comment is being saved for.
 const saving = reactive(new Set())
 
@@ -87,7 +92,7 @@ async function addComment() {
   saving.add(postId)
   try {
     const comment = await api.createComment(postId, text)
-    if (newComment.value === text) newComment.value = ''
+    if (drafts.draftFor(postId) === text) drafts.keepDraft(postId, '')
     if (postId === props.postId && !includes(comments.value, comment)) comments.value.push(comment)
   } catch (e) {
     alert('Failed to add comment: ' + e.message)
