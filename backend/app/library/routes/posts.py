@@ -2,17 +2,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ...core import calculate_md5, calculate_sha256, get_db, normalize_tag, settings
+from ...core import get_db, normalize_tag, settings
 from ...accounts import get_current_user, visible_owner_ids
 from ...models import Post, Tag, TagCategory, Favorite, User, PostTag, tag_detail_dict
-from ...media import create_thumbnail, get_media_info, get_upload_path, move_to_storage, remove_upload_token
-from ..lookup import post_by_sha256
+from ...media import get_upload_path, remove_upload_token
+from ..posts import DuplicatePost, FileInAnotherLibrary, NewPost, create_post
 from ..search import search_posts
-from ...tags import process_tags_for_post, replace_tags_for_post
+from ...tags import replace_tags_for_post
 from . import posts_ai, posts_media, posts_optimize
 
 router = APIRouter(prefix="/api", tags=["posts"])
@@ -53,53 +52,23 @@ class BulkUpdateRequest(BaseModel):
     safety: Optional[str] = None
 
 
-def _duplicate_post_exception(
-    post: Post | None, sha256: str, current_user_id: int | None = None, visible: bool = True
-) -> HTTPException:
-    if post and visible:
-        message = (
-            "Same post detected. This content matches a deleted NekoBooru post."
-            if post.deleted_at is not None
-            else "Same post detected. This content already exists in NekoBooru."
-        )
-        return HTTPException(
-            status_code=409,
-            detail={
-                "code": "duplicate_post",
-                "message": message,
-                "post": post.to_dict(current_user_id),
-                "postId": post.id,
-                "postUrl": f"/post/{post.id}",
-                "sha256": sha256,
-                "deleted": post.deleted_at is not None,
-            },
-        )
-    # The sha256 collided with a post that isn't visible to this user - a
-    # different user already has this exact file in their own (private)
-    # library. Don't leak that post's id, tags, or thumbnail; each library is
-    # supposed to be independent, so this user simply can't have their own
-    # copy of a file another library already claimed by content hash.
-    message = (
-        "This exact file already exists in another user's library. Each library "
-        "keeps its own content, so it can't be uploaded again here."
-        if post is not None
-        else "Same post detected, but the existing post could not be loaded. Refresh and try again."
-    )
-    return HTTPException(
-        status_code=409,
-        detail={
-            "code": "duplicate_post",
-            "message": message,
-            "post": None,
-            "postId": None,
-            "postUrl": None,
-            "sha256": sha256,
-        },
-    )
+def _duplicate_post_answer(exc: DuplicatePost | FileInAnotherLibrary, current_user_id: int) -> HTTPException:
+    post = exc.post if isinstance(exc, DuplicatePost) else None
+    detail = {
+        "code": "duplicate_post",
+        "message": str(exc),
+        "post": post.to_dict(current_user_id) if post else None,
+        "postId": post.id if post else None,
+        "postUrl": f"/post/{post.id}" if post else None,
+        "sha256": exc.sha256,
+    }
+    if post:
+        detail["deleted"] = post.deleted_at is not None
+    return HTTPException(status_code=409, detail=detail)
 
 
 @router.post("/posts")
-async def create_post(
+async def create_post_from_upload(
     request: CreatePostRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -108,155 +77,37 @@ async def create_post(
     Create a new post from an uploaded file.
     Compatible with szurubooru API.
     """
-    # Captured up front: a rollback later in this function (duplicate-sha256
-    # IntegrityError) expires every ORM object on this session, including
-    # current_user, and touching current_user.id afterwards would trigger a
-    # synchronous lazy-refresh outside any await - MissingGreenlet. A plain
-    # int has no such lifecycle.
+    # A rollback expires current_user, and reading it afterwards would need a query outside an await.
     current_user_id = current_user.id
 
-    # Get the uploaded file
     temp_path = get_upload_path(request.contentToken)
     if not temp_path or not temp_path.exists():
         raise HTTPException(status_code=400, detail="Invalid or expired content token")
 
     owner_ids = await visible_owner_ids(db, current_user)
-
+    new = NewPost(
+        owner_id=current_user_id,
+        source_file=temp_path,
+        safety=request.safety,
+        source=request.source,
+        tags=request.tags,
+        tag_categories=request.tagCategories,
+        tag_display_names=request.tagDisplayNames,
+        auto_tag=request.autoTag,
+        auto_tag_profile=request.autoTagProfile,
+    )
     try:
-        # Calculate file hash
-        sha256 = calculate_sha256(temp_path)
-        md5 = calculate_md5(temp_path)
-
-        # Check for duplicate within what this user can see
-        existing_post = await post_by_sha256(db, sha256, owner_ids=owner_ids)
-        if existing_post:
-            # Clean up temp file
-            temp_path.unlink(missing_ok=True)
-            remove_upload_token(request.contentToken)
-            raise _duplicate_post_exception(existing_post, sha256, current_user_id)
-
-        # Get file info
-        extension = temp_path.suffix.lower()
-        file_size = temp_path.stat().st_size
-        media_info = get_media_info(temp_path, extension)
-
-        # Move to permanent storage
-        final_path = move_to_storage(temp_path, sha256, extension)
-
-        # Create thumbnail
-        thumb_subdir = settings.thumbs_dir / sha256[:2]
-        thumb_path = thumb_subdir / f"{sha256}.jpg"
-        thumbnail_created = create_thumbnail(final_path, thumb_path, extension)
-        if not thumbnail_created:
-            # Log warning but don't fail the upload
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.warning(f"Failed to create thumbnail for {final_path} (extension: {extension})")
-
-        # Perceptual hash for near-duplicate / "find similar" search. Best-effort:
-        # hashes the original for images, the just-made thumbnail for videos.
-        from ..similarity import phash_for_media
-        phash = phash_for_media(final_path, thumb_path, extension)
-
-        # Optional auto-tagging runs after the file is in permanent storage so
-        # library imports, URL fetches, and direct uploads all share one path.
-        final_tags = list(request.tags or [])
-        final_safety = request.safety
-        auto_warning = None
-        from ...ai import load_options
-        opts = load_options()
-        should_auto_tag = opts.tagNewUploads if request.autoTag is None else request.autoTag
-        if should_auto_tag:
-            from ...ai import merge_with_existing, promote_safety, tag_media_async
-            auto_result = await tag_media_async(final_path, opts)
-            final_tags, auto_categories = merge_with_existing(final_tags, auto_result, opts)
-            auto_display_names = dict(auto_result.display_names)
-            final_safety = promote_safety(final_safety, auto_result.safety, opts)
-            # Surface a warning if tagging was requested but produced nothing due
-            # to an error (e.g. the remote GPU worker was offline). The post is
-            # still created normally — we just flag that it wasn't auto-tagged.
-            if auto_result.error and not auto_result.all_tags:
-                auto_warning = auto_result.error
-        else:
-            auto_categories = {}
-            auto_display_names = {}
-
-        # Create post record
-        post = Post(
-            owner_id=current_user_id,
-            sha256=sha256,
-            filename=temp_path.name,
-            extension=extension,
-            file_size=file_size,
-            width=media_info.get("width"),
-            height=media_info.get("height"),
-            duration=media_info.get("duration"),
-            safety=final_safety,
-            source=request.source,
-            phash=phash,
-            md5=md5,
-        )
-        db.add(post)
-        try:
-            await db.flush()  # Get post ID
-        except IntegrityError as exc:
-            await db.rollback()
-            if "posts.sha256" not in str(exc):
-                raise
-            # sha256 is globally unique, so this collided with a post that
-            # exists but wasn't in this user's visible set above - i.e. it
-            # belongs to another user's library. Don't expose its details.
-            existing_post = await post_by_sha256(db, sha256)
-            remove_upload_token(request.contentToken)
-            raise _duplicate_post_exception(existing_post, sha256, current_user_id, visible=False)
-
-        # Process tags using direct inserts (avoids lazy loading issues).
-        # A category the client supplied comes from the source site's own
-        # taxonomy, so it outranks what the local models inferred.
-        await process_tags_for_post(
-            db,
-            post.id,
-            final_tags,
-            owner_id=current_user_id,
-            categories={**auto_categories, **(request.tagCategories or {})},
-            display_names={**auto_display_names, **(request.tagDisplayNames or {})},
-        )
-        if should_auto_tag and getattr(opts, "saveSemanticAnalysis", False):
-            from ...ai import save_analysis_from_result
-
-            await save_analysis_from_result(
-                db,
-                post.id,
-                auto_result,
-                opts=opts,
-                profile=request.autoTagProfile or "upload",
-            )
-
-        await db.commit()
-
-        # Clean up token
+        created = await create_post(db, new, owner_ids)
+        response = created.post.to_dict(current_user_id)
+    except (DuplicatePost, FileInAnotherLibrary) as exc:
+        raise _duplicate_post_answer(exc, current_user_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    finally:
         remove_upload_token(request.contentToken)
-
-        # Reload with relationships for response
-        result = await db.execute(
-            select(Post)
-            .options(selectinload(Post.tags).selectinload(Tag.category), selectinload(Post.favorites))
-            .where(Post.id == post.id)
-        )
-        post = result.scalars().first()
-        response = post.to_dict(current_user_id)
-        if auto_warning:
-            response["autoTagWarning"] = auto_warning
-        return response
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        # Clean up on error
-        if temp_path.exists():
-            temp_path.unlink(missing_ok=True)
-        remove_upload_token(request.contentToken)
-        raise HTTPException(status_code=500, detail=str(e))
+    if created.auto_tag_warning:
+        response["autoTagWarning"] = created.auto_tag_warning
+    return response
 
 
 async def _serialize_post_page(db: AsyncSession, posts: list[Post], current_user_id: int) -> list[dict]:

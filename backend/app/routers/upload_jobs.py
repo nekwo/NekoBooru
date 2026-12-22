@@ -14,11 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, calculate_sha256, get_db, settings
-from ..accounts import get_current_user
+from ..accounts import get_current_user, visible_owner_ids
 from ..models import UploadArtifact, User
 from ..services import upload_jobs as jobs
-from ..media import register_upload, remove_upload_token
-from ..library import CreatePostRequest, create_post
+from ..library import DuplicatePost, NewPost, create_post
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -176,7 +175,6 @@ async def render_upload_job(job_id: str, request: RenderRequest, current_user: U
 
 async def _publish(job_id: str, request: PublishRequest, cancel_event: threading.Event, owner_id: int) -> None:
     copied_path = None
-    token = None
     try:
         job = await jobs.get_job(job_id)
         if not job:
@@ -198,13 +196,11 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         if digest != artifact.sha256:
             raise jobs.JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
         await jobs.set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
-        token = str(uuid.uuid4())
         settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-        copied_path = settings.uploads_dir / f"{token}{source_path.suffix.lower()}"
+        copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
         await asyncio.to_thread(shutil.copy2, source_path, copied_path)
         if cancel_event.is_set():
             raise jobs.JobCancelled()
-        register_upload(token, copied_path)
         await jobs.set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
         await jobs.set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
         await jobs.set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
@@ -219,49 +215,55 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             owner = await session.get(User, owner_id)
             if owner is None:
                 raise jobs.JobError("owner_not_found", "The user who started this job no longer exists.")
-            created = await create_post(
-                CreatePostRequest(
-                    contentToken=token,
-                    tags=request.tags,
-                    safety=request.safety,
-                    source=request.source or job.source_url,
-                    autoTag=request.autoTag,
-                    autoTagProfile=request.autoTagProfile,
-                    tagCategories=request.tagCategories,
-                    tagDisplayNames=request.tagDisplayNames,
-                ),
-                current_user=owner,
-                db=session,
-            )
+            owner_ids = await visible_owner_ids(session, owner)
+            try:
+                created = await create_post(
+                    session,
+                    NewPost(
+                        owner_id=owner_id,
+                        source_file=copied_path,
+                        safety=request.safety,
+                        source=request.source or job.source_url,
+                        tags=request.tags,
+                        tag_categories=request.tagCategories,
+                        tag_display_names=request.tagDisplayNames,
+                        auto_tag=request.autoTag,
+                        auto_tag_profile=request.autoTagProfile,
+                    ),
+                    owner_ids,
+                )
+            except DuplicatePost:
+                raise
+            except Exception as exc:
+                raise jobs.JobError("publish_failed", str(exc), retryable=True)
+        post_id = created.post.id
         if job.kind == "remote_clip":
-            await _save_source_description(created["id"], json.loads(job.source_metadata_json or "{}"))
+            await _save_source_description(post_id, json.loads(job.source_metadata_json or "{}"))
         await jobs.set_progress(job_id, "publish", "commit", 98, "Committing post")
-        remaining = await _mark_published_artifact(job_id, artifact.id, created["id"])
+        remaining = await _mark_published_artifact(job_id, artifact.id, post_id)
         terminal = job.kind == "remote_clip" or remaining == 0
         await jobs.update_job(
             job_id,
             status="completed" if terminal else "content_ready",
             ready_for=None if terminal else "publish",
-            result_post_id=created["id"],
+            result_post_id=post_id,
             overall_progress=100,
-            message=f"Post #{created['id']} created" if terminal else f"Post #{created['id']} created — {remaining} attachment(s) remain",
+            message=f"Post #{post_id} created" if terminal else f"Post #{post_id} created — {remaining} attachment(s) remain",
             stages=jobs.completed_stages("publish"),
             metrics={},
         )
-    except HTTPException as exc:
-        detail = exc.detail if isinstance(exc.detail, dict) else {}
-        if exc.status_code == 409 and detail.get("code") == "duplicate_post" and detail.get("postId"):
-            remaining = await _mark_published_artifact(job_id, request.artifactId, detail["postId"])
-            current = await jobs.get_job(job_id)
-            terminal = current is None or current.kind == "remote_clip" or remaining == 0
-            await jobs.update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=detail["postId"], overall_progress=100, message=f"Media already exists as post #{detail['postId']}", error=None)
-        else:
-            await jobs._fail(job_id, jobs.JobError("publish_failed", detail.get("message") or str(exc.detail), retryable=True))
+    except DuplicatePost as exc:
+        if exc.post is None:
+            await jobs._fail(job_id, jobs.JobError("publish_failed", str(exc), retryable=True))
+            return
+        post_id = exc.post.id
+        remaining = await _mark_published_artifact(job_id, request.artifactId, post_id)
+        current = await jobs.get_job(job_id)
+        terminal = current is None or current.kind == "remote_clip" or remaining == 0
+        await jobs.update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=post_id, overall_progress=100, message=f"Media already exists as post #{post_id}", error=None)
     except Exception as exc:
         await jobs._fail(job_id, exc)
     finally:
-        if token:
-            remove_upload_token(token)
         if copied_path:
             copied_path.unlink(missing_ok=True)
 
