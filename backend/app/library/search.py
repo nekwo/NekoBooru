@@ -1,5 +1,5 @@
 """Running a search: a page of posts, and the posts before and after one."""
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import semantic_analysis_condition
@@ -170,12 +170,15 @@ async def get_post_neighbors(
     conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
     descending = sort_order != "asc"
 
-    # Strictly-before / strictly-after in value, breaking ties by id.
-    less = or_(order_col < cur_val, and_(order_col == cur_val, Post.id < cur_id))
-    greater = or_(order_col > cur_val, and_(order_col == cur_val, Post.id > cur_id))
+    # Strictly-before / strictly-after in value, breaking ties by id. Compared as
+    # a pair, which lets SQLite start reading the index at this post.
+    position = tuple_(order_col, Post.id)
+    current_position = tuple_(literal(cur_val, order_col.type), literal(cur_id))
+    less = position < current_position
+    greater = position > current_position
 
     async def first_id(extra, ordering):
-        stmt = select(Post.id).where(and_(*conditions, extra)).order_by(*ordering).limit(1)
+        stmt = select(Post.id).where(*conditions, extra).order_by(*ordering).limit(1)
         return (await session.execute(stmt)).scalars().first()
 
     if descending:  # list is (val desc, id desc): next = smaller, prev = larger
@@ -210,9 +213,8 @@ async def search_posts(
     objects per page.
     """
     conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
-    total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
-
-    stmt = select(Post).where(*conditions)
+    # The ids first: finding and sorting them needs only an index, not the posts' rows.
+    stmt = select(Post.id).where(*conditions)
 
     # Apply sorting. Break ties by id (same direction) so the order is stable and
     # matches get_post_neighbors() exactly.
@@ -223,9 +225,14 @@ async def search_posts(
         stmt = stmt.order_by(order_col.desc(), Post.id.desc())
 
     # Apply pagination
-    stmt = stmt.offset((page - 1) * per_page).limit(per_page)
+    offset = (page - 1) * per_page
+    ids = (await session.execute(stmt.offset(offset).limit(per_page))).scalars().all()
 
-    result = await session.execute(stmt)
-    posts = list(result.scalars().all())
+    if 0 < len(ids) < per_page or (page == 1 and not ids):
+        total = offset + len(ids)  # the last page
+    else:
+        total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
 
-    return posts, total
+    rows = await session.execute(select(Post).where(Post.id.in_(ids)))
+    by_id = {post.id: post for post in rows.scalars()}
+    return [by_id[post_id] for post_id in ids if post_id in by_id], total

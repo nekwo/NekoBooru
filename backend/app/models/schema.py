@@ -83,6 +83,14 @@ def _migrate(conn) -> None:
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_post_tags_tag_id ON post_tags(tag_id, post_id)"
     )
+    # Listing, counting and sorting a library read only this index; the posts' own rows are
+    # wide, and reading every one of them was most of a page's time. The first three
+    # columns find and order the live posts of a library, the rest are what searches
+    # filter and sort by.
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_posts_listing ON posts("
+        "owner_id, deleted_at, created_at, id, safety, width, height, file_size, extension, phash)"
+    )
     _recount_tag_usage(conn)
     _index_ai_analysis(conn)
 

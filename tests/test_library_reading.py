@@ -251,6 +251,26 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
                 found = [post["id"] for post in self.client.get("/api/posts", params={"q": query}).json()["results"]]
                 self.assertEqual(sorted(found), [ids[f"or_{letter}"] for letter in names])
 
+    def test_pages_and_neighbors_walk_a_search_in_the_same_order(self):
+        # All the same size, so sorting by width leaves the order to the ids.
+        ids = [self._upload_image_post(tags=["walked"] + ["skipped"] * (n == 2))["id"] for n in range(6)]
+        del ids[2]
+        for sort in ("date", "width"):
+            for order, expected in (("asc", ids), ("desc", ids[::-1])):
+                with self.subTest(sort=sort, order=order):
+                    view = {"q": "walked -skipped", "sort": sort, "order": order}
+                    pages = [
+                        self.client.get("/api/posts", params={**view, "limit": 2, "page": page}).json()
+                        for page in (1, 2, 3, 4)
+                    ]
+                    self.assertEqual([post["id"] for page in pages for post in page["results"]], expected)
+                    self.assertEqual([page["total"] for page in pages], [5, 5, 5, 5])
+                    walked = [
+                        self.client.get(f"/api/posts/{post_id}/neighbors", params=view).json() for post_id in expected
+                    ]
+                    self.assertEqual([step["next"] for step in walked], [*expected[1:], None])
+                    self.assertEqual([step["prev"] for step in walked], [None, *expected[:-1]])
+
     def test_media_urls_cannot_climb_out_of_the_media_folder(self):
         post = self._upload_image_post()
         self.assertEqual(self.client.get(post["contentUrl"]).status_code, 200)
