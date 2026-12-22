@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from ...core import async_session, settings
-from ...accounts import get_current_admin, get_current_user
+from ...accounts import get_current_admin, get_current_user, hide_server_paths
 from ...models import AutoTagJob, AutoTagSuggestion, User
 from .. import jobs
 from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
@@ -112,13 +112,13 @@ async def get_auto_tag_registry(current_user: User = Depends(get_current_user)):
 async def get_auto_tag_status(current_user: User = Depends(get_current_user)):
     # The first call imports torch and probes CUDA (seconds); in a thread it
     # no longer stalls every other request behind it.
-    return await asyncio.to_thread(tagger_status)
+    return hide_server_paths(await asyncio.to_thread(tagger_status), current_user)
 
 
 @router.get("/models")
 async def get_auto_tag_models(current_user: User = Depends(get_current_user)):
     return {
-        "models": model_statuses(),
+        "models": hide_server_paths(model_statuses(), current_user),
         "downloadJob": current_download_job(),
     }
 
@@ -157,7 +157,8 @@ async def cancel_auto_tag_download_job(current_user: User = Depends(get_current_
 
 
 @router.post("/models/{model_id}/load")
-async def load_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_user)):
+async def load_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
+    # Tagging loads what it needs by itself, so a regular account can do without this.
     try:
         return start_model_load(model_id)
     except ValueError as exc:
@@ -170,7 +171,7 @@ async def get_auto_tag_load_job(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/models/{model_id}/unload")
-async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_user)):
+async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
     try:
         return unload_model(model_id)
     except ValueError as exc:

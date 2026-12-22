@@ -101,20 +101,23 @@ describe('SettingsView', () => {
   it('leaves out what only an admin can change, but keeps tagging your own library', async () => {
     const { api } = await import('../api/client')
     api.updateAutoTagSettings = vi.fn()
+    // The server refuses these to a regular account.
+    for (const refused of ['getSettings', 'getYtdlpStatus', 'getAiRuntimeProfiles']) api[refused].mockRejectedValueOnce(new Error('Admin access required'))
     api.createAutoTagJob = vi.fn(async () => ({ id: 7, status: 'completed', dryRun: true, processed: 0, total: 0 }))
     const wrapper = await mountSettings({ isAdmin: false })
     expect(sectionTitles(wrapper)).toEqual([
       'Account and sharing',
       'Access tokens',
       'Search box',
-      'Browser extension uploads',
       'Tag your existing library',
-      'Models for each tagging style',
       'About this server',
     ])
-    for (const adminOnly of ['Enable AI features', 'Hugging Face token', 'Tagging models', 'Save AI settings', 'Restart', 'Port']) {
+    expect(wrapper.findAll('.nav-title').map((title) => title.text())).toEqual(['Account', 'Search and tags', 'AI tagging', 'Server'])
+    for (const adminOnly of ['Enable AI features', 'Hugging Face token', 'Tagging models', 'Save AI settings', 'Restart', 'Port', 'Folders in use']) {
       expect(wrapper.text()).not.toContain(adminOnly)
     }
+
+    expect(wrapper.text()).not.toContain('Admin access required')
 
     await button(wrapper, 'Preview tags').trigger('click')
     await flushPromises()

@@ -3,6 +3,9 @@
 //
 // Plain script sharing upload.html's global scope; loaded before upload.js.
 
+// Only an admin loads or unloads models by hand; tagging loads what it needs by itself.
+let canLoadModels = false
+
 function setBooruLookup(value, { fromUser = false } = {}) {
   if (booruLookupTouched && !fromUser) return
   booruLookupEnabled = value === true
@@ -46,9 +49,9 @@ async function runAiTag(event) {
       throw new Error(`Missing backend packages: ${missingDeps.join(', ')}`)
     }
 
-    await loadEnabledAutoTagModels()
+    const loadingNote = await loadEnabledAutoTagModels() || ''
 
-    setStatus(`Analyzing media with ${profile.label} profile...`, 'working')
+    setStatus(`Analyzing media with ${profile.label} profile...${loadingNote}`, 'working')
     // Start a background preview job and poll it. Running inference inline as a
     // single long request times out behind a reverse proxy (HTTP 504); short
     // poll requests never do.
@@ -154,6 +157,8 @@ async function _loadAutoTagControls() {
     const statusRes = await NekoAuth.authFetch(`${instanceUrl}/api/auto-tags/status`)
     if (!statusRes.ok) throw new Error('AI tag status unavailable')
     autoTagStatus = await statusRes.json()
+    const me = await NekoAuth.authFetch(`${instanceUrl}/api/auth/me`)
+    canLoadModels = me.ok && (await me.json()).isAdmin === true
     applyAiVisibility(Boolean(autoTagStatus.enabled))
     renderAiModelPicker()
     renderQwenVideoControls()
@@ -230,7 +235,8 @@ function renderAiModelPicker() {
       }
     })
 
-    row.append(enabled, text, load)
+    row.append(enabled, text)
+    if (canLoadModels) row.append(load)
     els.aiModelList.appendChild(row)
   })
   renderQwenVideoControls()
@@ -383,6 +389,7 @@ function enabledModels() {
 async function loadEnabledAutoTagModels() {
   const pending = enabledModels().filter((model) => model.downloaded && model.runtimeAvailable && !model.loaded)
   if (!pending.length) return
+  if (!canLoadModels) return ' Loading the models first can take a minute.'
   setStatus(`Loading model weights: ${pending.map((model) => model.name).join(', ')}...`, 'working')
   await ensureBackendReady()
   // Queue every load at once. The backend still loads them one after another,

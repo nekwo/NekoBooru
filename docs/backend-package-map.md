@@ -93,7 +93,7 @@ Line counts are in brackets. `S/` is `services/`, `R/` is `routers/`.
 |---|---|---|
 | core (done) | `config`, `database`, `settings_store`, `backup`, `hashing`, `tag_names` | - |
 | models (done) | 11 table modules and `schema` | - |
-| accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `router` | - |
+| accounts (done) | `auth` (passwords, sessions, tokens), `current_user`, `sharing`, `booru_access`, `server_paths`, `router` | - |
 | media (done) | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `storage`, `pending_uploads` | - |
 | boorus (done) | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `gelbooru` (account, imports), `tag_names`, `copyrights`, `exact_matches`, `routes/` | - |
 | tags (done) | `apply` (tags onto posts), `aliases` (aliases, merging), `danbooru_aliases`, `entity_cleanup`, `router` | - |
@@ -119,7 +119,7 @@ light import does not load every route.
 |---|---|
 | core | `settings`, `get_bundle_dir`, `SettingsManager`, `Base`, `async_session`, `get_db`, `get_engine`, `calculate_sha256`, `calculate_md5`, `create_backup`, `normalize_tag`, `booru_spelling`, `qualified_display_name` |
 | models | the tables, `tag_detail_dict`, `create_schema`, `ensure_default_categories` |
-| accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `booru_search_allowed`, `require_booru_search` |
+| accounts | `get_current_user`, `get_current_admin`, `visible_owner_ids`, `hash_password`, `hide_server_paths`, `booru_search_allowed`, `require_booru_search` |
 | media | `prefer_unshimmed_media_tools`, `stop_media_tools`, `check_ffmpeg_available`, `get_video_info`, `get_media_info`, `create_thumbnail`, `convert_video_to_gif`, `optimize_media_to_temp`, `move_to_storage`, `preview_command`, `preview_decodes`, `normalize_frames`, `convert_ugoira_zip_to_mp4`, `validate_pixiv_ugoira_url`, `get_upload_path`, `register_upload`, `remove_upload_token`, `normalize_upload_extension`, `MIME_TO_EXT` |
 | boorus | `suggest_tags`, `booru_suggest_enabled`, `lookup_sankaku_name`, `lookup_e621_name`, `danbooru_names`, `SourceThrottled`, `fetch_danbooru_aliases`, `MAX_NAME_LOOKUPS`, `copyrights_for_characters`, `find_exact_online_matches`, `gelbooru_credentials`, `save_gelbooru_credentials`, `delete_gelbooru_credentials`, `close_media_client` |
 | tags | `log_posts_with_tag`, `process_tags_for_post`, `replace_tags_for_post`, `alias_tag`, `TagAliasConflict`, `SOCIAL_USER_TAG`, `clean_entity_tags` |

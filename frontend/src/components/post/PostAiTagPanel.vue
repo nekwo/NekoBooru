@@ -75,6 +75,7 @@
             </small>
           </span>
           <button
+            v-if="authStore.isAdmin"
             type="button"
             class="btn btn-secondary ai-load-btn"
             @click.prevent="model.loaded ? unloadAutoTagWeights(model.id) : loadAutoTagWeights(model.id)"
@@ -100,6 +101,7 @@
 
 <script setup>
 import { postModelInfoTitle } from '../../composables/usePostPageAiModels'
+import { useAuthStore } from '../../stores/auth'
 
 const props = defineProps({
   // The object returned by usePostPageAutoTag().
@@ -112,6 +114,8 @@ const props = defineProps({
     default: 'image',
   },
 })
+
+const authStore = useAuthStore()
 
 const {
   autoTagProfiles,

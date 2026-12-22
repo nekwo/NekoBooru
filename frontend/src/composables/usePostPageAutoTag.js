@@ -13,6 +13,7 @@ import {
   normalizeAiModelDefaults,
   normalizeAiProfileDefaults,
 } from './usePostPageAiModels'
+import { useAuthStore } from '../stores/auth'
 import { loadAiModelRegistry } from './useAiModelRegistry'
 import { semanticParsedEvidence } from './usePostPageAiAnalysis'
 
@@ -23,6 +24,7 @@ export const safetyOptions = [
 ]
 
 export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, loadPostAiAnalysis }) {
+  const authStore = useAuthStore()
   const showAutoTagModal = ref(false)
   const autoTagEditedTags = ref([])
   const autoTagEditedSafety = ref('safe')
@@ -268,9 +270,9 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
         return
       }
 
-      await loadEnabledAutoTagModels()
+      const loadingNote = await loadEnabledAutoTagModels() || ''
 
-      beginAutoTagStage('analyzing', analysisDetail())
+      beginAutoTagStage('analyzing', analysisDetail() + loadingNote)
       autoTagSuggestion.value = await api.previewAutoTags(post.value.id, {
         settings: autoTagRunSettings(),
       })
@@ -346,8 +348,10 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
       beginAutoTagStage('loading', 'Using the configured AI worker. The worker will load model weights during analysis if needed.')
       return
     }
-    for (const model of enabledModelRows()) {
-      if (!model.downloaded || !model.runtimeAvailable || model.loaded) continue
+    const pending = enabledModelRows().filter((model) => model.downloaded && model.runtimeAvailable && !model.loaded)
+    // Only admins load models ahead of time; otherwise the analysis loads them itself.
+    if (!authStore.isAdmin) return pending.length ? ' Loading the models first can take a minute.' : ''
+    for (const model of pending) {
       await loadAutoTagWeights(model.id, { keepOpen: true })
     }
   }

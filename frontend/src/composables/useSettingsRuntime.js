@@ -4,7 +4,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import api from '../api/client'
 import { useSavedCopy } from './useSavedCopy'
 
-export function useSettingsRuntime({ autoTag }) {
+export function useSettingsRuntime({ autoTag, isAdmin }) {
   const { refreshAutoTagStatus } = autoTag
 
   const runtimeStatus = ref({})
@@ -85,7 +85,7 @@ export function useSettingsRuntime({ autoTag }) {
     try {
       const [status, profiles] = await Promise.all([
         api.getRuntimeStatus(),
-        api.getAiRuntimeProfiles(),
+        isAdmin.value ? api.getAiRuntimeProfiles() : {},
       ])
       runtimeStatus.value = status || {}
       aiRuntimeProfiles.value = profiles.profiles || []

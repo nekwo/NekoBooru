@@ -86,7 +86,7 @@ import SettingsServer from '../components/settings/SettingsServer.vue'
 import SettingsStatus from '../components/settings/SettingsStatus.vue'
 import SettingsUpdates from '../components/settings/SettingsUpdates.vue'
 import SettingsVideoDownloads from '../components/settings/SettingsVideoDownloads.vue'
-import { SETTINGS_GROUPS as groups } from '../components/settings/settingsIndex'
+import { groupsFor } from '../components/settings/settingsIndex'
 import { useSettingsAccount } from '../composables/useSettingsAccount'
 import { useSettingsAiModels } from '../composables/useSettingsAiModels'
 import { useSettingsAutoTag } from '../composables/useSettingsAutoTag'
@@ -103,7 +103,8 @@ import { useAuthStore } from '../stores/auth'
 const authStore = useAuthStore()
 const { isAdmin } = storeToRefs(authStore)
 
-const layout = useSettingsLayout()
+const groups = groupsFor(isAdmin.value)
+const layout = useSettingsLayout(groups)
 provide(settingsLayoutKey, layout)
 const { activeGroupId, selectGroup } = layout
 
@@ -111,7 +112,7 @@ const prefs = useSettingsPreferences()
 const server = useSettingsServer()
 const ytdlp = useSettingsYtdlp({ server })
 const autoTag = useSettingsAutoTag()
-const runtime = useSettingsRuntime({ autoTag })
+const runtime = useSettingsRuntime({ autoTag, isAdmin })
 const models = useSettingsModels({ autoTag, runtime })
 const aiModels = useSettingsAiModels({ autoTag, models })
 const bulk = useSettingsBulkJob({ autoTag, models, isAdmin })
@@ -157,8 +158,9 @@ function openGroup(id) {
 
 onMounted(async () => {
   loadSearchPredictionSetting()
-  await Promise.all([loadSettings(), loadExtensionSettings(), loadAutoTags(), refreshYtdlpStatus(), loadRuntimeStatus(), loadUpdateStatus(true)])
-  await loadAiModelDefaults()
+  const serverSettings = isAdmin.value ? [loadSettings(), loadExtensionSettings(), refreshYtdlpStatus()] : []
+  await Promise.all([...serverSettings, loadAutoTags(), loadRuntimeStatus(), loadUpdateStatus(true)])
+  if (isAdmin.value) await loadAiModelDefaults()
   await loadAccountSharing()
 })
 

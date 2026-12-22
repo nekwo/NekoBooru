@@ -1,7 +1,7 @@
 // Which settings group is on screen and which of its sections are open. Both
 // are remembered in this browser.
 import { computed, ref } from 'vue'
-import { SETTINGS_GROUPS, findSection } from '../components/settings/settingsIndex'
+import { findSection } from '../components/settings/settingsIndex'
 
 export const settingsLayoutKey = Symbol('settingsLayout')
 
@@ -17,12 +17,12 @@ function readSections() {
   }
 }
 
-export function useSettingsLayout() {
+export function useSettingsLayout(groups) {
   const savedGroup = localStorage.getItem(GROUP_KEY)
-  const activeGroupId = ref(SETTINGS_GROUPS.some((group) => group.id === savedGroup) ? savedGroup : SETTINGS_GROUPS[0].id)
+  const activeGroupId = ref(groups.some((group) => group.id === savedGroup) ? savedGroup : groups[0].id)
   const openSections = ref(readSections())
 
-  const activeGroup = computed(() => SETTINGS_GROUPS.find((group) => group.id === activeGroupId.value))
+  const activeGroup = computed(() => groups.find((group) => group.id === activeGroupId.value))
 
   function selectGroup(id) {
     activeGroupId.value = id

@@ -133,13 +133,13 @@ export const SETTINGS_GROUPS = [
     id: 'uploads',
     title: 'Uploads',
     hint: 'Extension, video downloads',
-    memberHint: 'Browser extension',
     sections: [
       {
         id: 'extension',
         title: 'Browser extension uploads',
         scope: 'server',
         saves: 'button',
+        adminOnly: true,
         intro: 'What the upload window starts with. You can still change it for each upload.',
         settings: [
           {
@@ -302,6 +302,7 @@ export const SETTINGS_GROUPS = [
         saves: 'button',
         collapsed: true,
         intro: 'Which models are ticked when you choose a style on a post, an upload or in the extension. You can still change them for each run.',
+        adminOnly: true,
         settings: [
           {
             id: 'ai-profiles',
@@ -643,6 +644,7 @@ export const SETTINGS_GROUPS = [
           },
           {
             id: 'about-folders',
+            adminOnly: true,
             title: 'Folders in use',
             description: 'Where this server keeps its files.',
             words: 'directory path location database posts thumbnails uploads config logs models',
@@ -682,6 +684,11 @@ for (const group of SETTINGS_GROUPS) {
 }
 
 export const allSettings = [...settings.values()]
+
+// A group with nothing in it for this account is not shown at all.
+export function groupsFor(isAdmin) {
+  return isAdmin ? SETTINGS_GROUPS : SETTINGS_GROUPS.filter((group) => allSettings.some((setting) => setting.group.id === group.id && !setting.adminOnly))
+}
 
 export function findSection(id) {
   if (!sections.has(id)) throw new Error(`Settings section "${id}" is not in settingsIndex.js`)

@@ -5,7 +5,7 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..accounts import get_current_admin, get_current_user
+from ..accounts import get_current_admin, get_current_user, hide_server_paths
 from ..models import User
 from ..services.app_restart import request_restart
 from ..services.runtime_diagnostics import runtime_status
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/runtime", tags=["runtime"])
 @router.get("/status")
 async def get_runtime_status(current_user: User = Depends(get_current_user)):
     # Spawns ffmpeg/ffprobe and probes the AI runtimes: keep it off the event loop.
-    return await asyncio.to_thread(runtime_status)
+    return hide_server_paths(await asyncio.to_thread(runtime_status), current_user)
 
 
 @router.post("/restart")

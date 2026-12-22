@@ -159,8 +159,8 @@ def _extension_settings_payload(raw: dict | None = None) -> dict:
 
 
 @router.get("")
-async def get_settings(current_user: User = Depends(get_current_user)):
-    """Get current settings."""
+async def get_settings(current_user: User = Depends(get_current_admin)):
+    """The server's folders and network address."""
     # Check if cookies file exists in config directory
     cookies_file = settings.config_dir / COOKIES_FILENAME
     cookies_configured = cookies_file.exists() and cookies_file.is_file()
@@ -225,7 +225,7 @@ async def get_extension_settings(current_user: User = Depends(get_current_user))
 
 @router.put("/extension")
 async def update_extension_settings(
-    request: ExtensionSettingsRequest, current_user: User = Depends(get_current_user)
+    request: ExtensionSettingsRequest, current_user: User = Depends(get_current_admin)
 ):
     """Persist defaults used by the browser extension upload popup."""
     request_payload = request.model_dump()
@@ -251,7 +251,7 @@ async def get_ai_model_defaults(current_user: User = Depends(get_current_user)):
 
 @router.put("/ai-model-defaults")
 async def update_ai_model_defaults(
-    request: AiModelDefaultsRequest, current_user: User = Depends(get_current_user)
+    request: AiModelDefaultsRequest, current_user: User = Depends(get_current_admin)
 ):
     """Persist shared model choices used by app post previews and the browser extension."""
     model_defaults = _ai_model_defaults_payload(request.modelDefaults)
@@ -415,7 +415,7 @@ async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
 
 
 @router.get("/ytdlp")
-async def get_ytdlp_status(current_user: User = Depends(get_current_user)):
+async def get_ytdlp_status(current_user: User = Depends(get_current_admin)):
     """Get yt-dlp version, import path, update policy, and update job state."""
     return await asyncio.to_thread(ytdlp_manager.status)
 

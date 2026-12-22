@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ...accounts import get_current_admin, get_current_user
+from ...accounts import get_current_admin
 from ...models import User
 from .. import runtime_installer
 
@@ -17,7 +17,7 @@ class AiRuntimeInstallRequest(BaseModel):
 
 
 @router.get("/profiles")
-async def get_ai_runtime_profiles(current_user: User = Depends(get_current_user)):
+async def get_ai_runtime_profiles(current_user: User = Depends(get_current_admin)):
     return runtime_installer.profiles()
 
 
@@ -30,7 +30,7 @@ async def install_ai_runtime(body: AiRuntimeInstallRequest, current_user: User =
 
 
 @router.get("/install-job")
-async def get_ai_runtime_install_job(current_user: User = Depends(get_current_user)):
+async def get_ai_runtime_install_job(current_user: User = Depends(get_current_admin)):
     return runtime_installer.current_job()
 
 

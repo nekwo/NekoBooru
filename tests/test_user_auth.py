@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 class AuthApiTests(unittest.TestCase):
@@ -232,10 +233,34 @@ class AuthApiTests(unittest.TestCase):
             ("DELETE", "/api/auto-tags/gelbooru-credentials"),
             ("PUT", "/api/auto-tags/worker-token"),
             ("DELETE", "/api/auto-tags/worker-token"),
+            ("POST", "/api/auto-tags/models/wd/load"),
+            ("POST", "/api/auto-tags/models/wd/unload"),
+            ("PUT", "/api/settings/extension"),
+            ("PUT", "/api/settings/ai-model-defaults"),
+            ("GET", "/api/settings"),
+            ("GET", "/api/settings/ytdlp"),
+            ("GET", "/api/runtime/ai/profiles"),
+            ("GET", "/api/debug/paths"),
         ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.client.request(method, path).status_code, 403)
         self.client.post("/api/auth/logout")
+
+    def test_09_non_admin_is_not_shown_where_the_server_keeps_files(self):
+        models = [{"id": "wd", "files": {"model.onnx": {"downloaded": True, "path": str(Path(self.tmp.name) / "m")}}}]
+        seen = {}
+        for name, password in (("admin", "correct horse battery staple"), ("bob", "hunter2222")):
+            self.client.post("/api/auth/login", json={"username": name, "password": password})
+            with patch("app.ai.routes.auto_tags.model_statuses", return_value=models), patch(
+                "app.ai.routes.auto_tags.tagger_status", return_value={"models": models}
+            ):
+                for path in ("/api/runtime/status", "/api/auto-tags/status", "/api/auto-tags/models"):
+                    answer = self.client.get(path)
+                    self.assertEqual(answer.status_code, 200, answer.text)
+                    seen[name, path] = Path(self.tmp.name).name in answer.text
+            self.client.post("/api/auth/logout")
+        for (name, path), shown in seen.items():
+            self.assertEqual(shown, name == "admin", (name, path))
 
     def test_10_deactivated_user_cannot_log_in(self):
         login = self.client.post(

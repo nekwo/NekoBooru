@@ -17,7 +17,7 @@ from .core import get_bundle_dir, settings
 # runtimes/python-ai venv reports torch and onnxruntime missing. Idempotent.
 link_ai_runtime()
 
-from .accounts import get_current_user
+from .accounts import get_current_admin, get_current_user
 from .accounts import router as auth_router
 from .ai.routes import auto_tags, runtime_install
 from .boorus.routes import search as booru_search, site_imports
@@ -151,7 +151,7 @@ async def get_stats(current_user=Depends(get_current_user)):
 
 
 @app.get("/api/debug/paths")
-async def debug_paths(current_user=Depends(get_current_user)):
+async def debug_paths(current_user=Depends(get_current_admin)):
     """Debug endpoint to check frontend path resolution."""
     frozen = getattr(sys, 'frozen', False)
     bundle_dir = get_bundle_dir()
