@@ -142,6 +142,42 @@ class AutoTagResultTests(unittest.TestCase):
         # The display name must still normalize back to the stored key.
         self.assertEqual(normalize_tag(qualified_display_name("nami_(one_piece)")), "nami_one_piece")
 
+    def test_downloaded_vocabularies_give_the_readable_spelling_of_each_tag(self):
+        import json
+        import tempfile
+
+        from app.ai import vocabulary_names
+        from app.ai.auto_tagger import CL_VOCAB_FILE
+
+        contents = {
+            "wd": ("selected_tags.csv", "name,category\nryuujou_(kancolle),4\n1girl,0\n"),
+            "pixai": ("tags.json", json.dumps({"tags": ["aris_(maid)_(blue_archive)"]})),
+            "camie": (
+                "camie-tagger-v2-metadata.json",
+                json.dumps({"dataset_info": {"tag_mapping": {"idx_to_tag": {"0": "nami_(one_piece)"}}}}),
+            ),
+            # The same tag as WD's, written with a space: one spelling, not two.
+            "cl": (CL_VOCAB_FILE, json.dumps({"idx_to_tag": {"0": "ryuujou (kancolle)", "1": "hat (object)"}})),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            cached = {}
+            for model_id, (name, text) in contents.items():
+                path = Path(tmp) / model_id / Path(name).name
+                path.parent.mkdir()
+                path.write_text(text, encoding="utf-8")
+                cached[model_id] = {name: {"downloaded": True, "path": str(path)}}
+            report = []
+            with patch("app.ai.vocabularies.model_cache_status", lambda model_id: {"files": cached.get(model_id, {})}):
+                names = vocabulary_names(report.append)
+
+        self.assertEqual(names, {
+            "ryuujou_kancolle": ["ryuujou (kancolle)"],
+            "aris_maid_blue_archive": ["aris (maid) (blue archive)"],
+            "nami_one_piece": ["nami (one piece)"],
+            "hat_object": ["hat (object)"],
+        })
+        self.assertIn("  haruka: not downloaded, skipped", report)
+
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.boorus.copyrights import candidate_names
 
