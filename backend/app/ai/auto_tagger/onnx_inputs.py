@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from ...media import upright
 from .. import auto_tagger as _at
 from .core import CL_QUALITY_WORDS, CL_RATING_WORDS, normalize_tag, qualified_display_name
 
@@ -136,7 +137,7 @@ def _source_rgb(path: Path):
         # JPEG decodes straight to a 1/2, 1/4 or 1/8 scale that still covers
         # the target; other formats ignore this.
         image.draft("RGB", (TAGGER_SOURCE_MIN_SIDE, TAGGER_SOURCE_MIN_SIDE))
-        image = image.convert("RGB")
+        image = upright(image).convert("RGB")
     factor = min(math.ceil(max(image.size) / TAGGER_SOURCE_MAX_SIDE), min(image.size) // TAGGER_SOURCE_MIN_SIDE)
     if factor > 1:
         # Box-filter reduction: fast, and it averages rather than aliases.

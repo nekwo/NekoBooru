@@ -1,6 +1,6 @@
 """Media files: probing, previews, smaller copies, storage, and uploads waiting to become posts."""
 from .optimize import optimize_media_to_temp
-from .orientation import photo_is_turned
+from .orientation import photo_is_turned, upright
 from .pending_uploads import (
     get_upload_path,
     MIME_TO_EXT,
@@ -10,7 +10,7 @@ from .pending_uploads import (
     remove_upload_token,
 )
 from .preview_encode import preview_command, preview_decodes
-from .probe import get_media_info, get_video_info
+from .probe import get_image_dimensions, get_media_info, get_video_info
 from .storage import move_to_storage
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tools import (
@@ -28,6 +28,7 @@ __all__ = [
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",
     "create_thumbnail",
+    "get_image_dimensions",
     "get_media_info",
     "get_upload_path",
     "get_video_info",
@@ -45,5 +46,6 @@ __all__ = [
     "remove_upload_token",
     "stop_media_tools",
     "subprocess_options",
+    "upright",
     "validate_pixiv_ugoira_url",
 ]

@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, settings
+from ..media import get_image_dimensions, upright
 from ..models import Post
 from .backfill import fill_missing
 from .file_types import EXTENSIONS_BY_TYPE
@@ -32,7 +33,7 @@ def compute_dhash(path: Path) -> str | None:
     """Return the dHash of an image file as a 16-char hex string, or None."""
     try:
         with Image.open(path) as img:
-            small = img.convert("L").resize(
+            small = upright(img).convert("L").resize(
                 (HASH_SIZE + 1, HASH_SIZE), Image.Resampling.LANCZOS
             )
             px = list(small.getdata())
@@ -51,8 +52,7 @@ def compute_dhash(path: Path) -> str | None:
 
 def image_size(path: Path) -> tuple[int, int] | None:
     try:
-        with Image.open(path) as img:
-            return img.size
+        return get_image_dimensions(path)
     except Exception:  # noqa: BLE001 - not an image Pillow reads
         return None
 

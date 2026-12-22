@@ -13,7 +13,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from ...core import settings
-from ...media import check_ffmpeg_available, get_video_info, media_input, subprocess_options
+from ...media import check_ffmpeg_available, get_video_info, media_input, photo_is_turned, subprocess_options, upright
 from .core import (
     AutoTagOptions,
     AutoTagResult,
@@ -85,15 +85,15 @@ def _qwen_analysis_image(path: Path, max_side: int = QWEN_ANALYSIS_MAX_SIDE) -> 
     try:
         with Image.open(path) as img:
             width, height = img.size
-            if max(width, height) <= max_side:
+            if max(width, height) <= max_side and not photo_is_turned(path):
                 return path
-            scale = max_side / max(width, height)
+            scale = min(1, max_side / max(width, height))
             size = (max(1, round(width * scale)), max(1, round(height * scale)))
             cache_root = settings.cache_dir / "auto-tags"
             cache_root.mkdir(parents=True, exist_ok=True)
             tmpdir = Path(tempfile.mkdtemp(prefix="qwen-analysis-", dir=cache_root))
             dest = tmpdir / "image.jpg"
-            resized = img.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+            resized = upright(img.convert("RGB").resize(size, Image.Resampling.LANCZOS))
             resized.save(dest, "JPEG", quality=92, optimize=True)
             return dest
     except Exception:

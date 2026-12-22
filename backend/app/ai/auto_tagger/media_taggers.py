@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from ...media import upright
 from ...core import settings
 from .cache import _hf_cache_dir, _qwen_gguf_paths
 from .core import (
@@ -93,7 +94,7 @@ class OcrTagger:
     def read_image(self, path: Path) -> AutoTagResult:
         self.ensure_loaded()
         with Image.open(path) as image:
-            image = image.convert("RGB")
+            image = upright(image).convert("RGB")
             pixel_values = self._processor(images=image, return_tensors="pt").pixel_values
         generated_ids = self._model.generate(pixel_values, max_new_tokens=96)
         text = self._processor.batch_decode(generated_ids, skip_special_tokens=True)[0].strip()

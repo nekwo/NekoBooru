@@ -122,6 +122,18 @@ class PostFileTests(support.AutoTagApiTestCase):
         with Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)) as thumb:
             self.assertLess(thumb.width, thumb.height)
 
+    def test_a_turned_photo_is_similar_to_its_upright_copy(self):
+        from PIL import Image, ImageOps
+
+        turned = self._turned_photo(green=90)
+        with Image.open(io.BytesIO(turned)) as photo:
+            upright = io.BytesIO()
+            ImageOps.exif_transpose(photo).save(upright, "PNG")
+        first = self._create(turned, "phone.jpg").json()
+        second = self._create(upright.getvalue(), "edited.png").json()
+        similar = self.client.get(f"/api/posts/{first['id']}/similar").json()
+        self.assertIn((second["id"], 0), [(row["post"]["id"], row["distance"]) for row in similar["results"]])
+
     def _turned_photo(self, green=200):
         """A photo stored lying down, red on its left, which its EXIF note puts on top."""
         from PIL import Image
