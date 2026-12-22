@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from .core import async_session
-from .models import User, create_schema, ensure_default_categories
+from .core import async_session, backup_before_upgrade
+from .models import User, create_schema, ensure_default_categories, schema_change_pending
 from .sync import backfill_sync_log_if_empty, register_sync_listeners
 
 
 async def init_db() -> None:
     """Bring the database up to date and start logging changes for sync."""
+    if await schema_change_pending():
+        await backup_before_upgrade()
     await create_schema()
 
     # Capture all subsequent writes (web UI + API) into the sync change log.

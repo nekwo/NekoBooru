@@ -66,7 +66,7 @@ stop reaching the sync log.
 | Package | Modules |
 |---|---|
 | core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `hashing`, `tag_names` |
-| models | the table modules, `schema` (migrations), `data_repairs`, `default_categories`, `json_column` |
+| models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (passwords, sessions, tokens), `current_user`, `users`, `sharing`, `booru_access`, `server_paths`, `router` |
 | media | `tools` (FFmpeg itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage`, `pending_uploads` |
 | boorus | `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |

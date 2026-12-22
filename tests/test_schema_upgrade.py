@@ -49,6 +49,52 @@ class SchemaUpgradeTests(unittest.TestCase):
             names = [name for (name,) in upgraded.execute("SELECT name FROM tags ORDER BY id")]
         self.assertEqual(names, ["kept", "also_kept"])
 
+    def test_a_start_that_changes_the_tables_copies_the_database_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {f"NEKO_{name}_DIR": folder for name in ("DATA", "CONFIG", "LOGS", "MODELS", "RUNTIMES", "CACHE")}
+            with patch.dict(os.environ, {**env, "NEKO_CONFIG_FILE": str(Path(folder) / "settings.json")}):
+                asyncio.run(self._start_after_updates(Path(folder)))
+
+    async def _start_after_updates(self, folder: Path):
+        from app.core.database import reset_engine_for_tests
+        from app.startup import init_db
+
+        file, backups = folder / "nekobooru.db", folder / "backups"
+
+        async def start():
+            engine = reset_engine_for_tests()
+            try:
+                await init_db()
+            finally:
+                await engine.dispose()
+
+        def columns(database: Path) -> set[str]:
+            with closing(sqlite3.connect(database)) as opened:
+                return {row[1] for row in opened.execute("PRAGMA table_info(tags)")}
+
+        def make_it_older():
+            with closing(sqlite3.connect(file)) as database:
+                database.execute("ALTER TABLE tags DROP COLUMN e621_name")
+
+        await start()  # a new database
+        await start()  # nothing new
+        self.assertFalse(backups.exists())
+
+        make_it_older()
+        backups.write_text("in the way")  # no copy can be made
+        with self.assertRaisesRegex(RuntimeError, "The database was not changed"):
+            await start()
+        self.assertNotIn("e621_name", columns(file))
+        backups.unlink()
+
+        for _ in range(5):
+            await start()
+            make_it_older()
+        copies = list(backups.iterdir())
+        self.assertEqual(len(copies), 3)  # the last few, not one for every update there ever was
+        for copy in copies:
+            self.assertNotIn("e621_name", columns(copy))
+
 
 if __name__ == "__main__":
     unittest.main()

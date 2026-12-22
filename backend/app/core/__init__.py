@@ -1,5 +1,5 @@
 """What every other package stands on: settings, the database, and text and file basics."""
-from .backup import create_backup
+from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
 from .database import Base, async_session, get_db, get_engine
 from .hashing import calculate_md5, calculate_sha256
@@ -13,6 +13,7 @@ __all__ = [
     "Base",
     "SettingsManager",
     "async_session",
+    "backup_before_upgrade",
     "booru_spelling",
     "calculate_md5",
     "calculate_sha256",

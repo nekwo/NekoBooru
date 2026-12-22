@@ -13,6 +13,7 @@ from .user import User, Session, ApiToken, LibraryShare
 from .data_repairs import SIZES_UPRIGHT, data_repair_done, mark_data_repair_done
 from .default_categories import ensure_default_categories
 from .schema import create_schema
+from .schema_change import schema_change_pending
 
 __all__ = [
     "ApiToken",
@@ -38,6 +39,7 @@ __all__ = [
     "UploadJob",
     "User",
     "create_schema",
+    "schema_change_pending",
     "data_repair_done",
     "ensure_default_categories",
     "mark_data_repair_done",
