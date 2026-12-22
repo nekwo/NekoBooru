@@ -36,6 +36,8 @@ fun searchLibrary(posts: List<PostEntity>, pools: List<PoolEntity>, query: Strin
 private typealias Condition = (PostEntity) -> Boolean?
 
 private val WHITESPACE = Regex("\\s+")
+private val NOT_IN_TAGS = Regex("[^\\p{L}\\p{N}_:.-]+")
+private val UNDERSCORES = Regex("_+")
 private val BARE_HASH = Regex("[0-9a-f]{32}|[0-9a-f]{64}")
 private val HASH_PREFIX = Regex("[0-9a-f]{8,64}")
 private val FILTER_KEYS = setOf(
@@ -57,8 +59,17 @@ private fun conditionFor(term: String, negated: Boolean, pools: List<PoolEntity>
     }
 }
 
-private fun tagCondition(term: String): Condition? =
-    { post -> post.tagList.any { it.lowercase() == term } }
+// A word also finds the longer names it is a whole part of: "miyu" finds
+// "miyu_blue_archive". Aliases are not in the offline cache.
+private fun tagCondition(term: String): Condition? {
+    val name = normalizeTag(term)
+    if (name.isEmpty()) return null
+    return { post -> post.tagList.any { "_${it.lowercase()}_".contains("_${name}_") } }
+}
+
+// The stored spelling of a tag, as the server's normalize_tag() makes it.
+private fun normalizeTag(term: String): String =
+    term.replace(NOT_IN_TAGS, "_").replace(UNDERSCORES, "_").trim('_')
 
 private fun filterCondition(key: String, raw: String, pools: List<PoolEntity>): Condition? {
     val op = listOf(">=", "<=", ">", "<").firstOrNull { raw.startsWith(it) }.orEmpty()
