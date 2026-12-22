@@ -106,6 +106,7 @@ const startButton = (wrapper) => wrapper.get('.import-card [data-test="start"]')
 
 async function selectRemote(wrapper, indexes, { library = [] } = {}) {
   await wrapper.get('.select-toggle').trigger('click')
+  await vi.dynamicImportSettled()
   for (const index of library) await wrapper.findAll('.post-card')[index].trigger('click')
   for (const index of indexes) await remoteCards(wrapper)[index].trigger('click')
   await flushPromises()

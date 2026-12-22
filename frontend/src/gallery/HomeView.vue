@@ -10,6 +10,7 @@
           class="btn select-toggle"
           :class="selectMode ? 'btn-primary' : 'btn-secondary'"
           @click="toggleSelectMode"
+          @pointerenter="loadBatchTools"
         >
           {{ selectMode ? 'Done' : 'Select' }}
         </button>
@@ -102,84 +103,37 @@
       />
     </template>
 
-    <BatchPanel
-      v-if="selectMode"
-      :dock="batchDock"
-      :panel-style="batchPanelStyle"
-      :selected-count="counts.total"
-      :breakdown="booru.remoteActive || counts.remote ? counts : null"
-      :busy="busy"
-      :auto-job="batchAutoJob"
-      :operation="batchOperation"
-      @resize-start="startBatchResize"
-      @set-dock="setBatchDock"
-      @select-page="selectAllVisible"
-      @clear="clearSelection"
-      @delete="edits.deleteSelected"
-      @done="toggleSelectMode"
-      @cancel-job="cancelBatchAutoTag"
-    >
-      <template v-if="counts.remote > 0 || importer.queue.items.length" #remote>
-        <ImportCard :queue="importer.importQueue" :selected-remote="selectedRemotePosts" />
-      </template>
-      <AiTagCard :ai="ai" :selected-count="selectedLibraryIds.length" :busy="busy" />
-      <PostInspectorCard
-        :post="inspectedLibraryPost"
-        :remote-post="inspectedRemotePost"
-        :semantic-analysis="inspectedSemanticAnalysis"
-        :semantic-loading="inspectedSemanticLoading"
-      />
-      <BulkTagCard :edits="edits" :selected-count="selectedLibraryIds.length" :busy="busy" />
-      <MediaOptimizeCard
-        :optimizer="optimizer"
-        :selected-count="selectedLibraryIds.length"
-        :busy="busy"
-        :compact="batchDock === 'right'"
-      />
-      <OrganizeCard
-        :selected-count="selectedLibraryIds.length"
-        :busy="busy"
-        @add-to-pool="edits.openPoolModal"
-        @delete="edits.deleteSelected"
-      />
-    </BatchPanel>
+    <BatchTools
+      v-if="batchToolsWanted"
+      :browser="browser"
+      :booru="booru"
+      :selection="selection"
+      :operations="operations"
+      :importer="importer"
+    />
 
     <div v-if="actionMessage" class="action-toast" :class="actionMessageKind">
       {{ actionMessage }}
     </div>
-
-    <AddToPoolModal :edits="edits" :selected-count="selectedLibraryIds.length" :busy="busy" />
-
-    <MediaOptimizeDialogs :optimizer="optimizer" :busy="busy" />
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onActivated, onDeactivated, onMounted, toRef } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onActivated, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
 import { PER_PAGE_DEFAULT, PostGrid } from '../posts'
 import { Pagination } from '../ui'
 import ThumbZoom from './ThumbZoom.vue'
-import { BooruResults, ImportCard, useHomeBooruSearch, useHomeImport } from './booru'
-import {
-  AddToPoolModal,
-  AiTagCard,
-  BatchPanel,
-  BulkTagCard,
-  MediaOptimizeCard,
-  MediaOptimizeDialogs,
-  OrganizeCard,
-  PostInspectorCard,
-  useBatchAiTagging,
-  useBatchDock,
-  useBatchMediaOptimize,
-  useBatchOperations,
-  useBatchPostEdits,
-} from './batch'
+import { BooruResults, useHomeBooruSearch, useHomeImport } from './booru'
+import { useBatchOperations } from './batch'
 import { usePostBrowser } from './usePostBrowser.js'
 import { useMixedSelection } from './useMixedSelection.js'
-import { usePostSemanticAnalysis } from './usePostSemanticAnalysis.js'
 import { useThumbZoom } from './useThumbZoom.js'
 import { useAuthStore } from '../account'
+
+// Most visits never select a post, so the batch tools are not in the first
+// download: they come as the pointer reaches Select, or with the first hold.
+const loadBatchTools = () => import('./BatchTools.vue')
+const BatchTools = defineAsyncComponent(loadBatchTools)
 
 const authStore = useAuthStore()
 const { percent, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom, gridStyle } = useThumbZoom()
@@ -217,44 +171,21 @@ const {
   selectMode,
   selectedKeySet,
   selectedLibraryIds,
-  selectedRemotePosts,
-  counts,
-  inspectedLibraryPost,
-  inspectedRemotePost,
-  librarySelection,
   toggleSelectMode,
   onLibraryToggle,
   onLibraryHold,
   onLibraryHover,
-  selectAllVisible,
-  clearSelection,
 } = selection
-
-const { batchDock, batchPanelStyle, setBatchDock, startBatchResize } = useBatchDock()
 
 const operations = useBatchOperations({
   selectedCount: () => selectedLibraryIds.value.length,
   selectMode,
   fetchPosts,
 })
-const {
-  busy,
-  actionMessage,
-  actionMessageKind,
-  batchAutoJob,
-  batchOperation,
-  cancelBatchAutoTag,
-} = operations
+const { actionMessage, actionMessageKind } = operations
 
-const ai = useBatchAiTagging({ selection: librarySelection, operations })
-// Edits patch imported posts too (booru.updateLibraryPost), not only the page.
-const edits = useBatchPostEdits({
-  selection: librarySelection,
-  operations,
-  browser: { ...browser, updateLocalPost: booru.updateLibraryPost },
-})
-const optimizer = useBatchMediaOptimize({ selection: librarySelection, operations, browser })
-const { inspectedSemanticAnalysis, inspectedSemanticLoading } = usePostSemanticAnalysis(inspectedLibraryPost)
+const batchToolsWanted = ref(false)
+watch(selectMode, (on) => { if (on) batchToolsWanted.value = true })
 
 // Booru imports from the Import card, section 4.4.
 const importer = useHomeImport({ booru, selection, operations })
@@ -274,7 +205,6 @@ onActivated(async () => {
 onMounted(() => {
   browser.applyInitialRoute()
   booru.start()
-  ai.loadBatchAiSettings()
   fetchPosts()
 })
 </script>

@@ -145,6 +145,7 @@ describe('HomeView kept alive across the booru post page', () => {
     expect(search).toHaveBeenCalledTimes(2)
 
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     await section(wrapper).findAll('.remote-card')[0].trigger('click')
     await section(wrapper).findAll('.remote-card')[1].trigger('click')
     await wrapper.get('.import-card [data-test="start"]').trigger('click')
@@ -181,6 +182,7 @@ describe('HomeView kept alive across the booru post page', () => {
   it('drops the kept home view, cancelling its queue, when the user goes anywhere else', async () => {
     const { wrapper, router } = await mountApp()
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     await section(wrapper).findAll('.remote-card')[0].trigger('click')
     await section(wrapper).findAll('.remote-card')[1].trigger('click')
     await wrapper.get('.import-card [data-test="start"]').trigger('click')

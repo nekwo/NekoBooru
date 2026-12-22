@@ -132,6 +132,7 @@ describe('HomeView with booru search switched off', () => {
     const searches = Object.values(hoisted.adapters).map((adapter) => vi.spyOn(adapter, 'search'))
     const { wrapper, router } = await mountHome({ sources: ['danbooru'], layout: 'interleaved' })
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     await wrapper.findAll('.batch-header button').find((b) => b.text() === 'Select page').trigger('click')
     expect(batchTitle(wrapper)).toBe('3 selected')
     for (const booruUi of ['.booru-results', '.remote-section', '.library-section-header', '.import-card']) {

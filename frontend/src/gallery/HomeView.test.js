@@ -62,6 +62,7 @@ describe('HomeView batch panel', () => {
     expect(wrapper.find('.batch-panel').exists()).toBe(false)
 
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     const panel = wrapper.get('.batch-panel')
     expect(panel.classes()).toContain('dock-bottom')
     expect(wrapper.findAll('.batch-card')).toHaveLength(5)
@@ -78,6 +79,7 @@ describe('HomeView batch panel', () => {
     await headerButton('Done').trigger('click')
     expect(wrapper.find('.batch-panel').exists()).toBe(false)
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     expect(wrapper.get('.batch-count').text()).toBe('0')
   })
 
@@ -86,6 +88,7 @@ describe('HomeView batch panel', () => {
     const { api } = await import('../api')
     const wrapper = await mountHome()
     await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
     const deleteButton = () => wrapper.findAll('.batch-header button').find((b) => b.text() === 'Delete')
     expect(deleteButton().attributes('disabled')).toBeDefined()
 
