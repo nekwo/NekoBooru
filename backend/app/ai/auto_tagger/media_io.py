@@ -486,21 +486,6 @@ def _whisper_audio_seconds(opts: AutoTagOptions) -> int:
     return max(1, min(WHISPER_MAX_AUDIO_SECONDS, int(opts.videoMaxDurationSeconds or WHISPER_MAX_AUDIO_SECONDS)))
 
 
-def _representative_frame(path: Path, opts: AutoTagOptions) -> Path | None:
-    duration = _probe_duration(path)
-    timestamps = _timestamps(duration, AutoTagOptions(videoFrameStrategy="middle", videoMaxFrames=1))
-    if not timestamps:
-        return None
-    cache_root = settings.cache_dir / "auto-tags"
-    cache_root.mkdir(parents=True, exist_ok=True)
-    tmpdir = Path(tempfile.mkdtemp(prefix="representative-", dir=cache_root))
-    frame = tmpdir / "frame.jpg"
-    if _extract_frame(path, frame, timestamps[0]) and frame.exists():
-        return frame
-    shutil.rmtree(tmpdir, ignore_errors=True)
-    return None
-
-
 def _sample_video_frames(path: Path, opts: AutoTagOptions, *, frame_count: int, prefix: str) -> list[tuple[float, Path]]:
     if not check_ffmpeg_available():
         return []

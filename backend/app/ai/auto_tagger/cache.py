@@ -222,11 +222,6 @@ def model_cache_status(model_id: str = "wd") -> dict:
     }
 
 
-def _cache_name_matches(filename: str, required: str) -> bool:
-    normalized = filename.replace("\\", "/")
-    return normalized == required or normalized.endswith(f"/{required}")
-
-
 def _files_satisfy_required_kinds(files: dict, required_kinds: list[str]) -> bool:
     downloaded_names = [
         str(name).lower()

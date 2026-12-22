@@ -53,13 +53,6 @@ class JobCreateBody(BaseModel):
     settings: dict = {}
 
 
-class ApplyPostBody(BaseModel):
-    tags: Optional[list[str]] = None
-    safety: Optional[str] = None
-    categories: dict = {}
-    settings: dict = {}
-
-
 class HuggingFaceTokenBody(BaseModel):
     token: str
 

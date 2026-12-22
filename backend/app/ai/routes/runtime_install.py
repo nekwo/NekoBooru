@@ -27,8 +27,6 @@ async def install_ai_runtime(body: AiRuntimeInstallRequest, current_user: User =
         return runtime_installer.start_install(body.profile, force=body.force)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.get("/install-job")
