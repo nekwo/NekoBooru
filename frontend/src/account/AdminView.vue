@@ -3,12 +3,19 @@
     <h1>Admin</h1>
     <nav class="admin-nav" aria-label="Admin pages">
       <router-link to="/admin/users">Users</router-link>
+      <router-link to="/admin/reports">Reports<span v-if="notices.openReports" class="count">{{ notices.openReports }}</span></router-link>
       <router-link to="/admin/blocked">Blocked files</router-link>
       <router-link to="/admin/log">What admins did</router-link>
     </nav>
     <router-view />
   </div>
 </template>
+
+<script setup>
+import { useAdminNoticesStore } from './adminNotices.js'
+
+const notices = useAdminNoticesStore()
+</script>
 
 <style scoped>
 .admin-view {
@@ -38,5 +45,14 @@
 .admin-nav a.router-link-active {
   border-bottom-color: var(--accent);
   color: var(--text-primary);
+}
+
+.count {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--coral-soft);
+  color: var(--text-primary);
+  font-size: 0.8rem;
 }
 </style>

@@ -29,6 +29,7 @@ const routes = [
     meta: { requiresAdmin: true },
     children: [
       { path: 'users', name: 'admin-users', component: () => import('../account/AdminUsersView.vue') },
+      { path: 'reports', name: 'admin-reports', component: () => import('../account/AdminReportsView.vue') },
       { path: 'blocked', name: 'admin-blocked', component: () => import('../account/AdminBlockedView.vue') },
       { path: 'log', name: 'admin-log', component: () => import('../account/AdminLogView.vue') },
     ],
