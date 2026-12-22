@@ -417,6 +417,25 @@ class PostIsolationTests(unittest.TestCase):
             self.assertNotEqual(now["thumbUrl"], before["thumbUrl"], name)
             self._logout()
 
+    def test_10_a_copy_in_a_shared_library_is_no_duplicate_of_yours(self):
+        for name in ("alice", "bob"):
+            self._login(name, f"{name}password1")
+            self.client.put("/api/auth/shares", json={"granteeUsernames": ["bob"] if name == "alice" else []})
+            mine = self._upload_image_post(color=(77, 0, 0))
+            self._logout()
+        self._login("bob", "bobpassword1")
+        groups = self.client.get("/api/posts/duplicates").json()["groups"]
+        self.assertTrue(groups)  # flat pictures all look alike
+        for group in groups:
+            files = [post["sha256"] for post in group["posts"]]
+            self.assertEqual(len(files), len(set(files)))
+        similar = self.client.get(f"/api/posts/{mine['id']}/similar", params={"limit": 100}).json()["results"]
+        self.assertNotIn(mine["sha256"], [row["post"]["sha256"] for row in similar])
+        self._logout()
+        self._login("alice", "alicepassword1")
+        self.client.put("/api/auth/shares", json={"granteeUsernames": []})
+        self._logout()
+
     def test_11_an_upload_token_works_only_for_the_account_that_uploaded(self):
         from app.core import settings
         from app.media import pending_uploads

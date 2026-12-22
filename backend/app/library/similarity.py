@@ -14,7 +14,7 @@ from itertools import groupby
 from pathlib import Path
 
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session, settings
@@ -92,14 +92,16 @@ async def find_similar(
     linear scan over stored hashes — fine for a personal library. The scan runs
     inside SQLite, on the connection's own thread, so other requests go on.
 
+    The same file in another library is left out: it is this picture, not one like it.
+
     ``owner_ids`` limits both the post itself and its matches to the libraries
     the caller may see (None: no limit, for internal callers);
     ``current_user_id`` fills in each result's per-user ``isFavorited``.
     """
-    target_stmt = select(Post.phash).where(Post.id == post_id)
+    target_stmt = select(Post.phash, Post.sha256).where(Post.id == post_id)
     if owner_ids is not None:
         target_stmt = target_stmt.where(Post.owner_id.in_(owner_ids))
-    target = (await session.execute(target_stmt)).scalar()
+    target, sha256 = (await session.execute(target_stmt)).first() or (None, None)
     if not target:
         return []
 
@@ -110,6 +112,7 @@ async def find_similar(
         Post.phash != "",
         Post.deleted_at.is_(None),
         Post.id != post_id,
+        Post.sha256 != sha256,
         distance <= max_distance,
     )
     if owner_ids is not None:
@@ -124,29 +127,32 @@ async def find_similar(
 
 
 def shared_hashes(owner_ids: list[int]):
-    """The statement for the hashes that more than one live post of these libraries has."""
+    """The statement for the owner and hash of what one of these libraries has more than one live post of.
+
+    Copies in two libraries are no duplicates: neither owner can do without theirs.
+    """
     return (
-        select(Post.phash)
+        select(Post.owner_id, Post.phash)
         .where(Post.phash.is_not(None), Post.phash != "", Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids))
-        .group_by(Post.phash)
+        .group_by(Post.owner_id, Post.phash)
         .having(func.count(Post.id) > 1)
     )
 
 
 async def duplicate_groups(session: AsyncSession, owner_ids: list[int], current_user_id: int) -> list[dict]:
-    """The posts that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
+    """The posts of one library that share a hash, likely copies of one image: ``{"phash", "posts"}`` each."""
     rows = (
         await session.execute(
             select(Post)
             .where(
-                Post.phash.in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
+                tuple_(Post.owner_id, Post.phash).in_(shared_hashes(owner_ids)), Post.deleted_at.is_(None), Post.owner_id.in_(owner_ids)
             )
-            .order_by(Post.phash, Post.id)
+            .order_by(Post.phash, Post.owner_id, Post.id)
         )
     ).scalars().all()
     dicts = await post_page_dicts(session, rows, current_user_id)
-    pairs = groupby(zip(rows, dicts), key=lambda pair: pair[0].phash)
-    return [{"phash": phash, "posts": [post for _, post in group]} for phash, group in pairs]
+    pairs = groupby(zip(rows, dicts), key=lambda pair: (pair[0].phash, pair[0].owner_id))
+    return [{"phash": phash, "posts": [post for _, post in group]} for (phash, _), group in pairs]
 
 
 # --- One-time backfill of hashes for posts uploaded before this feature -------
