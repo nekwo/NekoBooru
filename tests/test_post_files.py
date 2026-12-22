@@ -143,6 +143,13 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual((post["width"], post["height"]), (200, 400))
         self._assert_shown_upright(post["thumbUrl"])
 
+    def test_a_smaller_copy_of_a_turned_photo_is_upright(self):
+        post = self._create(self._turned_photo(), "phone.jpg").json()
+        self.client.post("/api/posts/bulk-optimize", json={"postIds": [post["id"]], "imageMaxDimension": 100})
+        smaller = self.client.get(f"/api/posts/{post['id']}").json()
+        self.assertEqual((smaller["width"], smaller["height"]), (50, 100))
+        self._assert_shown_upright(smaller["contentUrl"])
+
     def test_failed_creation_leaves_no_file_behind(self):
         content, before = self._noise(), self._files()
         with disk_full_once_a_file_is_stored():

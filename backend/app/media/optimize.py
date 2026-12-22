@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .orientation import upright
 from .probe import get_video_info, upright_size
 from .tools import check_ffmpeg_available, media_input, subprocess_options
 from .video_encode import VideoEncode, run_encode
@@ -69,8 +70,9 @@ def _optimize_image_to_temp(source: Path, extension: str, max_dimension: int | N
     dest = _temp_output_for(source, extension)
     try:
         with Image.open(source) as img:
-            original_size = img.size
-            working = img.copy()
+            # The copy keeps no EXIF, so nothing would turn it later.
+            working = upright(img.copy())
+            original_size = working.size
             if max_dimension and max(original_size) > max_dimension:
                 working.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
             changed_dimensions = working.size != original_size
