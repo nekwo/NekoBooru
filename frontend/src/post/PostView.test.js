@@ -210,6 +210,45 @@ describe('PostView', () => {
     expect(usePostsStore().withChanges([POST])[0].isFavorited).toBe(true)
   })
 
+  it('puts a saved comment only on its own post, once, and keeps what was typed since', async () => {
+    const { api } = await import('../api')
+    const comment = (id, text) => ({ id, text, createdAt: POST.createdAt })
+    const saved = []
+    const listed = {}
+    api.createComment = vi.fn(() => new Promise((resolve) => { saved.push(resolve) }))
+    for (let i = 0; i < 2; i += 1) {
+      api.getPost.mockImplementationOnce(async (id) => ({ ...POST, id: Number(id) }))
+      api.getComments.mockImplementationOnce((id) => new Promise((resolve) => { listed[id] = resolve }))
+    }
+    const wrapper = await mountPost({ gridPosts: [POST, { ...POST, id: 8 }] })
+    const box = wrapper.get('.comment-form textarea')
+    const send = async (text) => {
+      await box.setValue(text)
+      await wrapper.get('.comment-form').trigger('submit')
+    }
+    const shown = () => wrapper.findAll('.comment-content p').map((text) => text.text())
+
+    await send('about 7')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    await vi.waitFor(() => expect(listed[8]).toBeDefined())
+    await box.setValue('for 8')
+    saved[0](comment(1, 'about 7'))
+    await flushPromises()
+    expect(shown()).toEqual([])
+    expect(box.element.value).toBe('for 8')
+
+    // The list was read after the first of these was saved, and before the second.
+    await send('one')
+    await send('two')
+    saved[1](comment(2, 'one'))
+    saved[2](comment(3, 'two'))
+    await flushPromises()
+    expect(box.element.value).toBe('')
+    listed[8]([comment(2, 'one')])
+    await flushPromises()
+    expect(shown()).toEqual(['one', 'two'])
+  })
+
   it('edits tags in the raw editor with autocomplete and saves them', async () => {
     const { api } = await import('../api')
     const wrapper = await mountPost()

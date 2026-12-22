@@ -64,18 +64,28 @@ async function loadComments() {
   if (props.waiting) return
   try {
     const found = await api.getComments(postId)
-    if (postId === props.postId) comments.value = found
+    if (postId !== props.postId) return
+    // One saved here in the meantime may be missing from this answer.
+    const saved = comments.value.filter((comment) => !includes(found, comment))
+    comments.value = [...found, ...saved]
   } catch (e) {
     console.error('Failed to load comments:', e)
   }
 }
 
+function includes(list, comment) {
+  return list.some(({ id }) => id === comment.id)
+}
+
+// By the time it is saved, another post may be on the page and more typed.
 async function addComment() {
-  if (!newComment.value.trim()) return
+  const postId = props.postId
+  const text = newComment.value
+  if (!text.trim()) return
   try {
-    const comment = await api.createComment(props.postId, newComment.value)
-    comments.value.push(comment)
-    newComment.value = ''
+    const comment = await api.createComment(postId, text)
+    if (newComment.value === text) newComment.value = ''
+    if (postId === props.postId && !includes(comments.value, comment)) comments.value.push(comment)
   } catch (e) {
     alert('Failed to add comment: ' + e.message)
   }
