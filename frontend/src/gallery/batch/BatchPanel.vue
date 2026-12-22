@@ -72,8 +72,8 @@
           <button
             type="button"
             class="tb-btn tb-danger"
-            :disabled="!deletable || busy"
-            :title="deletable ? `Delete the ${deletable} selected post(s)` : 'Select posts to delete'"
+            :disabled="!changeableCount || busy"
+            :title="deleteTitle"
             @click="$emit('delete')"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -89,6 +89,8 @@
     </header>
 
     <div class="batch-body">
+      <p v-if="leftOutCount" class="batch-left-out" role="status">{{ leftOutText }}</p>
+
       <BatchStatus :auto-job="autoJob" :operation="operation" @cancel="$emit('cancel-job')" />
 
       <!-- Batch cards (AI tagging, inspector, tag edits, ...) slot in here. -->
@@ -120,6 +122,16 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  // Of the selected ones, the library posts the tools act on, and those they
+  // leave alone because somebody else shares them.
+  changeableCount: {
+    type: Number,
+    default: 0,
+  },
+  leftOutCount: {
+    type: Number,
+    default: 0,
+  },
   busy: {
     type: Boolean,
     default: false,
@@ -133,7 +145,7 @@ const props = defineProps({
     default: null,
   },
   // With booru posts selected: { library, remote } for the header's
-  // "N selected · X library · Y remote". Delete only ever sees library posts.
+  // "N selected · X library · Y remote".
   breakdown: {
     type: Object,
     default: null,
@@ -142,7 +154,17 @@ const props = defineProps({
 
 defineEmits(['resize-start', 'set-dock', 'select-page', 'clear', 'delete', 'done', 'cancel-job'])
 
-const deletable = computed(() => (props.breakdown ? props.breakdown.library : props.selectedCount))
+const deleteTitle = computed(() => {
+  if (props.changeableCount) return `Delete the ${props.changeableCount} selected post(s)`
+  return props.leftOutCount ? 'You cannot delete posts others share with you' : 'Select posts to delete'
+})
+const leftOutText = computed(() => {
+  const shared = props.leftOutCount === 1 ? '1 selected post is' : `${props.leftOutCount} selected posts are`
+  const others = props.changeableCount
+    ? `The tools below change only the other ${props.changeableCount}.`
+    : 'There is nothing here the tools below may change.'
+  return `${shared} shared with you and will be left out. ${others}`
+})
 const selectedLabel = computed(() => (props.breakdown
   ? `selected · ${props.breakdown.library} library · ${props.breakdown.remote} remote`
   : 'selected'))
@@ -178,6 +200,12 @@ const hint = 'Hold a post to enter edit mode. Shift-click selects a visible rang
   max-width: calc(100vw - 2rem);
   max-height: none;
   box-shadow: -8px 0 28px var(--shadow-lg);
+}
+
+.batch-left-out {
+  margin-bottom: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
 }
 
 .batch-resize-handle {

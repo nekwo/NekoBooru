@@ -11,7 +11,10 @@ export function isAutoJobRunning(job) {
 // selection: a synchronous-ish operation (tag update, pool add, delete,
 // optimize) or a backend AI auto-tag job that is polled until it finishes.
 // Also owns the `busy` flag and the transient toast message.
-export function useBatchOperations({ selectedCount, selectMode, fetchPosts }) {
+//
+// `selectedCount` is how many selected posts an action changes, `leftOutCount`
+// how many it leaves alone because somebody else shares them.
+export function useBatchOperations({ selectedCount, leftOutCount = () => 0, selectMode, fetchPosts }) {
   const busy = ref(false)
   const actionMessage = ref('')
   const actionMessageKind = ref('success')
@@ -27,6 +30,12 @@ export function useBatchOperations({ selectedCount, selectMode, fetchPosts }) {
     actionMessageTimer = setTimeout(() => {
       actionMessage.value = ''
     }, 5000)
+  }
+
+  // Added to what an action asks and reports; '' when it changes the whole selection.
+  function leftOutNote() {
+    const count = leftOutCount()
+    return count ? ` ${count} shared post${count === 1 ? ' is' : 's are'} left as ${count === 1 ? 'it is' : 'they are'}.` : ''
   }
 
   function beginBatchOperation(title, detail, total = selectedCount()) {
@@ -127,6 +136,7 @@ export function useBatchOperations({ selectedCount, selectMode, fetchPosts }) {
     batchOperation,
     showMessage,
     beginBatchOperation,
+    leftOutNote,
     updateBatchOperation,
     completeBatchOperation,
     failBatchOperation,

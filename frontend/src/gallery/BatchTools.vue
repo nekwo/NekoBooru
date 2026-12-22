@@ -4,6 +4,8 @@
     :dock="batchDock"
     :panel-style="batchPanelStyle"
     :selected-count="counts.total"
+    :changeable-count="changeableIds.length"
+    :left-out-count="leftOutCount"
     :breakdown="booru.remoteActive || counts.remote ? counts : null"
     :busy="busy"
     :auto-job="batchAutoJob"
@@ -19,29 +21,29 @@
     <template v-if="counts.remote > 0 || importer.queue.items.length" #remote>
       <ImportCard :queue="importer.importQueue" :selected-remote="selectedRemotePosts" />
     </template>
-    <AiTagCard :ai="ai" :selected-count="selectedLibraryIds.length" :busy="busy" />
+    <AiTagCard :ai="ai" :selected-count="changeableIds.length" :busy="busy" />
     <PostInspectorCard
       :post="inspectedLibraryPost"
       :remote-post="inspectedRemotePost"
       :semantic-analysis="inspectedSemanticAnalysis"
       :semantic-loading="inspectedSemanticLoading"
     />
-    <BulkTagCard :edits="edits" :selected-count="selectedLibraryIds.length" :busy="busy" />
+    <BulkTagCard :edits="edits" :selected-count="changeableIds.length" :busy="busy" />
     <MediaOptimizeCard
       :optimizer="optimizer"
-      :selected-count="selectedLibraryIds.length"
+      :selected-count="changeableIds.length"
       :busy="busy"
       :compact="batchDock === 'right'"
     />
     <OrganizeCard
-      :selected-count="selectedLibraryIds.length"
+      :selected-count="changeableIds.length"
       :busy="busy"
       @add-to-pool="edits.openPoolModal"
       @delete="edits.deleteSelected"
     />
   </BatchPanel>
 
-  <AddToPoolModal :edits="edits" :selected-count="selectedLibraryIds.length" :busy="busy" />
+  <AddToPoolModal :edits="edits" :selected-count="changeableIds.length" :busy="busy" />
 
   <MediaOptimizeDialogs :optimizer="optimizer" :busy="busy" />
 </template>
@@ -81,7 +83,8 @@ const props = defineProps({
 
 const {
   selectMode,
-  selectedLibraryIds,
+  changeableIds,
+  leftOutCount,
   selectedRemotePosts,
   counts,
   inspectedLibraryPost,

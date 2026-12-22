@@ -9,6 +9,7 @@ export function useBatchPostEdits({ selection, operations, browser }) {
   const {
     busy,
     showMessage,
+    leftOutNote,
     beginBatchOperation,
     updateBatchOperation,
     completeBatchOperation,
@@ -85,8 +86,8 @@ export function useBatchPostEdits({ selection, operations, browser }) {
       showMessage('Choose tags or a safety rating before applying.', 'error')
       return
     }
-    if (batchTagMode.value === 'replace' && !confirm(`Replace all tags on ${selectedIds.value.length} selected post(s)?`)) return
-    if (batchTagMode.value === 'clear' && !confirm(`Clear every tag from ${selectedIds.value.length} selected post(s)?`)) return
+    if (batchTagMode.value === 'replace' && !confirm(`Replace all tags on ${selectedIds.value.length} selected post(s)?${leftOutNote()}`)) return
+    if (batchTagMode.value === 'clear' && !confirm(`Clear every tag from ${selectedIds.value.length} selected post(s)?${leftOutNote()}`)) return
     busy.value = true
     try {
       beginBatchOperation('Applying tag and rating changes', 'Validating selected posts and requested changes.')
@@ -188,7 +189,8 @@ export function useBatchPostEdits({ selection, operations, browser }) {
   // --- Delete ---
   async function deleteSelected() {
     if (!selectedIds.value.length || busy.value) return
-    if (!confirm(`Delete ${selectedIds.value.length} selected post(s)? They are soft-deleted and hidden from search.`)) {
+    const leftOut = leftOutNote()
+    if (!confirm(`Delete ${selectedIds.value.length} selected post(s)? They are soft-deleted and hidden from search.${leftOut}`)) {
       return
     }
     busy.value = true
@@ -201,8 +203,8 @@ export function useBatchPostEdits({ selection, operations, browser }) {
         updateBatchOperation('Refreshing the current page after delete.', 82)
         await fetchPosts()
       }
-      completeBatchOperation(`Deleted ${res.deleted} selected post(s).`, res.deleted)
-      showMessage(`Deleted ${res.deleted} post(s).`)
+      completeBatchOperation(`Deleted ${res.deleted} selected post(s).${leftOut}`, res.deleted)
+      showMessage(`Deleted ${res.deleted} post(s).${leftOut}`)
       clearSelection()
     } catch (e) {
       failBatchOperation(e.message)

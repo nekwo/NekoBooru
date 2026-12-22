@@ -127,7 +127,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onActivated, onMounted, ref, toRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { PER_PAGE_DEFAULT, PostGrid } from '../posts'
+import { PER_PAGE_DEFAULT, PostGrid, mayEdit, usePostsStore } from '../posts'
 import { Pagination } from '../ui'
 import ThumbZoom from './ThumbZoom.vue'
 import { BooruResults, useHomeBooruSearch, useHomeImport } from './booru'
@@ -173,14 +173,19 @@ const booru = useHomeBooruSearch({ browser })
 // String keys across library and booru cards ('nekobooru:42', 'danbooru:7').
 // The batch tools get `librarySelection`: library ids and posts only, plus
 // posts imported from a booru while selected (booru.libraryPostById).
+const postsStore = usePostsStore()
 const selection = useMixedSelection(toRef(booru, 'entries'), {
   postByKey: booru.postByKey,
   libraryPostById: booru.libraryPostById,
+  // A post selected on an earlier page is among those seen.
+  mayChange: (id) => mayEdit(booru.libraryPostById(id) || postsStore.knownPost(id)),
 })
 const {
   selectMode,
   selectedKeySet,
   selectedLibraryIds,
+  changeableIds,
+  leftOutCount,
   toggleSelectMode,
   onLibraryToggle,
   onLibraryHold,
@@ -188,7 +193,8 @@ const {
 } = selection
 
 const operations = useBatchOperations({
-  selectedCount: () => selectedLibraryIds.value.length,
+  selectedCount: () => changeableIds.value.length,
+  leftOutCount: () => leftOutCount.value,
   selectMode,
   fetchPosts,
 })

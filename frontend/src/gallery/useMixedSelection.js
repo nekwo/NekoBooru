@@ -12,14 +12,15 @@ import { isRemoteKey, libraryIdFromKey, libraryKey } from '../boorus'
 // another section is a plain toggle). `postByKey` resolves selected booru
 // posts that are no longer on screen; `libraryPostById` resolves selected
 // library posts that are not on the page, such as one just imported (P4b).
-export function useMixedSelection(entries, { postByKey = () => null, libraryPostById = () => null } = {}) {
+// `mayChange` tells whether a library post is one the batch tools may touch.
+export function useMixedSelection(entries, { postByKey = () => null, libraryPostById = () => null, mayChange = () => true } = {}) {
   const base = useSelection(entries, { keyOf: (entry) => entry.key })
   const { selectMode, selectedIds: selectedKeys, lastSelectedId, hoveredId } = base
 
   const groupByKey = computed(() => new Map(entries.value.map((entry) => [entry.key, entry.group])))
   const itemByKey = computed(() => new Map(entries.value.map((entry) => [entry.key, entry.item])))
 
-  // What the existing batch tools act on: library posts only.
+  // The library posts among them.
   const selectedLibraryIds = computed(() => selectedKeys.value.map(libraryIdFromKey).filter((id) => id !== null))
   // Page posts in grid order, then selected library posts that are off the
   // page but known (imported from a booru while selected).
@@ -34,6 +35,11 @@ export function useMixedSelection(entries, { postByKey = () => null, libraryPost
       .filter(Boolean)
     return offPage.length ? [...onPage, ...offPage] : onPage
   })
+
+  // What the batch tools act on: a post somebody shares stays as it is.
+  const changeableIds = computed(() => selectedLibraryIds.value.filter(mayChange))
+  const changeablePosts = computed(() => selectedLibraryPosts.value.filter((post) => changeableIds.value.includes(post.id)))
+  const leftOutCount = computed(() => selectedLibraryIds.value.length - changeableIds.value.length)
 
   // What the import card acts on (P4b), in selection order.
   const selectedRemoteKeys = computed(() => selectedKeys.value.filter(isRemoteKey))
@@ -108,12 +114,12 @@ export function useMixedSelection(entries, { postByKey = () => null, libraryPost
     return true
   }
 
-  // The selection object the existing batch tools take: library ids and
-  // posts, and a clear that leaves booru selections alone.
+  // The selection object the existing batch tools take: the library ids and
+  // posts they may change, and a clear that leaves booru selections alone.
   const librarySelection = {
     selectMode,
-    selectedIds: selectedLibraryIds,
-    selectedItems: selectedLibraryPosts,
+    selectedIds: changeableIds,
+    selectedItems: changeablePosts,
     inspectedItem: inspectedLibraryPost,
     clearSelection: clearLibrarySelection,
   }
@@ -124,6 +130,8 @@ export function useMixedSelection(entries, { postByKey = () => null, libraryPost
     selectedKeySet,
     selectedLibraryIds,
     selectedLibraryPosts,
+    changeableIds,
+    leftOutCount,
     selectedRemoteKeys,
     selectedRemotePosts,
     counts,

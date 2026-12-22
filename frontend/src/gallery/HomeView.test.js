@@ -14,6 +14,7 @@ vi.mock('../api', async () => {
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
     getPostAiAnalysis: vi.fn(async () => ({ results: [] })),
     bulkDeletePosts: vi.fn(async (ids) => ({ deleted: ids.length })),
+    createAutoTagJob: vi.fn(async ({ postIds }) => ({ id: 1, status: 'completed', total: postIds.length })),
   }
   return { api, default: api }
 })
@@ -186,6 +187,35 @@ describe('HomeView batch panel', () => {
     await wrapper.get('.select-toggle').trigger('click')
     await vi.dynamicImportSettled()
     expect(wrapper.get('.batch-count').text()).toBe('0')
+  })
+
+  it('leaves out the selected posts somebody else shares, and says how many', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { api } = await import('../api')
+    api.bulkDeletePosts.mockClear()
+    const theirs = { ...POSTS[2], sharedBy: 'alice', canEdit: false }
+    fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ results: [POSTS[0], POSTS[1], theirs], total: 3, pages: 1 }) }))
+    const wrapper = await mountHome({ sharedWithMe: ['alice'] })
+    await wrapper.get('.select-toggle').trigger('click')
+    await vi.dynamicImportSettled()
+    const press = async (label) => {
+      await wrapper.findAll('.batch-panel button').find((b) => b.text() === label).trigger('click')
+      await flushPromises()
+    }
+
+    await wrapper.findAll('.post-card')[2].trigger('click')
+    expect(wrapper.get('.batch-left-out').text()).toContain('1 selected post is shared with you and will be left out.')
+    expect(wrapper.findAll('.batch-panel button').find((b) => b.text() === 'Delete').attributes('disabled')).toBeDefined()
+
+    await press('Select page')
+    expect(wrapper.get('.batch-count').text()).toBe('3')
+    expect(wrapper.get('.batch-left-out').text()).toContain('change only the other 2')
+    await press('Run & Apply')
+    expect(api.createAutoTagJob.mock.lastCall[0].postIds).toEqual([1, 2])
+    await press('Delete')
+    expect(confirm.mock.lastCall[0]).toContain('Delete 2 selected post(s)?')
+    expect(api.bulkDeletePosts).toHaveBeenCalledWith([1, 2])
+    expect(wrapper.get('.batch-status').text()).toContain('Deleted 2 selected post(s). 1 shared post is left as it is.')
   })
 
   it('deletes the selection from the header after confirming', async () => {
