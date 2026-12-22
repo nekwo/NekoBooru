@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import math
 import shutil
-import subprocess
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -18,7 +17,7 @@ from ....media import (
     get_video_info,
     media_input,
     photo_is_turned,
-    subprocess_options,
+    run_media_tool,
     upright,
 )
 from ..core import AutoTagOptions, AutoTagResult
@@ -177,12 +176,12 @@ def _chat_completion_text(output: Any) -> str:
 
 def _extract_audio(source: Path, dest: Path, max_seconds: int) -> bool:
     try:
-        proc = subprocess.run(
+        proc = run_media_tool(
             [
                 "ffmpeg", "-y", *media_input(source), "-t", str(max_seconds),
                 "-vn", "-ac", "1", "-ar", "16000", str(dest),
             ],
-            **subprocess_options(capture_output=True, timeout=60),
+            timeout=60,
         )
         return proc.returncode == 0 and dest.exists()
     except Exception:
@@ -274,12 +273,12 @@ def frame_timestamps(duration: float | None, opts: AutoTagOptions) -> list[float
 
 def _extract_frame(source: Path, dest: Path, timestamp: float) -> bool:
     try:
-        proc = subprocess.run(
+        proc = run_media_tool(
             [
                 "ffmpeg", "-y", "-ss", f"{timestamp:.3f}", *media_input(source),
                 "-frames:v", "1", "-q:v", "2", str(dest),
             ],
-            **subprocess_options(capture_output=True, timeout=20),
+            timeout=20,
         )
         return proc.returncode == 0 and dest.exists()
     except Exception:
