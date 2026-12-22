@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 
 import auto_tag_support as support
-from media_files import picture
+from media_files import MP4_START, picture, read_as_a_video
 
 
 class FairTurnTests(support.AutoTagApiTestCase):
@@ -58,6 +58,39 @@ class FairTurnTests(support.AutoTagApiTestCase):
             # One that failed gives its slot back too.
             self.assertEqual(fetch(self.client, "missing").status_code, 400)
             self.assertEqual(fetch(self.client, "second").status_code, 200)
+
+    def test_a_pixiv_animation_waits_its_turn_to_be_converted(self):
+        from app.core import FairSlots, settings
+
+        go_on, converting = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        def convert(_archive, _frames, destination):
+            converting.append(destination)
+            go_on.wait(10)
+            destination.write_bytes(MP4_START)
+
+        def fetch(client):
+            frames = [{"file": "000000.jpg", "delay": 60}]
+            return client.post("/api/uploads/from-pixiv-ugoira", json={"url": "https://i.pximg.net/a.zip", "frames": frames})
+
+        other = self._other_account("animator")
+        with patch("app.uploads.pixiv_ugoira.transcode_slots", FairSlots(2, each=1)), \
+                patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.3), \
+                patch("app.uploads.pixiv_ugoira.check_ffmpeg_available", return_value=True), \
+                patch("app.uploads.pixiv_ugoira.convert_ugoira_zip_to_mp4", side_effect=convert), \
+                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(lambda _: httpx.Response(200, content=b"zip"))), \
+                read_as_a_video(), ThreadPoolExecutor() as pool:
+            first = pool.submit(fetch, self.client)
+            while not converting:
+                time.sleep(0.01)
+            theirs = pool.submit(fetch, other)
+            told = fetch(self.client)
+            self.assertEqual((told.status_code, told.json()["detail"]["code"]), (503, "server_busy"))
+            go_on.set()
+            self.assertEqual((first.result().status_code, theirs.result().status_code), (200, 200))
+        self.assertEqual(len(converting), 2)
+        self.assertEqual(list(settings.uploads_dir.glob("*.ugoira.zip")), [])
 
 
 if __name__ == "__main__":

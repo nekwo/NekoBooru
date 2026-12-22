@@ -2,6 +2,8 @@
 
 Included into files.router.
 """
+from contextlib import nullcontext
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -34,12 +36,12 @@ class FediverseRequest(BaseModel):
     url: str
 
 
-async def _answer(importing, user: User) -> dict:
-    """What the import returns, once it is this account's turn."""
+async def _answer(importing, user: User, *, takes_its_turns: bool = False) -> dict:
+    """What the import returns, once it is this account's turn; ``takes_its_turns``: it sees to that itself."""
     try:
         require_room()
         await require_storage_left(user)
-        async with network_slots.turn_for_request(user.id):
+        async with nullcontext() if takes_its_turns else network_slots.turn_for_request(user.id):
             return await importing
     except ImportFailed as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -82,7 +84,8 @@ async def upload_from_ytdlp(request: UrlFetchRequest, current_user: User = Depen
 @router.post("/from-pixiv-ugoira")
 async def upload_from_pixiv_ugoira(request: PixivUgoiraRequest, current_user: User = Depends(require_links)):
     """Download a trusted Pixiv ugoira frame ZIP and convert it to MP4."""
-    return await _answer(import_pixiv_ugoira(request.url, request.frames, current_user.id), current_user)
+    importing = import_pixiv_ugoira(request.url, request.frames, current_user.id)
+    return await _answer(importing, current_user, takes_its_turns=True)
 
 
 @router.post("/from-fediverse")

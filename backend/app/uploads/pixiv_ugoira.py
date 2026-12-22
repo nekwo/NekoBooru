@@ -13,14 +13,19 @@ from ..media import (
     check_ffmpeg_available,
     convert_ugoira_zip_to_mp4,
     normalize_frames,
+    transcode_slots,
     validate_pixiv_ugoira_url,
 )
+from .job_state import network_slots
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, save_response
 
 
 async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> dict:
-    """Download a trusted Pixiv frame ZIP, and return an upload token of ``owner_id``'s for the MP4."""
+    """Download a trusted Pixiv frame ZIP, and return an upload token of ``owner_id``'s for the MP4.
+
+    Takes a turn for the download and, when that has ended, one for the conversion.
+    """
     try:
         url = validate_pixiv_ugoira_url(url)
         frames = normalize_frames(frames)
@@ -36,7 +41,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
     registered = False
     try:
         timeout = httpx.Timeout(120.0, connect=20.0)
-        async with public_client(timeout) as client:
+        async with network_slots.turn_for_request(owner_id), public_client(timeout) as client:
             async with client.stream("GET", url, headers={
                 "User-Agent": BROWSER_USER_AGENT,
                 "Accept": "application/zip,application/octet-stream,*/*",
@@ -48,7 +53,8 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
                     response, archive_path, limit=512 * 1024 * 1024, too_large="Pixiv animation archive is too large"
                 )
 
-        await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
+        async with transcode_slots.turn_for_request(owner_id):
+            await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
         await asyncio.to_thread(accept_upload, token, output_path, owner_id)
         registered = True
         return {
