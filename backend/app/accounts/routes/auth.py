@@ -21,6 +21,7 @@ from ..passwords import MIN_PASSWORD_LENGTH
 from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
 from ..session_cookie import clear_session_cookie, set_session_cookie
 from ..setup_code import check_setup_code, setup_code_needed
+from ..server_library import read_server_library
 from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
 from ..sign_in import check_own_password, check_sign_in
 from ..sign_up import sign_up_mode
@@ -169,9 +170,11 @@ async def list_directory(current_user: User = Depends(get_current_user), db: Asy
 async def me(request: Request):
     def describe(db: DbSession, user: User) -> dict:
         may = what_it_may(user)
+        server = read_server_library(db)
         return {
             **user.to_dict(),
             "sharedWithMe": shared_with_me(db, user),
+            "serverLibrary": server.as_seen_by(user) if server else None,
             "may": may,
             "canBrowseBoorus": may[BROWSE_BOORUS],  # for clients from before "may"
             "managed": settings.managed,

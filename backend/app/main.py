@@ -14,7 +14,14 @@ from .core import APP_VERSION, get_engine, settings, watched
 # runtimes/python-ai venv reports torch and onnxruntime missing. Idempotent.
 link_ai_runtime()
 
-from .accounts.routes import account as account_routes, admin as admin_routes, auth as auth_routes, sign_up, terms
+from .accounts.routes import (
+    account as account_routes,
+    admin as admin_routes,
+    auth as auth_routes,
+    server_library as server_library_routes,
+    sign_up,
+    terms,
+)
 from .ai.routes import auto_tags, runtime_install
 from .boorus import close_media_client
 from .boorus.routes import search as booru_search, site_imports
@@ -102,6 +109,7 @@ app.include_router(account_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(sign_up.router)
 app.include_router(terms.router)
+app.include_router(server_library_routes.router)
 app.include_router(upload_files.router)
 app.include_router(upload_jobs.router)
 app.include_router(posts.router)

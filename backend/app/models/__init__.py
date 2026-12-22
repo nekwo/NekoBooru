@@ -6,6 +6,7 @@ from .pool import Pool, PoolPost
 from .note import Note
 from .comment import Comment
 from .favorite import Favorite
+from .server_library import ServerLibraryChoice
 from .sync import SyncLog
 from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis, searchable_words
@@ -32,6 +33,7 @@ __all__ = [
     "PostAiAnalysis",
     "PostTag",
     "SIZES_UPRIGHT",
+    "ServerLibraryChoice",
     "Session",
     "SignUpCode",
     "SyncLog",

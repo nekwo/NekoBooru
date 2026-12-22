@@ -3,22 +3,23 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ..models import LibraryShare, User
+from ..models import LibraryShare, ServerLibraryChoice, User
+from .server_library import read_server_library
 
 
-# What a list's ``library`` parameter may be: "mine", "user:<name>", or nothing for all.
-LIBRARY_PATTERN = "^(mine|user:.+)?$"
+# What a list's ``library`` parameter may be: "mine", "server", "user:<name>", or nothing for all.
+LIBRARY_PATTERN = "^(mine|server|user:.+)?$"
 
 # Whose posts a user is shown: each owner's id, with their name when it is somebody else.
 Libraries = Mapping[int, str | None]
 
 
 async def visible_libraries(db: AsyncSession, user: User, library: str | None = None) -> Libraries:
-    """This user's own library, first, and every one shared with them.
+    """This user's own library, first, every one shared with them, and the server library.
 
     ``library`` keeps to one of them (see LIBRARY_PATTERN). A name that shares
     nothing with this user gives none, whether or not there is such an account.
@@ -30,6 +31,9 @@ def read_visible_libraries(db: DbSession, user: User, library: str | None = None
     """visible_libraries() for work inside for_signed_in_user()."""
     if library == "mine" or library == f"user:{user.username}":
         return {user.id: None}
+    if library == "server":
+        server = read_server_library(db)
+        return {server.owner_id: None if server.owner_id == user.id else server.name} if server else {}
     shared = _sharing_with(user, User.id, User.username)
     if library:
         return dict(db.execute(shared.where(User.username == library.removeprefix("user:"))).tuples().all())
@@ -53,10 +57,10 @@ def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:
 
 def _sharing_with(user: User, *columns):
     """SELECT these columns of the accounts whose library this user may see besides their own."""
-    return (
-        select(*columns)
-        .join(LibraryShare, LibraryShare.owner_id == User.id)
-        .where(LibraryShare.grantee_id == user.id, User.is_active.is_(True))
+    named = select(LibraryShare.owner_id).where(LibraryShare.grantee_id == user.id)
+    with_everybody = select(ServerLibraryChoice.owner_id)
+    return select(*columns).where(
+        User.id.in_(union_all(named, with_everybody)), User.id != user.id, User.is_active.is_(True)
     )
 
 
@@ -65,7 +69,7 @@ class UnknownUsers(LookupError):
 
 
 def shared_with_me(db: DbSession, user: User) -> list[str]:
-    """Whose libraries this user sees besides their own."""
+    """Whose libraries this user sees besides their own, the server library's included."""
     return list(db.scalars(_sharing_with(user, User.username)))
 
 
