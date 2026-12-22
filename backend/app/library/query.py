@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import and_, false, func, not_, or_, select
+from sqlalchemy import and_, false, func, not_, or_, select, union
 
 from ..core import normalize_tag
 from ..models import Favorite, PoolPost, Post, PostTag, Tag
@@ -211,13 +211,16 @@ def searched_tag_names(tokens: list[Token]) -> set[str]:
 
 
 def _searched_hash(token: Token) -> tuple[str, str] | None:
-    """What a hash filter looks for, as (kind, digits); None when that is no hash."""
+    """What a hash filter looks for, as (kind, digits); None when that is no hash.
+
+    ``hash`` is either kind: 32 digits are a whole MD5 as well as the start of a SHA-256.
+    """
     digits = token.value.strip().lower()
     if not _HASH_PREFIX_RE.fullmatch(digits):
         return None
-    if token.filter_key != "md5":
-        return "sha256", digits
-    return ("md5", digits) if len(digits) == 32 else None
+    if token.filter_key == "md5" and len(digits) != 32:
+        return None
+    return token.filter_key, digits
 
 
 def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
@@ -226,16 +229,18 @@ def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
 
 def posts_with_hash(kind: str, digits: str):
     """SELECT the ids of the posts with this hash, their file's own or one they came with."""
-    if kind == "md5":
-        own = Post.md5 == digits
-    else:  # a prefix; "g" comes after every digit
-        own = and_(Post.sha256 >= digits, Post.sha256 < f"{digits}g")
+    own = []
+    if kind in ("hash", "md5") and len(digits) == 32:
+        own.append(Post.md5 == digits)
+    if kind in ("hash", "sha256"):  # a prefix; "g" comes after every digit
+        own.append(and_(Post.sha256 >= digits, Post.sha256 < f"{digits}g"))
     # Booru downloads commonly keep the hash of the original in sample_<md5>.jpg or the source
     # URL. No index helps to find it there, so this reads every post - also when the file's own
     # hash matched, for another post may be a copy of that one.
     pattern = f"%{digits}%"
     named = or_(Post.filename.like(pattern), Post.source.like(pattern))
-    return select(Post.id).where(own).union(select(Post.id).where(named))
+    # One SELECT each, so that every hash is found through its own index.
+    return union(*(select(Post.id).where(condition) for condition in (*own, named)))
 
 
 def safety_filters(query: str) -> str:
