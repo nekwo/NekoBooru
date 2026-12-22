@@ -10,15 +10,18 @@ from .current_user import get_current_user
 from .lookup_db import in_lookup_session
 
 BROWSE_BOORUS, DOWNLOAD_LINKS, USE_AI = "browseBoorus", "downloadLinks", "useAi"
+ADD_TO_SERVER_LIBRARY = "addToServerLibrary"
 
 _COLUMNS = {
     BROWSE_BOORUS: User.can_browse_boorus,
     DOWNLOAD_LINKS: User.can_download_links,
     USE_AI: User.can_use_ai,
+    ADD_TO_SERVER_LIBRARY: User.can_add_to_server_library,
 }
 _REFUSALS = {
     DOWNLOAD_LINKS: "An admin has not allowed this account to have the server download links.",
     USE_AI: "An admin has not allowed this account to use the AI.",
+    ADD_TO_SERVER_LIBRARY: "An admin has not allowed this account to add to the server library.",
 }
 
 
@@ -37,7 +40,12 @@ def ticks(user: User) -> dict[str, bool]:
 
 def what_it_may(user: User) -> dict[str, bool]:
     """The ticks as they work out for this account, the server's own switches included."""
-    return {**ticks(user), BROWSE_BOORUS: booru_search_allowed(user)}
+    set_ones = ticks(user)
+    return {
+        **set_ones,
+        BROWSE_BOORUS: booru_search_allowed(user),
+        ADD_TO_SERVER_LIBRARY: user.is_admin or set_ones[ADD_TO_SERVER_LIBRARY],
+    }
 
 
 def set_ticks(user: User, wanted: dict[str, bool]) -> list[str]:

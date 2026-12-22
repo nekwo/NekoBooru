@@ -40,12 +40,14 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
     def test_a_tick_is_the_admins_to_give_and_is_told_to_the_account(self):
         theirs, user_id = self._account("ticked")
         everything = {"browseBoorus": True, "downloadLinks": True, "useAi": True}
-        self.assertLessEqual(everything.items(), self._allow(user_id).items())
+        self.assertEqual(self._allow(user_id), {**everything, "addToServerLibrary": False})
         self.assertEqual(theirs.patch(f"/api/auth/users/{user_id}", json={"may": everything}).status_code, 403)
 
         self.client.put("/api/settings/booru-search", json={"enabled": True})
         self.addCleanup(self.client.put, "/api/settings/booru-search", json={"enabled": False})
-        self.assertLessEqual(everything.items(), theirs.get("/api/auth/me").json()["may"].items())
+        self.assertEqual(theirs.get("/api/auth/me").json()["may"], {**everything, "addToServerLibrary": False})
+        # An admin may always add to it.
+        self.assertTrue(self.client.get("/api/auth/me").json()["may"]["addToServerLibrary"])
         self._allow(user_id, browseBoorus=False)
         me = theirs.get("/api/auth/me").json()
         self.assertEqual((me["may"]["browseBoorus"], me["canBrowseBoorus"], me["may"]["useAi"]), (False, False, True))

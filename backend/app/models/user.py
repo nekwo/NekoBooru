@@ -18,6 +18,7 @@ class User(Base):
     can_browse_boorus = Column(Boolean, nullable=False, default=True, server_default="1")
     can_download_links = Column(Boolean, nullable=False, default=True, server_default="1")
     can_use_ai = Column(Boolean, nullable=False, default=True, server_default="1")
+    can_add_to_server_library = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -58,6 +58,7 @@ class TicksRequest(BaseModel):
     browseBoorus: bool | None = None
     downloadLinks: bool | None = None
     useAi: bool | None = None
+    addToServerLibrary: bool | None = None
 
 
 class UpdateUserRequest(BaseModel):
