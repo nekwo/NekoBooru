@@ -32,9 +32,8 @@ function pickTagDisplayNames(submittedTags) {
 // ---------------------------------------------------------------------------
 
 let debounceTimer = null
-let selectedIndex = -1
-let currentSuggestions = []
 let tags = []
+const tagSuggestions = NekoBooruTagSuggestions.attach(document.getElementById('suggestions'), pickSuggestion)
 
 function setupTagAutocomplete() {
   els.tags.addEventListener('input', onTagInput)
@@ -42,7 +41,7 @@ function setupTagAutocomplete() {
   els.tags.addEventListener('blur', () => {
     // Delay so a click on a suggestion still registers
     setTimeout(() => {
-      hideSuggestions()
+      tagSuggestions.hide()
       commitInput()
     }, 150)
   })
@@ -70,7 +69,7 @@ function commitInput() {
   if (!els.tags.value.trim()) return
   addTags(els.tags.value)
   els.tags.value = ''
-  hideSuggestions()
+  tagSuggestions.hide()
 }
 
 function renderPills() {
@@ -117,7 +116,7 @@ function onTagInput() {
   const word = els.tags.value.trim()
   const seq = ++suggestSeq
   if (!word) {
-    hideSuggestions()
+    tagSuggestions.hide()
     return
   }
   debounceTimer = setTimeout(async () => {
@@ -129,68 +128,21 @@ function onTagInput() {
       if (!res.ok || seq !== suggestSeq) return
       const local = await res.json()
       if (seq !== suggestSeq) return
-      currentSuggestions = local
-      selectedIndex = -1
-      renderSuggestions()
+      tagSuggestions.show(local)
       if (local.length >= 10) return
       const remoteRes = await NekoAuth.authFetch(`${url}&includeRemote=true`)
       if (!remoteRes.ok || seq !== suggestSeq) return
       const merged = await remoteRes.json()
       // The server keeps local rows first, so a highlighted row stays put.
       if (seq !== suggestSeq || merged.length <= local.length) return
-      currentSuggestions = merged
-      renderSuggestions()
+      tagSuggestions.show(merged, { keepSelected: true })
     } catch {
-      if (seq === suggestSeq) hideSuggestions()
+      if (seq === suggestSeq) tagSuggestions.hide()
     }
     // Long enough that a normal typing run costs a request per pause rather
     // than per keystroke - these queries can reach public boorus, which is not
     // a budget to spend one character at a time.
   }, 300)
-}
-
-function renderSuggestions() {
-  els.suggestions.innerHTML = ''
-  if (!currentSuggestions.length) {
-    hideSuggestions()
-    return
-  }
-  currentSuggestions.forEach((tag, index) => {
-    const li = document.createElement('li')
-    li.className = index === selectedIndex ? 'selected' : ''
-    if (tag.categoryColor) li.style.borderLeftColor = tag.categoryColor
-    const name = document.createElement('span')
-    name.className = 'tag-name'
-    name.textContent = tag.name
-    const count = document.createElement('span')
-    count.className = 'tag-count'
-    if (tag.remote) {
-      // Not in the library: show whose count it is, since it is not yours.
-      name.append(Object.assign(document.createElement('em'), {
-        className: 'tag-category',
-        textContent: tag.category || '',
-      }))
-      count.classList.add('remote')
-      count.textContent = `${tag.source} ${formatRemoteCount(tag.remoteCount)}`
-      count.title = `Not in your library. ${tag.remoteCount} posts on ${tag.source}.`
-    } else {
-      count.textContent = tag.usageCount ?? ''
-    }
-    li.append(name, count)
-    li.addEventListener('mousedown', (e) => {
-      e.preventDefault()
-      pickSuggestion(tag)
-    })
-    els.suggestions.appendChild(li)
-  })
-  els.suggestions.classList.remove('hidden')
-}
-
-function formatRemoteCount(count) {
-  const value = Number(count) || 0
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
-  return String(value)
 }
 
 function pickSuggestion(tag) {
@@ -206,14 +158,8 @@ function pickSuggestion(tag) {
     renderPills()
   }
   els.tags.value = ''
-  hideSuggestions()
+  tagSuggestions.hide()
   els.tags.focus()
-}
-
-function hideSuggestions() {
-  currentSuggestions = []
-  selectedIndex = -1
-  els.suggestions.classList.add('hidden')
 }
 
 function onTagKeydown(e) {
@@ -224,32 +170,9 @@ function onTagKeydown(e) {
     return
   }
 
-  const hasSuggestions =
-    !els.suggestions.classList.contains('hidden') && currentSuggestions.length
-
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    if (hasSuggestions && selectedIndex >= 0) {
-      pickSuggestion(currentSuggestions[selectedIndex])
-    } else {
-      commitInput()
-    }
-    return
-  }
-
-  if (!hasSuggestions) return
-
-  if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    selectedIndex = (selectedIndex + 1) % currentSuggestions.length
-    renderSuggestions()
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    selectedIndex = selectedIndex <= 0 ? currentSuggestions.length - 1 : selectedIndex - 1
-    renderSuggestions()
-  } else if (e.key === 'Escape') {
-    hideSuggestions()
-  }
+  if (tagSuggestions.handleKey(e) || e.key !== 'Enter') return
+  e.preventDefault()
+  commitInput()
 }
 
 // ---------------------------------------------------------------------------

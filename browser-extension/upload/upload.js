@@ -29,7 +29,6 @@ const els = {
   framePicker: document.getElementById('frame-picker'),
   tagPills: document.getElementById('tag-pills'),
   tags: document.getElementById('tags'),
-  suggestions: document.getElementById('suggestions'),
   safety: document.getElementById('safety'),
   includeSource: document.getElementById('include-source'),
   includeTweetTag: document.getElementById('include-tweet-tag'),

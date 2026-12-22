@@ -8,7 +8,6 @@ const els = {
   browser: document.getElementById('browser'),
   search: document.getElementById('search'),
   searchSubmit: document.getElementById('search-submit'),
-  suggestions: document.getElementById('suggestions'),
   rating: document.getElementById('rating'),
   type: document.getElementById('type'),
   status: document.getElementById('status'),
@@ -44,7 +43,7 @@ async function init() {
 
   els.search.addEventListener('input', onSearchInput)
   els.search.addEventListener('keydown', onSearchKeydown)
-  els.search.addEventListener('blur', () => setTimeout(hideSuggestions, 150))
+  els.search.addEventListener('blur', () => setTimeout(tagSuggestions.hide, 150))
   els.searchSubmit.addEventListener('click', commitSearch)
   els.rating.addEventListener('change', runSearch)
   els.type.addEventListener('change', runSearch)
@@ -423,8 +422,7 @@ function setStatus(message, kind) {
 // ---------------------------------------------------------------------------
 
 let debounceTimer = null
-let selectedIndex = -1
-let currentSuggestions = []
+const tagSuggestions = NekoBooruTagSuggestions.attach(document.getElementById('suggestions'), pickSuggestion)
 
 function lastWord() {
   const words = els.search.value.split(/\s+/)
@@ -445,7 +443,7 @@ function onSearchInput() {
   const word = lastWord()
   const seq = ++suggestSeq
   if (!word) {
-    hideSuggestions()
+    tagSuggestions.hide()
     return
   }
   suggestTimer = setTimeout(async () => {
@@ -456,39 +454,11 @@ function onSearchInput() {
       if (!res.ok || seq !== suggestSeq) return
       const found = await res.json()
       if (seq !== suggestSeq) return
-      currentSuggestions = found
-      selectedIndex = -1
-      renderSuggestions()
+      tagSuggestions.show(found)
     } catch {
-      if (seq === suggestSeq) hideSuggestions()
+      if (seq === suggestSeq) tagSuggestions.hide()
     }
   }, 150)
-}
-
-function renderSuggestions() {
-  els.suggestions.innerHTML = ''
-  if (!currentSuggestions.length) {
-    hideSuggestions()
-    return
-  }
-  currentSuggestions.forEach((tag, index) => {
-    const li = document.createElement('li')
-    li.className = index === selectedIndex ? 'selected' : ''
-    if (tag.categoryColor) li.style.borderLeftColor = tag.categoryColor
-    const name = document.createElement('span')
-    name.className = 'tag-name'
-    name.textContent = tag.name
-    const count = document.createElement('span')
-    count.className = 'tag-count'
-    count.textContent = tag.usageCount ?? ''
-    li.append(name, count)
-    li.addEventListener('mousedown', (e) => {
-      e.preventDefault()
-      pickSuggestion(tag)
-    })
-    els.suggestions.appendChild(li)
-  })
-  els.suggestions.classList.remove('hidden')
 }
 
 function pickSuggestion(tag) {
@@ -497,49 +467,22 @@ function pickSuggestion(tag) {
   const words = els.search.value.split(/\s+/)
   words[words.length - 1] = tag.name
   els.search.value = words.join(' ') + ' '
-  hideSuggestions()
+  tagSuggestions.hide()
   els.search.focus()
   runSearch()
-}
-
-function hideSuggestions() {
-  currentSuggestions = []
-  selectedIndex = -1
-  els.suggestions.classList.add('hidden')
 }
 
 function commitSearch() {
   clearTimeout(debounceTimer)
   clearTimeout(suggestTimer)
   suggestSeq += 1
-  hideSuggestions()
+  tagSuggestions.hide()
   runSearch()
   els.search.focus()
 }
 
 function onSearchKeydown(e) {
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    if (!els.suggestions.classList.contains('hidden') && currentSuggestions.length && selectedIndex >= 0) {
-      pickSuggestion(currentSuggestions[selectedIndex])
-    } else {
-      commitSearch()
-    }
-    return
-  }
-
-  if (els.suggestions.classList.contains('hidden') || !currentSuggestions.length) {
-    return
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    selectedIndex = (selectedIndex + 1) % currentSuggestions.length
-    renderSuggestions()
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    selectedIndex = selectedIndex <= 0 ? currentSuggestions.length - 1 : selectedIndex - 1
-    renderSuggestions()
-  } else if (e.key === 'Escape') {
-    hideSuggestions()
-  }
+  if (tagSuggestions.handleKey(e) || e.key !== 'Enter') return
+  e.preventDefault()
+  commitSearch()
 }

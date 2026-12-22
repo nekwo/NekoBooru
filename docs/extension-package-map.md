@@ -60,6 +60,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 | `instagram-user` | `NekoBooruInstagram`: the account a post belongs to |
 | `media-urls` | `NekoBooruMediaUrls`: what an X, trace.moe or video-platform URL says |
 | `media-files` | `NekoBooruMediaFiles`: naming a file, and sending one in a message |
+| `tag-suggestions` | `NekoBooruTagSuggestions`: the list of tag names under a tag box |
 
 `shared/base.css` is the common look of the upload popup, the picker and the settings
 page. Each page loads its own stylesheet after it.
