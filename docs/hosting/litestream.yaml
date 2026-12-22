@@ -1,0 +1,16 @@
+# Added to compose.yaml, this copies every change of the database away within seconds:
+#   docker compose -f compose.yaml -f litestream.yaml up -d
+# In ".env" as well: LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY and
+#   LITESTREAM_TARGET=s3://my-bucket/nekobooru
+
+services:
+  litestream:
+    image: litestream/litestream:0.5.21
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["replicate", "/data/nekobooru.db", "${LITESTREAM_TARGET:?where the copies go}"]
+    environment:
+      LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID:?}
+      LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:?}
+    volumes:
+      - ./data:/data

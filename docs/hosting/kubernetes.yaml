@@ -1,0 +1,97 @@
+# One NekoBooru on Kubernetes. See ../hosting.md
+# Before "kubectl apply", change what is marked CHANGE.
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nekobooru
+stringData:
+  setup-code: CHANGE-something-only-you-know
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nekobooru
+spec:
+  # An attached disk (a block device), never a network share such as NFS.
+  accessModes: [ReadWriteOnce]
+  # storageClassName: CHANGE when the cluster's default is a network share
+  resources:
+    requests:
+      storage: 100Gi # CHANGE
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nekobooru
+spec:
+  replicas: 1 # never more
+  strategy:
+    type: Recreate # the old one ends before the new one starts
+  selector:
+    matchLabels: { app: nekobooru }
+  template:
+    metadata:
+      labels: { app: nekobooru }
+    spec:
+      enableServiceLinks: false # variables made up from service names could look like NEKO_*
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: nekobooru
+          image: ghcr.io/m0nnnna/nekobooru:4.7.0 # CHANGE to the version you want
+          ports:
+            - { name: http, containerPort: 8772 }
+          env:
+            - name: NEKO_SETUP_CODE
+              valueFrom: { secretKeyRef: { name: nekobooru, key: setup-code } }
+            - name: NEKO_TRUSTED_PROXIES
+              value: 10.244.0.0/16 # CHANGE to the addresses your ingress has
+            - name: NEKO_HTTPS_ONLY
+              value: "true"
+            - name: NEKO_MEDIA_TOOL_MEMORY_MB
+              value: "1500"
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 4Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+          startupProbe: # ten minutes, for an upgrade of a big database
+            httpGet: { path: /api/health/ready, port: http }
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe: # whether visitors are sent here
+            httpGet: { path: /api/health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 4
+          livenessProbe: # whether it is started again
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: nekobooru }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nekobooru
+spec:
+  selector: { app: nekobooru }
+  ports:
+    - { name: http, port: 80, targetPort: http }

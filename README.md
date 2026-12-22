@@ -317,6 +317,10 @@ build-windows.bat
 ./build-ubuntu.sh [version]
 ```
 
+## Hosting for Others
+
+A container image, HTTPS, Compose and Kubernetes examples, backup and restore: [docs/hosting.md](docs/hosting.md).
+
 ## Installing as a Service (Linux)
 ```bash
 sudo bash install-service.sh [username]

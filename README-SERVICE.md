@@ -1,6 +1,7 @@
 # NekoBooru Service Installation
 
-This guide explains how to run NekoBooru as a system service on Ubuntu/Linux.
+This guide explains how to run NekoBooru as a system service on Ubuntu/Linux. To let others in over
+the internet, with HTTPS, backups and a container if you like, read [docs/hosting.md](docs/hosting.md).
 
 ## Quick Start (Windows)
 

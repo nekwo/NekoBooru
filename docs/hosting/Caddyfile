@@ -1,0 +1,5 @@
+# Gets a certificate for the name by itself, sends plain HTTP to HTTPS, and tells
+# NekoBooru who the visitor is.
+{$SITE} {
+	reverse_proxy nekobooru:8772
+}

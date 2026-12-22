@@ -1,0 +1,47 @@
+# NekoBooru behind Caddy, which gets the HTTPS certificate. See ../hosting.md
+#
+# Next to this file: the Caddyfile, a folder "data" that belongs to user 1000, and a file
+# ".env" with these two lines:
+#   SITE=booru.example.com
+#   SETUP_CODE=something only you know
+
+services:
+  nekobooru:
+    image: ghcr.io/m0nnnna/nekobooru:latest
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    environment:
+      NEKO_SETUP_CODE: ${SETUP_CODE:?asked for when making the first account}
+      NEKO_TRUSTED_PROXIES: 172.30.87.0/24   # Caddy, by the network below
+      NEKO_HTTPS_ONLY: "true"
+      NEKO_MEDIA_TOOL_MEMORY_MB: "1500"      # for one FFmpeg; two may convert at once
+    mem_limit: 4g
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    # No "ports": only Caddy can reach it.
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on: [nekobooru]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE: ${SITE:?the name people type, such as booru.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data      # the certificates
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.87.0/24
