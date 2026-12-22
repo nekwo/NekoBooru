@@ -92,6 +92,53 @@ class FairTurnTests(support.AutoTagApiTestCase):
         self.assertEqual(len(converting), 2)
         self.assertEqual(list(settings.uploads_dir.glob("*.ugoira.zip")), [])
 
+    def test_a_long_list_to_optimize_lets_others_in_between(self):
+        from app.core import FairSlots
+
+        go_on, converting = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        def optimize(source, *_args, **_more):
+            converting.append(source.stem)
+            go_on.wait(10)
+            return {"changed": False, "reason": "small enough"}
+
+        def add(client, color):
+            token = client.post("/api/uploads", files={"content": ("a.png", picture(color))}).json()["token"]
+            return client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+
+        def start(client, *posts):
+            body = {"postIds": [post["id"] for post in posts], "imageMaxDimension": 4}
+            return client.post("/api/posts/optimize-jobs", json=body).json()["id"]
+
+        def until(client, job, **expected):
+            for _ in range(500):
+                now = client.get(f"/api/posts/optimize-jobs/{job}").json()
+                if expected.items() <= now.items():
+                    return
+                time.sleep(0.02)
+            self.fail(f"{now} never was {expected}")
+
+        other = self._other_account("shrinker")
+        mine = [add(self.client, (1, 1, shade)) for shade in (10, 90, 170)]
+        theirs = add(other, (1, 200, 1))
+        with patch("app.library.optimize.transcode_slots", FairSlots(1)), \
+                patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.3), \
+                patch("app.library.optimize.optimize_media_to_temp", side_effect=optimize):
+            long = start(self.client, *mine)
+            while not converting:
+                time.sleep(0.01)
+            short = start(other, theirs)
+            until(other, short, status="running", message=f"Post #{theirs['id']}: waiting for its turn")
+            at_once = other.post("/api/posts/bulk-optimize", json={"postIds": [theirs["id"]], "imageMaxDimension": 4}).json()
+            self.assertEqual((at_once["failed"], len(converting)), (1, 1))
+            self.assertIn("The server is busy", at_once["results"][0]["message"])
+            go_on.set()
+            until(self.client, long, status="completed", skipped=3)
+            until(other, short, status="completed", skipped=1)
+        in_order = [post["sha256"] for post in (mine[0], theirs, *mine[1:])]
+        self.assertEqual(converting, in_order)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@ from .accounts.routes import (
 from .ai.routes import auto_tags, runtime_install
 from .boorus import close_media_client
 from .boorus.routes import search as booru_search, site_imports
-from .library import keep_clearing, run_backfill
+from .library import keep_clearing, run_backfill, stop_optimizing
 from .library.routes import comments, leaving, moderation, notes, pools, posts, stats
 from .media import prefer_unshimmed_media_tools
 from .tags import router as tags_router
@@ -72,6 +72,7 @@ async def lifespan(app: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
+        await stop_optimizing()
         await stop_active_jobs()
         await close_media_client()
         if restart_pending():

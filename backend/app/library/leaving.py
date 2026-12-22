@@ -13,6 +13,7 @@ from ..core import async_session, record_failure
 from ..media import files_are_here, remove_uploads_of
 from ..models import Post
 from .cdn_clearing import clear_from_cdn
+from .optimize import stop_optimizing
 from .stored_files import remove_file
 
 _PORTION = 50
@@ -21,7 +22,7 @@ _PAUSE_SECONDS = 0.05  # between portions, for whoever else waits to write
 _one_at_a_time = asyncio.Lock()
 # The event loop alone would not keep them alive.
 _tasks: set[asyncio.Task] = set()
-_ending: list[Callable[[int], Awaitable[None]]] = [end_jobs_of]
+_ending: list[Callable[[int], Awaitable[None]]] = [end_jobs_of, stop_optimizing]
 
 
 def before_leaving(end: Callable[[int], Awaitable[None]]) -> None:

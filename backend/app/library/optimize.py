@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Rights, rights_of
-from ..core import async_session
-from ..media import VIDEO_EXTENSIONS, StoredFile, optimize_media_to_temp, original
+from ..core import ServerBusy, async_session
+from ..media import VIDEO_EXTENSIONS, StoredFile, optimize_media_to_temp, original, transcode_slots
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
@@ -22,6 +22,8 @@ from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
+# Those that have not ended.
+_tasks: dict[str, asyncio.Task] = {}
 
 
 class OptimizeRequest(BaseModel):
@@ -53,9 +55,18 @@ def start_job(request: OptimizeRequest, user: User) -> dict:
     }
     with _jobs_lock:
         _jobs[job_id] = job
-    thread = threading.Thread(target=_run_job_thread, args=(job_id, request, user), daemon=True)
-    thread.start()
+    task = _tasks[job_id] = asyncio.create_task(_run_job(job_id, request, user))
+    task.add_done_callback(lambda _task: _tasks.pop(job_id, None))
     return job
+
+
+async def stop_optimizing(owner_id: int | None = None) -> None:
+    """End the jobs of an account that is leaving, or all of them because the server is stopping."""
+    going = {job_id: task for job_id, task in _tasks.items() if owner_id in (None, _jobs[job_id]["ownerId"])}
+    for job_id, task in going.items():
+        _set_job(job_id, status="failed", message="Stopped", error="Stopped")
+        task.cancel()
+    await asyncio.gather(*going.values(), return_exceptions=True)
 
 
 def get_job(job_id: str, owner_id: int) -> dict | None:
@@ -72,35 +83,34 @@ def _set_job(job_id: str, **updates):
         job.update(updates)
 
 
-def _run_job_thread(job_id: str, request: OptimizeRequest, user: User):
-    async def runner():
-        _set_job(job_id, status="running", progress=2, message="Starting media optimization")
+async def _run_job(job_id: str, request: OptimizeRequest, user: User) -> None:
+    _set_job(job_id, status="running", progress=2, message="Starting media optimization")
 
-        def progress(percent: int, message: str):
-            _set_job(job_id, progress=max(0, min(99, int(percent))), message=message)
+    def progress(percent: int, message: str):
+        if _jobs[job_id]["status"] == "failed":  # by stop_optimizing
+            raise RuntimeError("Stopped")  # ends the FFmpeg that reports
+        _set_job(job_id, progress=max(0, min(99, int(percent))), message=message)
 
-        try:
-            async with async_session() as session:
-                result = await optimize_posts(request, session, user, progress=progress)
-                await session.commit()
-            _set_job(
-                job_id,
-                **result,
-                status="completed",
-                progress=100,
-                message=(
-                    f"Preview ready: {result['optimized']} would change, {result['skipped']} skipped, {result['failed']} failed"
-                    if request.preview else (
-                        f"Created {result['optimized']} post copy/copies, skipped {result['skipped']}, failed {result['failed']}"
-                        if request.applyMode == "create" else
-                        f"Optimized {result['optimized']} post(s), skipped {result['skipped']}, failed {result['failed']}"
-                    )
-                ),
-            )
-        except Exception as exc:
-            _set_job(job_id, status="failed", progress=100, message=str(exc), error=str(exc))
-
-    asyncio.run(runner())
+    try:
+        async with async_session() as session:
+            result = await optimize_posts(request, session, user, progress=progress)
+            await session.commit()
+        _set_job(
+            job_id,
+            **result,
+            status="completed",
+            progress=100,
+            message=(
+                f"Preview ready: {result['optimized']} would change, {result['skipped']} skipped, {result['failed']} failed"
+                if request.preview else (
+                    f"Created {result['optimized']} post copy/copies, skipped {result['skipped']}, failed {result['failed']}"
+                    if request.applyMode == "create" else
+                    f"Optimized {result['optimized']} post(s), skipped {result['skipped']}, failed {result['failed']}"
+                )
+            ),
+        )
+    except Exception as exc:
+        _set_job(job_id, status="failed", progress=100, message=str(exc), error=str(exc))
 
 
 async def optimize_posts(
@@ -109,7 +119,12 @@ async def optimize_posts(
     user: User,
     progress: Callable[[int, str], None] | None = None,
 ) -> dict:
-    """Resize or re-encode the media of the selected posts this user may change, one post at a time."""
+    """Resize or re-encode the media of the selected posts this user may change, one post at a time.
+
+    Each post takes a turn of its own, so that a long list does not keep others waiting.
+    Without ``progress`` somebody waits for the answer: when no slot comes free in time,
+    the posts that are left fail.
+    """
     rights = await rights_of(db, user)
     post_ids = list((
         await db.execute(
@@ -129,12 +144,23 @@ async def optimize_posts(
             if progress:
                 progress(base + int(max(0, min(100, percent)) / 100 * span), f"Post #{post_id}: {message}")
 
+        if progress:
+            turn = transcode_slots.turn(user.id, on_wait=lambda: report(0, "waiting for its turn"))
+        else:
+            turn = transcode_slots.turn_for_request(user.id)
         try:
-            # Loaded one by one: a post that fails rolls the session back, which expires the others.
-            post = (
-                await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id))
-            ).scalars().first()
-            results.append(await _optimize_post(request, db, rights, post, report))
+            await db.commit()  # frees the connection while this waits
+            async with turn:
+                # Loaded one by one: a post that fails rolls the session back, which expires the others.
+                post = (
+                    await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id, rights.posts))
+                ).scalars().first()
+                if post is None:
+                    raise LookupError("the post was removed")
+                results.append(await _optimize_post(request, db, rights, post, report))
+        except ServerBusy as exc:
+            results.extend(_failed(left, str(exc)) for left in post_ids[index:])
+            break
         except DuplicatePost as exc:
             results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
         except Exception as exc:
