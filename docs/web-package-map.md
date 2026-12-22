@@ -43,10 +43,8 @@ flowchart TD
   stats --> account
   pools --> posts
   tags --> boorus & ui
-  boorus --> account
-  account --> ui
-  account & posts & ai --> api
   boorus & posts --> account
+  account --> ui
   account & ai --> api
 ```
 
