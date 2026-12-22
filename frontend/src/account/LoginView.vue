@@ -22,7 +22,7 @@
             <label>Password</label>
             <input v-model="password" type="password" autocomplete="new-password" required minlength="8" />
           </div>
-          <p v-if="error" class="login-error">{{ error }}</p>
+          <p v-if="error" class="login-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="submitting">
             {{ submitting ? 'Creating…' : 'Create admin account' }}
           </button>
@@ -40,7 +40,7 @@
             <label>Password</label>
             <input v-model="password" type="password" autocomplete="current-password" required />
           </div>
-          <p v-if="error" class="login-error">{{ error }}</p>
+          <p v-if="error" class="login-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="submitting">
             {{ submitting ? 'Logging in…' : 'Log in' }}
           </button>
@@ -54,6 +54,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from './auth.js'
+import { signInError } from './signInError.js'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -75,7 +76,7 @@ async function handleBootstrap() {
     await authStore.bootstrapAdmin(username.value, password.value)
     redirectAfterLogin()
   } catch (err) {
-    error.value = err.message || 'Failed to create the admin account'
+    error.value = signInError(err, 'Failed to create the admin account')
   } finally {
     submitting.value = false
   }
@@ -88,7 +89,7 @@ async function handleLogin() {
     await authStore.login(username.value, password.value)
     redirectAfterLogin()
   } catch (err) {
-    error.value = err.message || 'Invalid username or password'
+    error.value = signInError(err, 'Invalid username or password')
   } finally {
     submitting.value = false
   }
