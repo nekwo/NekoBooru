@@ -54,6 +54,8 @@
             Delete
           </button>
         </template>
+        <button v-if="canReport && !justReported" class="btn btn-secondary" @click="openReport">Report</button>
+        <p v-if="canReport && justReported" class="post-action-note" role="status">Reported. An admin will look at it.</p>
         <p v-if="moveResult" class="post-action-note" :role="moveResult.success ? 'status' : 'alert'">{{ moveResult.text }}</p>
       </div>
 
@@ -76,6 +78,8 @@
 
       <!-- Tag Editor Modal -->
       <PostTagEditorModal :editor="tagEditor" />
+
+      <PostReportModal :report="report" />
 
       <!-- Pool Modal -->
       <div v-if="showPoolModal" class="modal-overlay" @click.self="showPoolModal = false">
@@ -119,12 +123,14 @@ import {
   usePostPageAiAnalysis,
   usePostPageAutoTag,
 } from './ai-tags'
+import PostReportModal from './PostReportModal.vue'
 import PostToolsSection from './PostToolsSection.vue'
 import { PostOptimizeDialogs, usePostPageOptimize } from './optimize'
 import PostTagEditorModal from './PostTagEditorModal.vue'
 import { usePostMove } from './usePostMove.js'
 import { usePostNeighbors } from './usePostNeighbors.js'
 import { usePostPageLayout } from './usePostPageLayout.js'
+import { usePostReport } from './usePostReport.js'
 import { usePostPageSearch } from './usePostPageSearch.js'
 import { usePostPageTagEditor } from './usePostPageTagEditor.js'
 
@@ -170,6 +176,9 @@ const {
 } = autoTag
 
 const { canMove, moving, moveResult, movePost } = usePostMove({ post, loadPost })
+
+const report = usePostReport({ post })
+const { reporting, canReport, justReported, openReport } = report
 
 const search = usePostPageSearch({ post, route, mediaType, mediaViewer })
 const { resetSearch, refreshExtensionAvailable } = search
@@ -260,7 +269,7 @@ function goToNext() {
 
 function onKeydown(e) {
   // Don't hijack arrows while typing or when a modal/overlay is open.
-  if (showTagEditor.value || showPoolModal.value || showAutoTagModal.value || showAutoProcessModal.value) return
+  if (showTagEditor.value || showPoolModal.value || reporting.value || showAutoTagModal.value || showAutoProcessModal.value) return
   const el = e.target
   const tag = el?.tagName?.toLowerCase()
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || el?.isContentEditable) return

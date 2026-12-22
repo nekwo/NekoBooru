@@ -119,10 +119,29 @@ describe('PostView', () => {
     expect(wrapper.get('.comment-meta').text()).toContain(new Date('2026-01-02T03:04:05Z').toLocaleString())
     expect(wrapper.findAll('.safety-btn').every((rating) => rating.element.disabled)).toBe(true)
     const buttons = wrapper.findAll('.post-sidebar button:not(.safety-btn):not(.tag-name)').map((button) => button.text()).filter(Boolean)
-    expect(buttons.slice(0, 3)).toEqual(['🐾 Favorite', 'Similar', 'Search'])
+    expect(buttons.slice(0, 4)).toEqual(['🐾 Favorite', 'Report', 'Similar', 'Search'])
     for (const refused of ['Edit', 'Edit Tags', 'Add to Pool', 'Delete', 'AI Tags', 'Optimize', 'Post Comment']) {
       expect(buttons).not.toContain(refused)
     }
+  })
+
+  it('reports a post somebody shares, with a reason, and says when that failed', async () => {
+    const { api } = await import('../api')
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, sharedBy: 'alice', canEdit: false }))
+    api.reportPost = vi.fn().mockRejectedValueOnce(new Error('You have reported this post already.')).mockResolvedValue({})
+    const wrapper = await mountPost()
+    await wrapper.findAll('.actions button').find((b) => b.text() === 'Report').trigger('click')
+    expect(wrapper.get('.modal button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('#report-reason').setValue(' That is my face. ')
+    await wrapper.get('form.modal').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.modal [role="alert"]').text()).toBe('You have reported this post already.')
+    await wrapper.get('form.modal').trigger('submit')
+    await flushPromises()
+    expect(api.reportPost).toHaveBeenLastCalledWith(7, 'That is my face.')
+    expect(wrapper.find('.modal').exists()).toBe(false)
+    expect(wrapper.get('.actions').text()).toContain('Reported. An admin will look at it.')
   })
 
   it('says that a post is in the server library, who added it, and that it is yours to change', async () => {

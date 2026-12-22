@@ -218,5 +218,8 @@ export const postsApi = {
     return request(userId ? `/settings/dashboard?userId=${userId}` : '/settings/dashboard')
   },
 
+  // Tells this server's admins about a post somebody shares with you.
+  async reportPost(id, reason) { return request(`/posts/${id}/report`, { method: 'POST', body: JSON.stringify({ reason }) }) },
+
   async restorePost(id) { return request(`/posts/${id}/restore`, { method: 'POST' }) },
 }
