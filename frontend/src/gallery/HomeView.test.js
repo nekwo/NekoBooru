@@ -19,6 +19,7 @@ vi.mock('../api', async () => {
 })
 
 import HomeView from './HomeView.vue'
+import { usePostsStore } from '../posts'
 
 const POSTS = [1, 2, 3].map((id) => ({
   id,
@@ -88,6 +89,20 @@ describe('HomeView library search', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('No posts found')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('lets a post page step on into the next page of exactly this search', async () => {
+    const wrapper = await mountHome()
+    await search(wrapper, 'asc')
+    waiting[1]({ ok: true, json: async () => ({ results: POSTS, total: 45, pages: 2 }) })
+    await flushPromises()
+    const goingOn = usePostsStore().loadAhead(3, 1)
+    expect(fetch.mock.calls[2][0]).toBe(fetch.mock.calls[1][0].replace('page=1', 'page=2'))
+    waiting[2]({ ok: true, json: async () => ({ results: [{ id: 4 }], total: 45, pages: 2 }) })
+    await goingOn
+    expect(usePostsStore().gridNeighbors(3)).toEqual({ prev: 2, next: 4 })
+    // The grid keeps its own page.
+    expect(wrapper.findAll('.post-card')).toHaveLength(3)
   })
 
   it('keeps the newer search when the one before it fails late', async () => {

@@ -15,18 +15,31 @@ export function usePostNeighbors() {
   let shownId = null
   let staying = false
   let askedAbout = null
+  let answeredAbout = null
   // Post id -> its preloading picture; holding it keeps it in the browser's memory.
   let pictures = new Map()
 
-  // The grid knows them already. Where it ends, and for a post opened from
-  // elsewhere, the server is asked at once: a held arrow key would stop there.
+  // The grid and the pages loaded around it know them already. Where those end,
+  // and for a post opened from elsewhere, the server is asked at once: a held
+  // arrow key would stop there.
   function showNeighbors(postId) {
+    const step = { [prevId.value]: -1, [nextId.value]: 1 }[postId]
     shownId = postId
     staying = false
     askedAbout = null
+    answeredAbout = null
     const inGrid = postsStore.gridNeighbors(postId)
     use(inGrid)
     if (inGrid.prev == null || inGrid.next == null) askServer()
+    if (step) goOn(step)
+  }
+
+  // Stepping that way goes on from what the browser knows: the next page of
+  // results is loaded before it is reached.
+  async function goOn(step) {
+    if (!await postsStore.loadAhead(shownId, step) || answeredAbout === shownId) return
+    const { prev, next } = postsStore.gridNeighbors(shownId)
+    use({ prev: prevId.value ?? prev, next: nextId.value ?? next })
   }
 
   // The page stays on this post: its neighbours are made ready, and the server
@@ -47,7 +60,9 @@ export function usePostNeighbors() {
         sort: ctx.sort || 'date',
         order: ctx.order || 'desc',
       })
-      if (postId === shownId) use(result)
+      if (postId !== shownId) return
+      answeredAbout = postId
+      use(result)
     } catch (e) {
       // Navigation is a convenience; ignore failures (e.g. direct deep link).
     }

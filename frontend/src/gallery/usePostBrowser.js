@@ -98,9 +98,9 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     return api.getPosts({ q: query, ...rest }, controller.signal)
   }
 
-  function showResult(result) {
+  function showResult(search, result) {
     error.value = ''
-    postsStore.rememberGrid(result.results)
+    postsStore.rememberGrid(result.results, { search, total: result.total, pages: result.pages })
     total.value = result.total
     pages.value = result.pages
   }
@@ -131,7 +131,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       if (controller !== postsAbort) return
 
       posts.value = result.results
-      showResult(result)
+      showResult(search, result)
     } catch (e) {
       if (controller !== postsAbort) return
       console.error('Failed to fetch posts:', e)
@@ -157,10 +157,11 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
     const controller = new AbortController()
     postsAbort = controller
     try {
-      const result = await askServer(currentSearch(), controller)
+      const search = currentSearch()
+      const result = await askServer(search, controller)
       if (controller !== postsAbort) return
       replaceInPlace(result.results)
-      showResult(result)
+      showResult(search, result)
     } catch {
       // The kept grid stays; BackendStatus tells when the server is gone.
     }

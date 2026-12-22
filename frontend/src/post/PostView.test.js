@@ -53,7 +53,7 @@ import { usePostsStore } from '../posts/posts.js'
 
 let mounted = null
 
-async function mountPost({ gridPosts = [] } = {}) {
+async function mountPost({ gridPosts = [], gridSearch } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -66,7 +66,7 @@ async function mountPost({ gridPosts = [] } = {}) {
   router.push('/post/7')
   await router.isReady()
   const pinia = createPinia()
-  usePostsStore(pinia).rememberGrid(gridPosts)
+  usePostsStore(pinia).rememberGrid(gridPosts, gridSearch)
   const wrapper = mount(PostView, { global: { plugins: [pinia, router] }, attachTo: document.body })
   mounted = wrapper
   await flushPromises()
@@ -134,8 +134,8 @@ describe('PostView', () => {
 
   describe('while an arrow key is held', () => {
     const onGrid = (id) => ({ ...POST, id, contentUrl: `/content/${id}.png`, thumbUrl: `/thumb/${id}.jpg` })
-    const next = async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    const next = async (key = 'ArrowRight') => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }))
       await flushPromises()
       vi.advanceTimersByTime(30)
     }
@@ -175,6 +175,50 @@ describe('PostView', () => {
       for (const call of [api.getPost, api.getPostNeighbors, api.getPostAiAnalysis, api.getComments]) {
         expect(askedAbout(call)).toEqual([7, 10])
       }
+    })
+
+    describe('past the end of the grid\'s page', () => {
+      // Three pages of 20: posts 41 to 60, then 1 to 20 (the grid's), then 21 to 40.
+      const page = (number) => Array.from({ length: 20 }, (_, index) => onGrid([41, 1, 21][number - 1] + index))
+      const search = { query: 'cat', page: 2, limit: 20, sort: 'id', order: 'asc' }
+      const onSecondPage = { gridPosts: page(2), gridSearch: { search, total: 60, pages: 3 } }
+      const pagesAsked = () => api.getPosts.mock.calls.map(([params]) => params)
+      const asked = (number) => ({ q: 'cat', page: number, limit: 20, sort: 'id', order: 'asc' })
+
+      beforeEach(() => {
+        api.getPosts = vi.fn(async (params) => ({ results: page(params.page), total: 60, pages: 3 }))
+      })
+
+      it('goes on through the pages around it, asking only about posts rested at', async () => {
+        const wrapper = await mountPost(onSecondPage)
+        expect(api.getPosts).not.toHaveBeenCalled()
+        for (let id = 8; id <= 35; id += 1) {
+          await next()
+          expect(wrapper.get('.post-info-id').text()).toContain(`#${id}`)
+        }
+        await rest()
+        for (let step = 1; step <= 40; step += 1) {
+          await next('ArrowLeft')
+          const id = step < 35 ? 35 - step : 95 - step
+          expect(wrapper.get('.post-info-id').text()).toContain(`#${id}`)
+        }
+        await rest()
+        expect(pagesAsked()).toEqual([asked(3), asked(1)])
+        for (const call of [api.getPost, api.getPostNeighbors]) expect(askedAbout(call)).toEqual([7, 35, 34, 55])
+      })
+
+      it('asks about every post when the page cannot be loaded or no longer follows', async () => {
+        for (const answer of [null, { results: page(3), total: 59, pages: 3 }]) {
+          api.getPost.mockClear()
+          api.getPosts = vi.fn(async () => answer || Promise.reject(new Error('offline')))
+          const wrapper = await mountPost(onSecondPage)
+          for (let id = 8; id <= 23; id += 1) await next()
+          expect(wrapper.get('.post-info-id').text()).toContain('#23')
+          expect(api.getPosts).toHaveBeenCalledTimes(1)
+          expect(askedAbout(api.getPost)).toEqual(expect.arrayContaining([21, 22, 23]))
+          wrapper.unmount()
+        }
+      })
     })
 
     it('keeps an edit made before the server was asked', async () => {
