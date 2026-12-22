@@ -24,7 +24,14 @@
       <div v-if="isVideo" class="badge video-badge">&#9658;</div>
       <div v-if="isGif" class="badge gif-badge">GIF</div>
       <div v-if="post.isFavorited" class="badge fav-badge">&#9829;</div>
-      <div v-if="post.sharedBy" class="badge owner-badge" role="img" :aria-label="`Shared by ${post.sharedBy}`" :title="`Shared by ${post.sharedBy}`">
+      <div
+        v-if="post.sharedBy"
+        class="badge owner-badge"
+        :class="{ 'beside-type': isVideo || isGif }"
+        role="img"
+        :aria-label="`Shared by ${post.sharedBy}`"
+        :title="`Shared by ${post.sharedBy}`"
+      >
         {{ post.sharedBy }}
       </div>
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
@@ -208,11 +215,10 @@ function onImageError(e) {
   color: white;
 }
 
-/* Beside the video or GIF badge, whose corner it leaves free. */
 .owner-badge {
   bottom: 0.5rem;
   left: 0.5rem;
-  max-width: calc(100% - 3.75rem);
+  max-width: calc(100% - 1rem);
   overflow: hidden;
   background: rgba(0, 0, 0, 0.75);
   color: white;
@@ -220,6 +226,11 @@ function onImageError(e) {
   text-transform: none;
   white-space: nowrap;
   backdrop-filter: blur(4px);
+}
+
+/* Leaves the video or GIF badge its corner. */
+.owner-badge.beside-type {
+  max-width: calc(100% - 3.75rem);
 }
 
 .fav-badge {
