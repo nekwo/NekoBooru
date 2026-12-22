@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import normalize_tag
 from ..models import Post, PostTag, Tag
-from .dapi import DEFAULT_TIMEOUT
 
 SOURCES = ("danbooru", "e621", "sankaku", "gelbooru", "safebooru")
 
@@ -42,7 +41,6 @@ async def in_library_lookup(
     owner_ids: list[int],
     *,
     md5s: dict[str, str] | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
 ) -> dict:
     """Keys first by their own ``<site>_<id>`` tag, then the rest by file MD5:
     a Gelbooru result is in the library when it was imported from Danbooru."""
