@@ -102,16 +102,23 @@ describe('RemoteClipEditor limits and sign-in', () => {
     const error = { code: 'sign_in_needed', message: 'The site wants you to be signed in.' }
     api.getUploadJob = vi.fn().mockResolvedValue({ id: 'job-1', status: 'failed', message: error.message, sourceUrl: 'https://youtu.be/x', overallProgress: 25, error })
     const asked = []
+    let signIn // an older extension does not say it
     const extension = ({ data }) => {
       if (data?.source !== 'nekobooru-app') return
       asked.push([data.type, data.jobId])
       const type = data.type === 'nekobooru-extension-ping' ? 'nekobooru-extension-pong' : 'nekobooru-sign-in-result'
-      window.dispatchEvent(new MessageEvent('message', { source: window, origin: window.location.origin, data: { type, requestId: data.requestId, signIn: true, ok: true } }))
+      window.dispatchEvent(new MessageEvent('message', { source: window, origin: window.location.origin, data: { type, requestId: data.requestId, signIn, ok: true } }))
     }
     window.addEventListener('message', extension)
     try {
+      const older = await open()
+      await vi.waitFor(() => expect(older.text()).toContain('is an older version'))
+      expect(older.text()).not.toContain('Use my browser’s sign-in')
+      older.unmount()
+      asked.length = 0
+      signIn = true
       const wrapper = await open()
-      await vi.waitFor(() => expect(wrapper.find('.sign-in-offer').exists()).toBe(true))
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Use my browser’s sign-in'))
       expect(wrapper.text().split(error.message)).toHaveLength(2) // once
       expect(asked).toEqual([['nekobooru-extension-ping', undefined]])
       await wrapper.get('.sign-in-offer button').trigger('click')

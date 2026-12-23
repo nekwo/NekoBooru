@@ -62,11 +62,15 @@
       @remove="removeJob"
     >
       <template v-if="job.error?.code === 'sign_in_needed'" #help>
-        <div v-if="canLendSignIn" class="sign-in-offer">
+        <div v-if="extension?.signIn" class="sign-in-offer">
           <button class="btn btn-sm" type="button" :disabled="askingToSignIn" @click="useBrowserSignIn">Use my browser’s sign-in</button>
           <span>The extension asks you first, in its own window. It is used for this one video and not saved.</span>
         </div>
-        <span v-else-if="canLendSignIn === false">With the newest NekoBooru extension in this browser, this video can be downloaded with your own sign-in. If you have it, reload the extension and then this page.</span>
+        <div v-else-if="extension" class="sign-in-offer">
+          <span v-if="extension.installed">The NekoBooru extension in this browser is an older version that can’t pass your sign-in on. Open chrome://extensions, press its reload button, then refresh this page. If this message comes back, the browser has it loaded from an older folder: remove it there and load the current one.</span>
+          <span v-else>Being signed in to the site isn’t enough by itself: the NekoBooru browser extension has to pass your sign-in on, and it doesn’t answer on this page. Install it or switch it on, then refresh this page.</span>
+          <button class="btn btn-sm" type="button" @click="refreshPage">Refresh this page</button>
+        </div>
         <span v-if="signInNote" role="status">{{ signInNote }}</span>
       </template>
     </UploadJobProgress>
@@ -351,15 +355,20 @@ async function retryJob() {
   connectEvents(job.value.id)
 }
 
-// Whether the extension here can lend a sign-in; null until it has been asked.
-const canLendSignIn = ref(null)
+// What the extension here can do; null until it has been asked.
+const extension = ref(null)
 const askingToSignIn = ref(false)
 const signInNote = ref('')
 
 watch(() => job.value?.error?.code, async (code) => {
   signInNote.value = ''
-  if (code === 'sign_in_needed') canLendSignIn.value = (await extensionAbilities()).signIn === true
+  if (code === 'sign_in_needed') extension.value = await extensionAbilities({ timeoutMs: 2000 })
 }, { immediate: true })
+
+// The job is remembered, so it is still here afterwards.
+function refreshPage() {
+  window.location.reload()
+}
 
 async function useBrowserSignIn() {
   askingToSignIn.value = true

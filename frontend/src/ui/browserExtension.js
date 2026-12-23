@@ -21,9 +21,10 @@ function ask(type, answerType, payload, { windowRef = window, timeoutMs }) {
   })
 }
 
-/** What the extension here can do, such as { reverseSearch: true, signIn: true }; {} without it, or in a tab opened before it. */
+/** What the extension here can do, such as { installed: true, reverseSearch: true, signIn: true }; {} without it, or in a tab opened before it. */
 export async function extensionAbilities(options = {}) {
-  return await ask('nekobooru-extension-ping', 'nekobooru-extension-pong', {}, { timeoutMs: 600, ...options }) || {}
+  const answer = await ask('nekobooru-extension-ping', 'nekobooru-extension-pong', {}, { timeoutMs: 600, ...options })
+  return answer ? { ...answer, installed: true } : {}
 }
 
 /** Have it do something ("reverse-search", "sign-in"). Rejects with why it would not. */

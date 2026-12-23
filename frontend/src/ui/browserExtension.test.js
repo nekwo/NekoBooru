@@ -29,6 +29,6 @@ describe('talking to the browser extension', () => {
   it('knows what it can do only when it answers', async () => {
     expect(await extensionAbilities(pageWith(() => null))).toEqual({})
     const pong = ({ requestId }) => ({ type: 'nekobooru-extension-pong', requestId, reverseSearch: true })
-    expect(await extensionAbilities(pageWith(pong))).toMatchObject({ reverseSearch: true })
+    expect(await extensionAbilities(pageWith(pong))).toMatchObject({ installed: true, reverseSearch: true })
   })
 })
