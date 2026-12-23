@@ -109,9 +109,9 @@ screen is built on it.
   batch tools and the booru adapters are.
 - **Extension:** it asks the server like any other client. Rules it shares with the web
   app live in `browser-extension/shared/`.
-- **Phone:** it works without a connection, so say what the feature does offline. A raised
-  database version empties the phone's copy (`NekoDatabase`), changes not yet synced
-  included: avoid it, or write the migration.
+- **Phone:** it works without a connection, so say what the feature does offline. A change
+  to an entity raises the database version and needs its migration in `NekoDatabase`, for
+  the changes not yet synced are nowhere else; without one the app does not start.
 
 Leaving a part out is fine when it is on purpose: file a row for it.
 

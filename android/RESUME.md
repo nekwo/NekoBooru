@@ -131,7 +131,7 @@ untouched.
 - `data/AppSettings.kt` — SharedPreferences; `serverUrl` (default `http://10.0.2.2:8000`), `retention`, `lastSyncedAt`.
 - `data/db/Entities.kt` — `PostEntity` (PK sha256; `dirty`/`deleted`/`localMediaPath` + retention `localOriginalPath`/`lastAccessedAt`), `PoolEntity` (PK uuid; CSV members), `SyncStateEntity` (cursor), `PendingChangeEntity` (outbox; pool payload fields).
 - `data/db/Daos.kt` — `PostDao`, `PoolDao`, `SyncStateDao`, `OutboxDao`.
-- `data/db/NekoDatabase.kt` — Room DB (**version 3**, `fallbackToDestructiveMigration`).
+- `data/db/NekoDatabase.kt` — Room DB and its migrations (see "Changing the database" below).
 - `data/SyncRepository.kt` — `pull()`, `push()`, `enqueueNewPost/Edit/Delete/Favorite()`, `enqueuePoolUpsert/Delete()`, `addPostToPool()`.
 - `data/SyncManager.kt` — `sync(context)` = push→pull→stamp `lastSyncedAt`→retention; the one entry point all sync paths use.
 - `data/RetentionManager.kt` — original-file caching/eviction per `Retention` policy; `fetchOriginal()` for on-demand viewing.
@@ -149,7 +149,10 @@ untouched.
 - Pending posts disable edit/delete in detail until synced.
 - A locally `dirty` pool is not overwritten by an incoming pull (queued client edit wins),
   mirroring the post LWW policy.
-- Bumping the Room schema = bump `version` in `NekoDatabase` (destructive migration is on).
+- **Changing the database**: raise `version` in `NekoDatabase`, add the step to `MIGRATIONS`, build, and
+  commit the schema file this writes to `app/schemas/`. Nothing falls back to an empty database: that
+  would throw away changes not yet synced. Released so far: version 4 (app 3.29.0 to 4.7.0).
+  `DatabaseUpgradeTest` starts from the released format.
 
 ---
 
@@ -162,7 +165,7 @@ Pools are the worthwhile entity on a phone; notes/comments stayed niche and were
 - `PoolEntity(uuid PK, serverId?, name, description?, createdAt?, updatedAt?, postSha256sCsv, dirty, deleted)`
   in `data/db/Entities.kt`; members stored as an ordered CSV (`PoolEntity.csv()` / `.postSha256s`).
 - `PoolDao` in `data/db/Daos.kt` (observe/get/getAll/upsert/delete/markDeleted).
-- `NekoDatabase` registers `PoolEntity`, `version = 3` (destructive migration).
+- `NekoDatabase` registers `PoolEntity`.
 - `PostEntity` also gained `localOriginalPath` + `lastAccessedAt` for step-7 retention,
   and `PendingChangeEntity` gained `uuid/name/description/postSha256sCsv` for queued pools.
 

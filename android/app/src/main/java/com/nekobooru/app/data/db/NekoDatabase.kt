@@ -4,11 +4,20 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
+/**
+ * What this device keeps. The queue of changes the server has not heard of yet
+ * exists nowhere else, so a new format never starts empty: raise ``version``, add
+ * the step from the last one to [MIGRATIONS] and commit the schema file that the
+ * build writes. A version is settled once an app with it was released; the first
+ * one was 4, in app 3.29.0.
+ */
 @Database(
     entities = [PostEntity::class, PoolEntity::class, SyncStateEntity::class, PendingChangeEntity::class],
-    version = 4,
-    exportSchema = false,
+    version = 5,
+    exportSchema = true,
 )
 abstract class NekoDatabase : RoomDatabase() {
     abstract fun postDao(): PostDao
@@ -22,11 +31,21 @@ abstract class NekoDatabase : RoomDatabase() {
 
         fun get(context: Context): NekoDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    NekoDatabase::class.java,
-                    "nekobooru.db",
-                ).fallbackToDestructiveMigration().build().also { instance = it }
+                instance ?: open(context, "nekobooru.db").also { instance = it }
             }
+
+        fun open(context: Context, name: String): NekoDatabase =
+            Room.databaseBuilder(context.applicationContext, NekoDatabase::class.java, name)
+                .addMigrations(*MIGRATIONS)
+                .build()
     }
 }
+
+private val MIGRATIONS = arrayOf(
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE posts ADD COLUMN md5 TEXT")
+            db.execSQL("ALTER TABLE posts ADD COLUMN originalName TEXT")
+        }
+    },
+)

@@ -36,6 +36,9 @@ data class PostEntity(
     val localThumbPath: String? = null,
     val localOriginalPath: String? = null,
     val lastAccessedAt: Long = 0,
+    // For the search. The MD5 is null until the server has told it, and "" when it cannot read the file.
+    val md5: String? = null,
+    val originalName: String? = null,
 ) {
     val isVideo: Boolean get() = extension == ".mp4" || extension == ".webm"
     val tagList: List<String> get() = if (tags.isBlank()) emptyList() else tags.split(" ")
