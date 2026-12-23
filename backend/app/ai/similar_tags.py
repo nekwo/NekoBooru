@@ -1,6 +1,7 @@
 """Tags a post inherits from near-identical posts in the same library."""
 from __future__ import annotations
 
+import json
 import math
 import re
 
@@ -78,7 +79,8 @@ async def _inherit_tags_from_similar(
         tag_rows = await db.execute(
             select(PostTag.c.post_id, Tag.name)
             .join(Tag, Tag.id == PostTag.c.tag_id)
-            .where(PostTag.c.post_id.in_(list(near)))
+            # As one value: SQLite limits how many a statement may have.
+            .where(PostTag.c.post_id.in_(select(func.json_each(json.dumps(list(near))).table_valued("value").c.value)))
         )
         for post_id, name in tag_rows.all():
             tags_by_post[post_id].append(name)

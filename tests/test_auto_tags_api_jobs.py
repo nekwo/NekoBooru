@@ -259,6 +259,47 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertEqual(set(ended.values()), {"completed"}, ended)
         self.assertEqual(order, ["admin", "carol", "bob"])
 
+    def test_a_library_with_more_posts_than_a_query_may_name(self):
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+
+        self._enable_auto_tags()
+        post = self._upload_image_post()
+        many = 33_000
+
+        def in_database(statement, *values):
+            with closing(sqlite3.connect(settings.database_path)) as database:
+                rows = database.execute(statement, values).fetchall()
+                database.commit()
+                return rows
+
+        columns = [row[1] for row in in_database("PRAGMA table_info(posts)") if row[1] not in ("id", "sha256")]
+        self.addCleanup(in_database, "DELETE FROM posts WHERE sha256 LIKE 'copy-%'")
+        in_database(
+            f"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {many})"
+            f" INSERT INTO posts (sha256, {', '.join(columns)})"
+            f" SELECT 'copy-' || i, {', '.join(columns)} FROM n, posts WHERE posts.id = ?", post["id"],
+        )
+        for mode in ("images", "all", "lightly_tagged"):
+            counted = self.client.get(f"/api/auto-tags/estimate?mode={mode}")
+            self.assertEqual(counted.status_code, 200, counted.text)
+            self.assertGreaterEqual(counted.json()["images"], many)
+            self.assertEqual(counted.json()["total"], sum(counted.json()[kind] for kind in ("images", "videos", "gifs")))
+        self.assertEqual(self.client.get("/api/auto-tags/estimate?mode=videos").json()["total"], 0)
+
+        ids = [row[0] for row in in_database("SELECT id FROM posts WHERE sha256 LIKE 'copy-%'")]
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
+            started = self._start_job(ids, dry_run=True)
+            self.assertEqual((started.status_code, started.json().get("total")), (200, many), started.text[:300])
+            self.client.post(f"/api/auto-tags/jobs/{started.json()['id']}/cancel")
+            for _ in range(100):
+                if self.client.get("/api/auto-tags/jobs/current").json() is None:
+                    break
+                time.sleep(0.05)
+
     def test_job_stops_when_its_first_posts_all_fail(self):
         self._enable_auto_tags()
         posts = [self._upload_image_post() for _ in range(3)]

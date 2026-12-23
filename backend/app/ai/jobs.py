@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, desc, func, select, update
+from sqlalchemy import Select, case, desc, func, select, update
 
 from ..accounts import USE_AI, may_still, rights_now
 from ..core import DiskFull, async_session, backup_before_job, unexpected
@@ -279,6 +279,11 @@ async def candidate_post_ids(
     # are among that only when they were picked by hand.
     if mode == "selected":
         return await changeable_among(db, owner_id, post_ids or [])
+    return list(await db.scalars(_candidates(mode, opts, owner_id).order_by(Post.id)))
+
+
+def _candidates(mode: str, opts: AutoTagOptions, owner_id: int) -> Select:
+    """The ids of the posts a job of this mode covers."""
     stmt = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id == owner_id)
     if mode == "images":
         stmt = stmt.where(Post.extension.in_(SUPPORTED_IMAGE_EXTS))
@@ -292,15 +297,16 @@ async def candidate_post_ids(
             .group_by(Post.id)
             .having(func.count(PostTag.c.tag_id) <= opts.lightlyTaggedMaxTags)
         )
-    rows = await db.execute(stmt.order_by(Post.id))
-    return [int(row[0]) for row in rows.all()]
+    return stmt
 
 
 async def changeable_among(db, user_id: int, post_ids: list[int]) -> list[int]:
     """Those of these posts the user may change now: a job may wait for long."""
+    # As one value: SQLite limits how many a statement may have.
+    these = select(func.json_each(json.dumps(post_ids)).table_valued("value").c.value)
     rows = await db.scalars(
         select(Post.id)
-        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_now(db, user_id)).posts)
+        .where(Post.id.in_(these), Post.deleted_at.is_(None), (await rights_now(db, user_id)).posts)
         .order_by(Post.id)
     )
     return list(rows)
@@ -319,18 +325,15 @@ async def estimate(mode: str, owner_id: int) -> dict:
             if remote or _model_unready(m) is None
         ]
     async with async_session() as db:
-        ids = await candidate_post_ids(db, mode=mode, opts=opts, owner_id=owner_id)
-        if not ids:
-            return counts
-        rows = await db.execute(select(Post.extension).where(Post.id.in_(ids)))
-        counts["total"] = len(ids)
-        for (ext,) in rows.all():
-            if ext == ".gif":
-                counts["gifs"] += 1
-            elif ext in SUPPORTED_VIDEO_EXTS:
-                counts["videos"] += 1
-            else:
-                counts["images"] += 1
+        rows = await db.execute(
+            select(Post.extension, func.count())
+            .where(Post.id.in_(_candidates(mode, opts, owner_id)))
+            .group_by(Post.extension)
+        )
+        for ext, count in rows.all():
+            kind = "gifs" if ext == ".gif" else "videos" if ext in SUPPORTED_VIDEO_EXTS else "images"
+            counts[kind] += count
+            counts["total"] += count
         return counts
 
 
