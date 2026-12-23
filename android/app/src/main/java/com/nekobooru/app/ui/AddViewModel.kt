@@ -4,7 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nekobooru.app.data.ApiFactory
 import com.nekobooru.app.data.AppSettings
+import com.nekobooru.app.data.LinkImport
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
 import com.nekobooru.app.data.UrlClassifier
@@ -70,7 +72,8 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val appSettings = AppSettings(getApplication())
                 val created = withContext(Dispatchers.IO) {
-                    repo.submitUrlPost(appSettings.serverUrl, url, cur.tags, cur.safety, appSettings.apiToken)
+                    LinkImport(ApiFactory.create(appSettings.serverUrl, appSettings.apiToken))
+                        .submitUrlPost(url, cur.tags, cur.safety)
                 }
                 if (created == 0) {
                     _state.value = _state.value.copy(

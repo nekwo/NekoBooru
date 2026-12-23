@@ -22,12 +22,12 @@ object SyncManager {
     suspend fun sync(context: Context, downloadOriginals: Boolean = false): Result<Unit> {
         val appContext = context.applicationContext
         val settings = AppSettings(appContext)
-        val repo = SyncRepository(NekoDatabase.get(appContext))
+        val db = NekoDatabase.get(appContext)
         val url = settings.serverUrl
-        val token = settings.apiToken
         return runCatching {
-            repo.push(url, token)
-            repo.pull(url, token)
+            val api = ApiFactory.create(url, settings.apiToken)
+            SyncPush(db, api).push()
+            SyncPull(db, api).pull()
             settings.lastSyncedAt = System.currentTimeMillis()
             // Offline caching is best-effort and must not fail the sync.
             runCatching {
