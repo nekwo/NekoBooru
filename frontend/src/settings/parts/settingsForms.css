@@ -178,6 +178,35 @@
   display: block;
 }
 
+/* Things that were made or asked for, each with what can be done to it. */
+:where(.settings-view) .settings-entries {
+  list-style: none;
+}
+
+:where(.settings-view) .settings-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0;
+}
+
+:where(.settings-view) .settings-entries li + li {
+  border-top: 1px solid var(--border);
+}
+
+:where(.settings-view) .settings-entries li > :first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:where(.settings-view) .settings-entries small {
+  display: block;
+  color: var(--text-secondary);
+}
+
 :where(.settings-view) .settings-details {
   font-size: 0.88rem;
 }

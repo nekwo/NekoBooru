@@ -13,6 +13,7 @@
 //   adminOnly  on a section or a setting; regular accounts never get it, not
 //              on the page and not through search
 //   publishing on a section that is there only while the server lets accounts publish
+//   inviting   the same for accounts that may invite people
 //   onManaged  'gone' on a section or a setting that a server run by a container
 //              refuses, 'only' on one that is there on such a server alone
 //   collapsed  starts closed: advanced, or long
@@ -53,6 +54,7 @@ for (const group of SETTINGS_GROUPS) {
         group,
         adminOnly: section.adminOnly === true || setting.adminOnly === true,
         publishing: section.publishing,
+        inviting: section.inviting,
         onManaged: section.onManaged || setting.onManaged,
       })
     }
@@ -62,9 +64,10 @@ for (const group of SETTINGS_GROUPS) {
 export const allSettings = [...settings.values()]
 
 // Whether a section or setting is there at all, for this account on this server.
-export function isOffered({ adminOnly, publishing, onManaged }, { isAdmin, managed, user }) {
+export function isOffered({ adminOnly, publishing, inviting, onManaged }, { isAdmin, managed, user }) {
   if (adminOnly && !isAdmin) return false
   if (publishing && user?.mayPublish !== true) return false
+  if (inviting && user?.mayInvite !== true) return false
   return managed ? onManaged !== 'gone' : onManaged !== 'only'
 }
 

@@ -10,6 +10,14 @@ export const publishingApi = {
   async getSwitch() { return request('/admin/publishing') },
   async setSwitch(enabled) { return request('/admin/publishing', send('PUT', { enabled })) },
 
+  // For admins: { enabled }, whether accounts may invite people on other servers to a whole library.
+  async getInvitesSwitch() { return request('/admin/invites') },
+  async setInvitesSwitch(enabled) { return request('/admin/invites', send('PUT', { enabled })) },
+  // [{ id, label, createdAt, expiresAt, redeemedAt, lastUsedAt }]; a new one also has its `link`, told once.
+  async getInvites(library) { return request(`/publishing/invites${forLibrary(library)}`) },
+  async makeInvite(library, { label, days }) { return request(`/publishing/invites${forLibrary(library)}`, send('POST', { label, days })) },
+  async takeBackInvite(id) { return request(`/publishing/invites/${id}`, { method: 'DELETE' }) },
+
   // `library`: 'mine', or for admins 'server'. null when there is no booru yet.
   async getBooru(library) { return request(`/publishing/booru${forLibrary(library)}`) },
   async saveBooru(library, booru) { return request(`/publishing/booru${forLibrary(library)}`, send('PUT', booru)) },

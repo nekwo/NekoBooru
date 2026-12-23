@@ -39,7 +39,9 @@
         <template v-else-if="group.id === 'publishing'">
           <SettingsPublishing v-if="authStore.isAdmin" />
           <SettingsPublicBooru v-if="authStore.user?.mayPublish" library="mine" />
+          <SettingsInvites v-if="authStore.user?.mayInvite" library="mine" />
           <SettingsPublicBooru v-if="authStore.isAdmin" library="server" />
+          <SettingsInvites v-if="authStore.isAdmin && authStore.user?.mayInvite" library="server" />
         </template>
         <SettingsSearch v-else-if="group.id === 'search'" :prefs="prefs" :auto-tag="autoTag" />
         <template v-else-if="group.id === 'uploads'">
@@ -97,6 +99,7 @@ import {
 } from './ai'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsImageCdn from './SettingsImageCdn.vue'
+import SettingsInvites from './SettingsInvites.vue'
 import SettingsNav from './SettingsNav.vue'
 import SettingsOwnData from './SettingsOwnData.vue'
 import SettingsPublicBooru from './SettingsPublicBooru.vue'

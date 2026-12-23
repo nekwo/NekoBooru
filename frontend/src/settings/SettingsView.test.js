@@ -37,6 +37,8 @@ vi.mock('../api', () => {
   }
   const publishingApi = {
     getSwitch: vi.fn(async () => ({ enabled: false })),
+    getInvitesSwitch: vi.fn(async () => ({ enabled: false })),
+    getInvites: vi.fn(async () => ({ invites: [] })),
     getBooru: vi.fn(async () => null),
     previewBooru: vi.fn(async () => ({ posts: [], total: 0, page: 1, pages: 0 })),
     saveBooru: vi.fn(async (library, booru) => ({ ...booru, address: `/b/${booru.name}` })),
@@ -185,6 +187,7 @@ describe('SettingsView', () => {
     expect(wrapper.get('.settings-nav').text()).not.toContain('Public booru')
     expect(wrapper.find('[data-setting="booru-enabled"]').exists()).toBe(false)
     expect(publishingApi.getBooru).not.toHaveBeenCalled()
+    expect(publishingApi.getInvites).not.toHaveBeenCalled()
   })
 
   it('says how long links outlive sharing, and sends the Cloudflare token only when one is typed', async () => {

@@ -63,10 +63,28 @@ function booruSettings(prefix, whose) {
   ]
 }
 
+function inviteSettings(library, whose) {
+  return [
+    {
+      id: `${library}-invite-new`,
+      title: 'Invite somebody',
+      description: `A link lets one person on another NekoBooru look at all of ${whose}, private posts included, and import from it. They cannot change anything.`,
+      more: 'Send the link to that person only: whoever opens it first has it. For showing only some posts, open a public booru and give out its address.',
+      words: 'invite link friend share private whole library other server grant access',
+    },
+    {
+      id: `${library}-invite-list`,
+      title: 'Who is invited',
+      description: 'Taking an invite back works at once.',
+      words: 'revoke take back remove last used access friends',
+    },
+  ]
+}
+
 export const publishing = {
   id: 'publishing',
   title: 'Public booru',
-  hint: 'Show posts to anyone, without an account',
+  hint: 'Show posts to anyone, invite somebody',
   sections: [
     {
       id: 'publishing',
@@ -81,6 +99,12 @@ export const publishing = {
           description: 'Each account can then open part of its own library to everyone. Nothing becomes public by turning this on. Turning it off closes every public booru here at once.',
           words: 'public booru allow permission share internet everybody',
         },
+        {
+          id: 'invites-allowed',
+          title: 'Accounts may invite people on other servers',
+          description: 'An invite lets one person on another NekoBooru look at a whole library, without an account here. Only admins can invite to the server library. Turning this off stops every invite until it is on again.',
+          words: 'invite private share friend link other server grant allow',
+        },
       ],
     },
     {
@@ -92,6 +116,14 @@ export const publishing = {
       settings: booruSettings('booru', 'your library'),
     },
     {
+      id: 'mine-invites',
+      title: 'Invites to my library',
+      scope: 'account',
+      saves: 'now',
+      inviting: true,
+      settings: inviteSettings('mine', 'your library'),
+    },
+    {
       id: 'server-booru',
       title: 'Public booru of the server library',
       scope: 'server',
@@ -99,6 +131,16 @@ export const publishing = {
       adminOnly: true,
       collapsed: true,
       settings: booruSettings('server-booru', 'the server library'),
+    },
+    {
+      id: 'server-invites',
+      title: 'Invites to the server library',
+      scope: 'server',
+      saves: 'now',
+      adminOnly: true,
+      inviting: true,
+      collapsed: true,
+      settings: inviteSettings('server', 'the server library'),
     },
   ],
 }
