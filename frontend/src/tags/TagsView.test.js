@@ -88,7 +88,7 @@ describe('TagsView row actions', () => {
     await view.find('.alias-row-form').trigger('submit')
     await flushPromises()
 
-    expect(api.createAlias).toHaveBeenCalledWith({ alias: 'honoka_dead_or_alive', target: 'honoka_(doa)' }, undefined)
+    expect(api.createAlias).toHaveBeenCalledWith({ alias: 'honoka_dead_or_alive', target: 'honoka_(doa)' }, 'mine')
     expect(api.getTags).toHaveBeenCalledTimes(2)
     expect(view.find('.tags-notice').text()).toBe(
       'Merged 1 post from honoka_dead_or_alive into honoka_doa; the old name is now an alias.',
@@ -102,6 +102,8 @@ it('lets only an admin look after the server library\'s tags', async () => {
   useAuthStore().user = { username: 'neko', isAdmin: false, serverLibrary }
   const view = await mountView()
   expect(view.find('[data-test="managed-library"]').exists()).toBe(false)
+  // Only their own: the tags of a library somebody shares cannot be changed here.
+  expect(api.getTags).toHaveBeenLastCalledWith(expect.objectContaining({ library: 'mine' }))
 
   useAuthStore().user = { username: 'admin', isAdmin: true, serverLibrary }
   await flushPromises()

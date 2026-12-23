@@ -8,7 +8,7 @@
         placeholder="Search tags~ nyaa"
         @input="debouncedSearch"
       />
-      <ManagedLibraryChoice :model-value="library || 'mine'" label="Tags of" @update:model-value="chooseLibrary" />
+      <ManagedLibraryChoice :model-value="library" label="Tags of" @update:model-value="chooseLibrary" />
     </div>
 
     <p v-if="notice" class="tags-notice">{{ notice }}</p>
@@ -92,6 +92,9 @@
           </tr>
         </tbody>
       </table>
+      <p v-if="listed && !tags.length" class="hint tags-none">
+        {{ searchQuery ? `No tag here matches “${searchQuery}”.` : 'There are no tags here yet.' }}
+      </p>
     </div>
 
     <Pagination v-model="page" :pages="pages" @update:modelValue="fetchTags" />
@@ -159,17 +162,16 @@ import { sankakuFallbackUrl, openSankakuSearch } from '../boorus'
 const route = useRoute()
 const router = useRouter()
 
-// Whose tags these are: an admin chooses, and the choice is in the address. For
-// everyone else the server is not told, and shows what they may see.
+// Whose tags these are: your own, or for an admin the server library's, and that
+// choice is in the address. Those of a library somebody shares cannot be changed,
+// so they are not here.
 const auth = useAuthStore()
-const library = computed(() => {
-  if (!auth.managesServerLibrary) return undefined
-  return route.query.library === 'server' ? 'server' : 'mine'
-})
+const library = computed(() => (auth.managesServerLibrary && route.query.library === 'server' ? 'server' : 'mine'))
 
 const tags = ref([])
 const categories = ref([])
 const total = ref(0)
+const listed = ref(false)
 const page = ref(1)
 const limit = 50
 // Seeded from ?q= so arriving from a tag's "?" link lands on that tag instead
@@ -232,7 +234,7 @@ async function fetchTags() {
   const asked = library.value
   try {
     const result = await api.getTags({
-      ...(asked && { library: asked }),
+      library: asked,
       q: searchQuery.value,
       page: page.value,
       limit,
@@ -242,6 +244,7 @@ async function fetchTags() {
     if (library.value !== asked) return
     tags.value = result.results
     total.value = result.total
+    listed.value = true
   } catch (e) {
     console.error('Failed to fetch tags:', e)
   }
@@ -260,7 +263,7 @@ async function fetchCategories() {
 async function fetchImplications() {
   const asked = library.value
   try {
-    const found = await api.getImplications(asked ? { library: asked } : {})
+    const found = await api.getImplications({ library: asked })
     if (library.value === asked) implications.value = found
   } catch (e) {
     console.error('Failed to fetch implications:', e)
@@ -270,7 +273,7 @@ async function fetchImplications() {
 async function fetchAliases() {
   const asked = library.value
   try {
-    const found = await api.getAliases(asked ? { library: asked } : {})
+    const found = await api.getAliases({ library: asked })
     if (library.value === asked) aliases.value = found
   } catch (e) {
     console.error('Failed to fetch aliases:', e)
@@ -445,6 +448,10 @@ async function deleteAlias(id) {
 
 .tags-table-container {
   overflow-x: auto;
+}
+
+.tags-none {
+  padding: 1rem;
 }
 
 .tags-table {
