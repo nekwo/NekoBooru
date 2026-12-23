@@ -7,3 +7,5 @@ API tokens, instance-wide admin switches. Rows: one line and a pointer
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
+- [ ] **A packaged app with local AI starts its AI worker while the app is away: `start_packaged_ai_worker()` runs after `wait_for_previous_copy()` and waits for the worker's health up to 20 times (0.25 s plus up to 1 s each) before the server starts; target: start it without waiting, or wait after the server answers** · restart · `backend/nekobooru.py` `main`, `start_packaged_ai_worker` (read, not measured) · UNCLAIMED
+- [ ] **When a packaged app's next copy cannot load, or cannot copy the database, its reason is lost: `_start_next` sends its output to DEVNULL and logging is set up only after `wait_for_previous_copy()`; target: it is in the app's log, where the page's "its log may say why" sends people** · restart · `backend/nekobooru.py` `_start_next`, `configure_packaged_logging` · UNCLAIMED
