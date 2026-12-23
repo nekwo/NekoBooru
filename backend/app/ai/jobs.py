@@ -24,6 +24,7 @@ from .auto_tagger import (
     merge_with_existing,
     model_cache_status,
     options_for_request,
+    remote_worker_status,
     runtime_available,
     semantic_model_id,
     validate_options,
@@ -178,10 +179,10 @@ def everything_overrides(opts: AutoTagOptions) -> dict:
 def preflight_error(opts: AutoTagOptions) -> str | None:
     """Refuse a job none of whose models can run, instead of letting it skate
     through the library adding only media-type and provenance tags."""
-    if opts.remoteEnabled and opts.remoteUrl:
-        return None  # the worker's models are not visible from here
     if not opts.enabled:
         return "Auto-tagging is turned off. Enable it in the AI settings first."
+    if opts.remoteEnabled and opts.remoteUrl:
+        return None  # nothing_can_run() asks the worker
     models = _enabled_models(opts)
     if not models:
         return "No models are enabled. Enable at least one model in the Model Registry."
@@ -190,6 +191,23 @@ def preflight_error(opts: AutoTagOptions) -> str | None:
         detail = ", ".join(f"{MODEL_REGISTRY[m]['name']} ({why})" for m, why in problems.items())
         return f"None of the enabled models can run here: {detail}. Install the AI runtime and download a model first."
     return None
+
+
+def nothing_can_run(opts: AutoTagOptions) -> str | None:
+    """Why no post at all can be tagged just now, though the settings ask for it. Asks the worker, if there is one."""
+    enabled = _enabled_models(opts)
+    if not opts.enabled or not enabled:
+        return None  # what an admin chose does not pass by itself
+    if not (opts.remoteEnabled and opts.remoteUrl):
+        return preflight_error(opts)
+    remote = remote_worker_status(opts)
+    if remote["reachable"]:
+        models = remote["worker"]["models"] or []
+        ready = {model.get("id") for model in models if model.get("downloaded") and model.get("runtimeAvailable")}
+        return None if not models or ready & set(enabled) else "The AI worker has none of the enabled models ready."
+    if remote["error"] == "worker_error_404":
+        return None  # a worker from before it could be asked
+    return "The AI worker refuses this server's token." if remote["error"] == "worker_error_401" else "The AI worker does not answer."
 
 
 def no_model_output(result) -> bool:

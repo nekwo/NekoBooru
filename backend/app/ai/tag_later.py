@@ -10,7 +10,7 @@ import json
 from collections import Counter
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, event, func, select, update
+from sqlalchemy import and_, delete, event, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,13 +20,20 @@ from ..models import Post, PostTagging, User
 from .adding import add_to_post, hold_writes, tag_names, what_is_new
 from .analysis import save_analysis_from_result
 from .auto_tagger import AutoTagOptions, AutoTagResult, load_options, merge_with_existing
-from .jobs import changeable_among, no_model_output, preflight_error
+from .jobs import changeable_among, no_model_output, nothing_can_run, preflight_error
 from .post_tagging import tag_post
 
 _KEEP_DONE = timedelta(days=1)
 _AFTER_FAILURE_SECONDS = 60
+# While no model can run, how long until it is looked at again: twice as long each time.
+_FIRST_PAUSE_SECONDS = 15
+_LONGEST_PAUSE_SECONDS = 600
+# A post may be what stops the worker, and must not hold up the others for ever.
+_MOST_ATTEMPTS = 3
 
 _turns: Counter[int] = Counter()  # by account, when it was last served
+_attempts: Counter[int] = Counter()  # by entry, those after which no model could run any more
+_waiting_for: str | None = None  # why nothing is tagged just now
 _wake = None  # wakes keep_tagging(), from whatever thread
 
 
@@ -57,11 +64,17 @@ async def queue_posts(db: AsyncSession, user: User, post_ids: list[int], profile
 
 
 async def tagging_states(db: AsyncSession, user: User, post_ids: list[int]) -> dict[int, dict]:
-    """How far it is with those of these posts the user may change. One tagged days ago has no entry any more."""
+    """How far it is with those of these posts the user may change. One tagged days ago has no entry any more.
+
+    The message of one that failed says why, that of one that waits what all of them wait for, if anything.
+    """
     rows = await db.scalars(
         select(PostTagging).join(Post).where(Post.id.in_(post_ids), (await rights_of(db, user)).posts)
     )
-    return {entry.post_id: {"state": entry.state, "message": entry.message} for entry in rows}
+    return {
+        entry.post_id: {"state": entry.state, "message": _waiting_for if entry.state == "waiting" else entry.message}
+        for entry in rows
+    }
 
 
 async def tag_again(db: AsyncSession, user: User, post_ids: list[int]) -> dict[int, dict]:
@@ -84,10 +97,12 @@ async def keep_tagging() -> None:
     _wake = lambda: loop.is_closed() or loop.call_soon_threadsafe(more.set)  # noqa: E731
     while True:
         try:
-            await _change(update(PostTagging).where(PostTagging.state == "running").values(state="waiting"))
+            cut_off = or_(PostTagging.state == "running", _given_up_by_an_older_version())
+            await _change(update(PostTagging).where(cut_off).values(state="waiting", message=None))
             while True:
                 while entry := await _next():
-                    await _tag(entry)
+                    if reason := await _tag(entry):
+                        await _until_a_model_can_run(reason)
                 old = datetime.utcnow() - _KEEP_DONE
                 await _change(delete(PostTagging).where(PostTagging.state == "done", PostTagging.updated_at < old))
                 await more.wait()
@@ -95,6 +110,29 @@ async def keep_tagging() -> None:
         except Exception as exc:  # noqa: BLE001 - the database, say; the posts still wait
             record_failure("Tagging saved posts", exc)
             await asyncio.sleep(_AFTER_FAILURE_SECONDS)
+
+
+def _given_up_by_an_older_version():
+    """Those failed because no model could run at the time. They are not failed for that any more, nor in these words."""
+    message = PostTagging.message
+    return and_(PostTagging.state == "failed", or_(
+        message == "worker_unreachable",
+        message.startswith("worker_error_", autoescape=True),
+        message.startswith("None of the enabled models can run here:"),
+    ))
+
+
+async def _until_a_model_can_run(reason: str | None) -> None:
+    global _waiting_for
+    pause = _FIRST_PAUSE_SECONDS
+    try:
+        while reason:
+            _waiting_for = reason
+            await asyncio.sleep(pause)
+            pause = min(pause * 2, _LONGEST_PAUSE_SECONDS)
+            reason = await asyncio.to_thread(nothing_can_run, load_options())
+    finally:
+        _waiting_for = None
 
 
 def _start_after_commit(db: AsyncSession) -> None:
@@ -123,8 +161,11 @@ async def _next() -> PostTagging | None:
         return entry
 
 
-async def _tag(entry: PostTagging) -> None:
-    """Never raises for what is wrong with this post or the models: that is told with it."""
+async def _tag(entry: PostTagging) -> str | None:
+    """Never raises for what is wrong with this post: that is told with it.
+
+    Returns why no model can run at all, if that is so. The post then goes on waiting.
+    """
     opts = load_options()
     try:
         async with async_session() as db:
@@ -133,10 +174,18 @@ async def _tag(entry: PostTagging) -> None:
             return await _failed(entry, "This account may not use the AI, or not change this post any more.")
         result = await tag_post(post, opts)
         if no_model_output(result):
-            return await _failed(entry, preflight_error(opts) or result.error)
+            reason = await asyncio.to_thread(nothing_can_run, opts)
+            if not reason:
+                return await _failed(entry, preflight_error(opts) or _in_words(result.error))
+            _attempts[entry.id] += 1
+            if _attempts[entry.id] >= _MOST_ATTEMPTS:
+                return await _failed(entry, "The AI stopped each time it looked at this post.")
+            await _change(update(PostTagging).where(PostTagging.id == entry.id).values(state="waiting"))
+            return reason
         async with async_session() as db:
             await _add_to_post(db, entry, result, opts)
             await db.commit()
+        _attempts.pop(entry.id, None)
     except Exception as exc:  # noqa: BLE001
         await _failed(entry, unexpected(f"Tagging post #{entry.post_id}", exc))
 
@@ -170,6 +219,15 @@ async def _add_to_post(db: AsyncSession, entry: PostTagging, result: AutoTagResu
         await save_analysis_from_result(db, post.id, result, opts=opts, profile=entry.profile or "upload")
 
 
+def _in_words(error: str) -> str:
+    if error == "worker_unreachable":
+        return "The AI worker gave no answer for this post."
+    if error.startswith("worker_error_"):
+        return f"The AI worker answered this post with error {error.removeprefix('worker_error_')}."
+    return error
+
+
 async def _failed(entry: PostTagging, message: str | None) -> None:
+    _attempts.pop(entry.id, None)
     values = {"state": "failed", "message": message, "updated_at": datetime.utcnow()}
     await _change(update(PostTagging).where(PostTagging.id == entry.id).values(values))

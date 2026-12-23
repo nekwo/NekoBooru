@@ -103,6 +103,45 @@ class TagLaterTests(ServerLibraryTestCase):
             until_tagged(self.ann, post)
         self.assertIn("hatsune_miku", self.ann.get(f"/api/posts/{post['id']}").json()["tags"])
 
+    def test_posts_wait_while_the_worker_is_off_and_fail_only_for_their_own_error(self):
+        import json
+
+        import httpx
+
+        from app.ai.auto_tagger import result_to_json
+
+        self._set_auto_tag_settings(remoteEnabled=True, remoteUrl="http://worker.test")
+        ready, asked = [], []
+        found = json.loads(result_to_json(self._fake_result()))
+
+        def status(_url, **_options):
+            if not ready:
+                raise httpx.ConnectError("no route to worker.test")
+            return httpx.Response(200, json={"models": [{"id": "wd", "downloaded": True, "runtimeAvailable": True}]})
+
+        def infer(_url, files=None, **_options):
+            asked.append(files["file"][0])
+            if not ready:
+                raise httpx.ConnectError("no route to worker.test")
+            return httpx.Response(500) if len(asked) == 2 else httpx.Response(200, json=found)
+
+        with patch("httpx.get", status), patch("httpx.post", infer), patch("app.ai.tag_later._FIRST_PAUSE_SECONDS", 0.05):
+            broken, good = (self._save(self.ann, tags=["mine"]) for _ in range(2))
+            for _ in range(300):
+                told = self.ann.get(f"/api/posts/tagging?ids={broken['id']},{good['id']}").json()["posts"]
+                if all(each["message"] for each in told.values()):
+                    break
+                time.sleep(0.02)
+            time.sleep(0.2)  # several pauses
+            waiting = {"state": "waiting", "message": "The AI worker does not answer."}
+            self.assertEqual(list(told.values()), [waiting] * 2)
+            self.assertEqual(len(asked), 1)  # the files are not sent again and again
+            ready.append(True)
+            until_tagged(self.ann, broken, good, states=("done", "failed"))
+        told = self.ann.get(f"/api/posts/tagging?ids={broken['id']},{good['id']}").json()["posts"]
+        self.assertEqual(told[str(broken["id"])], {"state": "failed", "message": "The AI worker answered this post with error 500."})
+        self.assertEqual(told[str(good["id"])]["state"], "done")
+
     def test_nothing_is_tagged_for_a_deleted_post_or_without_the_tick(self):
         with self._models():
             first, deleted, last = (self._save(self.ann) for _ in range(3))
@@ -158,7 +197,7 @@ class TagLaterTests(ServerLibraryTestCase):
 
 
 class RestartTests(support.AutoTagApiTestCase):
-    def test_what_a_restart_cut_off_begins_again(self):
+    def test_what_a_restart_cut_off_or_an_older_version_gave_up_begins_again(self):
         from fastapi.testclient import TestClient
 
         from app.core import settings
@@ -169,12 +208,14 @@ class RestartTests(support.AutoTagApiTestCase):
                 "contentToken": self._upload_image_token(), "autoTag": True, "tagAfterwards": True,
             }).json()
             until_tagged(self.client, post, states=("failed",))
-        with closing(sqlite3.connect(settings.database_path)) as database:
-            database.execute("UPDATE post_tagging SET state = 'running'")
-            database.commit()
-        with patch(MODELS, return_value=self._fake_result()), \
-                TestClient(self.client.app, cookies=self.client.cookies) as restarted:
-            until_tagged(restarted, post)
+        # Older versions failed every post while the worker was off.
+        for state, message in (("running", None), ("failed", "worker_unreachable"), ("failed", "worker_error_502")):
+            with closing(sqlite3.connect(settings.database_path)) as database:
+                database.execute("UPDATE post_tagging SET state = ?, message = ?", (state, message))
+                database.commit()
+            with self.subTest(state, message=message), patch(MODELS, return_value=self._fake_result()), \
+                    TestClient(self.client.app, cookies=self.client.cookies) as restarted:
+                until_tagged(restarted, post)
 
 
 if __name__ == "__main__":
