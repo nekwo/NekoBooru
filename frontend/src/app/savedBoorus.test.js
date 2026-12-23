@@ -68,7 +68,7 @@ it('is imported from through our server, with nothing in the library that names 
   expect(page().querySelector('.booru-site-link').href).toBe('https://lakes.example/b/lake?post=2')
   page().querySelector('.booru-import').click()
   await vi.waitFor(() => expect(asked.some(({ call }) => call === 'POST /api/posts')).toBe(true), patient)
-  expect(bodyOf('POST /api/uploads/from-booru')).toEqual({ booruId: 7, postId: 2 })
+  expect(bodyOf('POST /api/uploads/from-booru')).toEqual({ booruId: 7, postId: 2, mayAnswerLater: true })
   expect(bodyOf('POST /api/posts')).toMatchObject({
     contentToken: 'tok',
     // A rating nobody understands counts as the strictest.

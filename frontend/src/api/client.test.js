@@ -136,6 +136,30 @@ describe('API request headers', () => {
     vi.useRealTimers()
   })
 
+  it('asks again for a file that the server takes long to fetch, and fails as a quick answer does', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', new EventTarget())
+    const later = (last) => {
+      const answers = [{ done: false }, null, last]
+      return vi.fn(async (url, { body } = {}) => {
+        if (url === '/api/uploads/from-url') return successfulResponse(JSON.parse(body).mayAnswerLater ? { import: { id: 'i1' } } : {})
+        const answer = url === '/api/uploads/imports/i1' && answers.shift()
+        return answer ? successfulResponse(answer) : { ok: false, status: 524, json: async () => ({}) }
+      })
+    }
+    vi.stubGlobal('fetch', later({ done: true, answer: { token: 'tok' } }))
+    const fetched = api.fetchFromUrl({ url: 'https://a.test/a.png' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await fetched).toEqual({ token: 'tok' })
+
+    const detail = { code: 'server_busy', message: 'Busy.', retryAfter: 15 }
+    vi.stubGlobal('fetch', later({ done: true, refusal: { status: 503, detail } }))
+    const busy = api.fetchFromUrl({ url: 'https://a.test/a.png' }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await busy).toMatchObject({ status: 503, detail, retryAfterMs: 15_000 })
+    vi.useRealTimers()
+  })
+
   it('says in words what the server refuses, and that the account has changed', async () => {
     const changed = vi.fn()
     vi.stubGlobal('window', new EventTarget())

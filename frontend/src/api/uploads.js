@@ -1,5 +1,5 @@
 import { passes, sendInPieces } from './pieces.js'
-import { API_BASE, ApiError, errorText, refused, request } from './request.js'
+import { API_BASE, ApiError, errorText, refused, request, secondsToMs } from './request.js'
 import { sendBytes } from './sendBytes.js'
 
 // Up to here a file goes up in one request. As large as a piece is on the server.
@@ -42,6 +42,23 @@ async function askAgain(path) {
   }
 }
 
+// Has the server fetch a file: `from` is its address for that. A slow one goes on by
+// itself and is asked about. What it is refused with is the same either way.
+async function fetchedFrom(from, body) {
+  const endpoint = `/uploads/${from}`
+  const answer = await request(endpoint, { method: 'POST', body: JSON.stringify({ ...body, mayAnswerLater: true }) })
+  if (!answer.import) return answer
+  for (;;) {
+    await pause(LOOK_AGAIN_MS)
+    const now = await askAgain(`/uploads/imports/${encodeURIComponent(answer.import.id)}`)
+    if (now.refusal) {
+      const { status, detail } = now.refusal
+      throw refused(endpoint, { status, detail, retryAfterMs: secondsToMs(detail?.retryAfter) })
+    }
+    if (now.done) return now.answer
+  }
+}
+
 async function savedByJob(id, onProgress) {
   for (;;) {
     await pause(LOOK_AGAIN_MS)
@@ -78,10 +95,7 @@ export const uploadsApi = {
   },
 
   async uploadFromYtdlp(url) {
-    return request('/uploads/from-ytdlp', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    })
+    return fetchedFrom('from-ytdlp', { url })
   },
 
   async uploadFromFediverse(url) {
@@ -165,7 +179,7 @@ export const uploadsApi = {
   },
 
   // The original of a post on a saved booru, fetched by our server: { token }.
-  async fetchFromBooru(booruId, postId) { return request('/uploads/from-booru', { method: 'POST', body: JSON.stringify({ booruId, postId }) }) },
-  async fetchFromUrl({ url, referer, progressId }) { return request('/uploads/from-url', { method: 'POST', body: JSON.stringify({ url, referer, progressId }) }) },
+  async fetchFromBooru(booruId, postId) { return fetchedFrom('from-booru', { booruId, postId }) },
+  async fetchFromUrl({ url, referer, progressId }) { return fetchedFrom('from-url', { url, referer, progressId }) },
   async getFromUrlProgress(progressId) { return request(`/uploads/from-url/progress/${encodeURIComponent(progressId)}`) },
 }
