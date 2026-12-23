@@ -75,7 +75,11 @@ class YtdlpUpdateTests(support.AutoTagApiTestCase):
         with patch("app.system.ytdlp_updates.subprocess", SimpleNamespace(Popen=pip, STDOUT=None)):
             self.assertEqual(self._update()["job"]["status"], "completed")
             self.assertEqual(self._update("2026.3.17")["job"]["status"], "completed")
-        self.assertEqual([command[-1] for command in commands], ["yt-dlp[default]", "yt-dlp[default]==2026.3.17"])
+            self.assertEqual([command[-1] for command in commands], ["yt-dlp[default,deno]", "yt-dlp[default,deno]==2026.3.17"])
+            # A 32-bit Raspberry Pi, for one, has no Deno, and still gets its yt-dlp.
+            with patch("app.system.ytdlp_updates.platform.machine", return_value="armv7l"):
+                self._update()
+            self.assertEqual(commands[-1][-1], "yt-dlp[default]")
 
     def test_a_packaged_app_uses_an_update_only_when_it_is_whole_and_runs(self):
         fits = ['yt-dlp-ejs==0.9.0; extra == "default"']

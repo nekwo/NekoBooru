@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import platform
 import subprocess
 import sys
 import time
@@ -185,9 +186,18 @@ async def _run_update(target: str, *, delay: float = 0) -> None:
         _job.finished_at = datetime.utcnow().isoformat()
 
 
+def _deno_is_made_for_here() -> bool:
+    """Elsewhere pip would fail, and yt-dlp not be updated either."""
+    if sys.platform.startswith("linux") and platform.libc_ver()[0] != "glibc":
+        return False
+    return platform.machine() in ("AMD64", "x86_64", "aarch64", "arm64")
+
+
 async def _pip_install(target: str) -> int:
-    # "default" brings the part for YouTube (yt-dlp-ejs), in the version this yt-dlp names.
-    package = "yt-dlp[default]" if target == "latest" else f"yt-dlp[default]=={target}"
+    # "default" brings the part for YouTube (yt-dlp-ejs), in the version this yt-dlp names, and "deno" what runs it.
+    package = "yt-dlp[default,deno]" if _deno_is_made_for_here() else "yt-dlp[default]"
+    if target != "latest":
+        package += f"=={target}"
     # A child process watched from the event loop rather than a thread
     # blocking in subprocess.run: Python joins executor threads at exit, so
     # a running pip used to hold the server open on shutdown and restart.
