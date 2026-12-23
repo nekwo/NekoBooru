@@ -17,7 +17,8 @@ only down, landed waves are pushed without asking.
 | Passwords, setup code, sign-up, codes, terms, what an account may do, whose library may be seen or changed | `accounts` |
 | What a file really is, its limits, where files are stored | `media` |
 | Posts in libraries, duplicates, removing and blocking | `library` |
-| Upload jobs and their fair turns | `uploads` |
+| Upload jobs | `uploads` |
+| Fair turns between accounts | `core` (`FairSlots`); the slots for conversions in `media` |
 | Asking other servers: saved boorus, relay | `boorus` |
 | Offering to other servers: published boorus, invites, lists, server key | `publishing` (new, above `library`) |
 | Headers and cache rules of what is served | `web` |

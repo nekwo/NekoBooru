@@ -11,7 +11,7 @@ NekoBooru — a self-hosted, multi-account booru-style image/video gallery.
 - **Browser extension**: MV3 extension in [browser-extension/](browser-extension/)
 - **Optional AI auto-tagging**: local ONNX/torch model stack, off by default and not part of the base install
 
-Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/accounts/](backend/app/accounts/) (session cookie or API token), and reads are limited to `visible_owner_ids()` from the same package. Besides the sign-in routes, `/api/health` and `/api/info`, two endpoints take no user: `/api/auto-tags/infer` and `/api/auto-tags/worker-status`, which check the tagger worker token instead. The backend binds loopback by default.
+Every account has its own private library (posts, tags, pools), which it can share read-only with other accounts (`LibraryShare`). Endpoints take the user from `get_current_user` / `get_current_admin` in [backend/app/accounts/](backend/app/accounts/) (session cookie or API token), and reads are limited to `visible_owner_ids()` from the same package. Besides the sign-in routes, `/api/health` and `/api/info`, these take no user: `/api/auto-tags/infer` and `/api/auto-tags/worker-status`, which check the tagger worker token instead, and `/api/media/cdn/...`, which checks the signature in the link. The backend binds loopback by default.
 
 ---
 
@@ -146,7 +146,7 @@ cd frontend && npm run build
 
 Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/<folder>/<name>.test.js`. A red test is a real failure.
 
-Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN`. For a public server: `NEKO_TRUSTED_PROXIES`, `NEKO_ORIGIN_SECRET`, `NEKO_HTTPS_ONLY`, `NEKO_SETUP_CODE`, `NEKO_MANAGED`, `NEKO_API_DOCS`; every one is a field of `Settings` in `backend/app/core/config.py`.
+Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN`. For a public server: `NEKO_TRUSTED_PROXIES`, `NEKO_ORIGIN_SECRET`, `NEKO_HTTPS_ONLY`, `NEKO_SETUP_CODE`, `NEKO_MANAGED`, `NEKO_API_DOCS`; for object storage `NEKO_S3_*`. Every one is a field of `Settings` in `backend/app/core/config.py`.
 
 ---
 

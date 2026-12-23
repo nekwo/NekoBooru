@@ -274,11 +274,14 @@ folder to `data/config`. Then `sudo chown -R 1000:1000 data` and start. All acco
 
 ## Pictures through a CDN
 
-Not written yet.
+Optional, and off. Visitors then load pictures from a CDN by links that run out, set up under
+Settings: [Pictures through a CDN](object-storage-and-cdn.md#pictures-through-a-cdn).
 
 ## Object storage
 
-Not written yet.
+Optional, and off. Pictures are then kept in a bucket (S3 and alike) in place of `/data/posts` and
+`/data/thumbs`: [Object storage](object-storage-and-cdn.md#object-storage). Back that bucket up
+too; the steps above copy only what is under `/data`.
 
 ## How many visitors
 
