@@ -37,6 +37,9 @@ class ContentMd5Tests(support.AutoTagApiTestCase):
         post = self._upload_image_post()
         stored, actual = self._stored_file_md5(post)
         self.assertEqual(stored, actual)
+        synced = [change["data"] for change in self.client.get("/api/sync/changes", params={"limit": 2000}).json()["changes"]
+                  if change["type"] == "post" and change["key"] == post["sha256"]]
+        self.assertEqual([data["md5"] for data in synced], [actual])
 
     def test_backfill_does_not_change_the_post_for_sync_clients(self):
         from app.library.content_md5 import backfill_md5s

@@ -159,6 +159,7 @@ class Post(Base):
         return {
             "id": self.id,
             "sha256": self.sha256,
+            "md5": self.md5,  # for the phone's offline search; null and "" as in the column
             "filename": self.filename,
             "originalName": self.original_name if can_edit else None,
             "extension": self.extension,
