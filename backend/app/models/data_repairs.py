@@ -8,6 +8,7 @@ from __future__ import annotations
 USAGE_RECOUNTED = 1
 SIZES_UPRIGHT = 2
 THUMBNAILS_BARE = 4
+VIDEOS_LISTED = 8
 
 
 def _repairs(conn) -> int:

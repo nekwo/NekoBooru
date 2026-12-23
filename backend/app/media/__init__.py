@@ -7,7 +7,7 @@ from .file_types import (
     normalize_upload_extension,
 )
 from .in_turn import checked_in_turn, decoded_in_turn
-from .metadata import write_without_metadata
+from .metadata import video_tracks, write_without_metadata
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
@@ -103,5 +103,6 @@ __all__ = [
     "uploads_of",
     "upright",
     "validate_pixiv_ugoira_url",
+    "video_tracks",
     "write_without_metadata",
 ]

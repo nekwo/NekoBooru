@@ -1,10 +1,14 @@
 """The library everybody on the server sees: choosing it, seeing it, adding to it and changing it."""
 import hashlib
 import io
+import shutil
 import sqlite3
+import subprocess
+import tempfile
 import time
 import unittest
 from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -227,6 +231,82 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual(self._add(self.ann, photo, library="server").json()["detail"]["postId"], shown["id"])
         kept = self._photo("The old mill")
         self.assertEqual(self.ben.get(self._added(self.ann, kept, library="server")["contentUrl"]).content, kept)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_videos_an_older_version_cleaned_half_are_cleaned_once(self):
+        from sqlalchemy import text
+
+        from app.core import DiskFull, get_engine
+        from app.library import run_backfill
+
+        def as_it_was(source, target, _extension):
+            """What an older version made of a video: with its subtitles."""
+            shutil.copyfile(source, target)
+            with open(target, "ab") as file:
+                file.write(b"\0\0\0\x08free")
+
+        async def not_repaired():
+            async with get_engine().begin() as conn:
+                await conn.execute(text("PRAGMA user_version = 7"))
+                await conn.execute(text("DELETE FROM videos_to_clean"))
+
+        def add(person, content, **body):
+            token = person.post("/api/uploads", files={"content": ("a.mp4", content)}).json()["token"]
+            return person.post("/api/posts", json={"contentToken": token, "autoTag": False, **body}).json()
+
+        def after_a_start():
+            self.client.portal.call(run_backfill)
+            return self.gallery.get(f"/api/posts/{post['id']}").json()
+
+        sent = self._video_with_subtitles("Anns street")
+        with patch("app.library.stored_files.write_without_metadata", as_it_was):
+            post = add(self.gallery, sent, tags=["a_flight"])
+        before = self.ben.get(post["contentUrl"]).content
+        self.assertIn(b"Anns street", before)
+        private = add(self.ann, before)
+        cursor = self.gallery.get("/api/sync/changes").json()["cursor"]
+        self.client.portal.call(not_repaired)
+
+        self._choose("gallery", removeMetadata=False)
+        self.assertEqual(after_a_start(), post)
+        self._choose("gallery")
+        for trouble in (
+            patch("app.library.clean_videos.require_disk_room", side_effect=DiskFull),
+            patch("app.media.metadata.encode_seconds", return_value=0),
+            patch("app.library.posts.place_file", side_effect=OSError("disk full")),
+        ):
+            with trouble:
+                self.assertEqual(after_a_start(), post)
+            self.assertEqual(self.ben.get(post["contentUrl"]).content, before)
+
+        now = after_a_start()
+        content = self.ben.get(now["contentUrl"]).content
+        self.assertNotIn(b"Anns street", content)
+        self.assertEqual((now["sha256"], now["fileSize"]), (hashlib.sha256(content).hexdigest(), len(content)))
+        self.assertEqual([now[key] for key in ("updatedAt", "tags", "width")], [post[key] for key in ("updatedAt", "tags", "width")])
+        self.assertEqual(self.ben.get(now["thumbUrl"]).status_code, 200)
+        self.assertEqual(self.ann.get(private["contentUrl"]).content, before)  # what is private is never touched
+        changes = self.gallery.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
+        told = {(change["key"], change["op"]) for change in changes if change["type"] == "post"}
+        self.assertEqual(told, {(post["sha256"], "delete"), (now["sha256"], "upsert")})
+        for again in (sent, before, content):
+            self.assertEqual(add(self.gallery, again)["detail"]["postId"], post["id"])
+        with patch("app.library.clean_videos.video_tracks", side_effect=AssertionError("looked at again")):
+            self.assertEqual(after_a_start(), now)
+
+        removed = self.client.post(f"/api/admin/posts/{post['id']}/remove", json={"block": True}).json()
+        self.assertEqual(removed, {"removed": 1, "otherCopies": 1})
+        self.assertEqual(add(self.ben, sent)["detail"]["code"], "file_blocked")
+
+    def _video_with_subtitles(self, words):
+        with tempfile.TemporaryDirectory() as raw:
+            (Path(raw) / "a.srt").write_text(f"1\n00:00:00,000 --> 00:00:01,000\n{words}\n", encoding="utf-8")
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:duration=1", "-i", "a.srt",
+                 "-pix_fmt", "yuv420p", "-c:s", "mov_text", "a.mp4"],
+                check=True, timeout=60, cwd=raw,
+            )
+            return (Path(raw) / "a.mp4").read_bytes()
 
     def test_a_file_keeps_its_name_for_who_may_change_the_post(self):
         import io

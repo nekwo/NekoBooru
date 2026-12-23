@@ -12,6 +12,7 @@ import struct
 import subprocess
 import zlib
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image
@@ -197,6 +198,39 @@ def _without_notes(source: Path) -> list[str]:
     if kinds is None or info["codec"] == "hevc" and info["colorTransfer"] not in _USUAL_BRIGHTNESS:
         return []
     return ["-bsf:v", f"filter_units=remove_types={kinds}"]
+
+
+# Kinds that do not occur in such a stream.
+_NO_NOTES = {"h264": "31", "hevc": "63"}
+
+
+@dataclass(frozen=True)
+class VideoTracks:
+    kept: tuple[str, ...]  # a hash of the picture, and of each sound track, as write_without_metadata() keeps them
+    say_more: bool  # whether there are notes or tracks that it would leave out
+
+
+def video_tracks(source: Path) -> VideoTracks:
+    """Read a whole video, without writing anything. Two with the same ``kept`` look and sound the same.
+
+    Blocks, so call it in a worker thread. Raises MediaRefused.
+    """
+    info, without_notes = get_video_info(source), _without_notes(source)
+    # Through the same filter, or the two could not be compared.
+    with_notes = without_notes and ["-bsf:v", f"filter_units=remove_types={_NO_NOTES[info['codec']]}"]
+    hashes = ["-c", "copy", "-f", "streamhash", "-hash", "sha256", "-"]
+    command = [
+        "ffmpeg", "-v", "error", *media_input(source),
+        "-map", "0:V:0", "-map", "0:a?", *without_notes, *hashes, "-map", "0:V:0", *with_notes, *hashes,
+    ]
+    try:
+        result = run_media_tool(command, timeout=encode_seconds(0))
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        raise MediaRefused("This video could not be read to its end.") from exc
+    *kept, picture = result.stdout.decode().split() or [""]
+    if result.returncode != 0 or not kept:
+        raise MediaRefused("This video cannot be read. It may be damaged.")
+    return VideoTracks(tuple(kept), say_more=picture != kept[0] or info["streams"] > len(kept))
 
 
 def _write_video(source: Path, target: Path) -> None:
