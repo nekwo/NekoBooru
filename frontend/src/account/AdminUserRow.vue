@@ -19,8 +19,11 @@
     <div v-if="open" class="user-body">
       <p class="note since-inside">Account since {{ formatDate(user.createdAt) }}</p>
       <!-- An older server knows neither of the two. -->
-      <AdminUserMay v-if="user.may" :user="user" :saving="saving" :save="save" />
-      <AdminUserStorage v-if="user.storageUsed != null" :user="user" :saving="saving" :save="save" />
+      <AdminTicks v-if="user.may" :title="`${user.username} may`" :may="user.may" :is-admin="user.isAdmin === true" :saving="saving" :save="save" />
+      <AdminStorageLimit v-if="user.storageUsed != null" :id="user.id" :limit="user.storageLimit" :saving="saving" :save="save">
+        {{ formatBytes(user.storageUsed) }} used, what they added to the server library included. Leave it empty for no limit.
+        A limit below what is used deletes nothing: they just cannot add more.
+      </AdminStorageLimit>
       <div class="row">
         <button type="button" class="btn btn-secondary btn-sm" @click="dialog = 'password'">Set a new password</button>
         <button v-if="user.id !== authStore.user?.id" type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="toggleActive">
@@ -39,10 +42,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { formatBytes, serverTime } from '../ui'
+import AdminStorageLimit from './AdminStorageLimit.vue'
+import AdminTicks from './AdminTicks.vue'
 import AdminUserDelete from './AdminUserDelete.vue'
-import AdminUserMay from './AdminUserMay.vue'
 import AdminUserPassword from './AdminUserPassword.vue'
-import AdminUserStorage from './AdminUserStorage.vue'
 import { useAuthStore } from './auth.js'
 import { differencesOf } from './userTicks.js'
 

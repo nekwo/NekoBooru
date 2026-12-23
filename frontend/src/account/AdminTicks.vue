@@ -1,6 +1,6 @@
 <template>
   <fieldset class="may">
-    <legend>{{ user.username }} may</legend>
+    <legend>{{ title }}</legend>
     <label v-for="tick in ticks" :key="tick.key" class="check">
       <input type="checkbox" :checked="tick.on" :disabled="saving || tick.always" @change="change(tick, $event.target)" />
       <span>{{ tick.title }}<small>{{ tick.always ? 'Admins always may.' : tick.text }}</small></span>
@@ -13,15 +13,18 @@ import { computed } from 'vue'
 import { USER_TICKS } from './userTicks.js'
 
 const props = defineProps({
-  user: { type: Object, required: true },
+  title: { type: String, required: true },
+  // { [key of USER_TICKS]: boolean }
+  may: { type: Object, required: true },
+  isAdmin: { type: Boolean, default: false },
   saving: { type: Boolean, default: false },
   // Saves a change and answers whether the server took it.
   save: { type: Function, required: true },
 })
 
 const ticks = computed(() => USER_TICKS.map((tick) => {
-  const always = tick.adminsAlways === true && props.user.isAdmin === true
-  return { ...tick, always, on: always || props.user.may[tick.key] === true }
+  const always = tick.adminsAlways === true && props.isAdmin
+  return { ...tick, always, on: always || props.may[tick.key] === true }
 }))
 
 async function change({ key, title }, box) {

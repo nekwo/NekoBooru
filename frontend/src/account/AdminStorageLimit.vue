@@ -1,24 +1,23 @@
 <template>
   <form class="storage" @submit.prevent="submit">
-    <label :for="`limit-${user.id}`">Storage limit</label>
+    <label :for="`limit-${id}`">Storage limit</label>
     <div class="row">
-      <input :id="`limit-${user.id}`" v-model="wanted" type="number" min="0" step="any" placeholder="No limit" :aria-describedby="`limit-help-${user.id}`" />
+      <input :id="`limit-${id}`" v-model="wanted" type="number" min="0" step="any" placeholder="No limit" :aria-describedby="`limit-help-${id}`" />
       GB
       <button type="submit" class="btn btn-secondary btn-sm" :disabled="saving || !changed">Save limit</button>
     </div>
-    <small :id="`limit-help-${user.id}`" class="note">
-      {{ formatBytes(user.storageUsed) }} used, what they added to the server library included. Leave it empty for no limit.
-      A limit below what is used deletes nothing: they just cannot add more.
-    </small>
+    <small :id="`limit-help-${id}`" class="note"><slot /></small>
   </form>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { formatBytes } from '../ui'
 
 const props = defineProps({
-  user: { type: Object, required: true },
+  // Tells this limit's field from others on the page.
+  id: { type: [Number, String], required: true },
+  // In bytes; null: none.
+  limit: { type: Number, default: null },
   saving: { type: Boolean, default: false },
   // Saves a change and answers whether the server took it.
   save: { type: Function, required: true },
@@ -28,8 +27,8 @@ const GB = 1024 ** 3
 const inGb = (bytes) => (bytes == null ? '' : String(Number((bytes / GB).toPrecision(4))))
 
 const wanted = ref('')
-const changed = computed(() => String(wanted.value) !== inGb(props.user.storageLimit))
-watch(() => props.user.storageLimit, (limit) => { wanted.value = inGb(limit) }, { immediate: true })
+const changed = computed(() => String(wanted.value) !== inGb(props.limit))
+watch(() => props.limit, (limit) => { wanted.value = inGb(limit) }, { immediate: true })
 
 function submit() {
   const gb = String(wanted.value)
