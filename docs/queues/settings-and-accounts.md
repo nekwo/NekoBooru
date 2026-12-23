@@ -8,5 +8,5 @@ Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **Deleting an alias that an excluded tag was merged into closes the public booru without a word; target: it asks, as deleting the tag does** · shared boorus · `tags/router.delete_alias`, `tags/lookup.booru_closed_without` · UNCLAIMED
-- [ ] **Admins are not told that boorus wait for the list; target: counted in the notices, like reports** · shared boorus · `system/routes/notices.py` · UNCLAIMED
+- [ ] **Deleting an alias that an excluded tag was merged into closes the public booru without a word; target: it asks, as deleting the tag does** · shared boorus · `tags/router.delete_alias`, `tags/lookup.booru_closed_without` · **TAKEN 2026-12-22 W5-boorus**
+- [ ] **Admins are not told that boorus wait for the list; target: counted in the notices, like reports** · shared boorus · `system/routes/notices.py` · **TAKEN 2026-12-22 W5-boorus**

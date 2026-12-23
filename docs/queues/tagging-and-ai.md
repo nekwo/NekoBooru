@@ -7,4 +7,4 @@ the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **Taking the tags off many posts at once counts their usage in `library`; target: one function of the tags package** · tags · `library/deleted_posts._empty` · UNCLAIMED
+- [ ] **Taking the tags off many posts at once counts their usage in `library`; target: one function of the tags package** · tags · `library/deleted_posts._empty` · **TAKEN 2026-12-22 W5-boorus**
