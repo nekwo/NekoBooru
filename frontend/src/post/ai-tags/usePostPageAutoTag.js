@@ -491,9 +491,11 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
     try {
       // The preview may be minutes old: only what it adds or takes off is applied.
       const before = autoTagSuggestion.value?.existingTags || post.value.tags
+      const safetyBefore = autoTagSuggestion.value?.existingSafety || post.value.safety
+      const safety = autoTagEditedSafety.value
       post.value = await api.applyAutoTags(id, {
         ...tagChanges(before, autoTagEditedTags.value),
-        safety: autoTagEditedSafety.value || post.value.safety,
+        ...(safety && safety !== safetyBefore && { safety }),
         categories: autoTagSuggestion.value?.categories || {},
         // The flattened tag drops a qualifier's parentheses; the preview's
         // display names are the only place the model's spelling survives.

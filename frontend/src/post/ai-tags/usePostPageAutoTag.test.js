@@ -43,6 +43,8 @@ describe('usePostPageAutoTag', () => {
     const body = api.applyAutoTags.mock.calls[0][1]
     expect(body).toMatchObject({ addTags: ['tokai_teio_peak_joy_umamusume'], removeTags: ['sofa'] })
     expect(body.tags).toBeUndefined()
+    // Left as it is by then, too: somebody may have changed it meanwhile.
+    expect(body).not.toHaveProperty('safety')
     expect(body.categories).toEqual({ tokai_teio_peak_joy_umamusume: 'character' })
     expect(body.displayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
   })
