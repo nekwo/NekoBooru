@@ -128,6 +128,13 @@ jobs:
           # "yes" ends with an error once nobody reads it any more.
           yes 2> /dev/null | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null || true
           echo no | avdmanager create avd --name tests --package "$IMAGE"
+      - name: Make the key that debug builds are signed with
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build
         working-directory: android
         run: gradle assembleDebug assembleDebugAndroidTest
