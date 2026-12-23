@@ -21,7 +21,7 @@ from ..accounts import (
 )
 from ..core import normalize_tag
 from ..models import PublishedBooru, ServerLibraryChoice, Tag, TagAlias, User
-from .visibility import when_made
+from ..tags import when_made
 
 _NAME = re.compile(r"[a-z0-9-]{3,40}")
 _SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)

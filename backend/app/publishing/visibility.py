@@ -3,21 +3,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from sqlalchemy import ColumnElement, String, and_, cast, exists, false, select, union_all
+from sqlalchemy import ColumnElement, and_, exists, false, select, union_all
 from sqlalchemy.orm import aliased
 
 from ..library import not_blocked
 from ..models import Post, PostTag, PublishedBooru, Tag, TagAlias
+from ..tags import when_made
 
 _Tag = tuple[int | None, str | None, str]  # as PublishedBooru.excluded_tags has them
-
-
-def when_made(tag=Tag) -> ColumnElement[str]:
-    """What tells a tag from a later one with its id: SQLite gives that of the newest, once deleted, to the next.
-
-    As the text in the database, for older versions wrote dates in other ways.
-    """
-    return cast(tag.created_at, String)
 
 
 def visible_posts(booru: PublishedBooru) -> ColumnElement[bool]:
