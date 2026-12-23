@@ -9,6 +9,8 @@ import { adminApi } from './admin.js'
 import { booruSearchApi } from './booruSearch.js'
 import { serverLibraryApi } from './serverLibrary.js'
 
+export { publicBooruApi } from './publicBooru.js'
+
 // Every call to our own server, as one object over the per-area files. This is
 // the package's door: other packages import from here only.
 export const api = {

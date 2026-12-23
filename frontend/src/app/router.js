@@ -23,6 +23,13 @@ const routes = [
     meta: { public: true },
   },
   {
+    // Somebody's public booru: nothing is asked about who looks at it.
+    path: '/b/:name',
+    name: 'public-booru',
+    component: () => import('../visitor/VisitorView.vue'),
+    meta: { public: true, forAnyone: true },
+  },
+  {
     path: '/admin',
     component: () => import('../account/AdminView.vue'),
     redirect: { name: 'admin-users' },
@@ -89,6 +96,8 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  if (to.meta.forAnyone) return true
+
   const authStore = useAuthStore()
 
   // main.js resolves this once before the app mounts; guard against a

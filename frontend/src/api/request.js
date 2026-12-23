@@ -61,10 +61,10 @@ export function errorText(detail) {
 export async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`
   const config = {
-    ...options,
     // Send the httpOnly session cookie even when the frontend dev server
     // (:5173) proxies to the backend (:8772) as a different origin.
     credentials: 'include',
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,

@@ -23,7 +23,9 @@ window.addEventListener('neko:unauthorized', () => {
 })
 
 // Resolve auth state before the router's first navigation, so the
-// beforeEach guard already knows whether to allow it through.
-authStore.init().finally(() => {
-  app.mount('#app')
-})
+// beforeEach guard already knows whether to allow it through. A page for
+// anyone does not ask who is there; it only waits for its own code, so that the
+// header of the signed-in app never shows around it.
+const { forAnyone } = router.resolve(window.location.pathname).meta
+const ready = forAnyone ? router.isReady() : authStore.init()
+ready.finally(() => app.mount('#app'))

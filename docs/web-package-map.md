@@ -1,6 +1,6 @@
 # Web app package map
 
-Every file under `frontend/src/` is in one of fifteen packages, one folder each,
+Every file under `frontend/src/` is in one of sixteen packages, one folder each,
 grouped by what it is for rather than by file type. A package's `index.js` is its
 door: other packages import only from there, and only from packages below their own.
 `frontend/src/packageBoundaries.test.js` holds the order and fails on an import that
@@ -18,32 +18,35 @@ below it.
 | 3 | `account` | who is signed in, signing in and up, the terms, the admin's pages (users, sign-up codes, reports, blocked files, what admins did) and notices | api, ui |
 | 4 | `media` | the image and video viewer, making a smaller copy of a file | api, ui |
 | 5 | `boorus` | searching boorus, their tag spelling, importing from them, which ones are ticked | api, account |
-| 6 | `tags` | tag inputs and lists, the Tags screen | api, ui, account, boorus |
+| 6 | `tags` | tag inputs and lists, the order of tag groups, the Tags screen | api, ui, account, boorus |
 | 7 | `ai` | the AI model list the server describes | api |
-| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, where new ones go, the search's address, cards, grid | api, ui, account |
+| 8 | `posts` | the library's posts as a list: which posts are known, which you may change, where new ones go, the search's address, cards, grid; a published post and its grid | api, ui, account, tags |
 | 9 | `pools` | the pool screens, the pool list others add to | api, ui, account, posts |
 | 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |
 | 12 | `gallery` | the home grid, its booru results and batch tools | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 13 | `stats` | the Statistics screen | api, ui, account |
 | 14 | `settings` | the Settings screen | api, ui, account, ai |
-| 15 | `app` | header, addresses, what stays open while you look at a post | everything |
+| 15 | `visitor` | somebody's public booru, for anyone with its address; asks only the public API | api, ui, boorus, tags, posts |
+| 16 | `app` | header, addresses, what stays open while you look at a post | everything |
 | - | `main.js` | starting it all | app, account, boorus |
 
-`post`, `upload`, `gallery`, `stats` and `settings` are whole screens. None of them
+`post`, `upload`, `gallery`, `stats`, `settings` and `visitor` are whole screens. None of them
 imports another; what two of them share sits in a package below.
 
 ```mermaid
 flowchart TD
-  app --> gallery & post & upload & stats & settings
+  app --> gallery & post & upload & stats & settings & visitor
   gallery --> pools & media & boorus & tags & ai
   post --> pools & media & boorus & tags & ai
   upload --> posts & tags & ai
   settings --> account & ai & ui
   stats --> account & ui
+  visitor --> posts & boorus
   pools --> posts
   tags --> boorus & ui
-  boorus & posts --> account
+  posts --> tags
+  boorus --> account
   account --> ui
   account & ai --> api
 ```
@@ -104,6 +107,12 @@ The other packages are small enough to stay flat.
 - **The admin's pages are in `account`**, under one address with their own tabs
   (`AdminView.vue`). Settings of the server that are not about accounts, the terms
   included, are in `settings`.
+- **What a visitor sees is drawn in `posts`.** The public page and the preview in the settings
+  show the same `PublishedGrid` and `PublishedPost`, so the preview cannot differ.
+- **`publicBooruApi`, `publishingApi` and `imageCdnApi` are not part of `api`.** One screen each
+  uses them, and that way only it downloads them.
+- **A page for anyone does not ask who is there** (`forAnyone` in `app/router.js`): `main.js` skips
+  the sign-in check, and `publicBooruApi` leaves out the cookie.
 - **`AdminNotices` is fetched only for an admin.** The door hands out a component that
   loads itself, so nobody else downloads it.
 - **A booru's post page is in `post`.** It is the same page frame as a library post.

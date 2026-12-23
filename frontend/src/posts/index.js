@@ -2,6 +2,9 @@
 // This is the package's door: other packages import from here only.
 export { default as PostCard } from './PostCard.vue'
 export { default as PostGrid } from './PostGrid.vue'
+export { default as PublishedGrid } from './PublishedGrid.vue'
+export { default as PublishedPost } from './PublishedPost.vue'
+export { linkFrom } from './publishedPost.js'
 export { default as ThumbPreview } from './ThumbPreview.vue'
 export { startEarlyRequest, takeEarlyAnswer } from './earlyRequest.js'
 export {
