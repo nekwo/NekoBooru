@@ -129,6 +129,7 @@ if __name__ == "__main__":
             reload=False,
             log_level="info",
             access_log=False,
+            ws="none",  # the app has no WebSockets
             proxy_headers=False,  # core/visitor.py decides which proxy to believe
             # Without a cap, one long request (a slow video download, an open
             # progress stream) holds a restart hostage indefinitely.

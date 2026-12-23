@@ -438,6 +438,7 @@ def main():
             port=settings.port,
             log_level="info",
             access_log=False,
+            ws="none",  # the app has no WebSockets
             proxy_headers=False,  # core/visitor.py decides which proxy to believe
             log_config=None,
             timeout_graceful_shutdown=5,
