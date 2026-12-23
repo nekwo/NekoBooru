@@ -89,19 +89,11 @@ is empty (idempotent). See `backend/app/sync/change_log.py::backfill_sync_log_if
 
 ---
 
-## Build & verify (this machine)
+## Build & verify
 
-No Gradle on PATH; use the committed wrapper with Android Studio's JDK. From PowerShell:
-
-```powershell
-$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"        # JDK 21
-$env:ANDROID_HOME="C:\Users\Kake\AppData\Local\Android\Sdk"
-& "N:\scripts\nekobooru\android\gradlew.bat" -p "N:\scripts\nekobooru\android" assembleDebug --no-daemon
-```
-
-Output: `android/app/build/outputs/apk/debug/app-debug.apk`. In Android Studio just
-open `android/` and Run (it uses its own JDK). Toolchain present: SDK platforms
-34/35/36, build-tools 35.0.0 (pinned in `app/build.gradle.kts`), JDK 21.
+`build-apk.ps1` and `build-apk.bat` find Android Studio's JDK and the SDK, and make the Gradle
+wrapper's jar, which is not committed, with any Gradle that is on the machine. See `README.md` for
+the commands. It takes SDK platform 35 and build-tools 35.0.0 (pinned in `app/build.gradle.kts`).
 
 Backend smoke test pattern (Part A), if backend changes again: point
 `config/settings.json` `data_dir` at a temp folder, run an in-process
@@ -118,8 +110,9 @@ untouched.
   `pool` (data has `uuid`, `name`, `description`, `postSha256s[]`), `note`/`comment`
   (data has `uuid`, `postSha256`, fields), `favorite` (no data; op=upsert/delete).
 - `POST /api/sync/push` → `{changes:[PushChange]}` → `{cursor, results:[{clientId,sha256,serverId,status}]}`.
-  `status` ∈ created/deduped/updated/deleted/conflict/error. New posts go via
-  `POST /api/uploads` (multipart) → `contentToken` → push.
+  `status` ∈ created/deduped/updated/deleted/conflict/error. The phone sends its changes of posts
+  this way, and its pools; new posts go up through `POST /api/uploads`, or `/api/uploads/pieces` above
+  16 MB, and are made by `POST /api/posts` (`NewPosts.kt`).
 - Stable keys: **post=sha256, tag=name, pool/note/comment=uuid, favorite=post sha256**.
 - Conflict policy: last-write-wins by `updatedAt`; **client omits `updatedAt` on push so
   the phone's offline edit wins** (single-user intent).
@@ -132,8 +125,11 @@ untouched.
 - `data/db/Entities.kt` — `PostEntity` (PK sha256; `dirty`/`deleted`/`localMediaPath` + retention `localOriginalPath`/`lastAccessedAt`), `PoolEntity` (PK uuid; CSV members), `SyncStateEntity` (cursor), `PendingChangeEntity` (outbox; pool payload fields).
 - `data/db/Daos.kt` — `PostDao`, `PoolDao`, `SyncStateDao`, `OutboxDao`.
 - `data/db/NekoDatabase.kt` — Room DB and its migrations (see "Changing the database" below).
-- `data/SyncRepository.kt` — `pull()`, `push()`, `enqueueNewPost/Edit/Delete/Favorite()`, `enqueuePoolUpsert/Delete()`, `addPostToPool()`.
-- `data/SyncManager.kt` — `sync(context)` = push→pull→stamp `lastSyncedAt`→retention; the one entry point all sync paths use.
+- `data/SyncRepository.kt` — what the screens read and queue: `enqueueNewPost/Edit/Delete/Favorite()`, `enqueuePoolUpsert/Delete()`, `addPostToPool()`, and the new posts the server refused (`observeProblems()`, `tryAgain()`, `discard()`).
+- `data/SyncPush.kt` — sends the queue; `data/SyncPull.kt` — applies what changed on the server; `data/LinkImport.kt` — has the server fetch a link.
+- `data/NewPosts.kt` — a file and its post on the server: in pieces, by a job, going on after a break, no second post.
+- `data/Refused.kt` — `Refused`, the server's no in words and with its code, and `Asking`, which asks again when that may help.
+- `data/SyncManager.kt` — `sync(context)` = push→pull→files of deleted posts→stamp `lastSyncedAt`→retention; the one entry point all sync paths use.
 - `data/RetentionManager.kt` — original-file caching/eviction per `Retention` policy; `fetchOriginal()` for on-demand viewing.
 - `sync/SyncWorker.kt` + `sync/SyncScheduler.kt` — WorkManager periodic + one-shot background sync.
 - `ui/` — `GalleryScreen`, `AddScreen`, `DetailScreen`, `PoolsScreen`, `PoolScreen`, `SettingsScreen` (+VMs), shared `PostThumb.kt`, `Theme.kt`.
@@ -229,15 +225,17 @@ shared image lands in Add.
   them in the background instead).
 - **Notes/comments**: deferred. The change feed delivers them and the backend push
   accepts them; the client just ignores `note`/`comment` pulls and has no UI yet.
+- **Refused files**: `deleted_by_admin` and `file_blocked` stop a new post from being sent again; the
+  gallery marks it, and the post says why and offers to try again or to remove it. After any other
+  refusal every sync tries again.
 - **Pool ordering on phone**: "Add to pool" appends to the end; there's no drag-reorder
   UI (the CSV/`order` plumbing supports it if added later).
-- **No auth** (LAN-only per decision). `usesCleartextTraffic=true`. Revisit if remote
-  access is ever wanted (Tailscale/VPN + API key).
+- **Plain HTTP** is allowed (`usesCleartextTraffic=true`), for a server in the home network. Signing in
+  (Settings > Account) keeps an API token.
 - **Push conflict**: client omits `updatedAt`, so phone edits always win on push. Fine
   for single user; revisit for true multi-device.
 - **Soft-deleted originals** accumulate server-side (no purge/GC tool yet).
 - **Line endings**: git warns LF→CRLF on commit; harmless. `gradlew` is committed.
-- **gradle-wrapper.jar** is committed (intentional, so the project builds standalone).
 
 ---
 
