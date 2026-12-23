@@ -176,6 +176,42 @@ class UploadPiecesTests(ServerLibraryTestCase):
         self.assertEqual(self.ann.get(ready["artifacts"][0]["contentUrl"]).content, content)
         self.assertEqual(self._refused(self.ann.get(upload)), (404, "upload_not_found"))
 
+    def test_a_large_file_is_saved_by_a_job_for_who_can_wait(self):
+        from app.library.stored_files import place_file
+
+        content = picture(next(self.colors))
+
+        def ask(sent=content, **body):
+            token = self.ann.post("/api/uploads", files={"content": ("My cat.png", sent)}).json()["token"]
+            return token, self.ann.post("/api/posts", json={"contentToken": token, "tags": ["big_file"], **body})
+
+        def ended(answer):
+            self.assertEqual(answer.status_code, 202, answer.text)
+            return self._wait_for_job(self.ann, f"/api/upload-jobs/{answer.json()['job']['id']}")
+
+        _, small = ask(picture(next(self.colors)), mayAnswerLater=True)
+        self.assertEqual(small.status_code, 200, small.text)
+        with patch("app.uploads.saving._LARGE_BYTES", 1):
+            with patch("app.library.posts.place_file", side_effect=OSError("disk full")):
+                token, answer = ask(mayAnswerLater=True)
+                self.assertEqual(ended(answer)["status"], "failed")
+            again = {"contentToken": token, "tags": ["big_file"], "mayAnswerLater": True}  # the file is there still
+            with patch("app.library.posts.place_file") as placed:
+                placed.side_effect = lambda *args: (time.sleep(0.3), place_file(*args))
+                answer = self.ann.post("/api/posts", json=again)
+                meanwhile = self.ann.post("/api/posts", json=again)
+                saved = ended(answer)
+            self.assertEqual((meanwhile.status_code, meanwhile.json()["detail"]["code"]), (409, "upload_used"))
+            post = self.ann.get(f"/api/posts/{saved['resultPostId']}").json()
+            self.assertEqual((post["originalName"], post["tags"]), ("My cat.png", ["big_file"]))
+            self.assertEqual(self.ann.get(post["contentUrl"]).content, content)
+            self.assertEqual(self.ann.get(f"/api/uploads/{token}/content").status_code, 404)
+
+            error = ended(ask(mayAnswerLater=True)[1])["error"]
+            self.assertEqual((error["code"], error["postId"], error["deleted"]), ("duplicate_post", post["id"], False))
+            _, as_before = ask(picture(next(self.colors)))
+            self.assertEqual((as_before.status_code, as_before.json()["tags"]), (200, ["big_file"]))
+
     def test_a_job_takes_an_upload_of_its_own_account(self):
         content = picture(next(self.colors))
         token = self.ann.post("/api/uploads", files={"content": ("My cat.png", content)}).json()["token"]

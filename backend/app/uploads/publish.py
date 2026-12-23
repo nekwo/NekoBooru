@@ -7,6 +7,7 @@ import os
 import shutil
 import threading
 import uuid
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -18,7 +19,7 @@ from ..accounts import Refusal
 from ..core import async_session, settings, unexpected
 from ..media import MediaRefused
 from ..models import UploadArtifact, UploadJob
-from ..library import DuplicatePost, NewPost, create_post, inspect_in_turn
+from ..library import CreatedPost, DuplicatePost, NewPost, create_post, inspect_in_turn
 from .job_stages import completed_stages, new_stages
 from .job_state import (
     JobCancelled,
@@ -77,8 +78,52 @@ async def start_publishing(job_id: str, request: PublishRequest, owner_id: int) 
     return await snapshot(job_id)
 
 
+async def save_file(
+    job_id: str, source: Path, new: NewPost, cancel_event: threading.Event, *, sha256: str | None = None
+) -> CreatedPost:
+    """Have a job make a post of this file, which stays where it is; ``sha256``: what it has to be.
+
+    Raises DuplicatePost, and JobError or JobCancelled for everything else.
+    """
+    await set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
+    settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+    copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source.suffix.lower()}"
+    try:
+        await asyncio.to_thread(_link_or_copy, source, copied_path)
+        facts = await inspect_in_turn(new.added_by_id, copied_path)
+        if sha256 not in (None, facts.sha256):
+            raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
+        await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
+        if cancel_event.is_set():
+            raise JobCancelled()
+        await set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
+        await set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
+        await set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
+        await set_progress(job_id, "publish", "phash", 60, "Generating similarity hash")
+        if new.auto_tag and new.tag_afterwards:
+            await set_progress(job_id, "publish", "ai", 90, "AI tags are added once the post is saved")
+        elif new.auto_tag:
+            await set_progress(job_id, "publish", "ai", 70, "Analyzing clip with AI")
+        else:
+            await set_progress(job_id, "publish", "ai", 90, "AI tagging disabled")
+        async with async_session() as session:
+            if cancel_event.is_set():
+                raise JobCancelled()
+            try:
+                return await create_post(session, replace(new, source_file=copied_path), facts)
+            except DuplicatePost:
+                raise
+            except Refusal as exc:
+                raise JobError(exc.detail["code"], str(exc), retryable=True) from exc
+            except MediaRefused as exc:
+                raise JobError("publish_failed", str(exc), retryable=True) from exc
+            except Exception as exc:
+                raise JobError("publish_failed", unexpected("Saving the post", exc), retryable=True) from exc
+    finally:
+        copied_path.unlink(missing_ok=True)
+
+
 async def _publish(job_id: str, request: PublishRequest, cancel_event: threading.Event, owner_id: int) -> None:
-    copied_path = None
     try:
         job = await get_job(job_id)
         if not job:
@@ -95,56 +140,26 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         if cancel_event.is_set():
             raise JobCancelled()
         await update_job(job_id, status="publishing", operation="publish", ready_for=None, overall_progress=0, stages=new_stages("publish"), metrics={}, error=None)
-        await set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
-        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-        copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
-        await asyncio.to_thread(_link_or_copy, source_path, copied_path)
-        facts = await inspect_in_turn(owner_id, copied_path)
-        if facts.sha256 != artifact.sha256:
-            raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
-        await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
-        if cancel_event.is_set():
-            raise JobCancelled()
-        await set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
-        await set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
-        await set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
-        await set_progress(job_id, "publish", "phash", 60, "Generating similarity hash")
-        if request.autoTag and request.tagAfterwards:
-            await set_progress(job_id, "publish", "ai", 90, "AI tags are added once the post is saved")
-        elif request.autoTag:
-            await set_progress(job_id, "publish", "ai", 70, "Analyzing clip with AI")
-        else:
-            await set_progress(job_id, "publish", "ai", 90, "AI tagging disabled")
-        async with async_session() as session:
-            if cancel_event.is_set():
-                raise JobCancelled()
-            try:
-                created = await create_post(
-                    session,
-                    NewPost(
-                        added_by_id=owner_id,
-                        library=job.library,
-                        source_file=copied_path,
-                        original_name=_name_as_sent(job),
-                        safety=request.safety,
-                        source=request.source or job.source_url,
-                        tags=request.tags,
-                        tag_categories=request.tagCategories,
-                        tag_display_names=request.tagDisplayNames,
-                        auto_tag=request.autoTag,
-                        auto_tag_profile=request.autoTagProfile,
-                        tag_afterwards=request.tagAfterwards,
-                    ),
-                    facts,
-                )
-            except DuplicatePost:
-                raise
-            except Refusal as exc:
-                raise JobError(exc.detail["code"], str(exc), retryable=True) from exc
-            except MediaRefused as exc:
-                raise JobError("publish_failed", str(exc), retryable=True) from exc
-            except Exception as exc:
-                raise JobError("publish_failed", unexpected("Saving the post", exc), retryable=True) from exc
+        created = await save_file(
+            job_id,
+            source_path,
+            NewPost(
+                added_by_id=owner_id,
+                library=job.library,
+                source_file=source_path,
+                original_name=_name_as_sent(job),
+                safety=request.safety,
+                source=request.source or job.source_url,
+                tags=request.tags,
+                tag_categories=request.tagCategories,
+                tag_display_names=request.tagDisplayNames,
+                auto_tag=request.autoTag,
+                auto_tag_profile=request.autoTagProfile,
+                tag_afterwards=request.tagAfterwards,
+            ),
+            cancel_event,
+            sha256=artifact.sha256,
+        )
         post_id = created.post.id
         if job.kind == "remote_clip":
             await _save_source_description(post_id, json.loads(job.source_metadata_json or "{}"))
@@ -172,9 +187,6 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=post_id, overall_progress=100, message=f"Media already exists as post #{post_id}", error=None)
     except Exception as exc:
         await fail(job_id, exc)
-    finally:
-        if copied_path:
-            copied_path.unlink(missing_ok=True)
 
 
 def _link_or_copy(source: Path, target: Path) -> None:

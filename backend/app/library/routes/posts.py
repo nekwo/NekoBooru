@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
@@ -25,7 +26,7 @@ from ...media import MediaRefused, original, upload_name
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts, restore
-from ..from_upload import upload_for_post
+from ..from_upload import job_saving, upload_for_post
 from ..lookup import has_file, post_by_id, post_dict, post_page_dicts
 from ..moving import move_to_server_library
 from ..posts import DuplicatePost, NewPost, create_post, destination_of
@@ -49,6 +50,9 @@ class CreatePostRequest(BaseModel):
     autoTag: Optional[bool] = None
     autoTagProfile: Optional[str] = None
     tagAfterwards: bool = False
+    # The client can wait for a job: a large file is answered 202 with {"job": ...}, to be asked for
+    # at /api/upload-jobs/<id>. Its resultPostId is the post, and its error what would be refused here.
+    mayAnswerLater: bool = False
     # Tag metadata the client already knows, e.g. the browser extension
     # importing a booru post's own artist/character/copyright split. Keyed by
     # tag name; anything absent falls back to "general" as before.
@@ -131,10 +135,14 @@ async def create_post_from_upload(
     # Before the file is taken: after a refusal it can still be sent to another library.
     await destination_of(db, current_user.id, request.library)
     try:
-        with upload_for_post(request.contentToken, current_user.id) as path:
+        with ExitStack() as held:
+            path = held.enter_context(upload_for_post(request.contentToken, current_user.id))
             if path is None:
                 raise HTTPException(status_code=404, detail="Invalid or expired content token")
-            created = await create_post(db, _new_post(request, path, current_user.id))
+            new = _new_post(request, path, current_user.id)
+            if request.mayAnswerLater and (job := await job_saving(request.contentToken, new, held)):
+                return JSONResponse({"job": job}, status_code=202)
+            created = await create_post(db, new)
         response = await post_dict(db, current_user, created.post)
     except DuplicatePost as exc:
         raise await _duplicate_post_answer(db, exc, current_user)

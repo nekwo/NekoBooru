@@ -12,11 +12,11 @@ from .cdn_clearing import (
 )
 from .image_cdn import MOST_LINK_HOURS, ImageCdn, current_image_cdn, trial_link
 from .editing import restore
-from .from_upload import upload_for_post
+from .from_upload import save_large_files_with, upload_for_post
 from .leaving import before_leaving
 from .lookup import has_file, post_by_sha256, tag_details_of
 from .optimize import stop_optimizing
-from .posts import DuplicatePost, NewPost, create_post, destination_of
+from .posts import CreatedPost, DuplicatePost, NewPost, create_post, destination_of
 from .reports import count_open_reports
 from .search import NotForVisitors, search_for_visitor
 from .similarity import compute_dhash, image_size
@@ -25,6 +25,7 @@ from .tidying import keep_tidy
 
 __all__ = [
     "ClearingFailed",
+    "CreatedPost",
     "DuplicatePost",
     "ImageCdn",
     "MOST_LINK_HOURS",
@@ -51,6 +52,7 @@ __all__ = [
     "renew_cdn_key",
     "restore",
     "run_backfill",
+    "save_large_files_with",
     "search_for_visitor",
     "stop_optimizing",
     "tag_details_of",

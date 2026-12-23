@@ -20,6 +20,8 @@ async def retry(job_id: str) -> dict:
     job = await require_job(job_id)
     if job.status not in {"failed", "cancelled", "interrupted"}:
         raise JobError("retry_not_allowed", "Only failed, cancelled, or interrupted jobs can be retried.")
+    if job.kind == "save":
+        raise JobError("retry_not_allowed", "The file is still an upload. Save that again.")
     await refuse_another_job(job.owner_id)
     operation = job.operation or "probe"
     if operation == "publish":

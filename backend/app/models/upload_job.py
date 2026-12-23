@@ -79,7 +79,7 @@ class UploadJob(Base):
             "tagging": load_json(self.metrics_json, {}).get("tagging"),
             "artifacts": [artifact.to_dict() for artifact in self.artifacts],
             "canCancel": self.status in {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"},
-            "canRetry": self.status in {"failed", "cancelled", "interrupted"},
+            "canRetry": self.status in {"failed", "cancelled", "interrupted"} and self.kind != "save",
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,
             "expiresAt": self.expires_at.isoformat() if self.expires_at else None,

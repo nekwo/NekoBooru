@@ -40,13 +40,37 @@ _task_lock = asyncio.Lock()
 network_slots = FairSlots(4, each=2)
 
 
+_HTTP_STATUS = {
+    "must_share": 403,
+    "server_library_closed": 403,
+    "file_blocked": 403,
+    "storage_limit_reached": 403,
+    "job_not_found": 404,
+    "artifact_not_found": 404,
+    "upload_not_found": 404,
+    "job_busy": 409,
+    "upload_used": 409,
+    "stale_revision": 409,
+    "preview_required": 409,
+    "artifact_not_ready": 409,
+    "too_many_jobs": 429,
+    "disk_full": 507,
+}
+
+
 class JobError(Exception):
-    def __init__(self, code: str, message: str, *, retryable: bool = False, remediation: str | None = None):
+    """``about``: more for the client to go by, such as the id of a post."""
+
+    def __init__(
+        self, code: str, message: str, *, retryable: bool = False, remediation: str | None = None,
+        about: dict | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.message = message
         self.retryable = retryable
         self.remediation = remediation
+        self.about = about or {}
 
     def to_dict(self) -> dict:
         return {
@@ -54,7 +78,12 @@ class JobError(Exception):
             "message": self.message,
             "retryable": self.retryable,
             "remediation": self.remediation,
+            **self.about,
         }
+
+    @property
+    def http_status(self) -> int:
+        return _HTTP_STATUS.get(self.code, 400)
 
 
 class JobCancelled(Exception):

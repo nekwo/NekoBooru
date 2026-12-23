@@ -71,25 +71,8 @@ class RenderRequest(BaseModel):
     profile: str = "x-standard"
 
 
-_STATUS_CODES = {
-    "must_share": 403,
-    "server_library_closed": 403,
-    "file_blocked": 403,
-    "storage_limit_reached": 403,
-    "job_not_found": 404,
-    "artifact_not_found": 404,
-    "upload_not_found": 404,
-    "job_busy": 409,
-    "stale_revision": 409,
-    "preview_required": 409,
-    "artifact_not_ready": 409,
-    "too_many_jobs": 429,
-    "disk_full": 507,
-}
-
-
 def _http_error(exc: JobError) -> HTTPException:
-    return HTTPException(status_code=_STATUS_CODES.get(exc.code, 400), detail=exc.to_dict())
+    return HTTPException(status_code=exc.http_status, detail=exc.to_dict())
 
 
 @router.post("/upload-jobs", status_code=202)
