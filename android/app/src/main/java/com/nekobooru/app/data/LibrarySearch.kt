@@ -112,9 +112,9 @@ private fun sizeCondition(op: String, value: String, size: (PostEntity) -> Int?)
 private fun hashCondition(key: String, hash: String): Condition {
     if (!HASH_PREFIX.matches(hash) || (key == "md5" && hash.length != 32)) return { false }
     return { post ->
-        // Only the SHA-256 is stored; a booru's MD5 survives in the file name or source.
-        (key != "md5" && post.sha256.lowercase().startsWith(hash)) ||
-            post.filename.orEmpty().lowercase().contains(hash) ||
-            post.source.orEmpty().lowercase().contains(hash)
+        (key != "sha256" && hash.length == 32 && post.md5 == hash) ||
+            (key != "md5" && post.sha256.lowercase().startsWith(hash)) ||
+            // A booru's MD5 of the original is often still in the file name or source.
+            listOf(post.filename, post.originalName, post.source).any { it.orEmpty().lowercase().contains(hash) }
     }
 }

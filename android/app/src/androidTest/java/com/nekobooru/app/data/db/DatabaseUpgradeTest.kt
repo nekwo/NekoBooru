@@ -35,6 +35,7 @@ class DatabaseUpgradeTest {
                 "isFavorited" to 1L, "thumbUrl" to "/thumb", "contentUrl" to "/file", "dirty" to 1L, "deleted" to 0L,
                 "localOriginalPath" to "/originals/aa.png", "lastAccessedAt" to 7L,
             ))
+            old.insert("sync_state", SQLiteDatabase.CONFLICT_ABORT, values("id" to 0L, "cursor" to 8L))
             old.insert("pools", SQLiteDatabase.CONFLICT_ABORT, values(
                 "uuid" to "pool", "name" to "Pets", "postSha256sCsv" to "aa", "dirty" to 1L, "deleted" to 0L,
             ))
@@ -49,6 +50,8 @@ class DatabaseUpgradeTest {
             val post = db.postDao().observeVisible().first().single()
             assertEquals(listOf("dog", "unsafe", "/originals/aa.png"), listOf(post.tags, post.safety, post.localOriginalPath))
             assertEquals(listOf("aa"), db.poolDao().getByUuid("pool")?.postSha256s)
+            // The next sync asks for everything, for what this version keeps of a post besides.
+            assertEquals(0L, db.syncStateDao().get()?.cursor)
         } finally {
             db.close()
         }

@@ -7,7 +7,10 @@ import kotlinx.serialization.Serializable
 data class PostDto(
     val id: Int,
     val sha256: String,
+    /** Null while the server does not know it, or is from before it told; "" when it cannot read the file. */
+    val md5: String? = null,
     val filename: String? = null,
+    val originalName: String? = null,
     val extension: String? = null,
     val fileSize: Long = 0,
     val width: Int? = null,

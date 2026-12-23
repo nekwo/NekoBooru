@@ -1,5 +1,6 @@
 package com.nekobooru.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -82,6 +83,8 @@ data class PostLocalPaths(
 data class SyncStateEntity(
     @PrimaryKey val id: Int = 0,
     val cursor: Long = 0,
+    /** When everything was last asked for from the start. */
+    @ColumnInfo(defaultValue = "0") val startedOverAt: Long = 0,
 )
 
 /**

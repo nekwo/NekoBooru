@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "87456e82be941fbf065e9e44f783e85d",
+    "identityHash": "9448b6cdb717726d04c34292b1644a9a",
     "entities": [
       {
         "tableName": "posts",
@@ -238,7 +238,7 @@
       },
       {
         "tableName": "sync_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, `startedOverAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -251,6 +251,13 @@
             "columnName": "cursor",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "startedOverAt",
+            "columnName": "startedOverAt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -364,7 +371,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '87456e82be941fbf065e9e44f783e85d')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9448b6cdb717726d04c34292b1644a9a')"
     ]
   }
 }

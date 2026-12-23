@@ -46,6 +46,9 @@ private val MIGRATIONS = arrayOf(
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE posts ADD COLUMN md5 TEXT")
             db.execSQL("ALTER TABLE posts ADD COLUMN originalName TEXT")
+            // Have the server tell everything again, for these two.
+            db.execSQL("ALTER TABLE sync_state ADD COLUMN startedOverAt INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE sync_state SET cursor = 0")
         }
     },
 )

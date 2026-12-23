@@ -1,31 +1,45 @@
 package com.nekobooru.app.data
 
+import androidx.room.withTransaction
 import com.nekobooru.app.data.db.NekoDatabase
+import com.nekobooru.app.data.db.PendingChangeEntity
 import com.nekobooru.app.data.db.PoolEntity
 import com.nekobooru.app.data.db.PostEntity
 import com.nekobooru.app.data.db.SyncStateEntity
 import kotlinx.serialization.json.decodeFromJsonElement
 
 /** Brings what changed on the server into the library on this device. */
-class SyncPull(db: NekoDatabase, private val api: NekoBooruApi) {
+class SyncPull(private val db: NekoDatabase, private val api: NekoBooruApi) {
     private val postDao = db.postDao()
     private val poolDao = db.poolDao()
+    private val outboxDao = db.outboxDao()
     private val syncDao = db.syncStateDao()
 
     /** Pull all changes since the saved cursor into the local DB. */
     suspend fun pull() {
-        var cursor = syncDao.getCursor() ?: 0L
+        val state = pullFrom(syncDao.get() ?: SyncStateEntity())
+        // The server works out the MD5s of older posts by and by, without calling the posts changed,
+        // and before its update it told none. So ask for everything again, once a day until all are here.
+        if (System.currentTimeMillis() - state.startedOverAt > DAY_MS && postDao.lacksMd5s()) {
+            pullFrom(state.copy(cursor = 0))
+        }
+    }
 
+    private suspend fun pullFrom(start: SyncStateEntity): SyncStateEntity {
+        var state = if (start.cursor > 0) start else start.copy(startedOverAt = System.currentTimeMillis())
         while (true) {
-            val resp = api.getChanges(since = cursor, limit = 500)
-            applyChanges(resp.changes)
-            cursor = resp.cursor
-            syncDao.setState(SyncStateEntity(id = 0, cursor = cursor))
-            if (!resp.hasMore) break
+            val resp = api.getChanges(since = state.cursor, limit = 500)
+            state = state.copy(cursor = resp.cursor)
+            db.withTransaction {
+                applyChanges(resp.changes)
+                syncDao.setState(state)
+            }
+            if (!resp.hasMore) return state
         }
     }
 
     private suspend fun applyChanges(changes: List<SyncChange>) {
+        val queued = outboxDao.all()
         // Preserve local-only cache columns across upserts (an upsert replaces the
         // whole row, which would otherwise wipe cached thumb/original paths and
         // force a re-download every sync).
@@ -43,10 +57,12 @@ class SyncPull(db: NekoDatabase, private val api: NekoBooruApi) {
                             localThumbPath = local?.localThumbPath,
                             localOriginalPath = local?.localOriginalPath,
                             lastAccessedAt = local?.lastAccessedAt ?: 0,
-                        )
+                        ).withQueued(queued.filter { it.sha256 == dto.sha256 })
                     }
                 }
-                "favorite" -> postDao.setFavorite(ch.key, ch.op == "upsert")
+                "favorite" -> if (queued.none { it.type == "favorite" && it.sha256 == ch.key }) {
+                    postDao.setFavorite(ch.key, ch.op == "upsert")
+                }
                 "pool" -> {
                     if (ch.op == "delete") {
                         poolDao.deleteByUuid(ch.key)
@@ -78,12 +94,29 @@ class SyncPull(db: NekoDatabase, private val api: NekoBooruApi) {
         }
         if (toUpsert.isNotEmpty()) postDao.upsert(toUpsert)
     }
+
+    private companion object {
+        const val DAY_MS = 24 * 60 * 60 * 1000L
+    }
 }
+
+/** The post as the server has it, with what was changed here and has not been sent yet. */
+private fun PostEntity.withQueued(changes: List<PendingChangeEntity>): PostEntity =
+    changes.fold(this) { post, change ->
+        when {
+            change.type == "favorite" -> post.copy(isFavorited = change.op == "upsert")
+            change.type != "post" -> post
+            change.op == "delete" -> post.copy(deleted = true)
+            else -> post.copy(tags = change.tags, safety = change.safety, dirty = true)
+        }
+    }
 
 private fun PostDto.toEntity(): PostEntity = PostEntity(
     sha256 = sha256,
+    md5 = md5,
     serverId = id,
     filename = filename,
+    originalName = originalName,
     extension = extension,
     fileSize = fileSize,
     width = width,

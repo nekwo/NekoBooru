@@ -36,6 +36,13 @@ interface PostDao {
     @Query("SELECT COUNT(*) FROM posts")
     suspend fun count(): Int
 
+    /** Whether the server tells MD5s, and there are posts here without one. */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM posts WHERE md5 IS NOT NULL) AND EXISTS(" +
+            "SELECT 1 FROM posts WHERE md5 IS NULL AND serverId IS NOT NULL AND deleted = 0 AND deletedAt IS NULL)"
+    )
+    suspend fun lacksMd5s(): Boolean
+
     @Query("SELECT COUNT(*) FROM posts WHERE localOriginalPath IS NOT NULL")
     suspend fun cachedOriginalCount(): Int
 
@@ -87,8 +94,8 @@ interface PoolDao {
 
 @Dao
 interface SyncStateDao {
-    @Query("SELECT cursor FROM sync_state WHERE id = 0")
-    suspend fun getCursor(): Long?
+    @Query("SELECT * FROM sync_state WHERE id = 0")
+    suspend fun get(): SyncStateEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun setState(state: SyncStateEntity)
