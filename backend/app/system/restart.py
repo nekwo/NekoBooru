@@ -71,6 +71,11 @@ def restart_status() -> dict[str, Any]:
     }
 
 
+def restart_under_way() -> bool:
+    with _restart_lock:
+        return _restarting
+
+
 def request_restart(*, at_once: bool = False) -> dict[str, Any]:
     """Restart. ``at_once`` stops this copy without waiting for the next one to load."""
     global _restarting

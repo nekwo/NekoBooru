@@ -3,7 +3,8 @@ import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from threading import Event
+from unittest.mock import AsyncMock, Mock, patch
 
 import auto_tag_support as support
 
@@ -118,6 +119,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertNotIn("backgroundFailures", status.json())
 
     def test_what_admins_switch_for_everybody_is_in_their_log_without_secrets(self):
+        from app.system.restart import clear_restart_handler, register_restart_handler
         from app.system.ytdlp_updates import YtdlpUpdateJob
 
         def done():
@@ -150,7 +152,24 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             *[("PUT", "/api/updates/settings", {"json": {"owner": "me", "autoCheck": False}})] * 2,
         ):
             self.assertEqual(self.client.request(method, path, **body).status_code, 200, path)
+        clear_restart_handler()
+        self.addCleanup(clear_restart_handler)
+        restart = "/api/runtime/restart"
+        self.assertEqual(self.client.post(restart).status_code, 409)  # refused, so not in the log
+        next_copies, stopped = [], Event()
+
+        def start_next(arguments):  # nothing is started; it "loads" until the test says it is ready
+            next_copies.append(Path(arguments[2]))
+            return Mock(poll=Mock(return_value=None))
+
+        register_restart_handler(start_next, stopped.set)
+        for _ in range(2):  # the second time one is under way
+            self.assertEqual(self.client.post(restart).status_code, 200)
         entries = done()
+        self.assertFalse(stopped.is_set())
+        self.addCleanup(next_copies[0].unlink, missing_ok=True)
+        next_copies[0].touch()
+        self.assertTrue(stopped.wait(5))
         new = entries[: len(entries) - before][::-1]
         self.assertEqual([action for action, _about in new[:7]], [
             "booru_search_on", "booru_search_off", "video_cookies_saved", "video_cookies_for_everyone",
@@ -163,6 +182,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             ("ytdlp_updates_set", "startup_pinned 2026.03.17"),
             ("ytdlp_update_started", "2026.03.17"),
             ("app_updates_set", "stable releases of me/NekoBooru, automatic checks off"),
+            ("server_restart_started", ""),
         ])
         self.assertNotIn("secret-login", str(entries))
 

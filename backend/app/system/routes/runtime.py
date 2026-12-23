@@ -6,11 +6,11 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...accounts import get_current_admin, get_current_user, hide_server_paths
+from ...accounts import get_current_admin, get_current_user, hide_server_paths, record_admin_action
 from ...core import disk_status, get_db, refuse_when_managed
 from ...models import User
 from ..background_failures import background_failures
-from ..restart import request_restart
+from ..restart import request_restart, restart_under_way
 from ..diagnostics import runtime_status
 
 
@@ -28,9 +28,14 @@ async def get_runtime_status(current_user: User = Depends(get_current_user), db:
 
 
 @router.post("/restart")
-async def restart_app(current_user: User = Depends(get_current_admin)):
+async def restart_app(current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     refuse_when_managed("restart itself")
+    under_way = restart_under_way()
     try:
-        return request_restart()
+        answer = request_restart()
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    if not under_way:
+        record_admin_action(db, current_user, "server_restart_started")
+        await db.commit()  # now, while the next copy still loads: this one stops after that
+    return answer
