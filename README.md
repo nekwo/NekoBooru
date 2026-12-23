@@ -210,7 +210,7 @@ NEKO_MIN_FREE_DISK_MB=1024              # Uploads and downloads are refused belo
 NEKO_S3_ENDPOINT, _BUCKET, _REGION, _KEY_ID, _SECRET, _PREFIX  # Pictures in an object storage
 ```
 
-Keeping pictures in an object storage, and having visitors load them through a CDN:
+Keeping pictures in an object storage, and having visitors load them through a CDN (both experimental, not tried on a real provider yet):
 [docs/object-storage-and-cdn.md](docs/object-storage-and-cdn.md).
 
 ### Settings

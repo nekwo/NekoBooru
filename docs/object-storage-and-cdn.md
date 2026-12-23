@@ -3,10 +3,13 @@
 Both are optional and off. They are independent of each other: an object storage is
 where the server keeps its files, a CDN is what visitors load them from.
 
+**Experimental.** Both were tried only against a stand-in for the storage and the CDN, never against a real
+provider. Keep your local files, or a backup of them, until you have seen it work with yours.
+
 ## Object storage
 
 Pictures and thumbnails go to a bucket in place of `posts/` and `thumbs/` in the data
-folder. Any storage that speaks S3 works. The database, uploads that are not posts yet
+folder. It is made for any storage that speaks S3. The database, uploads that are not posts yet
 and the cache stay on the server's own disk.
 
 ```bash
@@ -46,8 +49,8 @@ until you have seen that it works.
 ## Pictures through a CDN
 
 An admin sets it in the settings. Posts then carry links to the CDN, signed and good for
-a limited time, and the CDN asks this server for each file once. Any CDN works that
-fetches from a server of yours.
+a limited time, and the CDN asks this server for each file once. It is made for any CDN
+that fetches from a server of yours.
 
 - It has to pass on the whole path as it is, keep to `Cache-Control`, pass on the headers
   and leave the files alone (no image optimisation). The test button checks this.
