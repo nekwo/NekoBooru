@@ -499,6 +499,18 @@ class AutoTagRuntimeTests(unittest.TestCase):
             tagger.ensure_loaded()
         self.assertTrue(hub.snapshot_download.call_args.kwargs["local_files_only"])
 
+    def test_loading_a_model_does_not_let_transformers_run_code_from_the_hub(self):
+        from app.ai.auto_tagger.taggers.media_taggers import OcrTagger
+
+        # transformers 5.25 and later: on unless this says no, whatever local_files_only is.
+        def from_pretrained(*_args, **_options):
+            self.assertEqual(os.environ.get("USE_HUB_KERNELS", "YES"), "NO", "would run code from huggingface.co")
+
+        model = Mock(from_pretrained=from_pretrained)
+        fake = Mock(TrOCRProcessor=model, VisionEncoderDecoderModel=model)
+        with patch.dict("sys.modules", {"transformers": fake}):
+            self.assertTrue(OcrTagger().ensure_loaded())
+
     def test_fatal_cuda_error_rebuilds_the_tagger_on_cpu(self):
         from app.ai import auto_tagger
         from app.ai.auto_tagger import AutoTagResult

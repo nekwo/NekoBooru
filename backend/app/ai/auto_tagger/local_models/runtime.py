@@ -24,6 +24,11 @@ from .installed import installed_onnx_providers, installed_torch, is_imported
 gpu_work_lock = threading.RLock()
 
 logger = logging.getLogger(__package__)
+
+# transformers 5.25 and later otherwise fetch code from huggingface.co and run it
+# whenever a model is loaded on a GPU, local_files_only or not.
+os.environ["USE_HUB_KERNELS"] = "NO"
+
 # Whether llama.cpp and onnxruntime imported, once something has tried.
 _LLAMA_CPP_IMPORTABLE: bool | None = None
 _ONNX_IMPORT_ERROR: str | None = None
