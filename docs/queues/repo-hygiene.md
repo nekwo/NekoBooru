@@ -8,3 +8,4 @@ pointer (`- [ ] **what** · area · evidence · status`); claim with
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
+- [ ] **PyInstaller run with an old `build-venv`, without the pip step of `build-binary.bat`, makes an app that lacks a requirement (seen with `cryptography`); target: the build stops when one is missing** · packaging · `nekobooru.spec`, `build-binary.bat` · UNCLAIMED
