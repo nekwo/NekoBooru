@@ -24,7 +24,7 @@ from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_na
 from ..models import Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag
-from .lookup import alias_named, category_named, tag_named
+from .lookup import alias_named, booru_closed_without, category_named, tag_named
 from .search import add_booru_suggestions, category_colors, search_tags, suggest_visible_tags
 from .site_names import name_on_site
 
@@ -269,10 +269,22 @@ async def update_tag(
 
 @router.delete("/tags/{tag_name}")
 async def delete_tag(
-    tag_name: str, tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
+    tag_name: str,
+    close_booru: bool = Query(False, alias="closeBooru", description="Also when a public booru shows nothing without it"),
+    tags: ManagedTags = Depends(managed_tags),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Delete a tag."""
+    """Delete a tag. One that the library's public booru excludes only once the caller knows that this closes it."""
     tag = await _managed_tag(tags, tag_name)
+    booru = None if close_booru else await booru_closed_without(db, tag)
+    if booru:
+        title = booru.title or booru.name
+        raise HTTPException(status_code=409, detail={
+            "code": "closes_booru",
+            "message": f"The public booru {title} leaves out the posts with this tag. Without the tag it shows nothing "
+                       "until its settings are saved again.",
+            "booru": {"name": booru.name, "title": title},
+        })
 
     tags.record(f"{tag_name} deleted")
     await db.execute(log_posts_with_tag(tag.id))

@@ -87,7 +87,10 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual((merged.status_code, self._seen()["total"]), (200, 1), merged.text)
 
         deleted = self.ann.get("/api/tags/secret").json()
-        self.ann.delete("/api/tags/secret")
+        for tag in ("secret", "kin"):  # "old" was merged into it
+            asked = self.ann.delete(f"/api/tags/{tag}")
+            self.assertEqual((asked.status_code, asked.json()["detail"]["booru"]), (409, {"name": "cats", "title": "cats"}))
+        self.ann.delete("/api/tags/secret?closeBooru=true")
         self.assertEqual(self._seen()["total"], 0)
         # SQLite gives the id of the newest tag, once deleted, to the next one.
         self._added(self.ann, tags=["unrelated"])
@@ -99,8 +102,10 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual(self._seen()["total"], 0)
         self._publish(excludedTags=["old", "secret"])
         self.assertEqual(self._seen()["total"], 2)
+        self.ann.post("/api/tags", json={"name": "spare"})
+        self.assertEqual((self.ann.delete("/api/tags/spare").status_code, self._seen()["total"]), (200, 2))
         # Nor is a tag its name becomes an alias of.
-        self.ann.delete("/api/tags/secret")
+        self.ann.delete("/api/tags/secret?closeBooru=true")
         self.ann.post("/api/tag-aliases", json={"alias": "secret", "target": "unrelated"})
         self.assertEqual(self._seen()["total"], 0)
 
