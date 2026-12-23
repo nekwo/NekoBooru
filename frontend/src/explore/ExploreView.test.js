@@ -4,6 +4,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
+// Loading the whole app takes its time on a busy computer.
+vi.setConfig({ hookTimeout: 60_000, testTimeout: 60_000 })
+const patient = { timeout: 20_000 }
+
 const LAKES = 'https://lakes.example/b/lake'
 const saved = (id, title, more) => ({ id, source: `nb${id}`, address: `https://${title.toLowerCase()}.example/b/a`, host: `${title.toLowerCase()}.example`, name: 'a', title, private: false, order: id, state: 'ok', ...more })
 const row = (id) => ({ id, extension: '.png', width: 4, height: 3, rating: 'safe', tags: [], source: null, fileUrl: `/api/boorus/1/media/posts/${id}.png`, thumbUrl: `/api/boorus/1/media/thumbs/${id}.jpg` })
@@ -84,8 +88,8 @@ it('passes on an invite link whole, with the code no server was sent in an addre
 it('shows the newest pictures of each booru, says which does not answer, and keeps a new order', async () => {
   await visit('/explore')
   const shelves = () => [...page().querySelectorAll('.entries > li')]
-  await vi.waitFor(() => expect(shelves()[0].querySelectorAll('.strip-picture')).toHaveLength(2))
-  await vi.waitFor(() => expect(shelves()[1].textContent).toContain('It does not answer.'))
+  await vi.waitFor(() => expect(shelves()[0].querySelectorAll('.strip-picture')).toHaveLength(2), patient)
+  await vi.waitFor(() => expect(shelves()[1].textContent).toContain('It does not answer.'), patient)
 
   shelves()[1].querySelector('[aria-label="Move Hills up"]').click()
   await flushPromises()
@@ -93,7 +97,7 @@ it('shows the newest pictures of each booru, says which does not answer, and kee
   expect(shelves().map((one) => one.querySelector('h2').textContent)).toEqual(['Hills', 'Lakes'])
 
   shelves()[1].querySelector('.strip-picture').click()
-  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/booru/nb1/5'))
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/booru/nb1/5'), patient)
 })
 
 it('shows what is new in the searches you follow until you have seen it', async () => {

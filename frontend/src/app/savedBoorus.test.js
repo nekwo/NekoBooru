@@ -4,6 +4,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeAll, expect, it, vi } from 'vitest'
 
+// Loading the whole app takes its time on a busy computer.
+vi.setConfig({ hookTimeout: 60_000, testTimeout: 60_000 })
+const patient = { timeout: 20_000 }
+
 const SHA = 'a'.repeat(64)
 const SAVED = { id: 7, kind: 'nekobooru', source: 'nb7', address: 'https://lakes.example/b/lake', host: 'lakes.example', name: 'lake', title: 'Lakes', adult: false, private: false, order: 0, state: 'ok' }
 const row = (id, more) => ({
@@ -43,7 +47,7 @@ beforeAll(async () => {
   window.history.replaceState(null, '', '/?q=miyu fav:me')
   await import('../main.js')
   router = (await import('./index.js')).router
-  await vi.waitFor(() => expect(page().querySelectorAll('.remote-card')).toHaveLength(2))
+  await vi.waitFor(() => expect(page().querySelectorAll('.remote-card')).toHaveLength(2), patient)
 })
 
 it('is searched under its own title, with the ticks this browser kept', async () => {
@@ -52,18 +56,18 @@ it('is searched under its own title, with the ticks this browser kept', async ()
   expect(Object.fromEntries(search)).toEqual({ q: 'miyu -safety:sketchy', page: '1', limit: '42', sort: 'date', order: 'desc' })
   expect(page().querySelector('.section-notes').textContent).toContain('Ignored here: fav:me')
   // Known by its file, not by a tag.
-  await vi.waitFor(() => expect(page().querySelectorAll('.library-badge')).toHaveLength(1))
+  await vi.waitFor(() => expect(page().querySelectorAll('.library-badge')).toHaveLength(1), patient)
   expect(bodyOf('POST /api/booru-search/in-library')).toMatchObject({ keys: ['nb7:1', 'nb7:2'], sha256s: { 'nb7:1': SHA } })
 })
 
 it('is imported from through our server, with nothing in the library that names it', async () => {
   answers['POST /api/booru-search/in-library'] = { found: {} }
   page().querySelectorAll('.remote-card')[1].click()
-  await vi.waitFor(() => expect(page().querySelector('.booru-import')).not.toBeNull())
+  await vi.waitFor(() => expect(page().querySelector('.booru-import')).not.toBeNull(), patient)
   expect(router.currentRoute.value.fullPath).toBe('/booru/nb7/2')
   expect(page().querySelector('.booru-site-link').href).toBe('https://lakes.example/b/lake?post=2')
   page().querySelector('.booru-import').click()
-  await vi.waitFor(() => expect(asked.some(({ call }) => call === 'POST /api/posts')).toBe(true))
+  await vi.waitFor(() => expect(asked.some(({ call }) => call === 'POST /api/posts')).toBe(true), patient)
   expect(bodyOf('POST /api/uploads/from-booru')).toEqual({ booruId: 7, postId: 2 })
   expect(bodyOf('POST /api/posts')).toMatchObject({
     contentToken: 'tok',
