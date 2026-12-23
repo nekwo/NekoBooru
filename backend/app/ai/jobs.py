@@ -47,7 +47,7 @@ class _QueuedJob:
 _waiting: list[_QueuedJob] = []
 _running: _QueuedJob | None = None
 _worker: asyncio.Task | None = None
-# Accounts whose job create_job is still preparing: that awaits a backup.
+# Accounts whose job create_job is still preparing.
 _preparing: set[int] = set()
 
 UNFINISHED_STATUSES = ("queued", "running", "cancelling")
@@ -248,11 +248,6 @@ async def _prepare_job(
         raise RuntimeError(problem)
     async with async_session() as db:
         candidates = await candidate_post_ids(db, mode=mode, opts=opts, post_ids=post_ids, owner_id=owner_id)
-        # A non-dry-run job rewrites tags/safety on every candidate, which is
-        # destructive and irreversible. Snapshot the DB first so a bad bulk run
-        # (e.g. auto-tagging the whole library) can be restored.
-        if not dry_run and candidates:
-            await _copy_database(f"pre-autotag-{mode}")
         job = AutoTagJob(
             owner_id=owner_id,
             status="queued",
@@ -347,6 +342,17 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
         job.status = "running"
         job.started_at = datetime.utcnow()
         await db.commit()
+        # A job that is no dry run changes tags and ratings on every candidate. The copy lets a bad
+        # run be undone; made only now, so that this undoes nothing done while the job waited.
+        if not job.dry_run and candidates:
+            try:
+                await _copy_database(f"pre-autotag-{job.mode}")
+            except RuntimeError as exc:
+                job.status = "failed"
+                job.error = str(exc)
+                job.finished_at = datetime.utcnow()
+                await db.commit()
+                return
 
     for post_id in candidates:
         async with async_session() as db:

@@ -91,17 +91,21 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         import asyncio
         from concurrent.futures import ThreadPoolExecutor
 
+        from app.ai import jobs
+
         self._enable_auto_tags()
         post = self._upload_image_post()
+        find_posts = jobs.candidate_post_ids
 
-        async def slow_backup(label):
+        async def slowly(*args, **options):
             await asyncio.sleep(0.5)
+            return await find_posts(*args, **options)
 
         with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
-            with patch("app.ai.jobs.backup_before_job", side_effect=OSError("disk full")):
+            with patch("app.ai.jobs._model_unready", return_value="model_not_downloaded"):
                 self.assertEqual(self._start_job([post["id"]]).status_code, 409)
-            with patch("app.ai.jobs.backup_before_job", slow_backup), ThreadPoolExecutor(2) as pool:
+            with patch("app.ai.jobs.candidate_post_ids", slowly), ThreadPoolExecutor(2) as pool:
                 started = list(pool.map(self._start_job, [[post["id"]]] * 2))
             for response in started:
                 if response.status_code == 200:
@@ -132,10 +136,58 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             self.assertEqual((len(kept), kept & first), (10, set()))
             # The copy never takes the room the server itself needs, and the job does not run without one.
             with patch("app.core.backup.require_disk_room", side_effect=DiskFull()):
-                refused = self._start_job([post["id"]])
-            self.assertEqual((refused.status_code, "out of disk space" in refused.text), (409, True), refused.text)
+                refused = self._wait_for_job(self._start_job([post["id"]]).json()["id"])
+            self.assertEqual((refused["status"], refused["processed"]), ("failed", 0), refused)
+            self.assertIn("out of disk space", refused["error"])
             self.assertEqual(copies_after(0), kept)
         self.assertTrue(by_hand.exists())
+
+    def test_a_job_that_waited_copies_the_database_when_it_starts(self):
+        import sqlite3
+        import threading
+        from contextlib import closing
+
+        from fastapi.testclient import TestClient
+
+        from app.core import settings
+
+        self._enable_auto_tags()
+        login = {"username": "dora", "password": "hunter2222"}
+        self.assertEqual(self.client.post("/api/auth/users", json=login).status_code, 200)
+        dora = TestClient(self.client.app)
+        self.assertEqual(dora.post("/api/auth/login", json=login).status_code, 200)
+        first = self._upload_image_post()
+        self.client, admin = dora, self.client
+        try:
+            hers = self._upload_image_post()
+        finally:
+            self.client = admin
+
+        running, go_on = threading.Event(), threading.Event()
+        self.addCleanup(go_on.set)
+
+        def tag(_path, _opts):
+            running.set()
+            go_on.wait(timeout=10)
+            return self._fake_result()
+
+        with patch("app.ai.post_tagging.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
+            before = self._start_job([first["id"]], dry_run=True).json()["id"]
+            self.assertTrue(running.wait(timeout=5))
+            waiting = dora.post("/api/auto-tags/jobs", json={
+                "mode": "selected", "dryRun": False, "postIds": [hers["id"]], "settings": {},
+            }).json()
+            self._upload_image_post(tags=["added_while_it_waited"])
+            go_on.set()
+            self._wait_for_job(before)
+            for _ in range(100):
+                if dora.get(f"/api/auto-tags/jobs/{waiting['id']}").json()["status"] == "completed":
+                    break
+                time.sleep(0.05)
+        newest = max((settings.data_dir / "backups").glob("nekobooru-pre-autotag-*.db"), key=lambda copy: copy.stat().st_mtime)
+        with closing(sqlite3.connect(newest)) as copy:
+            found = copy.execute("SELECT 1 FROM tags WHERE name = 'added_while_it_waited'").fetchall()
+        self.assertEqual(found, [(1,)])
 
     def test_accounts_take_turns_and_only_see_and_stop_their_own_job(self):
         import threading
