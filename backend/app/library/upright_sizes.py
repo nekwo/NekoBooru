@@ -26,6 +26,7 @@ from ..media import (
     thumbnail,
 )
 from ..models import SIZES_UPRIGHT, Post, data_repair_done, mark_data_repair_done
+from .lookup import has_file
 from .similarity import phash_for_media
 from .stored_files import replace_thumbnail
 
@@ -64,7 +65,7 @@ async def correct_turned_posts() -> int:
         async with async_session() as session:
             posts = (
                 await session.execute(
-                    select(Post).where(Post.id > last_id, Post.extension.in_(extensions)).order_by(Post.id).limit(BATCH)
+                    select(Post).where(Post.id > last_id, has_file(), Post.extension.in_(extensions)).order_by(Post.id).limit(BATCH)
                 )
             ).scalars().all()
         if not posts:

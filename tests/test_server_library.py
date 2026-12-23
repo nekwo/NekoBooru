@@ -366,8 +366,6 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual((pushed["status"], pushed["code"]), ("error", "storage_limit_reached"))
         moved = carl.post("/api/posts/to-server-library", json={"postIds": [own["id"]]}).json()
         self.assertEqual(moved, {"moved": 1, "skipped": []})
-        carl.delete(f"/api/posts/{added['id']}")
-        self.assertEqual(self._refusal(carl.post(f"/api/posts/{added['id']}/restore")), "storage_limit_reached")
 
     def test_it_outlives_who_added_to_it_and_cannot_be_deleted_itself(self):
         dora = self._account("dora")

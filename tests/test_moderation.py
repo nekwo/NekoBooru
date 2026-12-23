@@ -104,6 +104,20 @@ class ModerationTests(ServerLibraryTestCase):
         self.assertEqual(self.client.get("/api/admin/log").json()["entries"][0]["action"], "post_removed")
         self._added(self.ann, content, library="server")  # not blocked, so it may come back
 
+    def test_a_post_its_owner_has_deleted_can_still_be_removed(self):
+        private, unreported = self._added(self.ann), self._added(self.ann)
+        shown = self._added(self.gallery)
+        self._share(self.ann, "ben")
+        self._report(self.ben, private)
+        for person, post in ((self.ann, private), (self.ann, unreported), (self.gallery, shown)):
+            person.delete(f"/api/posts/{post['id']}")
+        self.assertEqual(self._remove(unreported).status_code, 404)
+        for post in (private, shown):
+            self.assertTrue(self._files_of(post))
+            self.assertEqual(self._remove(post).json(), {"removed": 1, "otherCopies": 0})
+            self.assertEqual(self._files_of(post), [])
+        self.assertEqual(self.ann.post(f"/api/posts/{private['id']}/restore").status_code, 404)
+
     def test_a_blocked_file_is_refused_for_everybody_and_everywhere(self):
         photo = self._photo("Anns bench")
         private, deleted = self._added(self.ann, photo), self._added(self.ben, photo)

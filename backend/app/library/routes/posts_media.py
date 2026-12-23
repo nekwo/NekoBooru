@@ -17,6 +17,7 @@ from ...media import CDN_PATH, VIDEO_EXTENSIONS, content_type, files_are_here, h
 from ...models import Post, User
 from ..cdn_clearing import cache_tags
 from ..image_cdn import open_link
+from ..lookup import has_file
 from ..stored_files import gif_copy
 
 router = APIRouter()
@@ -38,7 +39,7 @@ def _media_post(filename: str, current_user: User, db: Session, *extension) -> P
     """
     row = db.execute(
         select(Post.sha256, Post.extension).where(
-            Post.sha256 == filename[:64], visible_to(Post.owner_id, current_user), *extension
+            Post.sha256 == filename[:64], has_file(), visible_to(Post.owner_id, current_user), *extension
         )
     ).first()
     if not row:

@@ -11,8 +11,9 @@ from .cdn_clearing import (
     renew_cdn_key,
 )
 from .image_cdn import MOST_LINK_HOURS, ImageCdn, current_image_cdn, trial_link
+from .editing import restore
 from .leaving import before_leaving
-from .lookup import post_by_sha256, tag_details_of
+from .lookup import has_file, post_by_sha256, tag_details_of
 from .optimize import stop_optimizing
 from .posts import DuplicatePost, NewPost, create_post, destination_of
 from .reports import count_open_reports
@@ -38,6 +39,7 @@ __all__ = [
     "create_post",
     "current_image_cdn",
     "destination_of",
+    "has_file",
     "image_size",
     "keep_clearing",
     "keep_tidy",
@@ -45,6 +47,7 @@ __all__ = [
     "post_by_sha256",
     "remove_with_file",
     "renew_cdn_key",
+    "restore",
     "run_backfill",
     "search_for_visitor",
     "stop_optimizing",

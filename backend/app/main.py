@@ -27,7 +27,7 @@ from .ai.routes import auto_tags, runtime_install
 from .boorus import check_loop, close_media_client, close_other_servers
 from .boorus.routes import finding, following, saved as saved_boorus, search as booru_search, site_imports
 from .library import keep_clearing, keep_tidy, run_backfill, stop_optimizing
-from .library.routes import comments, leaving, moderation, notes, pools, posts, stats
+from .library.routes import comments, deleted_posts, leaving, moderation, notes, pools, posts, stats
 from .media import prefer_unshimmed_media_tools
 from .tags import router as tags_router
 from .publishing import tidy_loop
@@ -126,6 +126,7 @@ app.include_router(upload_jobs.router)
 app.include_router(posts.router)
 app.include_router(leaving.router)
 app.include_router(moderation.router)
+app.include_router(deleted_posts.router)
 app.include_router(tags_router.router)
 app.include_router(pools.router)
 app.include_router(notes.router)

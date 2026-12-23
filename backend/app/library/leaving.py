@@ -14,6 +14,7 @@ from ..media import files_are_here, remove_uploads_of
 from ..models import Post
 from .cdn_clearing import clear_from_cdn
 from .files_to_remove import write_down
+from .lookup import has_file
 from .optimize import stop_optimizing
 from .stored_files import remove_file
 
@@ -65,7 +66,7 @@ async def _remove_posts(owner_id: int) -> None:
             # What hangs on a post (tags, notes, saved analysis and so on) goes with its row.
             await db.execute(delete(Post).where(Post.id.in_([post.id for post in going])))
             hashes = {post.sha256 for post in going}
-            others = await db.execute(select(Post.sha256, Post.extension).where(Post.sha256.in_(hashes)))
+            others = await db.execute(select(Post.sha256, Post.extension).where(Post.sha256.in_(hashes), has_file()))
             kept = set(others.tuples())
             unused = {(post.sha256, post.extension) for post in going} - kept
             clear_from_cdn(db, *hashes)

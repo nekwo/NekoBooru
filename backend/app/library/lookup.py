@@ -54,6 +54,11 @@ async def post_by_sha256(db: AsyncSession, sha256: str, owner_id: int) -> Post |
     return result.scalars().first()
 
 
+def has_file() -> ColumnElement[bool]:
+    """Every post but the marks that deleted_posts leaves: to be asked wherever deleted posts count."""
+    return Post.file_removed_at.is_(None)
+
+
 def ids_of_file(sha256: str, original_sha256: str | None):
     """SELECT the ids of every post of this file, also when either had its metadata taken out before."""
     hashes = [sha256, original_sha256] if original_sha256 else [sha256]
@@ -64,11 +69,11 @@ def ids_of_file(sha256: str, original_sha256: str | None):
 
 
 async def post_of_file(db: AsyncSession, sha256: str, original_sha256: str | None, owner_id: int) -> Post | None:
-    """This library's post of the file as in ids_of_file(); a live one if there is one."""
+    """This library's post of the file as in ids_of_file(); a live one if there is one, and a mark last."""
     result = await db.execute(
         select_posts()
         .where(Post.id.in_(ids_of_file(sha256, original_sha256)), Post.owner_id == owner_id)
-        .order_by(Post.deleted_at.is_not(None), Post.id)
+        .order_by(Post.deleted_at.is_not(None), Post.file_removed_at.is_not(None), Post.id)
     )
     return result.scalars().first()
 

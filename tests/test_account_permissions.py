@@ -206,7 +206,7 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
 
         # Below what is used: nothing goes, nothing comes, by any door.
         self._limit(user_id, 10)
-        self.assertEqual(theirs.get("/api/account/storage").json(), {"used": len(first), "limit": 10})
+        self.assertEqual(theirs.get("/api/account/storage").json(), {"used": len(first), "limit": 10, "deleted": 0})
         self.assertEqual(theirs.get(f"/api/posts/{post['id']}").status_code, 200)
         for answer in (
             theirs.post("/api/posts", json={"contentToken": waiting}),
@@ -215,12 +215,9 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}),
         ):
             self.assertEqual(self._refusal(answer), (403, "storage_limit_reached"))
-        # Not back from the deleted ones either.
+        # A deleted post still has its file, so it takes the same room whether it is restored or not.
         theirs.delete(f"/api/posts/{post['id']}")
-        self.assertEqual(theirs.get("/api/account/storage").json()["used"], 0)
-        self.assertEqual(self._refusal(theirs.post(f"/api/posts/{post['id']}/restore")), (403, "storage_limit_reached"))
-
-        self._limit(user_id, None)
+        self.assertEqual(theirs.get("/api/account/storage").json()["used"], len(first))
         self.assertEqual(theirs.post(f"/api/posts/{post['id']}/restore").status_code, 200)
         self.assertEqual(theirs.patch(f"/api/auth/users/{user_id}", json={"storageLimit": None}).status_code, 403)
 

@@ -11,7 +11,7 @@ from ..accounts import record_admin_action, visible_to
 from ..core import settings
 from ..models import Post, UploadArtifact, UploadJob, User
 from .blocked_files import block_file
-from .lookup import ids_of_file
+from .lookup import has_file, ids_of_file
 from .optimize_previews import forget_previews
 from .removing import erase_post, remove_unused_file
 from .reports import report_reasons
@@ -22,14 +22,14 @@ logger = logging.getLogger(__name__)
 async def take_down(db: AsyncSession, admin: User, post_id: int, *, block: bool, everywhere: bool) -> dict | None:
     """``{removed, otherCopies}``, or None for a post that is neither reported nor shown to this admin.
 
-    Unlike a deleted post, which can be restored, nothing of it is kept: the row
+    It may be deleted already. Unlike such a post, which can be restored, nothing of it is kept: the row
     goes, and the file unless another library has it. ``otherCopies`` counts the
     posts of the same file in other libraries, deleted ones too: with
     ``everywhere`` those taken out as well, without it those still there.
     """
     reasons = await report_reasons(db, post_id)
     allowed = or_(visible_to(Post.owner_id, admin), Post.id == post_id if reasons else false())
-    post = await db.scalar(select(Post).where(Post.id == post_id, Post.deleted_at.is_(None), allowed))
+    post = await db.scalar(select(Post).where(Post.id == post_id, has_file(), allowed))
     if post is None:
         return None
     owner = await db.scalar(select(User.username).where(User.id == post.owner_id))
@@ -38,7 +38,7 @@ async def take_down(db: AsyncSession, admin: User, post_id: int, *, block: bool,
     if block:
         await block_file(db, admin, post.sha256, post.original_sha256, "\n".join(reasons) or None)
     same_file = ids_of_file(post.sha256, post.original_sha256)
-    copies = list(await db.scalars(select(Post).where(Post.id.in_(same_file), Post.id != post.id)))
+    copies = list(await db.scalars(select(Post).where(Post.id.in_(same_file), Post.id != post.id, has_file())))
     gone = [post, *(copies if everywhere else ())]
     files = {(each.sha256, each.extension) for each in gone}
     leftovers = [path for each in gone for path in await _upload_leftovers(db, each)]

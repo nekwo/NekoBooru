@@ -14,6 +14,7 @@ from ..models import Post
 from ..tags import replace_tags_for_post
 from .cdn_clearing import clear_from_cdn
 from .files_to_remove import cross_off, write_down
+from .lookup import has_file
 from .stored_files import remove_copies, remove_file
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ async def erase_post(db: AsyncSession, post: Post) -> None:
 
 
 async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> bool:
-    """Remove a file from storage unless a post in any library, deleted ones included, still has it.
+    """Remove a file from storage unless a post in any library, a deleted one that can be restored too, still has it.
 
     False when it could not be removed: then it is written down, and tried again every hour.
     """
@@ -39,7 +40,7 @@ async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> b
         # An update takes SQLite's write lock even when it matches nothing, so
         # nobody can add a post with this file between the check and the removal.
         await db.execute(Post.__table__.update().where(Post.id < 0).values(sha256=sha256))
-        still_used = set((await db.execute(select(Post.extension).where(Post.sha256 == sha256))).scalars())
+        still_used = set((await db.execute(select(Post.extension).where(Post.sha256 == sha256, has_file()))).scalars())
         if extension in still_used:  # taken away from one library, or blocked in all of them
             await asyncio.to_thread(remove_copies, sha256)
             done = True

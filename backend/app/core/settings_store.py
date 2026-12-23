@@ -160,6 +160,14 @@ class SettingsManager:
         """Persist the image CDN."""
         self._store(imageCdn=values)
 
+    def get_deleted_posts_settings(self) -> dict:
+        """Get how long deleted posts keep their file ({"days": int | None}; empty when unset)."""
+        return self._section("deletedPosts")
+
+    def set_deleted_posts_settings(self, values: dict) -> None:
+        """Persist how long deleted posts keep their file."""
+        self._store(deletedPosts=values)
+
     def get_publishing_settings(self) -> dict:
         """Get whether accounts may publish boorus ({"enabled": bool}; empty when unset)."""
         return self._section("publishing")

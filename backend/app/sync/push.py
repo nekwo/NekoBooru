@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal, require_storage_for
-from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, post_by_sha256
+from ..accounts import Refusal
+from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, has_file, post_by_sha256, restore
 from ..media import own_upload_path, remove_upload_token, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
@@ -57,7 +57,7 @@ async def _resolve_post_id(db: AsyncSession, sha256: Optional[str], owner_id: in
     if not sha256:
         return None
     return (
-        await db.execute(select(Post.id).where(Post.sha256 == sha256, Post.owner_id == owner_id))
+        await db.execute(select(Post.id).where(Post.sha256 == sha256, Post.owner_id == owner_id, has_file()))
     ).scalar()
 
 
@@ -106,9 +106,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             # post in the server library.
             if exc.may_change:
                 if exc.post.deleted_at is not None:
-                    exc.post.deleted_at = None
-                    await db.flush()
-                    await require_storage_for(db, exc.post)
+                    await restore(db, exc.post)
                 await _merge_post_metadata(db, exc.post, ch, incoming_dt)
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
                     "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
@@ -120,7 +118,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
     post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
-    if post is None:
+    if post is None or post.file_removed_at is not None:  # deleted for good
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "status": "error", "message": "Post not found and no content token"}
     status = await _merge_post_metadata(db, post, ch, incoming_dt)

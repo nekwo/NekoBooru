@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import record_admin_action, rights_of
+from ..accounts import Refusal, record_admin_action, rights_of
 from ..core import normalize_tag
 from ..models import Post, User
 from ..tags import replace_tags_for_post
@@ -24,8 +24,8 @@ TAG_MODES = {
 async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int:
     """Soft-delete the posts among these the user may change; returns how many were still there.
 
-    The rows and their files are kept, marked with ``deleted_at``, so the
-    deletion can propagate as a tombstone through the sync change log.
+    The rows are kept, marked with ``deleted_at``, so the deletion can propagate as
+    a tombstone through the sync change log. How long the files stay: deleted_posts.py.
     """
     posts = await _live_posts(db, user, post_ids)
     now = datetime.utcnow()
@@ -37,6 +37,15 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
         record_admin_action(db, user, "server_posts_deleted", ", ".join(of_others))
     await db.commit()
     return len(posts)
+
+
+async def restore(db: AsyncSession, post: Post) -> None:
+    """Take back the deletion of a post, as long as its file is there. The caller commits."""
+    post.deleted_at = None
+    post.updated_at = datetime.utcnow()
+    await db.flush()  # from here on nobody else can take its file away
+    if await db.scalar(select(Post.file_removed_at).where(Post.id == post.id)):
+        raise Refusal(410, "file_gone", "This post was deleted for good. Its file is not here any more.")
 
 
 async def edit_posts(

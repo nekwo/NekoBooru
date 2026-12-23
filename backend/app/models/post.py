@@ -97,6 +97,8 @@ class Post(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     # Soft-delete marker so deletions can propagate through sync (tombstone).
     deleted_at = Column(DateTime, nullable=True, index=True)
+    # When a deleted post lost its file for good (library/deleted_posts.py). It is only a mark then.
+    file_removed_at = Column(DateTime, nullable=True)
 
     # Relationships
     tags = relationship("Tag", secondary=PostTag, back_populates="posts")

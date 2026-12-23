@@ -81,6 +81,7 @@ def _migrate(conn) -> None:
     _add_column(conn, "posts", "added_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
     _add_column(conn, "posts", "original_sha256", "VARCHAR(64)", index=True)
     _add_column(conn, "posts", "original_name", "VARCHAR(255)")
+    _add_column(conn, "posts", "file_removed_at", "DATETIME")
     _add_column(conn, "upload_jobs", "library", "VARCHAR(10)")
 
     # How Sankaku and e621 spell a tag they name differently. Added after
@@ -110,8 +111,9 @@ def _migrate(conn) -> None:
     )
     # And for the room each account's posts take, which every upload asks (accounts/storage.py).
     conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_posts_storage ON posts(deleted_at, coalesce(added_by_id, owner_id), file_size)"
+        "CREATE INDEX IF NOT EXISTS ix_posts_room ON posts(coalesce(added_by_id, owner_id), deleted_at, file_size)"
     )
+    conn.exec_driver_sql("DROP INDEX IF EXISTS ix_posts_storage")  # from when deleted posts did not count
     # The same for finding tags by a part of their name, most used first.
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"

@@ -13,7 +13,6 @@ from ...accounts import (
     Refusal,
     get_current_user,
     require_booru_imports,
-    require_storage_for,
     rights_of,
     visible_libraries,
     visible_owner_ids,
@@ -24,8 +23,8 @@ from ...models import Post, User
 from ...media import MediaRefused, original, own_upload_path, remove_upload_token, upload_name
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
-from ..editing import TAG_MODES, delete_posts, edit_posts
-from ..lookup import post_by_id, post_dict, post_page_dicts
+from ..editing import TAG_MODES, delete_posts, edit_posts, restore
+from ..lookup import has_file, post_by_id, post_dict, post_page_dicts
 from ..moving import move_to_server_library
 from ..posts import DuplicatePost, NewPost, create_post, destination_of
 from ..search import get_post_neighbors, search_posts
@@ -281,7 +280,7 @@ async def update_post(
     _require_safety(request.safety)
     # Without its tags: once loaded here, the answer would keep the old ones.
     may_change = (await rights_of(db, current_user)).posts
-    result = await db.execute(select(Post).where(Post.id == post_id, may_change))
+    result = await db.execute(select(Post).where(Post.id == post_id, has_file(), may_change))
     post = result.scalars().first()
 
     if not post:
@@ -321,10 +320,7 @@ async def restore_post(
         raise HTTPException(status_code=404, detail="Post not found")
     await refuse_blocked_file(db, post.sha256, post.original_sha256)
 
-    post.deleted_at = None
-    post.updated_at = datetime.utcnow()
-    await db.flush()
-    await require_storage_for(db, post)
+    await restore(db, post)
     await db.commit()
     return await post_dict(db, current_user, post)
 

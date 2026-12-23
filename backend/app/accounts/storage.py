@@ -15,7 +15,7 @@ class StorageLimitReached(Refusal):
             403,
             "storage_limit_reached",
             f"This account may use {_size(limit)}, and there is no room left for this. "
-            "Delete posts to make room, or ask an admin for more.",
+            "Remove deleted posts for good to make room, or ask an admin for more.",
         )
 
 
@@ -25,17 +25,20 @@ def who_added() -> ColumnElement[int]:
 
 
 async def storage_used(db: AsyncSession, user_id: int) -> int:
-    """Bytes of the files of every post the account added; deleted posts do not count."""
+    """Bytes of the files of every post the account added, and deleted ones as long as their file is kept."""
+    return await db.scalar(select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id))
+
+
+async def storage_of_deleted(db: AsyncSession, user_id: int) -> int:
+    """The part of storage_used() that removing the deleted posts for good would give back."""
     return await db.scalar(
-        select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id, Post.deleted_at.is_(None))
+        select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id, Post.deleted_at.is_not(None))
     )
 
 
 async def storage_used_by_all(db: AsyncSession) -> dict[int, int]:
     """storage_used() of every account that has posts."""
-    rows = await db.execute(
-        select(who_added(), func.sum(Post.file_size)).where(Post.deleted_at.is_(None)).group_by(who_added())
-    )
+    rows = await db.execute(select(who_added(), func.sum(Post.file_size)).group_by(who_added()))
     return dict(rows.tuples().all())
 
 
@@ -54,7 +57,7 @@ async def require_storage(db: AsyncSession, user_id: int, needed: int = 0) -> No
 
 
 async def require_storage_for(db: AsyncSession, post: Post) -> None:
-    """require_storage() for a post that came back or got larger, once that is written: of the account it counts for."""
+    """require_storage() for a post that got larger, once that is written: of the account it counts for."""
     await require_storage(db, post.added_by_id or post.owner_id)
 
 

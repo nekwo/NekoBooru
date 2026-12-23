@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 
 from ..core import watched
+from .deleted_posts import remove_old_files
 from .files_to_remove import files_due
 from .removing import remove_unused_files
 
@@ -17,6 +18,7 @@ async def keep_tidy() -> None:
 
 
 async def tidy() -> None:
+    await watched("Removing the files of deleted posts", remove_old_files())
     await watched("Removing files that no post has", _remove_files_due())
 
 

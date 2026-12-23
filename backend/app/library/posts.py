@@ -118,7 +118,9 @@ async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination)
     """
     await refuse_blocked_file(db, facts.sha256, facts.original_sha256)
     post = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
-    if post is not None and (post.deleted_at is None or to.rights.may_change(post)):
+    if post is None or post.file_removed_at is not None:  # a mark makes way for the file
+        return
+    if post.deleted_at is None or to.rights.may_change(post):
         raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_change(post))
 
 
@@ -272,15 +274,17 @@ async def store_file(
     library already has is left as it is.
     """
     thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
-    placing, freed = False, None
+    placing, freed = False, []
     try:
         if not files_are_here():
             await write_down_upload(facts.sha256, facts.extension)
             placing = True
             await asyncio.to_thread(send_ahead, source, thumb, facts)
-        in_the_way = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
-        if in_the_way is not None and in_the_way.deleted_at is not None:
-            freed = in_the_way.sha256, in_the_way.extension
+        # A deleted post, a mark, or both.
+        while in_the_way := await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id):
+            if in_the_way.deleted_at is None:
+                break
+            freed.append((in_the_way.sha256, in_the_way.extension))
             await erase_post(db, in_the_way)
         await write_rows(phash)
         await refuse_blocked_file(db, facts.sha256, facts.original_sha256)  # blocked since the first check
@@ -299,5 +303,5 @@ async def store_file(
         raise
     finally:
         thumb.unlink(missing_ok=True)
-    if freed:
-        await remove_unused_file(db, *freed)
+    for sha256, extension in freed:
+        await remove_unused_file(db, sha256, extension)
