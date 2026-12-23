@@ -9,13 +9,14 @@ from .apply import (
     take_tags_off,
 )
 from .entity_cleanup import clean_entity_tags
-from .lookup import when_made
+from .lookup import alias_targets, when_made
 from .search import suggest_tags_of
 
 __all__ = [
     "SOCIAL_USER_TAG",
     "TagAliasConflict",
     "alias_tag",
+    "alias_targets",
     "change_tags_of_post",
     "clean_entity_tags",
     "log_posts_with_tag",

@@ -14,9 +14,9 @@ from sqlalchemy import Select, bindparam, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Rights
-from ..models import Tag, TagAlias, TagCategory, TagImplication, PostTag
+from ..models import Tag, TagCategory, TagImplication, PostTag
 from ..core import among, normalize_tag, qualified_display_name
-from .lookup import alias_named
+from .lookup import alias_targets
 
 # A social account's handle (twitter_user_name, instagram_user_name): who posted
 # the media, not what it shows. Filed under "user" unless the caller names a
@@ -91,11 +91,7 @@ async def _tags_for(
     default_cat_id = category_by_name.get("general").id if category_by_name.get("general") else 1
 
     names = {raw_name: normalize_tag(raw_name) for raw_name in tag_names}
-    targets = dict((await db.execute(
-        select(TagAlias.alias_name, Tag.name)
-        .join(Tag, Tag.id == TagAlias.target_id)
-        .where(TagAlias.owner_id == owner_id, TagAlias.alias_name.in_(among(names.values())))
-    )).tuples().all())
+    targets = await alias_targets(db, owner_id, names.values())
     stored = {targets.get(name, name) for name in names.values()}
     known = await db.scalars(select(Tag).where(Tag.owner_id == owner_id, Tag.name.in_(among(stored))))
     tags = {tag.name: tag for tag in known}
@@ -171,7 +167,9 @@ async def change_tags_of_post(
     """
     on_it = select(Tag.name, Tag.id).join(PostTag, PostTag.c.tag_id == Tag.id).where(PostTag.c.post_id == post.id)
     ids = dict((await db.execute(on_it)).tuples().all())
-    for name in {await _stored_name(db, post.owner_id, raw) for raw in remove} & ids.keys():
+    names = [normalize_tag(name) for name in remove]
+    targets = await alias_targets(db, post.owner_id, names)
+    for name in {targets.get(name, name) for name in names} & ids.keys():
         await db.execute(delete(PostTag).where(PostTag.c.post_id == post.id, PostTag.c.tag_id == ids[name]))
         await db.execute(
             update(Tag.__table__).where(Tag.id == ids[name]).values(usage_count=func.max(0, func.coalesce(Tag.usage_count, 0) - 1))
@@ -219,12 +217,6 @@ async def replace_tags_of_posts(
         await db.execute(
             update(Tag.__table__).where(Tag.__table__.c.id == bindparam("tag")).values(usage_count=count), changed
         )
-
-
-async def _stored_name(db: AsyncSession, owner_id: int, raw_name: str) -> str:
-    name = normalize_tag(raw_name)
-    alias = await alias_named(db, owner_id, name)
-    return alias.target.name if alias and alias.target else name
 
 
 async def replace_tags_for_post(

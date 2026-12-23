@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..accounts import rights_now
-from ..core import async_session, normalize_tag
+from ..core import async_session
 from ..media import original
 from ..models import Post, Tag
-from ..tags import replace_tags_for_post
-from .adding import add_to_post, hold_writes, take_off, what_is_new
+from ..tags import change_tags_of_post, replace_tags_for_post
+from .adding import add_to_post, hold_writes, what_is_new
 from .analysis import save_analysis_from_result
 from .auto_tagger import AutoTagOptions, AutoTagResult, merge_with_existing, options_for_request, promote_safety, tag_media
 from .similar_tags import merge_similar_post_tags
@@ -104,14 +104,12 @@ async def apply_post(
             new_safety = post.safety
             if safety in {"safe", "sketchy", "unsafe"}:
                 new_safety = promote_safety(post.safety or "safe", safety, opts)
+            rights = await rights_now(db, user_id)
             if by_change:
-                await take_off(db, post, [normalize_tag(name) for name in remove_tags or []])
-                found = [name for name in map(normalize_tag, add_tags or []) if name]
-                added, _ = await what_is_new(db, post, found, None, opts, tags_before=set(), safety_before=post.safety)
-                await add_to_post(db, post, found, added, new_safety, user_id=user_id, **named)
+                await change_tags_of_post(db, post, add_tags or [], remove_tags or [], rights=rights, **named)
             else:
-                await replace_tags_for_post(db, post, tags, rights=await rights_now(db, user_id), **named)
-                post.safety = new_safety
+                await replace_tags_for_post(db, post, tags, rights=rights, **named)
+            post.safety = new_safety
         if (save_analysis or opts.saveSemanticAnalysis) and (suggestion or preview):
             await save_analysis_from_result(db, post.id, suggestion or preview, opts=opts, profile=profile or "post")
         await db.commit()

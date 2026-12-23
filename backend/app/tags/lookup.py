@@ -1,10 +1,13 @@
 """One tag, alias or category of a library, by its stored name."""
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from sqlalchemy import ColumnElement, Select, String, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..core import among
 from ..models import PublishedBooru, Tag, TagAlias, TagCategory
 
 
@@ -29,6 +32,16 @@ async def alias_named(db: AsyncSession, owner_id: int, name: str) -> TagAlias | 
         .where(TagAlias.alias_name == name, TagAlias.owner_id == owner_id)
     )
     return found.scalars().first()
+
+
+async def alias_targets(db: AsyncSession, owner_id: int, names: Iterable[str]) -> dict[str, str]:
+    """What those of these names that are aliases stand for."""
+    found = await db.execute(
+        select(TagAlias.alias_name, Tag.name)
+        .join(Tag, Tag.id == TagAlias.target_id)
+        .where(TagAlias.owner_id == owner_id, TagAlias.alias_name.in_(among(names)))
+    )
+    return dict(found.tuples().all())
 
 
 async def category_named(db: AsyncSession, owner_id: int, name: str) -> TagCategory | None:
