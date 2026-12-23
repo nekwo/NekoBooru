@@ -65,7 +65,8 @@
       <dl class="settings-facts">
         <div v-for="[name, path] in folders" :key="name">
           <dt>{{ name }}</dt>
-          <dd><code>{{ path || 'unknown' }}</code></dd>
+          <dd v-if="path === ''">In object storage</dd>
+          <dd v-else><code>{{ path || 'unknown' }}</code></dd>
         </div>
       </dl>
     </SettingItem>
@@ -97,6 +98,7 @@ const authStore = useAuthStore()
 
 const localTime = (at) => serverTime(at).toLocaleString()
 
+// Pictures in object storage have no folder: those two are empty then.
 const folders = computed(() => {
   const paths = runtimeStatus.value.paths || {}
   return [

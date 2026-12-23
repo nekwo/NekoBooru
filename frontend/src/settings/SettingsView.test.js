@@ -15,7 +15,7 @@ vi.mock('../api', () => {
     exportLibraryUrl: '/api/account/export',
     getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
     getUsers: vi.fn(async () => [{ id: 1, username: 'neko' }, { id: 2, username: 'gallery' }, { id: 3, username: 'gone', isActive: false }]),
-    getSettings: vi.fn(async () => ({ data_dir: '/srv/neko', host: '127.0.0.1', port: 8000, database_path: '/srv/neko/db.sqlite' })),
+    getSettings: vi.fn(async () => ({ data_dir: '/srv/neko', host: '127.0.0.1', port: 8000, database_path: '/srv/neko/db.sqlite', posts_dir: '', thumbs_dir: '' })),
     getExtensionSettings: vi.fn(async () => ({ saveTweetTag: true })),
     updateExtensionSettings: vi.fn(async (value) => value),
     getAutoTagSettings: vi.fn(async () => ({ enabled: true, semanticModelId: 'qwen' })),
@@ -115,6 +115,7 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'data-folder').get('input').element.value).toBe('/srv/neko')
     expect(wrapper.text()).toContain('http://127.0.0.1:8000')
     expect(setting(wrapper, 'about-folders').text()).toContain('/srv/neko/db.sqlite')
+    expect(setting(wrapper, 'about-folders').text()).toContain('PostsIn object storage')
     expect(wrapper.find('.preview-modal').exists()).toBe(false)
 
     expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('none')
