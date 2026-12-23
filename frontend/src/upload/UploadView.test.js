@@ -2,7 +2,7 @@
 import AI_MODEL_REGISTRY from '../ai/aiModelRegistry.fixture.json'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const READY_JOB = vi.hoisted(() => ({ id: 'job', revision: 1, artifacts: [{ id: 'art', role: 'source' }] }))
@@ -38,7 +38,7 @@ async function mountUpload(user = null) {
   await router.isReady()
   const pinia = createPinia()
   useAuthStore(pinia).user = user
-  const wrapper = mount(UploadView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return wrapper
 }
@@ -87,6 +87,21 @@ describe('UploadView', () => {
 
     await queue.findAll('.upload-status button').find((b) => b.text() === 'Remove').trigger('click')
     expect(wrapper.find('.upload-queue').exists()).toBe(false)
+  })
+
+  it('asks before the page is left with uploads that are no posts yet', async () => {
+    const wrapper = await mountUpload({ username: 'neko' })
+    const { $router } = wrapper.vm
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await selectFile(wrapper)
+    await $router.push('/post/3')
+    expect($router.currentRoute.value.path).toBe('/upload')
+    expect(confirm).toHaveBeenCalledWith('One upload is not saved as a post yet. Leave and lose it?')
+
+    await uploadOne(wrapper)
+    await $router.push('/post/3')
+    expect($router.currentRoute.value.path).toBe('/post/3')
+    expect(confirm).toHaveBeenCalledOnce()
   })
 
   it('lets who may add to the server library choose, and remembers it', async () => {

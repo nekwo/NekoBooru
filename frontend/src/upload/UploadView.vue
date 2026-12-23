@@ -83,14 +83,16 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { mayDo } from '../account'
+import { mayDo, useAuthStore } from '../account'
 import { UploadLibraryChoice } from '../posts'
+import { useLeaveGuard } from '../ui'
 import RemoteClipEditor from './RemoteClipEditor.vue'
 import UploadQueue from './UploadQueue.vue'
 import { useUploadAiProfiles } from './useUploadAiProfiles.js'
 import { useUploadQueue } from './useUploadQueue.js'
 import { LINKS_OFF, useUploadSources } from './useUploadSources.js'
 
+const authStore = useAuthStore()
 const remoteClipEditor = ref(null)
 const isDragging = ref(false)
 const linksAllowed = computed(() => mayDo('downloadLinks'))
@@ -119,6 +121,14 @@ const {
   handlePaste,
   pasteFromClipboard,
 } = useUploadSources({ queue, remoteClipEditor })
+
+useLeaveGuard(() => {
+  const open = uploads.value.filter((upload) => !upload.completed).length
+  if (!open || !authStore.isAuthenticated) return ''
+  return open === 1
+    ? 'One upload is not saved as a post yet. Leave and lose it?'
+    : `${open} uploads are not saved as posts yet. Leave and lose them?`
+})
 
 // Paste event handler
 onMounted(() => {
