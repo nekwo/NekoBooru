@@ -17,17 +17,20 @@
 #   install-ai.ps1 -Legacy        (Windows)
 #   ./install-ai.sh --legacy      (Linux/macOS)
 
-huggingface-hub>=0.27,<1.0
+huggingface-hub>=1.31,<3.0
 onnxruntime-gpu==1.26.0; platform_system == "Windows"
 onnxruntime>=1.20,<2.0; platform_system != "Windows"
 numpy>=2.0,<3.0
-transformers>=4.51,<5.0
+# 5.25 is the first version without known holes; 5.20 is the last for Python 3.10, and
+# its one open hole is in "transformers serve", which NekoBooru never starts.
+transformers>=5.25,<6.0; python_version >= "3.11"
+transformers>=5.20,<6.0; python_version < "3.11"
 # CUDA 12.6 wheels still ship Pascal (sm_61) kernels; cu128/cu129 do not.
 --extra-index-url https://download.pytorch.org/whl/cu126
 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu125
 torch==2.11.0+cu126
 torchvision==0.26.0+cu126
 torchaudio==2.11.0+cu126
-accelerate>=1.0,<2.0
+accelerate>=1.15,<2.0
 qwen-vl-utils>=0.0.8,<1.0
 llama-cpp-python>=0.3.16,<1.0
