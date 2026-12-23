@@ -135,6 +135,11 @@
     return Math.max(scheduled, Math.min(hinted, MAX_THROTTLE_WAIT_MS))
   }
 
+  // Who asked for the wait: our own server has no slot free right now, or the site itself.
+  function throttledBy(error, siteLabel) {
+    return error?.detail?.code === 'server_busy' ? 'NekoBooru' : siteLabel
+  }
+
   function slowDownText(siteLabel, delayMs) {
     return `${siteLabel} asked to slow down · retrying in ${Math.round(delayMs / 1000)} s…`
   }
@@ -156,6 +161,7 @@
     mayMerge,
     isThrottled,
     throttleDelayMs,
+    throttledBy,
     slowDownText,
   }
   root.NekoBooruImportRules = api

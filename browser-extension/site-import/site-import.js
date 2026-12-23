@@ -28,8 +28,7 @@ const SITE_LABELS = {
 }
 const BATCH_KINDS = new Set(['danbooru_search', 'gelbooru_search'])
 // A search page imports one post after another, never in parallel, with
-// rules.DOWNLOAD_GAP_MS between downloads; a 429/503 backs off and retries
-// rather than failing the post.
+// rules.DOWNLOAD_GAP_MS between downloads.
 
 init()
 
@@ -212,9 +211,7 @@ async function importAll(job) {
         downloadedLast = false
       } else {
         if (batch && downloadedLast) await sleep(rules.DOWNLOAD_GAP_MS)
-        const result = batch
-          ? await importWithBackoff(job, item, rowIndex)
-          : await importOne(job, item, (text) => setItem(rowIndex, 'working', text))
+        const result = await importWithBackoff(job, item, rowIndex)
         downloadedLast = true
         results.push(result)
         const savedTags = job.kind === 'pixiv' && libraryPicker.may('useAi') ? 'AI tags saved' : 'source tags saved'
@@ -270,8 +267,8 @@ async function existingImportedPost(item) {
   }
 }
 
-// The site (or its CDN) saying "slow down" is not a failed post: wait and try
-// the same file again, longer each time.
+// The site, its CDN or a busy NekoBooru saying "slow down" is not a failed post:
+// wait and try the same file again, longer each time.
 async function importWithBackoff(job, item, rowIndex) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -279,9 +276,9 @@ async function importWithBackoff(job, item, rowIndex) {
     } catch (error) {
       const delay = rules.throttleDelayMs(error, attempt)
       if (delay === null) throw error
-      const site = SITE_LABELS[job.kind] || 'The site'
-      setItem(rowIndex, 'working', rules.slowDownText(site, delay))
-      setStatus(`${site} is rate limiting; waiting ${Math.round(delay / 1000)} s before retrying.`, 'working')
+      const text = rules.slowDownText(rules.throttledBy(error, SITE_LABELS[job.kind] || 'The site'), delay)
+      setItem(rowIndex, 'working', text)
+      setStatus(text, 'working')
       await sleep(delay)
     }
   }
@@ -335,7 +332,7 @@ async function importOne(job, item, onProgress = () => {}) {
   const data = await response.json().catch(() => ({}))
   if (response.ok) return { id: data.id, duplicate: false, library }
   if (!rules.isDuplicatePost(response.status, data.detail)) {
-    throw refusal(data.detail || `Post creation failed (HTTP ${response.status}).`)
+    throw refusal(response, data.detail || `Post creation failed (HTTP ${response.status}).`)
   }
   return mergeDuplicate(job, data.detail, item)
 }
@@ -519,12 +516,16 @@ async function mergeDuplicate(job, detail, item) {
 async function api(url, options) {
   const response = await NekoAuth.authFetch(url, options)
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw refusal(data.detail || `HTTP ${response.status}`)
+  if (!response.ok) throw refusal(response, data.detail || `HTTP ${response.status}`)
   return data
 }
 
-function refusal(detail) {
-  return Object.assign(new Error(formatError(detail)), { detail })
+// The error of a refused request, with what rules.throttleDelayMs goes by.
+function refusal(response, detail) {
+  const seconds = Number(response.headers.get('Retry-After') || detail?.retryAfter)
+  return Object.assign(new Error(formatError(detail)), {
+    detail, status: response.status, retryAfterMs: seconds > 0 ? seconds * 1000 : null,
+  })
 }
 
 function formatError(detail) {

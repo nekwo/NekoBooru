@@ -117,7 +117,7 @@ async function runImport(job, routes, { fetch, tabs, scripting, stored = {} } = 
         const body = typeof options.body === 'string' ? JSON.parse(options.body) : null
         requests.push({ method, path: new URL(url).pathname, body })
         const answer = backend(method, url, body)
-        return { ok: answer.status < 300, status: answer.status, json: async () => answer.body }
+        return { ok: answer.status < 300, status: answer.status, headers: new Headers(answer.headers), json: async () => answer.body }
       },
     },
   }
@@ -182,8 +182,6 @@ const test = (name, run) => tests.push({ name, run })
 
 test('Retry-After hints', () => {
   const rules = require('../shared/booru-import-rules.js')
-  // The extension's errors carry the status in their text only; the hints
-  // reach the web app, and the rule is the same one.
   for (const entry of fixture.throttleHints) {
     assert.equal(rules.throttleDelayMs(entry.error, entry.attempt), entry.expectedMs, entry.name)
   }
@@ -317,6 +315,21 @@ test('a Danbooru original the extension cannot reach at all falls back to the ba
     createPost: () => ok({ id: 101 }),
   }, { fetch })
   assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 1)
+  assert.equal(rows[0].state, 'done')
+})
+
+test('a busy NekoBooru is waited for as long as it says, and the booru is not blamed', async () => {
+  let calls = 0
+  const { sleeps, rows } = await runImport(singleJob('5', {}), {
+    fromUrl: () => (calls++ ? ok({ token: 'tok' }) : {
+      status: 503,
+      headers: { 'Retry-After': '15' },
+      body: { detail: { code: 'server_busy', message: 'The server is busy.', retryAfter: 15 } },
+    }),
+    createPost: () => ok({ id: 100 }),
+  })
+  assert.deepEqual(sleeps, [15000])
+  assert.ok(rows[0].texts.includes('NekoBooru asked to slow down · retrying in 15 s…'))
   assert.equal(rows[0].state, 'done')
 })
 
