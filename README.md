@@ -223,7 +223,8 @@ stack (torch/CUDA, onnxruntime, transformers) is large, so you install it only w
 
 ### Install the AI runtime
 The easiest way is the installer script, which creates/uses the project venv,
-installs everything, and verifies torch/onnxruntime:
+installs everything, and verifies torch/onnxruntime. On Windows the NVIDIA packages need
+Python 3.11 or newer; Python 3.10 is enough for CPU only, and on Linux and macOS:
 ```bash
 # Windows (auto-detects the GPU and installs the matching stack):
 .\install-ai.ps1            # auto: standard / legacy / CPU based on the GPU

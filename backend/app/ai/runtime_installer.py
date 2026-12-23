@@ -256,11 +256,13 @@ def _run_install(job_id: str, profile_id: str) -> None:
         if not py.exists():
             _run(job_id, [*_venv_bootstrap_python(), "-m", "venv", str(runtime_paths.ai_venv_dir)], 15)
 
+        installs = _auto_profile() if profile_id == "auto" else profile_id
+        _require_python_for(installs, py)
         _next_step(job_id, progress=25, message="Installing base backend dependencies")
         _run(job_id, [str(py), "-m", "pip", "install", "--upgrade", "pip"], 30)
         _run(job_id, [str(py), "-m", "pip", "install", "-r", str(_repo_root() / "backend" / "requirements.txt")], 45)
 
-        req = _requirements_for(profile_id)
+        req = _requirements_for(installs)
         _next_step(job_id, progress=55, message=f"Installing {DEFAULT_PROFILES[profile_id]['label']} dependencies")
         _run(job_id, [str(py), "-m", "pip", "install", "-r", str(req)], 85)
 
@@ -346,9 +348,20 @@ def _run(job_id: str, cmd: list[str], progress: int) -> None:
         raise RuntimeError(f"Command failed with exit code {code}: {' '.join(cmd[:4])}")
 
 
+def _require_python_for(profile_id: str, py: Path) -> None:
+    """Pip would only say that it finds no onnxruntime-gpu."""
+    if platform.system().lower() != "windows" or not profile_id.startswith("gpu-"):
+        return
+    major, minor = _checked_json(py, "import sys; print(list(sys.version_info[:2]))", "Python does not start", timeout=60)
+    if (major, minor) < (3, 11):
+        raise RuntimeError(
+            f"The NVIDIA packages need Python 3.11 or newer on Windows, and this is {major}.{minor}. Install a newer "
+            f"Python, delete the folder {runtime_paths.ai_venv_dir.name} with the AI software, and try again. "
+            f"Or choose {DEFAULT_PROFILES['cpu']['label']}."
+        )
+
+
 def _requirements_for(profile_id: str) -> Path:
-    if profile_id == "auto":
-        profile_id = _auto_profile()
     req = DEFAULT_PROFILES[profile_id].get("requirements")
     if not req:
         raise ValueError(f"Profile {profile_id} does not install a local runtime")

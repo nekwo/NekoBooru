@@ -13,6 +13,8 @@
                     Pascal / GTX 10-series, e.g. 1060) - cu128 dropped these
       * cpu       - no usable NVIDIA GPU (or Maxwell sm_5x and older)
 
+    The two NVIDIA stacks need Python 3.11 or newer, the CPU stack 3.10.
+
     With no switch it DETECTS the GPU via nvidia-smi and picks the stack. It is
     idempotent: if the correct, working build is already installed it does
     nothing. If a build is installed that can't actually launch a CUDA kernel on
@@ -89,7 +91,7 @@ if (@($CPU, $Legacy, $GPU | Where-Object { $_ }).Count -gt 1) {
 # --- Resolve a Python launcher to bootstrap the venv. ---
 $python = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue).Source }
-if (-not $python) { throw "Python not found in PATH. Install Python 3.10+ first." }
+if (-not $python) { throw "Python not found in PATH. Install Python 3.11+ first (3.10 is enough for -CPU)." }
 
 # --- Create the venv if it doesn't exist yet. ---
 $venvPython = Join-Path $VenvPath "Scripts\python.exe"
@@ -203,6 +205,14 @@ if ($CPU) { $target = "cpu" }
 elseif ($Legacy) { $target = "legacy" }
 elseif ($GPU) { $target = "standard" }
 else { $target = Get-AutoTarget }
+
+# pip would only say that it finds no onnxruntime-gpu.
+if ($target -ne "cpu") {
+    $version = & $venvPython -c "import sys; print('%d.%d' % sys.version_info[:2])"
+    if ([version]"$version" -lt [version]"3.11") {
+        throw "The NVIDIA packages need Python 3.11 or newer on Windows, and $VenvPath has $version. Install a newer Python, delete $VenvPath and run this again. Or use -CPU."
+    }
+}
 
 $variant = Get-InstalledVariant
 $class = Get-Class $variant

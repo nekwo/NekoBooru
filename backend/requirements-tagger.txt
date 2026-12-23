@@ -5,6 +5,7 @@
 #   NEKO_AUTO_TAGGER_ENABLED=true
 
 huggingface-hub>=1.31,<3.0
+# On Windows this needs Python 3.11 or newer; with 3.10 there is requirements-tagger-cpu.txt.
 onnxruntime-gpu==1.26.0; platform_system == "Windows"
 onnxruntime>=1.20,<2.0; platform_system != "Windows"
 numpy>=2.0,<3.0

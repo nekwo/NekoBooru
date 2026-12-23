@@ -186,6 +186,45 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(install()["id"], "already-installed")
         self.assertFalse(outdated())
 
+    def test_the_nvidia_packages_are_not_tried_with_a_python_too_old_for_them(self):
+        import subprocess
+
+        from app.ai import runtime_installer
+
+        self.addCleanup(setattr, runtime_installer, "_job", None)
+        asked = []
+
+        class FakePip:
+            stdout = ()
+
+            def __init__(self, command, **_kwargs):
+                asked.append(" ".join(command))
+
+            def wait(self):
+                return 0
+
+        def python(version):
+            return lambda command, **_options: subprocess.CompletedProcess(command, 0, stdout=f"{version}\n")
+
+        for profile, version, expected in (
+            ("gpu-cu128", "[3, 10]", False), ("gpu-cu126-legacy", "[3, 10]", False), ("gpu-cu128", "[3, 11]", True), ("cpu", "[3, 10]", True),
+        ):
+            asked.clear()
+            with self.subTest(profile, version=version), \
+                 patch.object(runtime_installer.platform, "system", return_value="Windows"), \
+                 patch.object(runtime_installer.subprocess, "Popen", FakePip), \
+                 patch.object(runtime_installer.subprocess, "run", python(version)):
+                self.client.post("/api/runtime/ai/install", json={"profile": profile, "force": True})
+                for _ in range(100):
+                    job = self.client.get("/api/runtime/ai/install-job").json()
+                    if job["finishedAt"]:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(any("requirements-tagger" in command for command in asked), expected, job["error"])
+                if not expected:
+                    self.assertEqual(job["status"], "failed")
+                    self.assertIn("Python 3.11 or newer", job["error"])
+
     def test_cancelling_with_no_ai_runtime_install_running_answers(self):
         from app.ai import runtime_installer
 
