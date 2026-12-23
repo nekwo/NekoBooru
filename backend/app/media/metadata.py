@@ -218,21 +218,25 @@ def video_tracks(source: Path) -> VideoTracks:
     info, without_notes = get_video_info(source), _without_notes(source)
     # Through the same filter, or the two could not be compared.
     with_notes = without_notes and ["-bsf:v", f"filter_units=remove_types={_NO_NOTES[info['codec']]}"]
-    # FFmpeg may finish the two in either order. The first names the track before each hash, "0,v,SHA256=...".
-    each_track, one_hash = (["-c", "copy", "-f", kind, "-hash", "sha256", "-"] for kind in ("streamhash", "hash"))
+    kept = _hashes(source, "-map", "0:a?", *without_notes)
+    return VideoTracks(kept, say_more=info["streams"] > len(kept) or _hashes(source, *with_notes) != kept[:1])
+
+
+def _hashes(source: Path, *options: str) -> tuple[str, ...]:
+    """One of the picture, and of each other track that ``options`` name."""
+    # One question at a time: two outputs that go to the same place may get mixed up.
     command = [
         "ffmpeg", "-v", "error", *media_input(source),
-        *MAIN_PICTURE, "-map", "0:a?", *without_notes, *each_track, *MAIN_PICTURE, *with_notes, *one_hash,
+        *MAIN_PICTURE, *options, "-c", "copy", "-f", "streamhash", "-hash", "sha256", "-",
     ]
     try:
         result = run_media_tool(command, timeout=encode_seconds(0))
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         raise MediaRefused("This video could not be read to its end.") from exc
-    lines = result.stdout.decode().split()
-    kept, picture = [line for line in lines if "," in line], [line for line in lines if "," not in line]
-    if result.returncode != 0 or not kept or len(picture) != 1:
+    hashes = tuple(result.stdout.decode().split())
+    if result.returncode != 0 or not hashes:
         raise MediaRefused("This video cannot be read. It may be damaged.")
-    return VideoTracks(tuple(kept), say_more=not kept[0].endswith(f",{picture[0]}") or info["streams"] > len(kept))
+    return hashes
 
 
 def _write_video(source: Path, target: Path) -> None:
