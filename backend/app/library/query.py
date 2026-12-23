@@ -45,6 +45,9 @@ FILTER_KEYS = {
 }
 
 
+# What an account has of its own: nothing a visitor can ask about.
+ACCOUNT_KEYS = {"fav", "favorite", "pool"}
+
 _HASH_KEYS = {"hash", "md5", "sha256"}
 
 _BARE_HASH_RE = re.compile(r"^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$")
@@ -227,8 +230,8 @@ def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
     return {found for token in tokens if token.filter_key in _HASH_KEYS and (found := _searched_hash(token))}
 
 
-def posts_with_hash(kind: str, digits: str):
-    """SELECT the ids of the posts with this hash, their file's own or one they came with."""
+def posts_with_hash(kind: str, digits: str, *, named: bool = True):
+    """SELECT the ids of the posts with this hash, their file's own or, if ``named``, one they came with."""
     own = []
     if kind in ("hash", "md5") and len(digits) == 32:
         own.append(Post.md5 == digits)
@@ -237,10 +240,11 @@ def posts_with_hash(kind: str, digits: str):
     # Booru downloads commonly keep the hash of the original in sample_<md5>.jpg or the source
     # URL. No index helps to find it there, so this reads every post - also when the file's own
     # hash matched, for another post may be a copy of that one.
-    pattern = f"%{digits}%"
-    named = or_(Post.filename.like(pattern), Post.source.like(pattern))
+    if named:
+        pattern = f"%{digits}%"
+        own.append(or_(Post.filename.like(pattern), Post.source.like(pattern)))
     # One SELECT each, so that every hash is found through its own index.
-    return union(*(select(Post.id).where(condition) for condition in (*own, named)))
+    return union(*(select(Post.id).where(condition) for condition in own or [false()]))
 
 
 def safety_filters(query: str) -> str:

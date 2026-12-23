@@ -3,14 +3,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import case, false, func, select
+from sqlalchemy import ColumnElement, case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
 from ..accounts import read_visible_libraries
 from ..boorus import booru_suggest_enabled, suggest_tags
 from ..core import normalize_tag
-from ..models import Tag, TagCategory, User
+from ..models import Post, PostTag, Tag, TagCategory, User
+
+# How many of the best matches suggest_tags_of() counts to find those worth showing.
+_COUNTED_SUGGESTIONS = 40
 
 
 def _escape_like(value: str) -> str:
@@ -75,6 +78,32 @@ def suggest_visible_tags(
         .limit(limit)
     )
     return [tag.to_dict() for tag in _tags_by_id(db, ids.all())]
+
+
+async def suggest_tags_of(
+    db: AsyncSession, owner_id: int, posts: ColumnElement[bool], q: str, limit: int
+) -> list[tuple[dict, int]]:
+    """The tags of one library that a half-typed name may mean, each with how many of these posts have it.
+
+    A tag that none of them has is left out: that it exists is told to nobody.
+    """
+    match_condition, rank = _autocomplete_match(q, False)
+    if match_condition is None:
+        return []
+    ranks = dict((await db.execute(
+        select(Tag.id, rank)
+        .where(match_condition, Tag.owner_id == owner_id)
+        .order_by(rank.asc(), Tag.usage_count.desc(), Tag.id.asc())
+        .limit(_COUNTED_SUGGESTIONS)
+    )).tuples().all())
+    counts = dict((await db.execute(
+        # The posts are found once. "+ 0" keeps SQLite from looking up each of them under every tag.
+        select(PostTag.c.tag_id, func.count())
+        .where(PostTag.c.tag_id.in_(ranks), (PostTag.c.post_id + 0).in_(select(Post.id).where(posts)))
+        .group_by(PostTag.c.tag_id)
+    )).tuples().all())
+    shown = sorted(counts, key=lambda tag_id: (ranks[tag_id], -counts[tag_id], tag_id))[:limit]
+    return [(tag.to_dict(), counts[tag.id]) for tag in await db.run_sync(_tags_by_id, shown)]
 
 
 def category_colors(db: Session, user: User) -> dict[str, str]:

@@ -1,11 +1,12 @@
 """Running a search: a page of posts, and the posts before and after one."""
-from sqlalchemy import func, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import semantic_analysis_condition
 from ..core import normalize_tag
 from ..models import Post, PostTag, Tag, TagAlias
 from .query import (
+    ACCOUNT_KEYS,
     build_conditions,
     fuzzy_name_match,
     plain_words,
@@ -16,6 +17,8 @@ from .query import (
     searched_tag_names,
     tokenize,
 )
+
+_MOST_WORDS = 30  # in a visitor's search
 
 
 def _order_column(sort: str):
@@ -64,11 +67,11 @@ async def _alias_target_map(
 
 
 async def _matching_tag_ids(
-    session: AsyncSession, names: set[str], alias_map: dict[str, str]
+    session: AsyncSession, names: set[str], alias_map: dict[str, str], *where: ColumnElement[bool]
 ) -> dict[str, list[int]]:
     """The tags each searched name matches, read once however many statements a search takes."""
     return {
-        name: list((await session.execute(select(Tag.id).where(searched_tag(name, alias_map)))).scalars())
+        name: list((await session.execute(select(Tag.id).where(*where, searched_tag(name, alias_map)))).scalars())
         for name in names
     }
 
@@ -230,6 +233,51 @@ async def search_posts(
     objects per page.
     """
     conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
+    return await _page_of(session, conditions, page, per_page, sort, sort_order)
+
+
+class NotForVisitors(ValueError):
+    """A search that only somebody with an account can make."""
+
+
+async def search_for_visitor(
+    session: AsyncSession,
+    allowed: ColumnElement[bool],
+    owner_id: int,
+    query: str,
+    page: int,
+    per_page: int,
+    sort: str,
+    sort_order: str,
+) -> tuple[list[Post], int]:
+    """search_posts() for somebody without an account, among the ``allowed`` posts of one library.
+
+    ``allowed`` stands beside the whole query, so no OR in it reaches past. Nor
+    can a visitor search what they are not shown and so find out what it says:
+    a hash is not looked for in file names and sources, and saved AI analysis
+    not at all. Raises NotForVisitors for fav: and pool:, and for a query of
+    more words than anybody types, as each one reads through the library's tags.
+    """
+    tokens = tokenize(query)
+    if any(token.filter_key in ACCOUNT_KEYS for token in tokens):
+        raise NotForVisitors("fav: and pool: only work in your own library.")
+    if len(tokens) > _MOST_WORDS:
+        raise NotForVisitors(f"A search can have {_MOST_WORDS} words at most.")
+    names = searched_tag_names(tokens)
+    tag_ids = await _matching_tag_ids(
+        session, names, await _alias_target_map(session, names, [owner_id]), Tag.owner_id == owner_id
+    )
+    hash_ids = {
+        searched: list((await session.execute(posts_with_hash(*searched, named=False))).scalars())
+        for searched in searched_hashes(tokens)
+    }
+    conditions = [Post.owner_id == owner_id, *build_conditions(query, tag_ids, hash_ids), allowed]
+    return await _page_of(session, conditions, page, per_page, sort, sort_order)
+
+
+async def _page_of(
+    session: AsyncSession, conditions: list, page: int, per_page: int, sort: str, sort_order: str
+) -> tuple[list[Post], int]:
     # The ids first: finding and sorting them needs only an index, not the posts' rows.
     stmt = select(Post.id).where(*conditions)
 
