@@ -7,7 +7,12 @@
         <p class="quiet">{{ shortAddress(booru.address || preview.address.value) }}</p>
       </div>
       <p v-if="booru.description" class="preview-description">{{ booru.description }}</p>
-      <p class="preview-facts">
+      <!-- Before it is used, an invite does not say what it opens. -->
+      <p v-if="booru.private">
+        This is an invite to somebody’s whole library. It works once, so add it here only if this is where you want it.
+        What is in it shows once you have added it.
+      </p>
+      <p v-else class="preview-facts">
         <span v-if="booru.posts != null">{{ Number(booru.posts).toLocaleString() }} post{{ booru.posts === 1 ? '' : 's' }}</span>
         <span v-if="booru.adult">Has adult pictures</span>
         <span v-if="contact.text">
@@ -16,7 +21,6 @@
           <template v-else>{{ contact.text }}</template>
         </span>
       </p>
-      <p v-if="booru.private">This is a private invite. It works once, so add it here only if this is where you want it.</p>
       <PictureStrip v-if="booru.samples?.length" :pictures="booru.samples" />
       <div class="row">
         <button v-if="!booru.added" ref="addButton" type="button" class="btn" :disabled="preview.adding.value" @click="add">

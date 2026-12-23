@@ -13,11 +13,13 @@ export const savedBoorusApi = {
 
   // { listed: [{ address, title, note, adult }], neighbours: [the same with `via`] }
   async find() { return request('/boorus/find') },
+  // { boorus: [{ address, everyone }] }: what this account hid, and for an admin what is hidden for everybody.
+  async getHidden() { return request('/boorus/hidden') },
   // `everyone`: for admins, out of everybody's list here.
   async hide(address, everyone = false) { return request('/boorus/hidden', send('POST', { address, everyone })) },
   async unhide(address, everyone = false) { return request('/boorus/hidden', send('DELETE', { address, everyone })) },
 
-  // Searches whose new posts are collected about once an hour: [{ id, booruId, q, newCount, checkedAt, problem }]
+  // Searches whose new posts are collected about once an hour: { follows: [{ id, booruId, q, newCount, checkedAt, problem }] }
   async getFollows() { return request('/boorus/follows') },
   async follow(booruId, q) { return request('/boorus/follows', send('POST', { booruId, q })) },
   async unfollow(id) { return request(`/boorus/follows/${id}`, { method: 'DELETE' }) },

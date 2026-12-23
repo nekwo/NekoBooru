@@ -18,7 +18,7 @@ export function useFollows() {
 
   async function read(page = 1) {
     const [searches, posts] = await Promise.all([savedBoorusApi.getFollows(), savedBoorusApi.getNew(page)])
-    follows.value = searches.follows || searches
+    follows.value = searches.follows
     found.value = { page, pages: posts.pages || 0, posts: posts.posts || [] }
   }
 

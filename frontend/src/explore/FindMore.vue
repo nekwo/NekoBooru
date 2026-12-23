@@ -44,6 +44,15 @@
         </ul>
       </section>
     </template>
+    <details v-if="hiddenBefore.length">
+      <summary>{{ hiddenBefore.length }} hidden</summary>
+      <ul class="entries">
+        <li v-for="booru in hiddenBefore" :key="`${booru.address} ${booru.everyone}`" class="row">
+          <span class="hidden-address">{{ shortAddress(booru.address) }}{{ booru.everyone ? ', hidden for everyone here' : '' }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="showAgain(booru)">Show again</button>
+        </li>
+      </ul>
+    </details>
   </section>
 </template>
 
@@ -68,6 +77,9 @@ const busy = ref(false)
 // Hidden just now, with a way back: address -> 'me' or 'everyone'.
 const hidden = reactive({})
 
+// Hidden on an earlier visit.
+const hiddenBefore = ref([])
+
 const mine = computed(() => new Map(saved.boorus.map((booru) => [booru.address, booru])))
 const groups = computed(() => [
   { title: 'On this server’s list', boorus: found.value.listed },
@@ -78,7 +90,8 @@ async function load() {
   state.value = 'loading'
   problem.value = ''
   try {
-    const { listed = [], neighbours = [] } = await savedBoorusApi.find()
+    const [{ listed = [], neighbours = [] }, { boorus }] = await Promise.all([savedBoorusApi.find(), savedBoorusApi.getHidden()])
+    hiddenBefore.value = boorus || []
     // One that is on the list need not be told twice.
     const known = new Set(listed.map(({ address }) => address))
     found.value = { listed, neighbours: neighbours.filter(({ address }) => !known.has(address) && known.add(address)) }
@@ -110,6 +123,13 @@ function hide({ address, title }, everyone = false) {
   })
 }
 
+function showAgain({ address, everyone }) {
+  tell(async () => {
+    await savedBoorusApi.unhide(address, everyone)
+    await load()
+  })
+}
+
 function show({ address }) {
   tell(async () => {
     await savedBoorusApi.unhide(address, hidden[address] === 'everyone')
@@ -134,6 +154,10 @@ function show({ address }) {
 
 .find h2 {
   margin-bottom: 0.75rem;
+}
+
+.hidden-address {
+  overflow-wrap: anywhere;
 }
 
 .note {

@@ -59,7 +59,11 @@ beforeEach(async () => {
     'POST /boorus/preview': { address: LAKES, title: '<b>Lakes</b>', posts: 3, samples: [{ thumbUrl: '/api/boorus/preview/p1/1.jpg' }] },
     'POST /boorus': [200, () => { boorus = [...boorus, saved(3, 'Woods')]; return boorus.at(-1) }],
     'PUT /boorus/order': { ok: true },
-    'GET /boorus/follows': [{ id: 4, booruId: 1, q: 'cat', newCount: 2, checkedAt: '2026-01-02T03:04:05', problem: null }],
+    'GET /boorus/follows': { follows: [{ id: 4, booruId: 1, q: 'cat', newCount: 2, checkedAt: '2026-01-02T03:04:05', problem: null }] },
+    'GET /boorus/find': { listed: [{ address: LAKES, title: 'Woods', note: '', adult: false }], neighbours: [] },
+    'GET /boorus/hidden': { boorus: [] },
+    'POST /boorus/hidden': { ok: true },
+    'DELETE /boorus/hidden': { ok: true },
     'GET /boorus/new': { posts: [{ ...row(6), follow: 4 }], total: 1, page: 1, pages: 1 },
     'POST /boorus/new/seen': { ok: true },
   }
@@ -110,6 +114,22 @@ it('shows what is new in the searches you follow until you have seen it', async 
   await flushPromises()
   expect(calls('POST /boorus/new/seen').map(({ body }) => body)).toEqual([{ followId: null }])
   expect(page().textContent).toContain('You have seen everything that is new.')
+})
+
+it('hides a booru nobody wants to be shown, and shows it again, also on a later visit', async () => {
+  await visit('/explore/find')
+  button('Hide').click()
+  await flushPromises()
+  expect(calls('POST /boorus/hidden').map(({ body }) => body)).toEqual([{ address: LAKES, everyone: false }])
+  expect(page().textContent).toContain('“Woods” is hidden.')
+
+  answers['GET /boorus/hidden'] = { boorus: [{ address: LAKES, everyone: false }] }
+  answers['GET /boorus/find'] = { listed: [], neighbours: [] }
+  await visit('/explore')
+  await visit('/explore/find')
+  button('Show again').click()
+  await flushPromises()
+  expect(calls('DELETE /boorus/hidden').map(({ body }) => body)).toEqual([{ address: LAKES, everyone: false }])
 })
 
 it('goes on to the address of the browser extension once somebody has signed in', async () => {
