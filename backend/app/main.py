@@ -23,8 +23,8 @@ from .accounts.routes import (
     terms,
 )
 from .ai.routes import auto_tags, runtime_install
-from .boorus import close_media_client
-from .boorus.routes import search as booru_search, site_imports
+from .boorus import close_media_client, close_other_servers
+from .boorus.routes import saved as saved_boorus, search as booru_search, site_imports
 from .library import keep_clearing, run_backfill, stop_optimizing
 from .library.routes import comments, leaving, moderation, notes, pools, posts, stats
 from .media import prefer_unshimmed_media_tools
@@ -78,6 +78,7 @@ async def lifespan(app: FastAPI):
         await stop_optimizing()
         await stop_active_jobs()
         await close_media_client()
+        await close_other_servers()
         if restart_pending():
             # Close the database cleanly; the process ends without the usual teardown.
             await get_engine().dispose()
@@ -133,6 +134,7 @@ app.include_router(image_cdn.router)
 app.include_router(updates.router)
 app.include_router(site_imports.router)
 app.include_router(booru_search.router)
+app.include_router(saved_boorus.router)
 app.include_router(settings_router.router)
 app.include_router(stats.router)
 app.include_router(publishing_routes.router)

@@ -1,6 +1,6 @@
 """Who is asking, and what they may see or do."""
 from .admin_log import record_admin_action
-from .booru_access import booru_search_allowed, require_booru_imports, require_booru_search
+from .booru_access import booru_search_allowed, refuse_boorus, require_booru_imports, require_booru_search
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
 from .leaving import leaving_accounts, remove_account, start_leaving
 from .lookup_db import in_lookup_session
@@ -64,6 +64,7 @@ __all__ = [
     "read_visible_libraries",
     "read_visible_owner_ids",
     "record_admin_action",
+    "refuse_boorus",
     "remove_account",
     "require_ai",
     "require_booru_imports",

@@ -7,6 +7,7 @@ from .hosts import is_booru_address
 from .other_answers import may_be_a_link, one_line
 from .other_servers import BOORU_NAME, close_other_servers
 from .outbound import gelbooru_credentials
+from .saved import original_of
 from .suggest import booru_suggest_enabled, suggest_tags
 from .tag_names import (
     MAX_NAME_LOOKUPS,
@@ -34,6 +35,7 @@ __all__ = [
     "MAX_NAME_LOOKUPS",
     "may_be_a_link",
     "one_line",
+    "original_of",
     "save_gelbooru_credentials",
     "SourceThrottled",
     "suggest_tags",

@@ -16,7 +16,7 @@ ones below it.
 | 2 | `models` | tables, schema creation, migrations, default categories | core |
 | 3 | `accounts` | users, sessions, tokens, shares, signing up, terms, who may see or do what and how much room they get | core, models |
 | 4 | `media` | ffmpeg, thumbnails, encoding, files waiting to become posts | core |
-| 5 | `boorus` | every call to an outside booru | core, models, accounts |
+| 5 | `boorus` | every call to an outside booru, other NekoBoorus included, and which of those an account added | core, models, accounts, media |
 | 6 | `tags` | tags, aliases, categories, merging, cleanup | core, models, accounts, boorus |
 | 7 | `ai` | taggers, tagging jobs, stored analysis, AI runtime install | core, models, accounts, media, boorus, tags |
 | 8 | `library` | posts, search, similarity, pools, notes, comments | core, models, accounts, media, boorus, tags, ai |
@@ -36,9 +36,9 @@ flowchart TD
   library --> ai
   sync --> library
   system --> library
-  ai --> tags & media
+  ai --> tags
   tags --> boorus
-  boorus --> accounts
+  boorus --> accounts & media
   accounts --> models
   models --> core
   media --> core
@@ -71,12 +71,12 @@ stop reaching the sync log.
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing` (whose libraries an account sees, and `Rights`: what in them it may change), `server_library` (which library everybody sees, who may add to it, where a new post goes), `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `publishing_switch` (whether accounts may publish), `refusals` (how a route says no), `server_paths`, `routes/` |
 | media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit, and the slots for conversions), `upload_check` (what a file really is, and its limits), `metadata` (taking out what a file says about itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage` (the one door to stored pictures and thumbnails) with `local_folder` or `object_storage` (and `s3_signature`, `copy_to_object_storage`) behind it, `serving`, `pending_uploads` |
-| boorus | `hosts` (which addresses are a booru's), `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `tag_names`, `copyrights`, `exact_matches`, `routes/` |
+| boorus | `hosts` (which addresses are a booru's), `dapi` (the interface Gelbooru and Safebooru share), `outbound` (addresses, credentials, back-off, log redaction), `suggest`, `search`, `in_library`, `gelbooru` (account, imports, categories), `gelbooru_media`, `other_servers` (asking another NekoBooru), `other_answers` (checking what it says), `saved` (those an account added), `relay` (passing on their files), `tag_names`, `copyrights`, `exact_matches`, `routes/` |
 | tags | `apply` (tags onto posts), `aliases` (aliases, merging), `lookup`, `search`, `site_names`, `danbooru_aliases`, `entity_cleanup`, `router` |
 | ai | `auto_tagger/`, `post_tagging`, `similar_tags`, `jobs`, `analysis`, `vocabularies`, `runtime_installer`, `routes/` |
 | library | `posts` (creating a post, replacing its file), `moving` (own posts into the server library), `editing`, `removing` (a post and its file for good), `take_down` (by an admin), `blocked_files`, `reports`, `stored_files`, `optimize`, `optimize_previews`, `lookup`, `query` (what a search means), `search` (running it), `similarity`, `stats`, `export` (the ZIP of a library), `image_cdn` (its settings, and links that open without a sign-in), `cdn_clearing` (having it drop what was deleted), `leaving` (removing deleted accounts); `after_start`, `backfill`, `content_md5`, `upright_sizes`, `routes/` |
 | publishing | `boorus` (what an owner chose, which boorus are open), `visibility` (which posts a visitor may see), `posts` (what a visitor gets of them), `copies` (their files without metadata), `routes/` (`owner`, `public`) |
-| uploads | fetching with `ytdlp`; imports: `remote_files`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
+| uploads | fetching with `ytdlp`; imports: `remote_files`, `booru_import`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN) |
@@ -103,6 +103,10 @@ Every file enters a library through `library/posts.py`: `create_post` for a new 
 one library to another. That is where a blocked file is refused, metadata is removed for
 the server library, and `accounts.library_for_new_post` is asked whose library it is.
 Uploads, sync and upload jobs turn its exceptions into their own answers.
+
+Another NekoBooru may be anybody. `boorus/other_servers.py` alone sends requests to one, over HTTPS, to public
+hosts and without following it elsewhere; `other_answers.py` takes every field by its name, checked and cut
+to a length, and never an address; `relay.py` passes on only what begins like a picture or video.
 
 Stored files are asked for through `media.original()` and `media.thumbnail()`; nothing else knows
 where they are. With object storage most of what they can do takes a while: not on the event loop,

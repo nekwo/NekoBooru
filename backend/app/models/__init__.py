@@ -9,6 +9,7 @@ from .favorite import Favorite
 from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
 from .published_booru import PublishedBooru
+from .saved_booru import SavedBooru
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
 from .auto_tag import AutoTagJob, AutoTagSuggestion
@@ -40,6 +41,7 @@ __all__ = [
     "PostTag",
     "PublishedBooru",
     "SIZES_UPRIGHT",
+    "SavedBooru",
     "ServerLibraryChoice",
     "Session",
     "SignUpCode",
