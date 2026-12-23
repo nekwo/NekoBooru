@@ -116,6 +116,13 @@ interface OutboxDao {
     @Query("SELECT * FROM pending_changes ORDER BY id ASC")
     suspend fun all(): List<PendingChangeEntity>
 
+    /** The one after [id], in the order they were made. */
+    @Query("SELECT * FROM pending_changes WHERE id > :id ORDER BY id LIMIT 1")
+    suspend fun next(id: Long): PendingChangeEntity?
+
+    @Query("UPDATE pending_changes SET uploadId = :uploadId, jobId = :jobId WHERE id = :id")
+    suspend fun setUnderWay(id: Long, uploadId: String?, jobId: String?)
+
     @Query("SELECT COUNT(*) FROM pending_changes")
     fun observeCount(): Flow<Int>
 

@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.nekobooru.app.data.SyncManager
-import java.io.IOException
+import com.nekobooru.app.data.isOutOfReach
 
 /**
  * Background sync job: push queued offline changes, pull server changes, and
@@ -17,7 +17,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val result = SyncManager.sync(applicationContext, downloadOriginals = true)
         return result.fold(
             onSuccess = { Result.success() },
-            onFailure = { e -> if (e is IOException) Result.retry() else Result.failure() },
+            onFailure = { e -> if (e.isOutOfReach) Result.retry() else Result.failure() },
         )
     }
 }

@@ -108,6 +108,9 @@ data class PendingChangeEntity(
     val name: String? = null,
     val description: String? = null,
     val postSha256sCsv: String? = null, // ordered, comma-separated members
+    // Where the server has a large file that is on its way, to go on from there.
+    val uploadId: String? = null,
+    val jobId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val tagList: List<String> get() = if (tags.isBlank()) emptyList() else tags.split(" ")

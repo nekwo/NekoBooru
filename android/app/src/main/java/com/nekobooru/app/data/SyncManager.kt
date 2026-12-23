@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
  * background [SyncWorker].
  */
 object SyncManager {
+    private val pushing = Mutex()
     private val pulling = Mutex()
 
     /**
@@ -29,7 +30,16 @@ object SyncManager {
         val url = settings.serverUrl
         return runCatching {
             val api = ApiFactory.create(url, settings.apiToken)
-            SyncPush(db, api).push()
+            // Two at once would send the same file twice. A screen does not wait for a large one
+            // that is on its way: what it queued is taken along, or by the next run in the background.
+            if (downloadOriginals) pushing.lock()
+            if (downloadOriginals || pushing.tryLock()) {
+                try {
+                    SyncPush(db, api).push()
+                } finally {
+                    pushing.unlock()
+                }
+            }
             val kept = RetentionManager(appContext)
             // One at a time: half way through asking for everything, a post can look deleted that is not.
             pulling.withLock {

@@ -1,9 +1,7 @@
 package com.nekobooru.app.data
 
 import com.nekobooru.app.data.db.NekoDatabase
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
+import com.nekobooru.app.data.db.PendingChangeEntity
 import java.io.File
 
 /** Sends the changes queued on this device to the server. */
@@ -13,34 +11,27 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
     private val outboxDao = db.outboxDao()
 
     /**
-     * Push queued offline changes home. New posts upload their file via
-     * /api/uploads, then POST /api/sync/push (server dedups by hash). On
+     * Push queued offline changes home, those queued meanwhile too. New posts go
+     * through [NewPosts]; everything else through POST /api/sync/push. On
      * success the placeholder is removed and the canonical post arrives via the
      * next [SyncPull.pull]. Returns the number of changes successfully pushed.
      */
     suspend fun push(): Int {
         var pushed = 0
-        for (c in outboxDao.all()) {
+        var last = 0L
+        while (true) {
+            val c = outboxDao.next(last) ?: break
+            last = c.id
             val ok = when {
-                // New post: upload the file, then create on the server (dedup by hash).
+                // New post: its file, then the post.
                 c.type == "post" && c.op == "upsert" && c.localMediaPath != null -> {
                     val file = File(c.localMediaPath)
-                    if (!file.exists()) {
-                        outboxDao.delete(c.id); continue
-                    }
-                    val token = uploadFile(file)
-                    val status = api.pushOne(
-                        PushChangeDto(
-                            type = "post", op = "upsert", clientId = c.clientId,
-                            contentToken = token, tags = c.tagList,
-                            safety = c.safety, source = c.source,
-                        )
-                    )
-                    if (status == "created" || status == "deduped") {
+                    val added = !file.exists() || addPost(c, file)
+                    if (added) {
                         postDao.deleteBySha("pending-${c.clientId}")
                         file.delete()
-                        true
-                    } else false
+                    }
+                    added
                 }
                 // Metadata edit of an existing post (no updatedAt -> client change wins).
                 c.type == "post" && c.op == "upsert" && c.sha256 != null -> {
@@ -94,20 +85,15 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
         return pushed
     }
 
-    private suspend fun uploadFile(file: File): String {
-        val mime = when (file.extension.lowercase()) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "mp4" -> "video/mp4"
-            "webm" -> "video/webm"
-            else -> "application/octet-stream"
+    /** False when the server does not take it. The rest of the queue goes on. */
+    private suspend fun addPost(c: PendingChangeEntity, file: File): Boolean = try {
+        NewPosts(api).add(file, PostFacts(c.tagList, c.safety, c.source), UnderWay(c.uploadId, c.jobId)) {
+            outboxDao.setUnderWay(c.id, it.uploadId, it.jobId)
         }
-        val part = MultipartBody.Part.createFormData(
-            "content", file.name, file.asRequestBody(mime.toMediaType()),
-        )
-        return api.upload(part).token
+        true
+    } catch (e: Refused) {
+        if (e.isOutOfReach || e.status == 401) throw e
+        false
     }
 }
 

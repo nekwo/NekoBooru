@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -12,7 +13,9 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
+import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
 import retrofit2.http.Url
@@ -27,7 +30,24 @@ interface NekoBooruApi {
         @Query("q") q: String = "",
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 42,
+        @Query("library") library: String? = null,
     ): PostListResponse
+
+    @GET("api/posts/{id}")
+    suspend fun post(@Path("id") id: Int): PostDto
+
+    /** Makes a post of an uploaded file, or starts the job that does. */
+    @POST("api/posts")
+    suspend fun createPost(@Body body: NewPostDto): CreatedPostDto
+
+    @PUT("api/posts/{id}")
+    suspend fun updatePost(@Path("id") id: Int, @Body body: PostTagsDto): PostDto
+
+    @POST("api/posts/{id}/restore")
+    suspend fun restorePost(@Path("id") id: Int): PostDto
+
+    @GET("api/upload-jobs/{id}")
+    suspend fun uploadJob(@Path("id") id: String): UploadJobDto
 
     @GET("api/sync/changes")
     suspend fun getChanges(
@@ -38,6 +58,20 @@ interface NekoBooruApi {
     @Multipart
     @POST("api/uploads")
     suspend fun upload(@Part content: MultipartBody.Part): UploadTokenDto
+
+    /** Starts an upload in pieces. Servers up to 4.7.0 do not know this. */
+    @POST("api/uploads/pieces")
+    suspend fun beginPieces(@Body body: PiecesBeginDto): PiecesDto
+
+    @GET("api/uploads/pieces/{id}")
+    suspend fun pieces(@Path("id") id: String): PiecesDto
+
+    @PUT("api/uploads/pieces/{id}")
+    suspend fun sendPiece(@Path("id") id: String, @Query("offset") offset: Long, @Body piece: RequestBody): ReceivedDto
+
+    /** The token of an upload that has arrived; the same one when asked again. */
+    @POST("api/uploads/pieces/{id}/finish")
+    suspend fun finishPieces(@Path("id") id: String): UploadTokenDto
 
     /** Server downloads a direct image/video link and returns an upload token. */
     @POST("api/uploads/from-url")

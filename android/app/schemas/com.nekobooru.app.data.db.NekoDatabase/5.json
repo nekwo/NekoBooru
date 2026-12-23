@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "9448b6cdb717726d04c34292b1644a9a",
+    "identityHash": "0662169afec021695f2eb91fca0df554",
     "entities": [
       {
         "tableName": "posts",
@@ -271,7 +271,7 @@
       },
       {
         "tableName": "pending_changes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `op` TEXT NOT NULL, `clientId` TEXT NOT NULL, `sha256` TEXT, `localMediaPath` TEXT, `tags` TEXT NOT NULL, `safety` TEXT NOT NULL, `source` TEXT, `uuid` TEXT, `name` TEXT, `description` TEXT, `postSha256sCsv` TEXT, `createdAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `op` TEXT NOT NULL, `clientId` TEXT NOT NULL, `sha256` TEXT, `localMediaPath` TEXT, `tags` TEXT NOT NULL, `safety` TEXT NOT NULL, `source` TEXT, `uuid` TEXT, `name` TEXT, `description` TEXT, `postSha256sCsv` TEXT, `uploadId` TEXT, `jobId` TEXT, `createdAt` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -352,6 +352,18 @@
             "notNull": false
           },
           {
+            "fieldPath": "uploadId",
+            "columnName": "uploadId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "jobId",
+            "columnName": "jobId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "INTEGER",
@@ -371,7 +383,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9448b6cdb717726d04c34292b1644a9a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0662169afec021695f2eb91fca0df554')"
     ]
   }
 }

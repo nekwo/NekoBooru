@@ -27,6 +27,16 @@ data class SyncChange(
 @Serializable
 data class UploadTokenDto(val token: String)
 
+/** A file that goes up in pieces (backend/app/uploads/routes/pieces.py). */
+@Serializable
+data class PiecesBeginDto(val name: String, val size: Long)
+
+@Serializable
+data class PiecesDto(val id: String, val size: Long, val pieceSize: Long, val received: Long)
+
+@Serializable
+data class ReceivedDto(val received: Long)
+
 /** Body of the server-side fetch endpoints (from-url / from-ytdlp / from-fediverse). */
 @Serializable
 data class UrlFetchDto(val url: String)

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.nekobooru.app.data.ApiFactory
 import com.nekobooru.app.data.AppSettings
 import com.nekobooru.app.data.LinkImport
+import com.nekobooru.app.data.NewPosts
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
 import com.nekobooru.app.data.UrlClassifier
@@ -114,8 +115,14 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                 repo.enqueueNewPost(clientId, file, cur.tags, cur.safety, source = null)
 
                 // Best-effort immediate sync; if offline, a worker retries online.
-                SyncManager.sync(getApplication())
-                SyncScheduler.requestOneShot(getApplication())
+                if (file.length() <= NewPosts.PIECE_BYTES) {
+                    SyncManager.sync(getApplication())
+                    SyncScheduler.requestOneShot(getApplication())
+                } else {
+                    // Nobody has to sit and wait for a large one. The worker takes over when the app is left.
+                    SyncScheduler.requestOneShot(getApplication())
+                    viewModelScope.launch { SyncManager.sync(getApplication()) }
+                }
                 _state.value = _state.value.copy(saving = false, done = true)
             } catch (e: Exception) {
                 _state.value = _state.value.copy(saving = false, error = e.message ?: "Failed to save")
