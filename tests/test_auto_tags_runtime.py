@@ -52,6 +52,11 @@ class AutoTagRuntimeTests(unittest.TestCase):
         def fake_snapshot_download(**kwargs):
             repos.append(kwargs["repo_id"])
             release.wait(timeout=10)
+            # What huggingface_hub 1.0 and later ask of the progress bar.
+            bar = kwargs["tqdm_class"](desc="Downloading bytes", total=10, unit="B")
+            bar.update(10)
+            bar.set_postfix_str(f"{bar.format_dict.get('rate')} B/s", refresh=False)
+            bar.set_description_str("Download complete")
             return "/fake"
 
         auto_tagger.local_models.downloads._download_job = None
@@ -82,6 +87,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             job = auto_tagger.current_download_job()
             self.assertEqual(job["status"], "completed")
             self.assertEqual(job["completed"], 3)
+            self.assertEqual(job["models"]["wd"]["bytesDownloaded"], 10)
             self.assertEqual(len(repos), 3)
         finally:
             release.set()

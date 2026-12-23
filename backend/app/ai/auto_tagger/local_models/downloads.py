@@ -93,8 +93,17 @@ class _ProgressTqdm:
         self.desc = str(desc or "")
         self._push(0)
 
+    # huggingface_hub 1.0 and later call these two.
+    set_description_str = set_description
+
+    @property
+    def format_dict(self) -> dict:
+        return {"rate": None}
+
     def set_postfix(self, *args, **kwargs):
         return None
+
+    set_postfix_str = set_postfix
 
     def refresh(self):
         self._push(0)
