@@ -50,7 +50,7 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
     /** From now on the library here is this account's; after [SyncManager.startOver], if it was another's. */
     suspend fun accept(new: NewSignIn) {
         remember(new.account)
-        settings.signIn(new.account.server, new.token, new.account.name)
+        replaceLogin { settings.signIn(new.account.server, new.token, new.account.name) }
     }
 
     suspend fun signOut() {
@@ -59,9 +59,14 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
         if (state.accountName == null && settings.signedInAt != null) {
             syncDao.setState(state.copy(server = settings.signedInAt, accountName = settings.accountUsername))
         }
+        replaceLogin { settings.signOut() }
+    }
+
+    /** The token of the login that is over ends at the address it was given at. */
+    private fun replaceLogin(change: () -> Unit) {
         val server = settings.signedInAt
         val token = settings.tokenThere
-        settings.signOut()
+        change()
         if (server != null && token != null) endToken(server, token)
     }
 

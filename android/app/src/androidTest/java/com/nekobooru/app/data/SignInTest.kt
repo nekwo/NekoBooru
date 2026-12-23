@@ -109,19 +109,26 @@ class SignInTest {
     }
 
     @Test
-    fun loggingOutOrCancellingALoginEndsItsTokenAndNoOther() = runBlocking<Unit> {
+    fun aLoginThatIsOverEndsItsTokenAndNoOther() = runBlocking<Unit> {
         signIn.accept(signIn.ask(home.address, "ann", "password"))
         library.enqueueFavorite("a".repeat(64), true)
         signIn.decline(signIn.ask(home.address, "ben", "password"))
         home.waitFor("DELETE /api/auth/token ben")
         assertEquals(emptyList<String>(), home.asked("ann"))
 
-        // Another address has been typed meanwhile: that server never sees the token.
-        val stranger = Server("other-key").also { servers += it }
-        settings.serverUrl = stranger.address
-        signIn.signOut()
+        // Logged in elsewhere: the token before ends where it was given, and only there.
+        val elsewhere = Server("other-key").also { servers += it }
+        settings.serverUrl = elsewhere.address
+        val ben = signIn.ask(elsewhere.address, "ben", "password")
+        assertEquals(emptyList<String>(), home.asked("ann"))
+        signIn.accept(ben)
         home.waitFor("DELETE /api/auth/token ann")
-        assertEquals(emptyList<String>(), stranger.asked("ann"))
+
+        // So it does when another address has been typed before logging out.
+        settings.serverUrl = home.address
+        signIn.signOut()
+        elsewhere.waitFor("DELETE /api/auth/token ben")
+        assertEquals(listOf(1, 0), listOf(home.asked("ben").size, elsewhere.asked("ann").size))
         assertEquals(1, db.outboxDao().count())
 
         // A server that is gone does not keep anybody logged in.
