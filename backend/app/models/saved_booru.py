@@ -25,6 +25,8 @@ class SavedBooru(Base):
     adult = Column(Boolean, nullable=False, default=False)
     # What the invite gave, or empty. Needed as it is to ask with, so it must never be in an answer or a log.
     token = Column(String(200), nullable=False, default="")
+    # Its server's key when it was added: who signs with it may say where the booru has moved to. Null: not known.
+    public_key = Column(String(64), nullable=True)
     position = Column(Integer, nullable=False, default=0)
     added_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     state = Column(String(20), nullable=False, default="ok")  # ok, unreachable or gone, when it was last asked

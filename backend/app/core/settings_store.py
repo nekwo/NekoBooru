@@ -199,6 +199,22 @@ class SettingsManager:
         """Persist whether applications to this server's list are taken."""
         self._store(directory=values)
 
+    def get_moved_settings(self) -> dict:
+        """Get where this server says it was before ({"from": str, "address": str}; empty when it never moved)."""
+        return self._section("moved")
+
+    def set_moved_settings(self, values: dict) -> None:
+        """Persist where this server was before."""
+        self._store(moved=values)
+
+    def get_lists_applied_to(self) -> list[str]:
+        """Get the servers whose list a booru of this one asked to be on, the latest last."""
+        return list(self.load_settings().get("listsAppliedTo") or [])
+
+    def set_lists_applied_to(self, servers: list[str]) -> None:
+        """Persist the servers whose list a booru of this one asked to be on."""
+        self._store(listsAppliedTo=servers)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")

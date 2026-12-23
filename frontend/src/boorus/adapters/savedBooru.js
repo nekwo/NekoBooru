@@ -95,6 +95,7 @@ function savedBooruError(site, error) {
   const code = error?.detail?.code
   const fail = (kind, message = error?.message) => new RemoteSearchError({ site, status, retryAfterMs, kind, message })
   if (code === 'booru_gone') return fail('query', 'This booru is not there any more, or not open to you.')
+  if (code === 'booru_moved') return fail('query')
   if (code === 'post_gone') return fail('unavailable')
   if (code === 'booru_unreachable') return fail('network')
   if (code === 'booru_busy' || status === 429 || status === 503) return fail('throttled')

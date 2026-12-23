@@ -29,6 +29,7 @@ from ..boorus import (
 from ..core import NoServerKey, SettingsManager, async_session, read_signed, settings, sign_for
 from ..models import DirectoryEntry, PublishedBooru, User
 from .boorus import Published, read_open_boorus
+from .moved import remember_list
 from .posts import about
 
 MOST_NOTE = 500
@@ -81,6 +82,7 @@ async def apply(library: Published, server: str, note: str, own_address: str) ->
         raise Refusal(503, "no_server_key", "This server has no key to sign with. Its admin finds the reason in the log.") from exc
     try:
         await send_application(server, application)
+        await asyncio.to_thread(remember_list, server)
     except BooruGone as exc:
         raise Refusal(409, "not_taking", "That server keeps no list of boorus.") from exc
     except Refused as exc:
@@ -216,6 +218,6 @@ async def decide(db: AsyncSession, admin: User, entry_id: int, state: str, adult
         record_admin_action(db, admin, "booru_marked_adult" if adult else "booru_adult_mark_off", entry.address)
     entry.state, entry.key_changed, entry.decided_by = state, False, admin.username
     entry.problem, entry.failures, entry.checked_at, entry.next_check_at = None, 0, None, None
-    entry.title_before, entry.adult_added = None, False
+    entry.title_before, entry.adult_added, entry.moved_from = None, False, None
     await db.commit()
     return entry.to_dict()

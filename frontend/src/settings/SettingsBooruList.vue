@@ -30,6 +30,7 @@
                 <p v-if="isChanged(entry)" class="settings-warning">
                   <strong>This booru has changed.</strong>
                   <template v-if="entry.titleBefore"> It was called “{{ entry.titleBefore }}” when you listed it.</template>
+                  <template v-if="entry.movedFrom"> Its server was at {{ entry.movedFrom }} and moved. It signed that with the key known here.</template>
                   <template v-if="entry.adultAdded"> It has adult posts now, and is marked so.</template>
                 </p>
                 <p v-if="entry.saysNotAdult" class="settings-note">It says that it has no adult posts any more. The mark stays until you take it off.</p>
@@ -85,7 +86,7 @@ onMounted(load)
 
 // Each choice: the state it gives an entry, the button's words and, if it changes that, the adult mark.
 const PUT_ON = ['listed', 'Put on the list']
-const isChanged = (entry) => Boolean(entry.titleBefore || entry.adultAdded)
+const isChanged = (entry) => Boolean(entry.titleBefore || entry.adultAdded || entry.movedFrom)
 const choicesForListed = (entry) => [
   ...(isChanged(entry) ? [['listed', 'I have seen it']] : []),
   ...(entry.saysNotAdult ? [['listed', 'Take the adult mark off', false]] : []),

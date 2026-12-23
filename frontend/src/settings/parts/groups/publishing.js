@@ -123,6 +123,13 @@ export const publishing = {
           description: 'An invite lets one person on another NekoBooru look at a whole library, without an account here. Only admins can invite to the server library. Turning this off stops every invite until it is on again.',
           words: 'invite private share friend link other server grant allow',
         },
+        {
+          id: 'server-moved',
+          title: 'This server has a new address',
+          description: 'Tell other servers where it was before, so that boorus from here stay on their lists and with the people who added them.',
+          more: 'Open this page at the new address first. The lists your boorus asked to be on are told at once. People who added a booru or were invited are taken along the next time their server asks, as long as the old address still leads here: keep it for a while. Whoever comes too late adds the booru again.',
+          words: 'moved move domain address changed new old url host rename',
+        },
       ],
     },
     {

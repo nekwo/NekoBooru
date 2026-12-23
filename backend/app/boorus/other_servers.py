@@ -58,6 +58,14 @@ class BooruUnreachable(Refusal):
         super().__init__(502, "booru_unreachable", message)
 
 
+class LeadsElsewhere(BooruUnreachable):
+    """Its address sends whoever asks to another server, ``origin``."""
+
+    def __init__(self, origin: str):
+        super().__init__("This address leads to another one. Use the one your browser shows there.")
+        self.origin = origin
+
+
 class BooruBusy(Refusal):
     def __init__(self, seconds: float):
         super().__init__(
@@ -233,7 +241,7 @@ async def _send(
         await response.aclose()
         url = url.join(response.headers["location"])
         if send is not None or (url.scheme, url.netloc) != (request.url.scheme, request.url.netloc):
-            raise BooruUnreachable("This address leads to another one. Use the one your browser shows there.")
+            raise LeadsElsewhere(_origin_of(url))
     raise httpx.TooManyRedirects("too many redirects", request=request)
 
 

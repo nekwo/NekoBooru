@@ -31,7 +31,14 @@ from .library.routes import comments, deleted_posts, leaving, moderation, notes,
 from .media import prefer_unshimmed_media_tools
 from .tags import router as tags_router
 from .publishing import tidy_loop
-from .publishing.routes import directory, invites, owner as publishing_routes, public as public_api, shared as shared_libraries
+from .publishing.routes import (
+    directory,
+    invites,
+    moved,
+    owner as publishing_routes,
+    public as public_api,
+    shared as shared_libraries,
+)
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, from_booru, jobs as upload_jobs
 from .sync import router as sync_router
@@ -146,6 +153,7 @@ app.include_router(finding.router)
 app.include_router(settings_router.router)
 app.include_router(stats.router)
 app.include_router(publishing_routes.router)
+app.include_router(moved.router)
 app.include_router(invites.router)
 app.include_router(directory.router)
 app.include_router(public_api.router)

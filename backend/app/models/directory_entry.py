@@ -32,6 +32,7 @@ class DirectoryEntry(Base):
     title_before = Column(String(100), nullable=True)  # while it has another
     adult_added = Column(Boolean, nullable=False, default=False, server_default="0")  # marked by a look, not by an admin
     says_adult = Column(Boolean, nullable=True)  # when it was last asked
+    moved_from = Column(String(300), nullable=True)  # its server's old address
 
     def to_dict(self):
         return {
@@ -49,4 +50,5 @@ class DirectoryEntry(Base):
             "titleBefore": self.title_before,
             "adultAdded": self.adult_added,
             "saysNotAdult": self.adult and self.says_adult is False,
+            "movedFrom": self.moved_from,
         }

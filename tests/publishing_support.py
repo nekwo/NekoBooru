@@ -19,8 +19,10 @@ class PublishingTestCase(ServerLibraryTestCase):
         self.addCleanup(self._forget_visitors)
 
     def _forget_visitors(self):
+        from app.publishing import posts
         from app.publishing.routes import public
 
+        posts._counted.clear()  # another test's library may have the same owner id
         for limit in (public._SEARCHES, public._PICTURES):
             limit._clean_at.clear()
 

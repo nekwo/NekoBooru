@@ -18,7 +18,7 @@ from .public import limit_searches
 
 router = APIRouter(prefix="/api", tags=["publishing"])
 
-# Each application has this server ask two things of an address that a stranger names.
+# Each application, or word that a server moved, has this one ask up to two things of an address that a stranger names.
 _APPLICATIONS = AttemptLimit(10, forget_every=360)
 _ALL_APPLICATIONS = AttemptLimit(100, forget_every=36)
 _SENT = AttemptLimit(10, forget_every=60)
@@ -50,10 +50,13 @@ async def get_directory(db: AsyncSession = Depends(get_db)):
     return {"boorus": await db.run_sync(listed_boorus)}
 
 
-@router.post(f"/public/v{API_VERSION}/directory/applications")
-async def receive_application(application: Application, request: Request):
+async def count_message(request: Request) -> None:
     count_request(_APPLICATIONS, visitor_network(request))
     count_request(_ALL_APPLICATIONS, None)
+
+
+@router.post(f"/public/v{API_VERSION}/directory/applications", dependencies=[Depends(count_message)])
+async def receive_application(application: Application):
     await directory.receive(application.model_dump())
     return {"ok": True}
 

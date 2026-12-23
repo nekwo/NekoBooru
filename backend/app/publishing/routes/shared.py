@@ -62,6 +62,7 @@ async def get_library(shown: Shown = Depends(_searching)):
 
 @router.get("/shared/posts")
 async def list_posts(
+    request: Request,
     q: str = Query("", max_length=1000),
     page: int = Query(1, ge=1, le=MOST_PAGES),
     limit: int = Query(42, ge=1, le=100),
@@ -69,7 +70,7 @@ async def list_posts(
     order: str = "desc",
     shown: Shown = Depends(_searching),
 ):
-    return await in_visitor_session(lambda db: search(db, shown.booru, q, page, limit, sort, order))
+    return await in_visitor_session(lambda db: search(request, db, shown.booru, q, page, limit, sort, order))
 
 
 @router.get("/shared/posts/{post_id}")

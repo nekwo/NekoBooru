@@ -12,7 +12,7 @@ import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import httpx
 from sqlalchemy import func, select, update
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session as DbSession
 from ..accounts import Refusal, in_lookup_session
 from ..core import FairSlots, ServerBusy, async_session
 from ..models import SavedBooru, User
+from .moved import ask_for_key, follow
 from .other_answers import MOST_POSTS, about_booru, line, one_post, posts_page, suggested_tags
 from .other_servers import (
     AddressWrong,
@@ -30,6 +31,7 @@ from .other_servers import (
     BooruGone,
     BooruUnreachable,
     InviteLink,
+    LeadsElsewhere,
     Place,
     Refused,
     ask,
@@ -66,6 +68,7 @@ class Saved:
     owner_id: int
     place: Place
     state: str
+    public_key: str | None
 
     @property
     def media(self) -> str:
@@ -93,7 +96,7 @@ def read_saved(db: DbSession, user: User, booru_id: int) -> Saved:
 
 def as_asked(booru: SavedBooru) -> Saved:
     path = f"/boorus/{booru.name}" if booru.name else "/shared"
-    return Saved(booru.id, booru.owner_id, Place(booru.origin, path, booru.token or None), booru.state)
+    return Saved(booru.id, booru.owner_id, Place(booru.origin, path, booru.token or None), booru.state, booru.public_key)
 
 
 async def add_booru(user: User, text: str) -> dict:
@@ -121,6 +124,10 @@ async def add_booru(user: User, text: str) -> dict:
         booru.name, booru.address = address.name, str(address)
         booru.title, booru.adult = about["title"], about["adult"]
     booru.title = booru.title or booru.name or address.origin.partition("://")[2]
+    try:
+        booru.public_key = await ask_for_key(address.origin) or None
+    except (Refusal, Refused):  # then it cannot be followed to another address, and all else works
+        pass
     async with async_session() as db:
         last = select(func.coalesce(func.max(SavedBooru.position), 0)).where(SavedBooru.owner_id == user.id)
         booru.position = await db.scalar(last) + 1
@@ -280,8 +287,25 @@ async def answer_of(
     if kept and kept[0] > time.monotonic():
         _kept.move_to_end(key)
         return await asyncio.to_thread(json.loads, kept[1])
+    says_it_moved = False
+
+    def cleaned(said: dict) -> dict:
+        nonlocal says_it_moved
+        says_it_moved = said.get("moved") is True
+        return clean(said)
+
     try:
-        answer = await _ask(saved.owner_id, saved.place, path, asked, clean=clean)
+        answer = await _ask(saved.owner_id, saved.place, path, asked, clean=cleaned)
+    except LeadsElsewhere as exc:
+        moved_to = await follow(saved.place.origin, saved.public_key, exc.origin)
+        if moved_to is None:
+            await note_state(saved, "unreachable")
+            raise Refusal(
+                502, "booru_moved",
+                f"The address of this booru leads to {line(exc.origin, 200)} now. If it moved there, add it again from its new address"
+                f"{', with a new invite' if saved.place.token else ''}.",
+            ) from exc
+        return await answer_of(replace(saved, place=replace(saved.place, origin=moved_to)), path, asked, clean, one=one)
     except BooruUnreachable:
         await note_state(saved, "unreachable")
         raise
@@ -290,6 +314,8 @@ async def answer_of(
             await note_state(saved, "gone")
         raise
     await note_state(saved, "ok")
+    if says_it_moved:  # what it answers at the old address will do for this time
+        await follow(saved.place.origin, saved.public_key, saved.place.origin)
     _keep(key, await asyncio.to_thread(lambda: json.dumps(answer).encode()))
     return answer
 

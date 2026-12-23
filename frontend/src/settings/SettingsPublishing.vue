@@ -2,12 +2,14 @@
   <SettingsSection id="publishing">
     <SettingsSwitch id="publishing-allowed" :how="PUBLISHING" />
     <SettingsSwitch id="invites-allowed" :how="INVITES" />
+    <SettingsServerMoved id="server-moved" />
   </SettingsSection>
 </template>
 
 <script setup>
 import { publishingApi } from '../api'
 import { SettingsSection } from './parts'
+import SettingsServerMoved from './SettingsServerMoved.vue'
 import SettingsSwitch from './SettingsSwitch.vue'
 
 // What accounts here may show to people without an account on this server.

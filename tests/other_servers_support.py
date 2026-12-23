@@ -33,8 +33,10 @@ class OtherServersTestCase(PublishingTestCase):
 
     def _forget_answers(self):
         from app.boorus import close_other_servers, outbound, relay, saved
+        from app.boorus.routes import saved as saved_routes
 
         outbound.clear_cooldowns()
+        saved_routes._ADDRESSES._clean_at.clear()
         for kept in (saved._kept, saved._previews, relay._known):
             kept.clear()
         self.client.portal.call(close_other_servers)

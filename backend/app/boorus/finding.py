@@ -120,11 +120,12 @@ async def ask_about(booru: BooruAddress) -> dict:
     return about_booru(await ask(booru.place))
 
 
-async def ask_for_key(origin: str) -> str:
-    """The public key this server says is its own."""
-    return line((await ask(Place(origin), "/server")).get("publicKey"), 64)
-
 
 async def send_application(server: str, application: dict) -> None:
     """Ask another server for a place on its list."""
     await ask(Place(server), "/directory/applications", send=application)
+
+
+async def send_move(server: str, move: dict) -> None:
+    """Tell another server that this one has another address."""
+    await ask(Place(server), "/directory/moves", send=move)

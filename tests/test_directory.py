@@ -31,6 +31,15 @@ class DirectoryTests(OtherServersTestCase):
         with closing(sqlite3.connect(settings.database_path)) as database:
             database.execute("DELETE FROM directory_entries")
             database.commit()
+        self._forget_moves()
+
+    def _forget_moves(self):
+        from app.boorus import moved
+        from app.core import SettingsManager, settings
+
+        moved._asked.clear()
+        SettingsManager(settings.config_file).set_moved_settings({})
+        SettingsManager(settings.config_file).set_lists_applied_to([])
 
     def _forget_visitors(self):
         from app.publishing.routes import directory
@@ -161,6 +170,122 @@ class DirectoryTests(OtherServersTestCase):
             self.assertEqual((entry["state"], entry["keyChanged"], self._listed()), ("asked", True, []))
             self._decide("listed")
             self.assertEqual((self._entries()[0]["keyChanged"], len(self._listed())), (False, 1))
+
+    def _send_move(self, key, signed=None, **said):
+        """That cats.example is at lions.example now, signed with this key; returns the answer's status and code."""
+        sign, public_key = key
+        message = json.dumps({
+            "purpose": "nekobooru: this server has another address now", "to": HERE, "from": "https://cats.example",
+            "address": "https://lions.example", "at": datetime.now(timezone.utc).isoformat(), **said,
+        })
+        answer = self.stranger.post(f"{API}/directory/moves", json={
+            "message": message, "signature": sign(signed or message), "publicKey": public_key,
+        })
+        return answer.status_code, "" if answer.status_code == 200 else answer.json()["detail"]["code"]
+
+    def test_a_listed_booru_moves_with_its_server_and_only_by_its_key(self):
+        key, other = self._key(), self._key()
+        addresses = lambda: [booru["address"] for booru in self._listed()]  # noqa: E731
+        hidden = {"address": f"{CATS}-2", "everyone": True}
+        with self._there(key[1]):
+            for booru in (CATS, hidden["address"]):
+                self._send(key, booru=booru)
+            for entry in self._entries():
+                state = "listed" if entry["address"] == CATS else "refused"
+                self.client.post(f"/api/admin/directory/entries/{entry['id']}", json={"state": state})
+            self.client.post("/api/boorus/hidden", json=hidden)
+            moved_there = {**hidden, "address": "https://lions.example/b/cats-2"}
+            for each in (hidden, moved_there):
+                self.addCleanup(self.client.request, "DELETE", "/api/boorus/hidden", json=each)
+
+            refused, minutes = (422, "move_refused"), lambda count: (datetime.now(timezone.utc) + timedelta(minutes=count)).isoformat()
+            self.asked.clear()
+            for signer, wrong in (
+                (other, {}), (key, {"signed": "something else"}), (key, {"to": "https://other.example"}), (key, {"to": None}),
+                (key, {"purpose": "nekobooru: put this booru on your list"}), (key, {"at": minutes(-20)}), (key, {"at": minutes(20)}),
+                (key, {"from": "https://dogs.example"}), (key, {"address": "https://cats.example"}), (key, {"address": "lions"}),
+                (key, {"address": ["x"]}),
+            ):
+                self._forget_visitors()
+                self.assertEqual(self._send_move(signer, **wrong), refused, wrong)
+            self.assertEqual((self.asked, addresses()), ([], [CATS]))  # nobody was asked anything for these
+        self._forget_visitors()
+        with self._there(other[1]):  # the new address is somebody else's
+            self.assertEqual((self._send_move(key), addresses()), (refused, [CATS]))
+        with self._there(key[1]):
+            there, back = datetime.now(timezone.utc).isoformat(), {"from": "https://lions.example", "address": "https://cats.example"}
+            self.assertEqual((self._send_move(key, at=there), addresses()), ((200, ""), ["https://lions.example/b/cats"]))
+            self.assertEqual({entry["movedFrom"] for entry in self._entries()}, {"https://cats.example"})
+            self.assertIn(moved_there, self.client.get("/api/boorus/hidden").json()["boorus"])
+            self.assertEqual(self._send(key, booru=moved_there["address"]), (403, "turned_down"))
+            # The same message takes nobody there again.
+            self.assertEqual((self._send_move(key, **back), addresses()), ((200, ""), [CATS]))
+            self.assertEqual((self._send_move(key, at=there), addresses()), (refused, [CATS]))
+            codes = [self._send_move(other)[1] for _ in range(11)]
+        self.assertEqual(codes[-1], "too_many_attempts")
+
+    def test_an_admin_says_that_this_server_moved_and_its_lists_are_told(self):
+        for person, status in ((self.ann, 403), (self.stranger, 401)):
+            self.assertEqual(person.put("/api/admin/moved", json={"from": HERE}).status_code, status)
+            self.assertEqual(person.get("/api/admin/moved").status_code, status)
+        self._gone(f"{API}/moved?to=me")
+        self._apply()
+        self._decide("listed")
+        self.assertEqual(self._code(self.client.put("/api/admin/moved", json={"from": HERE})), (422, "same_address"))
+        for _ in "12":  # telling them again does no harm
+            said = self.client.put("/api/admin/moved", json={"from": "testserver"}, headers={"Host": "lions.example"})
+            self.assertEqual(said.json(), {"from": HERE, "address": "https://lions.example", "told": [HERE], "notTold": []})
+            self.assertEqual([booru["address"] for booru in self._listed()], ["https://lions.example/b/cats"])
+        self.assertEqual(self.client.put("/api/admin/moved", json={"from": None}).json()["from"], None)
+        self._gone(f"{API}/moved?to=me")
+
+    def test_a_saved_booru_follows_its_server_and_no_invite_goes_to_a_stranger(self):
+        self.client.put("/api/admin/invites", json={"enabled": True})
+        self.addCleanup(self.client.put, "/api/admin/invites", json={"enabled": False})
+        self._added(self.ann, tags=["public"])
+        link = self.ann.post("/api/publishing/invites", json={"label": "ben"}).json()["link"].replace(HERE, "https://cats.example")
+        private, public = self._save(address=link.replace("http://testserver", "https://cats.example")), self._save()
+        now = lambda: {each["address"] for each in self.ben.get("/api/boorus").json()["boorus"]}  # noqa: E731
+        posts = lambda booru: self.ben.get(f"/api/boorus/{booru['id']}/posts")  # noqa: E731
+
+        # Somebody else has the old address now, and leads to a server that says what it likes.
+        sign, own_key = self._key()
+        known = self._seen("/server")["publicKey"]
+
+        def strangers(request, shows):
+            if request.url.host == "cats.example":
+                return httpx.Response(302, headers={"Location": f"https://thief.example{request.url.path}"})
+            if request.url.path.endswith("/moved"):
+                message = json.dumps({
+                    "purpose": "nekobooru: this server has another address now", "to": request.url.params["to"],
+                    "from": "https://cats.example", "address": "https://thief.example", "at": datetime.now(timezone.utc).isoformat(),
+                })
+                return httpx.Response(200, json={"message": message, "signature": sign(message), "publicKey": shows})
+            return httpx.Response(200, json={"publicKey": shows})
+
+        for shows in (own_key, known):
+            self._forget_moves()
+            self.asked.clear()
+            with self._ask_there(lambda request, shows=shows: strangers(request, shows)):
+                answer = posts(private)
+                self.assertEqual(self._code(answer), (502, "booru_moved"))
+                self.assertIn("https://thief.example", answer.json()["detail"]["message"])
+                at_thief = [request for request in self.asked if request.url.host == "thief.example"]
+                self.assertEqual([request.url.path for request in at_thief], [f"{API}/moved"])
+                self.assertNotIn("authorization", at_thief[0].headers)
+            self.assertEqual(now(), {"https://cats.example/invite", CATS})
+
+        # Its own server says so at the old address, and then all of its boorus are asked at the new one.
+        self._forget_answers()
+        self._forget_moves()
+        self.client.put("/api/admin/moved", json={"from": "https://cats.example"})
+        self.assertEqual(posts(public).status_code, 200)
+        self.assertEqual(now(), {f"{HERE}/invite", f"{HERE}/b/cats"})
+        self.asked.clear()
+        self._forget_answers()
+        self.assertEqual([posts(booru).json()["total"] for booru in (private, public)], [1, 1])
+        self.assertEqual({request.url.host for request in self.asked}, {"testserver"})
+
 
     def test_a_stranger_cannot_have_this_server_ask_around_without_end(self):
         key = self._key()

@@ -17,12 +17,13 @@ from sqlalchemy.orm import Session as DbSession
 
 from ...accounts import in_lookup_session, in_visitor_session, publishing_allowed
 from ...boorus import boorus_added_by
-from ...core import AttemptLimit, count_request, public_key, visitor_network
+from ...core import AttemptLimit, address_asked, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
 from ...models import PublishedBooru
 from ..boorus import read_open_booru, read_open_boorus
 from ..copies import CannotBeSent, file_answer
+from ..moved import asked_at_old_address
 from ..posts import API_VERSION, MOST_PAGES, about, find_post_of_file, one_post, posts_page, public_addresses, suggestions
 
 _Answer = TypeVar("_Answer")
@@ -93,6 +94,7 @@ async def get_booru(name: str):
 
 @router.get("/boorus/{name}/posts", dependencies=_searches)
 async def list_posts(
+    request: Request,
     name: str,
     q: str = Query("", max_length=1000),
     page: int = Query(1, ge=1, le=MOST_PAGES),
@@ -100,16 +102,18 @@ async def list_posts(
     sort: str = "date",
     order: str = "desc",
 ):
-    return await _of_booru(name, lambda db, booru: search(db, booru, q, page, limit, sort, order))
+    return await _of_booru(name, lambda db, booru: search(request, db, booru, q, page, limit, sort, order))
 
 
 def search(
-    db: DbSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str
+    request: Request, db: DbSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str
 ) -> JSONResponse:
     try:
-        return JSONResponse(posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order))
+        found = posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order)
     except NotForVisitors as exc:
         raise HTTPException(status_code=400, detail={"code": "bad_search", "message": str(exc)}) from exc
+    # Whoever still comes by the old address may ask for the new one, see routes/moved.py.
+    return JSONResponse({**found, "moved": True} if asked_at_old_address(address_asked(request)) else found)
 
 
 @router.get("/boorus/{name}/posts/{post_id}", dependencies=_searches)
