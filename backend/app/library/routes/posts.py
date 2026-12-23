@@ -21,7 +21,7 @@ from ...accounts import (
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
-from ...media import MediaRefused, original, own_upload_path, remove_upload_token
+from ...media import MediaRefused, original, own_upload_path, remove_upload_token, upload_name
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts
@@ -119,6 +119,7 @@ async def create_post_from_upload(
         added_by_id=current_user.id,
         library=request.library,
         source_file=temp_path,
+        original_name=upload_name(request.contentToken),
         safety=request.safety,
         source=request.source,
         tags=request.tags,

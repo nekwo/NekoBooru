@@ -33,7 +33,7 @@ async def export_library(user_id: int) -> AsyncIterator[bytes]:
     """The ZIP, piece by piece: ``files/`` and, last, ``library.json``."""
     async with async_session() as db:
         rows = await db.execute(
-            select(Post.id, Post.sha256, Post.extension, Post.filename, Post.created_at)
+            select(Post.id, Post.sha256, Post.extension, Post.filename, Post.original_name, Post.created_at)
             .where(who_added() == user_id, Post.deleted_at.is_(None))
             .order_by(Post.id)
         )
@@ -44,7 +44,7 @@ async def export_library(user_id: int) -> AsyncIterator[bytes]:
     archive = ZipFile(sent, "w", ZIP_STORED)
     for post in posts:
         stored = original(post.sha256, post.extension)
-        name = f"files/{post.id} {_safe_stem(post.filename)}{post.extension}"
+        name = f"files/{post.id} {_safe_stem(post.original_name or post.filename)}{post.extension}"
         pieces = _add_file(archive, name, stored, post.created_at)
         try:
             while await asyncio.to_thread(next, pieces, None) is not None:
@@ -149,7 +149,7 @@ def _as_items(items: Iterable[dict], separator: str) -> Iterator[str]:
 def _describe(post: Post, name: str, user_id: int) -> dict:
     return {
         "file": name,
-        "originalName": post.filename,
+        "originalName": post.original_name or post.filename,
         "sha256": post.sha256,
         "rating": post.safety,
         "source": post.source,

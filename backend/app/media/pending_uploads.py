@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from pathlib import Path
@@ -13,8 +14,8 @@ from .upload_check import check_media
 # In production, you might want to use Redis or a database table
 upload_tokens: dict[str, Path] = {}
 
-# A file beside the upload names the account that uploaded it, so that is known
-# after a restart too.
+# A file beside the upload names the account that uploaded it and what it called the
+# file, so that both are known after a restart too.
 _OWNER_SUFFIX = ".owner"
 
 # Long enough for an upload page left open over a holiday week.
@@ -23,6 +24,27 @@ ABANDONED_AFTER_SECONDS = 7 * 24 * 3600
 
 def _owner_file(token: str) -> Path:
     return Path(settings.uploads_dir) / f"{token}{_OWNER_SUFFIX}"
+
+
+def _record(token: str) -> tuple[int | None, str | None]:
+    """Whose upload it is and its name; None for what is not on record."""
+    try:
+        record = json.loads(_owner_file(token).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    # A version before this one wrote down the account alone.
+    return (record["owner"], record["name"]) if isinstance(record, dict) else (record, None)
+
+
+def upload_name(token: str) -> str | None:
+    """What the account called the file it uploaded, if it said."""
+    return _record(token)[1] if get_upload_path(token) else None
+
+
+def name_as_sent(name: str | None) -> str | None:
+    """A file's name as somebody sent it, fit to be kept: without folders and what cannot be shown."""
+    last = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return "".join(character for character in last if character.isprintable()).strip()[:255] or None
 
 
 def own_upload_path(token: str, user_id: int) -> Path | None:
@@ -34,11 +56,7 @@ def own_upload_path(token: str, user_id: int) -> Path | None:
     path = get_upload_path(token)
     if path is None or not path.exists():
         return None
-    try:
-        owner = _owner_file(token).read_text(encoding="ascii")
-    except (OSError, ValueError):
-        return None
-    return path if owner == str(user_id) else None
+    return path if _record(token)[0] == user_id else None
 
 
 def get_upload_path(token: str) -> Path | None:
@@ -72,10 +90,10 @@ def get_upload_path(token: str) -> Path | None:
     return recovered
 
 
-def accept_upload(token: str, path: Path, owner_id: int) -> Path:
+def accept_upload(token: str, path: Path, owner_id: int, name: str | None = None) -> Path:
     """Check a file that has arrived and remember it, and whose it is, until it becomes a post.
 
-    Every upload that gets a token comes through here. The file gets the
+    Every upload that gets a token comes through here. ``name`` is what whoever sent it calls it. The file gets the
     extension of what it really is; one that is refused (MediaRefused) is
     removed. Blocks, so call it in a worker thread.
     """
@@ -85,7 +103,8 @@ def accept_upload(token: str, path: Path, owner_id: int) -> Path:
         path.unlink(missing_ok=True)
         raise
     path = path.replace(path.with_name(f"{token}{facts.extension}"))
-    _owner_file(token).write_text(str(owner_id), encoding="ascii")
+    record = {"owner": owner_id, "name": name_as_sent(name)}
+    _owner_file(token).write_text(json.dumps(record), encoding="utf-8")
     upload_tokens[token] = path
     return path
 
@@ -100,12 +119,12 @@ def remove_uploads_of(owner_id: int) -> None:
     """Delete what this account uploaded and did not make a post of."""
     for record in Path(settings.uploads_dir).glob(f"*{_OWNER_SUFFIX}"):
         try:
-            if record.read_text(encoding="ascii") != str(owner_id):
+            if _record(record.stem)[0] != owner_id:
                 continue
             upload_tokens.pop(record.stem, None)
             for path in record.parent.glob(f"{record.stem}.*"):
                 path.unlink(missing_ok=True)
-        except (OSError, ValueError):  # being read; it goes with the abandoned ones
+        except OSError:  # being read; it goes with the abandoned ones
             continue
 
 

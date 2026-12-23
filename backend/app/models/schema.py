@@ -80,6 +80,7 @@ def _migrate(conn) -> None:
 
     _add_column(conn, "posts", "added_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
     _add_column(conn, "posts", "original_sha256", "VARCHAR(64)", index=True)
+    _add_column(conn, "posts", "original_name", "VARCHAR(255)")
     _add_column(conn, "upload_jobs", "library", "VARCHAR(10)")
 
     # How Sankaku and e621 spell a tag they name differently. Added after

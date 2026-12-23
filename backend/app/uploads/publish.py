@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 
 from ..accounts import Refusal
 from ..core import async_session, calculate_sha256, settings
-from ..models import UploadArtifact
+from ..models import UploadArtifact, UploadJob
 from ..library import DuplicatePost, NewPost, create_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
@@ -118,6 +118,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                         added_by_id=owner_id,
                         library=job.library,
                         source_file=copied_path,
+                        original_name=_name_as_sent(job),
                         safety=request.safety,
                         source=request.source or job.source_url,
                         tags=request.tags,
@@ -163,6 +164,11 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
     finally:
         if copied_path:
             copied_path.unlink(missing_ok=True)
+
+
+def _name_as_sent(job: UploadJob) -> str | None:
+    """Only a file from the user's own machine has a name they gave it."""
+    return json.loads(job.source_metadata_json or "{}").get("filename") if job.kind == "local" else None
 
 
 PROVIDER_LABELS = {"youtube": "YouTube", "rumble": "Rumble", "odysee": "Odysee", "reddit": "Reddit"}

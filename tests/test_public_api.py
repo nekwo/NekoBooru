@@ -144,6 +144,7 @@ class PublicApiTests(PublishingTestCase):
         }).json()
         self.addCleanup(self.ann.delete, f"/api/posts/{made['id']}")
         digits = "deadbeef" * 4
+        self.assertEqual(made["originalName"], "private name.png")
         self._database("UPDATE posts SET filename = ? WHERE id = ?", f"private_name_{digits}.png", made["id"])
         self.ann.post(f"/api/posts/{made['id']}/notes", json={"x": 0, "y": 0, "width": 1, "height": 1, "text": "private note"})
         self.ann.post(f"/api/posts/{made['id']}/comments", json={"text": "private comment"})

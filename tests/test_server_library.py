@@ -207,6 +207,29 @@ class ServerLibraryTests(ServerLibraryTestCase):
         kept = self._photo("The old mill")
         self.assertEqual(self.ben.get(self._added(self.ann, kept, library="server")["contentUrl"]).content, kept)
 
+    def test_a_file_keeps_its_name_for_who_may_change_the_post(self):
+        import io
+        from zipfile import ZipFile
+
+        ids = [add(library="mine")[0] for _, add in self._every_way_to_add(self.ann)]
+        token = self.ann.post(
+            "/api/uploads", files={"content": ("C:\\me\\My secret caf\u00e9.png", picture(next(self.colors)))}
+        ).json()["token"]
+        ids.append(self.ann.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()["id"])
+        self.ann.put("/api/auth/shares", json={"granteeUsernames": ["ben"]})
+        self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
+
+        def names(person):
+            listed = {post["id"]: post["originalName"] for post in person.get("/api/posts").json()["results"]}
+            alone = [person.get(f"/api/posts/{post_id}").json()["originalName"] for post_id in ids]
+            self.assertEqual([listed[post_id] for post_id in ids], alone)
+            return alone
+
+        self.assertEqual(names(self.ann), ["a.png"] * 4 + ["My secret caf\u00e9.png"])
+        self.assertEqual(names(self.ben), [None] * 5)
+        with ZipFile(io.BytesIO(self.ann.get("/api/account/export").content)) as archive:
+            self.assertIn(f"files/{ids[-1]} My secret caf\u00e9.png", archive.namelist())
+
     def test_ones_own_posts_can_be_moved_there(self):
         self.assertEqual(self._refusal(self.ann.post("/api/posts/to-server-library", json={"postIds": []})), "server_library_closed")
         self._allow(self.ann)

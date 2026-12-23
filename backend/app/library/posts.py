@@ -22,7 +22,7 @@ from ..accounts import (
     require_storage_for,
     rights_of,
 )
-from ..media import files_are_here
+from ..media import files_are_here, name_as_sent
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .blocked_files import refuse_blocked_file
@@ -58,6 +58,7 @@ class NewPost:
     # A copy of a post goes where that one is; None: as library_for_new_post() decides.
     owner_id: int | None = None
     filename: str | None = None  # None: the source file's own name
+    original_name: str | None = None  # what whoever sent the file calls it
     safety: str = "safe"
     source: str | None = None
     tags: list[str] = field(default_factory=list)
@@ -174,6 +175,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
             sha256=facts.sha256,
             original_sha256=facts.original_sha256,
             filename=new.filename or new.source_file.name,
+            original_name=name_as_sent(new.original_name),
             extension=facts.extension,
             file_size=facts.file_size,
             width=facts.width,

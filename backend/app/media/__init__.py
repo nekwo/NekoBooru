@@ -12,10 +12,12 @@ from .orientation import photo_is_turned, upright
 from .pending_uploads import (
     accept_upload,
     get_upload_path,
+    name_as_sent,
     own_upload_path,
     remove_abandoned_uploads,
     remove_upload_token,
     remove_uploads_of,
+    upload_name,
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
@@ -62,6 +64,7 @@ __all__ = [
     "limit_memory",
     "media_input",
     "media_tool",
+    "name_as_sent",
     "normalize_frames",
     "normalize_upload_extension",
     "optimize_media_to_temp",
@@ -81,6 +84,7 @@ __all__ = [
     "subprocess_options",
     "thumbnail",
     "transcode_slots",
+    "upload_name",
     "upright",
     "validate_pixiv_ugoira_url",
     "write_without_metadata",

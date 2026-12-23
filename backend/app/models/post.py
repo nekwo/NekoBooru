@@ -74,6 +74,9 @@ class Post(Base):
     # The hash of the file as it was sent, when its metadata was taken out before it was stored.
     original_sha256 = Column(String(64), nullable=True, index=True)
     filename = Column(String(255), nullable=False)
+    # What the file was called when it was uploaded. Names tell things about people, so only who may
+    # change the post is told; null when nobody said.
+    original_name = Column(String(255), nullable=True)
     extension = Column(String(10), nullable=False)
     file_size = Column(Integer, nullable=False)
     width = Column(Integer)
@@ -152,6 +155,7 @@ class Post(Base):
             "id": self.id,
             "sha256": self.sha256,
             "filename": self.filename,
+            "originalName": self.original_name if can_edit else None,
             "extension": self.extension,
             "fileSize": self.file_size,
             "width": self.width,

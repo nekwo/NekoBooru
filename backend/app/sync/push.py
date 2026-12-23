@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, require_storage_for
 from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, post_by_sha256
-from ..media import own_upload_path, remove_upload_token
+from ..media import own_upload_path, remove_upload_token, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
 
@@ -87,6 +87,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             added_by_id=owner_id,
             library=ch.library,
             source_file=temp_path,
+            original_name=upload_name(ch.contentToken),
             safety=ch.safety or "safe",
             source=ch.source,
             tags=ch.tags or [],

@@ -330,6 +330,7 @@ async def _use_output(
                 owner_id=post.owner_id,
                 source_file=path,
                 filename=f"{Path(post.filename).stem}_{variant}{facts.extension}",
+                original_name=post.original_name,
                 safety=post.safety,
                 source=post.source,
                 tags=tags,

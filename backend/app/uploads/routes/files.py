@@ -112,7 +112,7 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
             while chunk := await content.read(1024 * 1024):  # 1MB chunks
                 require_disk_room()
                 await f.write(chunk)
-        await asyncio.to_thread(accept_upload, token, temp_path, owner_id)
+        await asyncio.to_thread(accept_upload, token, temp_path, owner_id, content.filename)
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except BaseException as e:
