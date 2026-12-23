@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,11 +14,12 @@ from ...accounts import check_may, get_current_user
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
 from ..file_jobs import content_from_pieces, content_from_upload, create_ingest_job, store_local_content
-from ..job_retry import retry
+from ..job_retry import retry, retry_signed_in
 from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
 from ..publish import PublishRequest, start_publishing
 from ..remote_files import tick_for
 from ..waiting import require_room_for
+from ..ytdlp import forget_cookies
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -64,6 +65,10 @@ class SampleRequest(SelectionRequest):
 class ContentFromRequest(BaseModel):
     piecesId: str = ""  # what came through /api/uploads/pieces
     token: str = ""  # or any finished upload
+
+
+class SignInRequest(BaseModel):
+    cookies: str = Field(min_length=1, max_length=1024 * 1024)  # as in a cookies.txt
 
 
 class RenderRequest(BaseModel):
@@ -198,6 +203,7 @@ async def publish_upload_job(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
 ):
+    forget_cookies(job_id)  # everything is downloaded
     try:
         return await start_publishing(job_id, request, current_user.id)
     except JobError as exc:
@@ -220,10 +226,20 @@ async def retry_upload_job(job_id: str, current_user: User = Depends(get_current
         raise _http_error(exc)
 
 
+@router.post("/upload-jobs/{job_id}/sign-in", dependencies=OWN_JOB, status_code=202)
+async def sign_in_upload_job(job_id: str, request: SignInRequest, current_user: User = Depends(get_current_user)):
+    """The browser extension lends this one job a login to the video's site. It is never saved or told."""
+    try:
+        return await retry_signed_in(job_id, request.cookies)
+    except JobError as exc:
+        raise _http_error(exc)
+
+
 @router.delete("/upload-jobs/{job_id}", dependencies=OWN_JOB, status_code=204)
 async def remove_upload_job(job_id: str, current_user: User = Depends(get_current_user)):
     try:
         await delete_job(job_id)
+        forget_cookies(job_id)
     except JobError as exc:
         raise _http_error(exc)
 

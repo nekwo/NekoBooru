@@ -6,9 +6,9 @@ import threading
 import time
 from pathlib import Path
 
-from ..accounts import without_server_paths
 from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError, require_room
+from .video_source import refused_by_site
 from .ytdlp import YtdlpFailed, run_ytdlp
 
 
@@ -78,7 +78,9 @@ def download_section(
             raise JobError("ytdlp_missing", "yt-dlp is not installed.") from exc
         if exc.kind == "too_large":
             raise too_large from exc
-        raise JobError("range_download_failed", f"Could not download the selected range: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
+        raise refused_by_site(
+            "range_download_failed", "Could not download the selected range", exc, signed_in=bool(cookies)
+        ) from exc
     candidates = [path for path in dest_dir.glob(f"{prefix}.*") if path.is_file() and path.suffix not in {".part", ".ytdl"}]
     if not candidates:
         raise JobError("range_download_missing", "The range download finished without a media file.", retryable=True)

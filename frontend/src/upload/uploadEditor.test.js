@@ -67,7 +67,7 @@ describe('RemoteClipEditor', () => {
   })
 })
 
-describe('RemoteClipEditor limits', () => {
+describe('RemoteClipEditor limits and sign-in', () => {
   beforeEach(() => localStorage.clear())
   const open = async () => {
     const wrapper = mount(RemoteClipEditor, { global: { stubs: { TagInput: true, RouterLink: true } } })
@@ -94,6 +94,34 @@ describe('RemoteClipEditor limits', () => {
     expect(option.attributes('disabled')).toBe('')
     await end.setValue('1:35:22')
     expect(option.attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers the browser’s sign-in for a video that wants one, and asks the extension only on the click', async () => {
+    const api = (await import('../api')).default
+    localStorage.setItem('nekobooru.remoteClipJob', 'job-1')
+    const error = { code: 'sign_in_needed', message: 'The site wants you to be signed in.' }
+    api.getUploadJob = vi.fn().mockResolvedValue({ id: 'job-1', status: 'failed', message: error.message, sourceUrl: 'https://youtu.be/x', overallProgress: 25, error })
+    const asked = []
+    const extension = ({ data }) => {
+      if (data?.source !== 'nekobooru-app') return
+      asked.push([data.type, data.jobId])
+      const type = data.type === 'nekobooru-extension-ping' ? 'nekobooru-extension-pong' : 'nekobooru-sign-in-result'
+      window.dispatchEvent(new MessageEvent('message', { source: window, origin: window.location.origin, data: { type, requestId: data.requestId, signIn: true, ok: true } }))
+    }
+    window.addEventListener('message', extension)
+    try {
+      const wrapper = await open()
+      await vi.waitFor(() => expect(wrapper.find('.sign-in-offer').exists()).toBe(true))
+      expect(wrapper.text().split(error.message)).toHaveLength(2) // once
+      expect(asked).toEqual([['nekobooru-extension-ping', undefined]])
+      await wrapper.get('.sign-in-offer button').trigger('click')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Answer in the extension’s window'))
+      expect(asked[1]).toEqual(['nekobooru-sign-in-request', 'job-1'])
+      wrapper.unmount()
+    } finally {
+      window.removeEventListener('message', extension)
+      localStorage.clear()
+    }
   })
 })
 

@@ -143,6 +143,65 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertEqual(repeated.status_code, 202, repeated.text)
             self.assertEqual(repeated.json()["id"], first["id"])
 
+    def test_a_browser_lends_its_sign_in_to_one_job_and_to_nobody_else(self):
+        from app.core import settings
+        from app.uploads.ytdlp import YtdlpFailed
+
+        refused = YtdlpFailed("failed", "ERROR: [youtube] lo0uPR_zfxw: Sign in to confirm your age. This video may be "
+                              "inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.")
+        used = []
+
+        def ytdlp(_do, *, cookies=None, **_options):
+            used.append(cookies)
+            if cookies != "lent secret":
+                raise refused
+            return {"id": "x", "title": "T", "duration": 300, "extractor": "youtube", "webpage_url": "https://youtu.be/x"}
+
+        def clip():
+            made = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/x"})
+            return f"/api/upload-jobs/{made.json()['id']}", self._wait_for(made.json()["id"], {"failed"})
+
+        with patch("app.uploads.video_source.run_ytdlp", ytdlp), \
+             patch("app.uploads.clip_jobs.check_ffmpeg_available", return_value=True), \
+             patch("app.uploads.clip_jobs.shutil.which", return_value="ffprobe"):
+            job, failed = clip()
+            self.assertEqual(failed["error"]["code"], "sign_in_needed")
+            self.assertIn("Sign in to confirm your age.", failed["error"]["message"])
+            self.assertNotIn("--cookies", str(failed))
+            self.assertEqual((failed["overallProgress"], failed["stages"][-1]["state"]), (25, "stopped"))
+
+            self.client.post("/api/auth/users", json={"username": "stranger", "password": "a long password"})
+            from fastapi.testclient import TestClient
+
+            stranger = TestClient(self.client.app)
+            stranger.portal = self.client.portal
+            stranger.post("/api/auth/login", json={"username": "stranger", "password": "a long password"})
+            lend = {"cookies": "lent secret"}
+            self.assertEqual(stranger.post(f"{job}/sign-in", json=lend).status_code, 404)
+
+            answer = self.client.post(f"{job}/sign-in", json=lend)
+            self.assertEqual(answer.status_code, 202, answer.text)
+            done = self._wait_for(failed["id"], {"awaiting_selection", "failed"})
+            self.assertEqual(done["status"], "awaiting_selection", done)
+            self.assertNotIn("lent secret", answer.text + str(done))
+            # The next video goes without it, and nothing of it is on the disk.
+            clip()
+            self.assertEqual(used, [None, "lent secret", None])
+            self.client.portal.call(self._checkpoint)
+            for folder in (settings.data_dir, settings.config_dir, settings.cache_dir, settings.logs_dir):
+                for file in Path(folder).rglob("*"):
+                    if file.is_file():
+                        self.assertNotIn(b"lent secret", file.read_bytes(), file)
+
+    @staticmethod
+    async def _checkpoint():
+        from sqlalchemy import text
+
+        from app.core import get_engine
+
+        async with get_engine().connect() as conn:
+            await conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+
     def test_open_ended_selection_runs_to_the_end_within_the_x_limit(self):
         from unittest.mock import AsyncMock
 

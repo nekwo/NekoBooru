@@ -70,6 +70,24 @@ async def resolve_reddit_link(url: str) -> str:
     return resolved
 
 
+# How yt-dlp says that a site wants a login: the site's own words, then what to type on a command line.
+_WANTS_SIGN_IN = re.compile(r"^(?:ERROR: )?(?:\[[^\]]+\] )?(?:[\w-]+: )?(.*?)\s*Use --cookies", re.DOTALL)
+
+
+def refused_by_site(code: str, what: str, exc: YtdlpFailed, *, signed_in: bool) -> JobError:
+    """Why yt-dlp could not have it: "sign_in_needed" when a login may help, else ``code``."""
+    said = without_server_paths(str(exc))
+    if wanted := _WANTS_SIGN_IN.match(said):
+        return JobError(
+            "sign_in_needed",
+            f"The site wants you to be signed in for this video. It says: {wanted[1]}",
+            retryable=True,
+            remediation="The sign-in that was used is not enough. Check that you can watch the video in your browser."
+            if signed_in else "An admin can also save a cookies file for video sites in Settings, under Uploads.",
+        )
+    return JobError(code, f"{what}: {said}", retryable=True, remediation="Update yt-dlp in Settings.")
+
+
 def probe_source(url: str, expected_provider: str, cookies: str | None = None, cancel: threading.Event | None = None) -> dict:
     def check() -> None:
         if cancel and cancel.is_set():
@@ -89,7 +107,7 @@ def probe_source(url: str, expected_provider: str, cookies: str | None = None, c
     except YtdlpFailed as exc:
         if exc.kind == "not_installed":
             raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
-        raise JobError("probe_failed", f"Could not read this video: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
+        raise refused_by_site("probe_failed", "Could not read this video", exc, signed_in=bool(cookies)) from exc
     if not info or info.get("_type") in {"playlist", "multi_video"} or info.get("entries"):
         raise JobError("playlist_not_supported", "Choose one video, not a playlist or channel.")
     extractor = str(info.get("extractor") or info.get("extractor_key") or "").lower()

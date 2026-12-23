@@ -6,6 +6,7 @@ from .job_stages import new_stages
 from .clip_jobs import run_probe, run_render, run_sample
 from .file_jobs import run_direct, run_fediverse
 from .job_state import JobError, refuse_another_job, require_job, snapshot, start, update_job
+from .ytdlp import forget_cookies, lend_cookies
 
 _RUNNERS = {
     "probe": run_probe,
@@ -14,6 +15,18 @@ _RUNNERS = {
     "direct": run_direct,
     "fediverse": run_fediverse,
 }
+
+
+async def retry_signed_in(job_id: str, cookies: str) -> dict:
+    """Try a clip again with the sign-in its owner's browser lends it."""
+    if (await require_job(job_id)).kind != "remote_clip":
+        raise JobError("retry_not_allowed", "Only a clip from a video link can use a sign-in.")
+    lend_cookies(job_id, cookies)
+    try:
+        return await retry(job_id)
+    except BaseException:
+        forget_cookies(job_id)
+        raise
 
 
 async def retry(job_id: str) -> dict:

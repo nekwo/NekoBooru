@@ -163,6 +163,27 @@ def _listen(process: subprocess.Popen, tree: ProcessTree, task: dict, answers: q
         answers.put(None)
 
 
+# What a browser lent to one job, by its id. In memory alone: it is somebody's whole login to a site.
+_lent: dict[str, str] = {}
+_LENT_SECONDS = 60 * 60
+
+
+def lend_cookies(job_id: str, cookies: str) -> None:
+    """Have this job download with these, for an hour at most. Until forget_cookies()."""
+    _lent[job_id] = cookies
+    # A later loan starts its own hour.
+    asyncio.get_running_loop().call_later(_LENT_SECONDS, lambda: _lent.get(job_id) is cookies and forget_cookies(job_id))
+
+
+def forget_cookies(job_id: str) -> None:
+    _lent.pop(job_id, None)
+
+
+async def cookies_for_job(job_id: str, owner_id: int) -> str | None:
+    """What was lent to it, or else what is saved."""
+    return _lent.get(job_id) or await saved_cookies(owner_id)
+
+
 async def saved_cookies(owner_id: int) -> str | None:
     """The cookies saved in Settings, when there are any and this account's downloads may use them.
 

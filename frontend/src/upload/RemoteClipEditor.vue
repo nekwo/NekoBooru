@@ -60,7 +60,16 @@
       @cancel="cancelJob"
       @retry="retryJob"
       @remove="removeJob"
-    />
+    >
+      <template v-if="job.error?.code === 'sign_in_needed'" #help>
+        <div v-if="canLendSignIn" class="sign-in-offer">
+          <button class="btn btn-sm" type="button" :disabled="askingToSignIn" @click="useBrowserSignIn">Use my browser’s sign-in</button>
+          <span>The extension asks you first, in its own window. It is used for this one video and not saved.</span>
+        </div>
+        <span v-else-if="canLendSignIn === false">With the newest NekoBooru extension in this browser, this video can be downloaded with your own sign-in. If you have it, reload the extension and then this page.</span>
+        <span v-if="signInNote" role="status">{{ signInNote }}</span>
+      </template>
+    </UploadJobProgress>
 
     <div v-if="sampleArtifact" class="precision-editor" tabindex="0" @keydown="handleEditorKey">
       <video
@@ -155,12 +164,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '../api'
 import { mayDo } from '../account'
 import { TaggingNote, useTaggingStore, useUploadLibraryStore } from '../posts'
 import { TagInput, useTagsStore } from '../tags'
-import { formatBytes, randomId } from '../ui'
+import { askExtension, extensionAbilities, formatBytes, randomId } from '../ui'
 import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from './timecode.js'
 
@@ -342,6 +351,30 @@ async function retryJob() {
   connectEvents(job.value.id)
 }
 
+// Whether the extension here can lend a sign-in; null until it has been asked.
+const canLendSignIn = ref(null)
+const askingToSignIn = ref(false)
+const signInNote = ref('')
+
+watch(() => job.value?.error?.code, async (code) => {
+  signInNote.value = ''
+  if (code === 'sign_in_needed') canLendSignIn.value = (await extensionAbilities()).signIn === true
+}, { immediate: true })
+
+async function useBrowserSignIn() {
+  askingToSignIn.value = true
+  try {
+    // It sends the sign-in to the server itself, which then goes on with the job; this page never sees it.
+    await askExtension('sign-in', { jobId: job.value.id }, { timeoutMs: 5000 })
+    signInNote.value = 'Answer in the extension’s window. This page goes on by itself.'
+    connectEvents(job.value.id)
+  } catch (error) {
+    signInNote.value = error.message
+  } finally {
+    askingToSignIn.value = false
+  }
+}
+
 async function removeJob(clear = true) {
   if (!job.value) return
   const id = job.value.id
@@ -506,6 +539,8 @@ onUnmounted(disconnectEvents)
 .source-grid input, .quality-select select, .load-btn { height: 2.6rem; }
 .load-toggle { min-height: 2.6rem; }
 .too-long { margin: 0; color: var(--coral); font-size: .84rem; }
+.sign-in-offer { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.sign-in-offer span { flex: 1 1 16rem; }
 .range-toggle, .trim-toggle { color: var(--text-secondary); font-size: .84rem; }
 .load-options { display: flex; align-items: end; gap: .75rem 1.25rem; flex-wrap: wrap; }
 .quality-select select { max-width: 100%; }
