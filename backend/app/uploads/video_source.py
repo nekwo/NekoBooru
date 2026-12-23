@@ -77,6 +77,14 @@ _WANTS_SIGN_IN = re.compile(r"^(?:ERROR: )?(?:\[[^\]]+\] )?(?:[\w-]+: )?(.*?)\s*
 def refused_by_site(code: str, what: str, exc: YtdlpFailed, *, signed_in: bool) -> JobError:
     """Why yt-dlp could not have it: "sign_in_needed" when a login may help, else ``code``."""
     said = without_server_paths(str(exc))
+    if exc.kind == "no_javascript":
+        return JobError(
+            "javascript_missing",
+            said,
+            retryable=True,
+            remediation="Install Node.js 22 or newer from nodejs.org on the computer NekoBooru runs on, then press Retry. "
+            "If it still says this, close NekoBooru and start it again.",
+        )
     if wanted := _WANTS_SIGN_IN.match(said):
         return JobError(
             "sign_in_needed",
@@ -85,6 +93,8 @@ def refused_by_site(code: str, what: str, exc: YtdlpFailed, *, signed_in: bool) 
             remediation="The sign-in that was used is not enough. Check that you can watch the video in your browser."
             if signed_in else "An admin can also save a cookies file for video sites in Settings, under Uploads.",
         )
+    if "DRM protected" in said:
+        return JobError("drm_not_supported", "The site only gives out this video with copy protection (DRM), so it cannot be downloaded.", retryable=True)
     return JobError(code, f"{what}: {said}", retryable=True, remediation="Update yt-dlp in Settings.")
 
 

@@ -10,6 +10,7 @@ import ctypes
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -25,6 +26,12 @@ from .size_limit import SizeLimit, TooLarge
 
 # What runs a site's own JavaScript, by yt-dlp's name for it. It starts both so that they keep it from files.
 _JAVASCRIPT = ("deno", "node")
+_PROGRAM_NAMES = {"deno": "Deno", "node": "Node.js"}
+# Signed in, yt-dlp asks YouTube as a television, which for some accounts gets every video with copy
+# protection only. The website's own players may still be given the ordinary files.
+_OTHER_YOUTUBE_PLAYERS = {"youtube": {"player_client": ["web_embedded", "web_safari", "tv_samsung"]}}
+_ONLY_PROTECTED = "DRM protected"
+_NO_VIDEO = re.compile(rf"\[youtube.*({_ONLY_PROTECTED}|Requested format is not available|No video formats found)", re.DOTALL)
 _PROGRESS_EVERY = 0.2
 _LONGEST_TEXT, _MOST_FORMATS = 4000, 2000
 _KEPT = (
@@ -61,8 +68,10 @@ def main() -> None:
     except TooLarge:
         say(failed="too_large")
     except Exception as exc:  # noqa: BLE001 - yt-dlp and its extractors raise many kinds
-        text = "it needed more memory than it may use" if _ran_out_of_memory(exc) else str(exc)
-        say(failed="failed", message=text[:_LONGEST_TEXT], version=yt_dlp.version.__version__)
+        kind, text = "failed", "it needed more memory than it may use" if _ran_out_of_memory(exc) else str(exc)
+        if _NO_VIDEO.search(text) and (why := _why_no_javascript(yt_dlp)):
+            kind, text = "no_javascript", f"YouTube needs JavaScript for this video, and {why}."
+        say(failed=kind, message=text[:_LONGEST_TEXT], version=yt_dlp.version.__version__)
 
 
 class _Rules:
@@ -124,8 +133,22 @@ def _load(task: dict):
 
 
 def _fetch(task: dict, say: Callable) -> dict:
+    try:
+        return _fetch_with(task, say, {})
+    except Exception as protected:  # noqa: BLE001 - as in main()
+        if not (_NO_VIDEO.search(str(protected)) and _ONLY_PROTECTED in str(protected)):
+            raise
+        try:
+            return _fetch_with(task, say, {"extractor_args": _OTHER_YOUTUBE_PLAYERS})
+        except Exception as exc:  # noqa: BLE001
+            if _NO_VIDEO.search(str(exc)):
+                raise protected from exc
+            raise
+
+
+def _fetch_with(task: dict, say: Callable, more_options: dict) -> dict:
     # Windows takes the nowhere its messages go to for a terminal, and yt-dlp would colour them.
-    options = {**task["options"], "color": "no_color", "js_runtimes": {name: {} for name in _JAVASCRIPT}}
+    options = {**task["options"], **more_options, "color": "no_color", "js_runtimes": {name: {} for name in _JAVASCRIPT}}
     if task["cookies"]:
         # yt-dlp writes what it has at the end back to where it read.
         options["cookiefile"] = io.StringIO(task["cookies"])
@@ -203,6 +226,16 @@ def _ran_out_of_memory(exc: BaseException | None) -> bool:
             return True
         exc = exc.__cause__ or exc.__context__
     return False
+
+
+def _why_no_javascript(yt_dlp) -> str | None:
+    """Why nothing here can run what YouTube wants run. None when something can, or that is not known."""
+    programs = _about(yt_dlp)["runtimes"]
+    if programs is None or any(one["supported"] for one in programs):
+        return None
+    for one in programs:
+        return f"{_PROGRAM_NAMES[one['name']]} {one['version']} is too old to run it"
+    return "nothing that can run it was found"
 
 
 def _about(yt_dlp) -> dict:

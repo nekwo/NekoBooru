@@ -37,7 +37,7 @@ _LONGEST_ANSWER = 16 * 1024 * 1024
 
 
 class YtdlpFailed(Exception):
-    """``kind``: not_installed, too_large, too_slow, stopped, or failed, when the text is yt-dlp's own."""
+    """``kind``: not_installed, too_large, too_slow, stopped, no_javascript, or failed, when the text is yt-dlp's own."""
 
     def __init__(self, kind: str, message: str = "", version: str = "unknown"):
         super().__init__(message)

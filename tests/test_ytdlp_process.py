@@ -115,6 +115,32 @@ class YtdlpProcessTests(support.AutoTagApiTestCase):
         self.assertEqual(answer.status_code, 500, answer.text)
         self.assertEqual(answer.json()["detail"], "yt-dlp is not installed. Run: pip install yt-dlp")
 
+    def test_a_video_the_television_player_gets_protected_comes_from_another_player(self):
+        # Loaded as Python starts: a YouTube whose pages are on this site.
+        youtube = '''
+from yt_dlp.extractor.youtube import YoutubeIE
+from yt_dlp.utils import ExtractorError
+def read(self, url):
+    if url.endswith("imagesonly"):
+        raise ExtractorError("Requested format is not available", expected=True, video_id="x")
+    if not self._configuration_arg("player_client"):
+        self.report_drm("x")
+    return {"id": "x", "title": "T", "ext": "mp4", "url": url.replace("locked", "video")}
+YoutubeIE._VALID_URL = r"http://127[.]0[.]0[.]1:[0-9]+/(?P<id>locked|imagesonly)"
+YoutubeIE.suitable = classmethod(lambda cls, url: cls._match_valid_url(url) is not None)
+YoutubeIE._real_extract = read
+'''
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.dict(os.environ, PYTHONPATH=folder, YTDLP_NO_LAZY_EXTRACTORS="1"):
+            (Path(folder) / "sitecustomize.py").write_text(youtube)
+            with read_as_a_video():
+                answer = self._import("locked", cookies=COOKIES)
+            self.assertEqual(answer.status_code, 200, answer.text)
+            # Without a program for YouTube's JavaScript, that is what is missing.
+            with patch.dict(os.environ, PATH=folder):
+                answer = self._import("imagesonly")
+            self.assertIn("YouTube needs JavaScript for this video", answer.json()["detail"]["message"])
+
     @needs_ffmpeg
     def test_cancelling_a_clip_also_stops_the_ffmpeg_that_ytdlp_started(self):
         from app.uploads.job_state import JobCancelled
