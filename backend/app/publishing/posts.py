@@ -28,7 +28,8 @@ _WEB_ADDRESS = re.compile(r"https?://\S+", re.IGNORECASE)
 _FILE = re.compile(r"([0-9a-f]{64})(\.[A-Za-z0-9]{1,5})")
 
 # For each booru, how many posts it had, whether adult ones, and the latest; and until when that will do.
-_numbers: dict[int, tuple[float, tuple]] = {}
+# By whose it is too: the id of a booru that is deleted is given to the next one.
+_numbers: dict[tuple, tuple[float, tuple]] = {}
 
 # The addresses of a post's file and of its thumbnail.
 Addresses = Callable[[Post], tuple[str, str]]
@@ -78,13 +79,14 @@ async def suggestions(db: AsyncSession, booru: PublishedBooru, typed: str) -> li
 
 async def about(db: AsyncSession, booru: PublishedBooru, *, may_be_old: bool = False) -> dict:
     """``may_be_old``: the numbers may be from a minute ago, for a list that would count every booru here."""
-    until, numbers = _numbers.get(booru.id, (0.0, None))
+    this = (booru.id, booru.owner_id, booru.name)
+    until, numbers = _numbers.get(this, (0.0, None))
     if numbers is None or not may_be_old or until < monotonic():
         numbers = tuple((await db.execute(
             select(func.count(Post.id), func.max(Post.safety == "unsafe"), func.max(Post.created_at))
             .where(visible_posts(booru))
         )).one())
-        _numbers[booru.id] = monotonic() + 60, numbers
+        _numbers[this] = monotonic() + 60, numbers
     count, adult, latest = numbers
     return {
         "apiVersion": API_VERSION,

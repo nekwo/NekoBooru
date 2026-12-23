@@ -141,6 +141,14 @@ class PublicApiTests(PublishingTestCase):
         self._publish()
         self.assertEqual(self._seen("/boorus")["boorus"], [])
 
+    def test_a_new_booru_does_not_show_the_numbers_of_one_that_is_gone(self):
+        self._added(self.ann, tags=["public"])
+        self._publish(listed=True)
+        self.assertEqual([booru["posts"] for booru in self._seen("/boorus")["boorus"]], [1])
+        self.ann.delete("/api/publishing/booru?library=mine")
+        self._publish(self.ben, name="dogs", listed=True)
+        self.assertEqual([(booru["name"], booru["posts"]) for booru in self._seen("/boorus")["boorus"]], [("dogs", 0)])
+
     def test_a_visitor_gets_the_fields_named_here_and_no_others(self):
         token = self.ann.post("/api/uploads", files={"content": ("private name.png", picture((9, 9, 9)))}).json()["token"]
         made = self.ann.post("/api/posts", json={
