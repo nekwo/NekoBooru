@@ -66,6 +66,7 @@ says so in its report.
 - Wherever posts are searched with `q` (the first two, `/api/boorus/{id}/posts`, and the public `/boorus/{name}/posts` and `/shared/posts`), `hide`
   takes the safety levels to leave out: `safe`, `sketchy`, `unsafe`, with commas between, e.g. `hide=sketchy,unsafe`. It holds whatever `q`
   says, which `-safety:unsafe` in the text does not after an `OR`. Any other word: 422. Clients that still send the text keep working.
+- `PUT /api/posts/{id}` takes `addTags` and `removeTags` in place of `tags`, the whole list: every other tag the post has by then stays. Both kinds: 422.
 
 ## Answers fixed for wave 2
 

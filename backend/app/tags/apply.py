@@ -129,6 +129,40 @@ async def take_tags_off(db: AsyncSession, post_ids: list[int] | Select) -> None:
     await db.execute(delete(PostTag).where(tagged))
 
 
+async def change_tags_of_post(
+    db: AsyncSession,
+    post,
+    add: list[str],
+    remove: list[str],
+    *,
+    rights: Rights | None = None,
+    categories: dict[str, str] | None = None,
+    display_names: dict[str, str] | None = None,
+):
+    """Take some tags off a post and put others on; the rest stays, whatever the caller last saw of it.
+
+    An alias counts as the tag it stands for, and what is in both lists is put on. The caller has to be the only
+    writer already; ``rights`` and the others as for process_tags_for_post().
+    """
+    on_it = select(Tag.name, Tag.id).join(PostTag, PostTag.c.tag_id == Tag.id).where(PostTag.c.post_id == post.id)
+    ids = dict((await db.execute(on_it)).tuples().all())
+    for name in {await _stored_name(db, post.owner_id, raw) for raw in remove} & ids.keys():
+        await db.execute(delete(PostTag).where(PostTag.c.post_id == post.id, PostTag.c.tag_id == ids[name]))
+        await db.execute(
+            update(Tag.__table__).where(Tag.id == ids[name]).values(usage_count=func.max(0, func.coalesce(Tag.usage_count, 0) - 1))
+        )
+    await process_tags_for_post(
+        db, post.id, add, owner_id=post.owner_id, rights=rights, categories=categories, display_names=display_names
+    )
+    post.updated_at = datetime.utcnow()
+
+
+async def _stored_name(db: AsyncSession, owner_id: int, raw_name: str) -> str:
+    name = normalize_tag(raw_name)
+    alias = await alias_named(db, owner_id, name)
+    return alias.target.name if alias and alias.target else name
+
+
 async def replace_tags_for_post(
     db: AsyncSession,
     post,

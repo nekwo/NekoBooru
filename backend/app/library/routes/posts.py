@@ -5,8 +5,8 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, model_validator
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import DiskFull, get_db, unexpected
@@ -23,7 +23,7 @@ from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import HIDE_PATTERN, SAFETY_LEVELS, Post, User
 from ...media import MediaRefused, original, upload_name
-from ...tags import replace_tags_for_post
+from ...tags import change_tags_of_post, replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts, restore
 from ..from_upload import job_saving, upload_for_post
@@ -62,12 +62,25 @@ class CreatePostRequest(BaseModel):
 
 class UpdatePostRequest(BaseModel):
     safety: Optional[str] = None
+    # All of its tags, or only what changes: then a tag that somebody else put on it meanwhile stays.
     tags: Optional[list[str]] = None
+    addTags: Optional[list[str]] = None
+    removeTags: Optional[list[str]] = None
     source: Optional[str] = None
     # As on create: the category/spelling a client already knows, e.g. a tag
     # picked from a remote booru suggestion that this library has never seen.
     tagCategories: dict[str, str] = {}
     tagDisplayNames: dict[str, str] = {}
+
+    @property
+    def changes_tags(self) -> bool:
+        return self.addTags is not None or self.removeTags is not None
+
+    @model_validator(mode="after")
+    def _one_way(self):
+        if self.tags is not None and self.changes_tags:
+            raise ValueError("Send either tags or addTags and removeTags.")
+        return self
 
 
 class BulkDeleteRequest(BaseModel):
@@ -298,6 +311,8 @@ async def update_post(
 ):
     """Update a post."""
     _require_safety(request.safety)
+    # From here on nobody else can write: the tags that are changed are those it has now.
+    await db.execute(update(Post.__table__).where(Post.id < 0).values(sha256=""))
     # Without its tags: once loaded here, the answer would keep the old ones.
     rights = await rights_of(db, current_user)
     result = await db.execute(select(Post).where(Post.id == post_id, has_file(), rights.posts))
@@ -312,15 +327,11 @@ async def update_post(
     if request.source is not None:
         post.source = request.source
 
+    known = {"categories": request.tagCategories or None, "display_names": request.tagDisplayNames or None}
     if request.tags is not None:
-        await replace_tags_for_post(
-            db,
-            post,
-            request.tags,
-            rights=rights,
-            categories=request.tagCategories or None,
-            display_names=request.tagDisplayNames or None,
-        )
+        await replace_tags_for_post(db, post, request.tags, rights=rights, **known)
+    elif request.changes_tags:
+        await change_tags_of_post(db, post, request.addTags or [], request.removeTags or [], rights=rights, **known)
 
     # Touch updated_at so the change is recorded even when only tags changed
     # (tag associations are written via Core inserts that don't fire ORM events).

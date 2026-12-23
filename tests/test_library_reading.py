@@ -277,6 +277,30 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         post = self._upload_image_post(tags=["before"])
         self.assertEqual(self.client.put(f"/api/posts/{post['id']}", json={"tags": ["after"]}).json()["tags"], ["after"])
 
+    def test_an_edit_of_some_tags_leaves_the_others_as_they_are_by_now(self):
+        for name in ("edited_cat", "edited_dog", "edited_animal"):
+            self.client.post("/api/tags", json={"name": name})
+        self.client.post("/api/tag-aliases", json={"alias": "feline", "target": "edited_cat"})
+        self.client.post("/api/tag-implications", json={"antecedent": "edited_dog", "consequent": "edited_animal"})
+        post = self._upload_image_post(tags=["edited_cat", "edited_old"])
+        path = f"/api/posts/{post['id']}"
+        # While somebody has the page open, a job adds a tag.
+        self.client.post("/api/posts/bulk-update", json={"postIds": [post["id"]], "tagMode": "add", "tags": ["meanwhile"]})
+        body = {"addTags": ["edited_dog", "Drawn By Me", "edited_old"], "removeTags": ["feline", "not_there"],
+                "tagCategories": {"drawn_by_me": "artist"}, "tagDisplayNames": {"drawn_by_me": "drawn by (me)"}}
+        changed = self.client.put(path, json=body).json()
+        self.assertEqual(set(changed["tags"]), {"edited_old", "meanwhile", "edited_dog", "edited_animal", "drawn_by_me"})
+        (drawn,) = [tag for tag in changed["tagDetails"] if tag["name"] == "drawn_by_me"]
+        self.assertEqual(drawn["category"], "artist")
+        counts = {name: self.client.get(f"/api/tags/{name}").json()["usageCount"] for name in ("edited_cat", "edited_old", "edited_dog")}
+        self.assertEqual(counts, {"edited_cat": 0, "edited_old": 1, "edited_dog": 1})
+
+        self.assertEqual(self.client.put(path, json={"removeTags": ["edited_dog"]}).json()["tags"].count("edited_dog"), 0)
+        now = self.client.get(path).json()
+        for both in ({"addTags": ["x"]}, {"removeTags": []}):
+            self.assertEqual(self.client.put(path, json={"tags": ["y"], **both}).status_code, 422)
+        self.assertEqual(self.client.get(path).json(), now)
+
     def test_a_deleted_post_is_not_found(self):
         post = self._upload_image_post()
         self.client.delete(f"/api/posts/{post['id']}")
