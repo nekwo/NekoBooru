@@ -24,6 +24,11 @@ import time
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
+
+from app.quick_load import quick_load
+
+everything_loaded = quick_load(hurry=len(sys.argv) > 1)  # the next copy is started with arguments
+
 import uvicorn
 # Loaded only when the server starts otherwise: in a restart, while nobody answers.
 import uvicorn.lifespan.on
@@ -43,6 +48,8 @@ from app.system import (
     start_windows_tray,
     wait_for_previous_copy,
 )
+
+everything_loaded()
 
 _INSTANCE_LOCK_FILE = None
 _AI_WORKER_PROCESS = None
