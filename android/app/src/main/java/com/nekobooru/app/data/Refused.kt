@@ -22,8 +22,8 @@ class Refused(
     val code: String? = about.text("code")
     private val waitMs: Long? = (retryAfterSeconds ?: about.text("retryAfter")?.toLongOrNull())?.times(1000)
 
-    /** It will say no for as long as an admin does not change their mind. */
-    val forGood: Boolean get() = code == "deleted_by_admin" || code == "file_blocked"
+    /** Asking again does not help: what it is about is gone, or an admin would have to change their mind. */
+    val forGood: Boolean get() = code in FOR_GOOD
 
     /** Nobody looked at the request: the server is out of reach, or something in front of it gave up. */
     val notReached: Boolean get() = status == 408 || status in 502..504 || status > 519
@@ -36,6 +36,17 @@ class Refused(
     }
 
     companion object {
+        private val FOR_GOOD = setOf("deleted_by_admin", "file_blocked", "post_gone", "not_allowed")
+
+        /** The refusal of one change among those of a request that was answered. */
+        fun of(result: PushResultDto?): Refused {
+            // Servers up to 4.7.0 say it in words only.
+            val gone = result?.message?.startsWith("Post not found") == true
+            val words = if (gone) "This post is not in the library any more." else result?.message
+            val code = if (gone) "post_gone" else result?.code
+            return Refused(400, JsonObject(mapOf("code" to JsonPrimitive(code), "message" to JsonPrimitive(words))))
+        }
+
         fun of(e: HttpException): Refused {
             val body = runCatching {
                 ApiFactory.json.parseToJsonElement(e.response()?.errorBody()?.string().orEmpty()).jsonObject

@@ -133,6 +133,7 @@ data class PushResultDto(
     val sha256: String? = null,
     val serverId: Int? = null,
     val status: String = "",
+    val code: String? = null,
     val message: String? = null,
 )
 

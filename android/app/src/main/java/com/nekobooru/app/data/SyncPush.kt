@@ -9,94 +9,74 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
     private val postDao = db.postDao()
     private val poolDao = db.poolDao()
     private val outboxDao = db.outboxDao()
+    private val asking = Asking()
 
     /**
      * Push queued offline changes home, those queued meanwhile too. New posts go
      * through [NewPosts]; everything else through POST /api/sync/push. On
      * success the placeholder is removed and the canonical post arrives via the
-     * next [SyncPull.pull]. Returns the number of changes successfully pushed.
+     * next [SyncPull.pull]. What the server refuses stays in the queue with its
+     * reason, and the rest goes on; only when it cannot be reached does this throw.
      */
-    suspend fun push(): Int {
-        var pushed = 0
+    suspend fun push() {
         var last = 0L
+        val waiting = mutableSetOf<String>()
         while (true) {
-            val c = outboxDao.next(last) ?: break
-            last = c.id
-            val ok = when {
-                // New post: its file, then the post.
-                c.type == "post" && c.op == "upsert" && c.localMediaPath != null -> {
-                    val file = File(c.localMediaPath)
-                    val added = !file.exists() || addPost(c, file)
-                    if (added) {
-                        postDao.deleteBySha(c.placeholder)
-                        file.delete()
-                    }
-                    added
-                }
-                // Metadata edit of an existing post (no updatedAt -> client change wins).
-                c.type == "post" && c.op == "upsert" && c.sha256 != null -> {
-                    val status = api.pushOne(
-                        PushChangeDto(
-                            type = "post", op = "upsert", sha256 = c.sha256,
-                            tags = c.tagList, safety = c.safety,
-                        )
-                    )
-                    status != null && status != "error"
-                }
-                // Delete (soft-delete on the server, propagates as a tombstone).
-                c.type == "post" && c.op == "delete" && c.sha256 != null -> {
-                    val status = api.pushOne(PushChangeDto(type = "post", op = "delete", sha256 = c.sha256))
-                    status != null && status != "error"
-                }
-                // Favorite toggle.
-                c.type == "favorite" && c.sha256 != null -> {
-                    val status = api.pushOne(PushChangeDto(type = "favorite", op = c.op, sha256 = c.sha256))
-                    status != null && status != "error"
-                }
-                // Pool create/update (full membership reconcile) or delete.
-                c.type == "pool" && c.op == "upsert" && c.uuid != null -> {
-                    val status = api.pushOne(
-                        PushChangeDto(
-                            type = "pool", op = "upsert", uuid = c.uuid,
-                            name = c.name, description = c.description,
-                            postSha256s = c.poolMembers,
-                        )
-                    )
-                    if (status != null && status != "error") {
-                        // Clear the dirty flag now that the server has it.
-                        poolDao.getByUuid(c.uuid)?.let { poolDao.upsert(it.copy(dirty = false)) }
-                        true
-                    } else false
-                }
-                c.type == "pool" && c.op == "delete" && c.uuid != null -> {
-                    val status = api.pushOne(PushChangeDto(type = "pool", op = "delete", uuid = c.uuid))
-                    if (status != null && status != "error") {
-                        poolDao.deleteByUuid(c.uuid)
-                        true
-                    } else false
-                }
-                else -> true // unknown/empty entry: drop it
-            }
-            if (ok) {
-                outboxDao.delete(c.id)
-                pushed++
+            val change = outboxDao.next(last) ?: break
+            last = change.id
+            // Sent out of order, the older one would undo this one at the next sync.
+            if (change.target in waiting) continue
+            try {
+                send(change)
+                outboxDao.delete(change.id)
+                outboxDao.deleteEarlier(change.id, change.type, change.sha256, change.uuid)
+            } catch (e: Refused) {
+                if (e.isOutOfReach || e.status == 401) throw e
+                outboxDao.setProblem(change.id, e.message, stopped = e.forGood)
+                if (!e.forGood) waiting += change.target
             }
         }
-        return pushed
     }
 
-    /** False when the server does not take it. The rest of the queue goes on. */
-    private suspend fun addPost(c: PendingChangeEntity, file: File): Boolean = try {
-        NewPosts(api).add(file, PostFacts(c.tagList, c.safety, c.source), UnderWay(c.uploadId, c.jobId)) {
-            outboxDao.setUnderWay(c.id, it.uploadId, it.jobId)
+    private suspend fun send(c: PendingChangeEntity) {
+        when {
+            // New post: its file, then the post.
+            c.isNewPost -> {
+                val file = File(c.localMediaPath!!)
+                if (file.exists()) {
+                    NewPosts(api, asking).add(file, PostFacts(c.tagList, c.safety, c.source), UnderWay(c.uploadId, c.jobId)) {
+                        outboxDao.setUnderWay(c.id, it.uploadId, it.jobId)
+                    }
+                }
+                postDao.deleteBySha(c.placeholder)
+                file.delete()
+            }
+            // Metadata edit of an existing post (no updatedAt -> client change wins).
+            c.type == "post" && c.op == "upsert" -> sendOne(
+                PushChangeDto(type = "post", sha256 = c.sha256, tags = c.tagList, safety = c.safety)
+            )
+            // Delete (soft-delete on the server, propagates as a tombstone), or favorite toggle.
+            c.type == "post" || c.type == "favorite" -> sendOne(PushChangeDto(c.type, c.op, sha256 = c.sha256))
+            // Pool create/update (full membership reconcile).
+            c.type == "pool" && c.op == "upsert" -> {
+                sendOne(
+                    PushChangeDto(
+                        type = "pool", uuid = c.uuid, name = c.name, description = c.description,
+                        postSha256s = c.poolMembers,
+                    )
+                )
+                // Clear the dirty flag now that the server has it.
+                poolDao.getByUuid(c.uuid!!)?.let { poolDao.upsert(it.copy(dirty = false)) }
+            }
+            c.type == "pool" -> {
+                sendOne(PushChangeDto(type = "pool", op = "delete", uuid = c.uuid))
+                poolDao.deleteByUuid(c.uuid!!)
+            }
         }
-        true
-    } catch (e: Refused) {
-        if (e.isOutOfReach || e.status == 401) throw e
-        outboxDao.setProblem(c.id, e.message, stopped = e.forGood)
-        false
+    }
+
+    private suspend fun sendOne(change: PushChangeDto) {
+        val result = asking.once { api.push(PushRequestDto(listOf(change))) }.results.firstOrNull()
+        if (result == null || result.status == "error") throw Refused.of(result)
     }
 }
-
-internal suspend fun NekoBooruApi.pushOne(change: PushChangeDto): String? =
-    push(PushRequestDto(listOf(change))).results.firstOrNull()?.status

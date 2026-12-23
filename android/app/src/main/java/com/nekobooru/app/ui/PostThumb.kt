@@ -65,7 +65,7 @@ fun PostThumbGrid(
     }
 }
 
-/** A single square thumbnail with video and pending-upload badges; [refused] when the server did not take it. */
+/** A single square thumbnail with video and pending-upload badges; [refused] when the server did not take a change of it. */
 @Composable
 fun PostThumb(post: PostEntity, serverUrl: String, refused: Boolean = false, onClick: () -> Unit) {
     val context = LocalContext.current
@@ -109,7 +109,7 @@ fun PostThumb(post: PostEntity, serverUrl: String, refused: Boolean = false, onC
                 modifier = Modifier.align(Alignment.Center),
             )
         }
-        if (post.dirty) {
+        if (post.dirty || refused) {
             Surface(
                 color = if (refused) MaterialTheme.colorScheme.errorContainer
                 else MaterialTheme.colorScheme.tertiaryContainer,
@@ -117,7 +117,7 @@ fun PostThumb(post: PostEntity, serverUrl: String, refused: Boolean = false, onC
             ) {
                 Icon(
                     imageVector = if (refused) Icons.Filled.Error else Icons.Filled.CloudUpload,
-                    contentDescription = if (refused) "Not added" else "Pending upload",
+                    contentDescription = if (refused) "Not taken by the server" else "Not sent yet",
                     modifier = Modifier.padding(2.dp),
                 )
             }

@@ -10,6 +10,9 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 
+/** A change that the server did not take, and what the post or pool it is about is called. */
+data class RefusedChange(val change: PendingChangeEntity, val name: String?)
+
 /**
  * The library on this device, as the screens read and change it. A change is made
  * here at once and queued for the server ([SyncPush] sends it, [SyncPull] brings
@@ -20,6 +23,7 @@ class SyncRepository(db: NekoDatabase) {
     val postDao = db.postDao()
     val poolDao = db.poolDao()
     val outboxDao = db.outboxDao()
+    private val syncDao = db.syncStateDao()
 
     /** Distinct tags across the cached library, ordered by frequency (for autocomplete). */
     fun observeAllTags(): Flow<List<String>> = postDao.observeVisible().map { posts ->
@@ -79,19 +83,40 @@ class SyncRepository(db: NekoDatabase) {
         )
     }
 
-    /** The new posts that the server did not take, by their placeholder's key. */
-    fun observeProblems(): Flow<Map<String, PendingChangeEntity>> =
-        outboxDao.observeProblems().map { changes -> changes.associateBy { it.placeholder } }
+    /** The changes that the server did not take. */
+    fun observeProblems(): Flow<List<RefusedChange>> = outboxDao.observeProblems().map { changes ->
+        changes.map { change ->
+            RefusedChange(
+                change,
+                // A new post's file has a name that says nothing.
+                if (change.isNewPost) null else change.name ?: change.uuid?.let { poolDao.getByUuid(it)?.name }
+                    ?: change.post?.let { postDao.getBySha(it) }?.let { it.originalName ?: it.filename },
+            )
+        }
+    }
 
     /** Send it again although the server refused it for good. */
     suspend fun tryAgain(refused: PendingChangeEntity) =
         outboxDao.setProblem(refused.id, null, stopped = false)
 
-    /** Give up on a new post: it goes from this phone, with the copy of its file. */
+    /**
+     * Give up on a change. A new post goes from this phone, with the copy of its file;
+     * anything else is to be again what it is on the server, which the next sync asks for.
+     */
     suspend fun discard(refused: PendingChangeEntity) {
         outboxDao.delete(refused.id)
-        postDao.deleteBySha(refused.placeholder)
-        refused.localMediaPath?.let { File(it).delete() }
+        if (refused.isNewPost) {
+            postDao.deleteBySha(refused.placeholder)
+            refused.localMediaPath?.let { File(it).delete() }
+            return
+        }
+        if (refused.type == "post" && refused.op == "delete") postDao.unmarkDeleted(refused.sha256!!)
+        refused.uuid?.let { uuid ->
+            val pool = poolDao.getByUuid(uuid)
+            if (pool?.serverId == null) poolDao.deleteByUuid(uuid)
+            else poolDao.upsert(pool.copy(dirty = false, deleted = false))
+        }
+        syncDao.startOver()
     }
 
     /** Edit tags/safety of an existing (synced) post; applies locally + queues. */

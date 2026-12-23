@@ -4,9 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nekobooru.app.data.AppSettings
+import com.nekobooru.app.data.RefusedChange
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
 import com.nekobooru.app.data.db.NekoDatabase
+import com.nekobooru.app.data.db.PendingChangeEntity
 import com.nekobooru.app.data.db.PostEntity
 import com.nekobooru.app.data.searchLibrary
 import com.nekobooru.app.sync.SyncScheduler
@@ -21,8 +23,8 @@ data class GalleryUiState(
     val query: String = "",
     val visibleSafety: Set<String> = com.nekobooru.app.data.Safety.ALL,
     val posts: List<PostEntity> = emptyList(),
-    /** The new ones among them that the server did not take. */
-    val refused: Set<String> = emptySet(),
+    /** The changes that the server did not take. */
+    val refused: List<RefusedChange> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     val lastSyncedAt: Long = 0,
@@ -52,7 +54,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             query = q,
             visibleSafety = saf,
             posts = searchLibrary(posts.filter { it.safety in saf }, pools, q),
-            refused = problems.keys,
+            refused = problems,
             loading = isLoading,
             error = err,
             lastSyncedAt = synced,
@@ -102,6 +104,20 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         val next = safety.value.toMutableSet().apply { if (!add(level)) remove(level) }
         safety.value = next
         settings.visibleSafety = next
+    }
+
+    fun tryAgain(refused: PendingChangeEntity) {
+        viewModelScope.launch {
+            repo.tryAgain(refused)
+            sync()
+        }
+    }
+
+    fun discard(refused: PendingChangeEntity) {
+        viewModelScope.launch {
+            repo.discard(refused)
+            sync()
+        }
     }
 
     /** Push queued offline changes, pull updates, and refresh the cache. */

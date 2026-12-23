@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nekobooru.app.data.AppSettings
 import com.nekobooru.app.data.MediaExport
+import com.nekobooru.app.data.RefusedChange
 import com.nekobooru.app.data.RetentionManager
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
@@ -40,9 +41,10 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { s -> if (s == null) flowOf(null) else repo.postDao.observeBySha(s) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Set when this is a new post that the server did not take. */
-    val refused: StateFlow<PendingChangeEntity?> = combine(sha, repo.observeProblems()) { s, problems -> problems[s] }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The changes of this post that the server did not take, the post itself if it is new. */
+    val refused: StateFlow<List<RefusedChange>> =
+        combine(sha, repo.observeProblems()) { s, problems -> problems.filter { it.change.post == s } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val serverUrl: String get() = settings.serverUrl
 
@@ -102,19 +104,17 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
     /** A pending (not-yet-synced new) post can't be edited/deleted on the server yet. */
     val isPending: Boolean get() = post.value?.sha256?.startsWith("pending-") == true
 
-    fun tryAgain() {
-        val change = refused.value ?: return
+    fun tryAgain(change: PendingChangeEntity) {
         viewModelScope.launch {
             repo.tryAgain(change)
             trySync()
         }
     }
 
-    fun discard(onDone: () -> Unit) {
-        val change = refused.value ?: return
+    fun discard(change: PendingChangeEntity, onDone: () -> Unit) {
         viewModelScope.launch {
             repo.discard(change)
-            onDone()
+            if (change.isNewPost) onDone() else trySync()
         }
     }
 

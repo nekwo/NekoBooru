@@ -72,7 +72,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.nekobooru.app.data.ApiFactory
 import com.nekobooru.app.data.MediaPaths
-import com.nekobooru.app.data.db.PendingChangeEntity
 import com.nekobooru.app.data.db.PoolEntity
 import com.nekobooru.app.data.db.PostEntity
 import java.io.File
@@ -236,11 +235,11 @@ fun DetailScreen(
             }
 
             val refused by vm.refused.collectAsStateWithLifecycle()
-            refused?.let { change ->
-                RefusedNotice(change, onTryAgain = vm::tryAgain, onDiscard = { vm.discard(onBack) })
+            refused.forEach { change ->
+                RefusedNotice(change, onTryAgain = vm::tryAgain, onDiscard = { vm.discard(it, onBack) })
             }
 
-            if (vm.isPending && refused == null) {
+            if (vm.isPending && refused.isEmpty()) {
                 Text(
                     "Pending upload — sync before editing.",
                     color = MaterialTheme.colorScheme.tertiary,
@@ -320,22 +319,6 @@ fun DetailScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-/** Why the server did not take a new post, and what can be done about it. */
-@Composable
-private fun RefusedNotice(change: PendingChangeEntity, onTryAgain: () -> Unit, onDiscard: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Not added: ${change.problem}", color = MaterialTheme.colorScheme.error)
-        Text(
-            if (change.stopped) "It is only on this phone, and is not sent again by itself."
-            else "It is only on this phone so far. The next sync tries again.",
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (change.stopped) OutlinedButton(onClick = onTryAgain) { Text("Try again") }
-            OutlinedButton(onClick = onDiscard) { Text("Remove from this phone") }
         }
     }
 }

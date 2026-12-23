@@ -120,6 +120,11 @@ data class PendingChangeEntity(
     val tagList: List<String> get() = if (tags.isBlank()) emptyList() else tags.split(" ")
     /** The key of the post that stands in for a new one until the server has it. */
     val placeholder: String get() = "pending-$clientId"
+    val isNewPost: Boolean get() = type == "post" && op == "upsert" && localMediaPath != null
+    /** The key here of the post it is about; null for a pool. */
+    val post: String? get() = if (type == "pool") null else sha256 ?: placeholder
+    /** What it is about. Of two changes of the same, the later one says all that the earlier one said. */
+    val target: String get() = "$type ${uuid ?: post}"
     val poolMembers: List<String>
         get() = postSha256sCsv?.takeIf { it.isNotBlank() }?.split(",") ?: emptyList()
 }

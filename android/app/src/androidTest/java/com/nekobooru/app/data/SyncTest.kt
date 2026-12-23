@@ -121,7 +121,7 @@ class SyncTest {
         SyncPush(db, api).push()
 
         assertEquals(listOf("POST /api/uploads", "POST /api/posts", "POST /api/sync/push"), asked)
-        val refused = library.observeProblems().first().getValue("pending-one")
+        val refused = library.observeProblems().first().single().change
         assertEquals(reason, refused.problem)
 
         // Refused for now, which may pass: every sync tries it.
@@ -134,6 +134,41 @@ class SyncTest {
 
         assertEquals(2, asked.count { it == "POST /api/posts" })
         assertEquals(listOf(null, false), listOf(db.outboxDao().next(0), file.exists()))
+    }
+
+    @Test
+    fun aRefusedChangeStopsSaysWhyAndCanBeTakenBack() = runBlocking<Unit> {
+        // As a server up to 4.7.0 says that a post is gone, as a newer one does, and a failure that passes.
+        val gone = """{"status":"error","message":"Post not found and no content token"}"""
+        val mayNot = """{"status":"error","code":"not_allowed","message":"You may not."}"""
+        val passing = """{"status":"error","message":"Syncing this pool failed."}"""
+        var poolAnswer = passing
+        val sent = mutableListOf<String>()
+        answer = { request ->
+            val body = request.body.readUtf8()
+            sent += body
+            json("""{"results":[${if (OLD in body) gone else if (NEW in body) mayNot else poolAnswer}]}""")
+        }
+        for (sha in listOf(OLD, NEW)) db.postDao().upsertOne(post(sha).copy(filename = "$sha.png"))
+        library.enqueueEdit(OLD, listOf("cat"), "safe")
+        library.enqueueDelete(NEW)
+        library.enqueuePoolUpsert("pool", "First", null, emptyList())
+        library.enqueuePoolUpsert("pool", "Second", null, emptyList())
+
+        SyncPush(db, api).push()
+        SyncPush(db, api).push()
+
+        // The pool's second change waits for its first one, which goes every time.
+        assertEquals(listOf(OLD, NEW, "First", "First"), sent.map { listOf(OLD, NEW, "First", "Second").first { said -> said in it } })
+        val refused = library.observeProblems().first()
+        assertEquals(listOf("$OLD.png" to true, "$NEW.png" to true, "First" to false), refused.map { it.name to it.change.stopped })
+        assertEquals("You may not.", refused[1].change.problem)
+
+        library.discard(refused[1].change)
+        assertEquals(listOf(OLD, NEW), db.postDao().observeVisible().first().map { it.sha256 }.sorted())
+        poolAnswer = """{"status":"upserted"}"""
+        SyncPush(db, api).push()
+        assertEquals(listOf("post $OLD"), db.outboxDao().all().map { it.target })
     }
 
     @Test

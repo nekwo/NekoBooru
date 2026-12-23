@@ -25,11 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -128,12 +131,22 @@ fun GalleryScreen(
             )
 
             if (state.refused.isNotEmpty()) {
-                Text(
-                    "The server did not take ${state.refused.size} of your new posts. Open one to see why.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                var showRefused by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "The server did not take ${state.refused.size} of your changes.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showRefused = true }) { Text("See why") }
+                }
+                if (showRefused) {
+                    RefusedChangesDialog(
+                        state.refused, onTryAgain = vm::tryAgain, onDiscard = vm::discard,
+                        onDismiss = { showRefused = false },
+                    )
+                }
             }
 
             when {
@@ -153,7 +166,7 @@ fun GalleryScreen(
                         vm.serverUrl,
                         onPostClick = { sha -> onPostClick(sha, orderedShas) },
                         state = gridState,
-                        refused = state.refused,
+                        refused = remember(state.refused) { state.refused.mapNotNull { it.change.post }.toSet() },
                     )
                 }
             }

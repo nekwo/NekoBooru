@@ -30,6 +30,9 @@ interface PostDao {
     @Query("UPDATE posts SET deleted = 1 WHERE sha256 = :sha")
     suspend fun markDeleted(sha: String)
 
+    @Query("UPDATE posts SET deleted = 0 WHERE sha256 = :sha")
+    suspend fun unmarkDeleted(sha: String)
+
     @Query("UPDATE posts SET isFavorited = :favorited WHERE sha256 = :sha")
     suspend fun setFavorite(sha: String, favorited: Boolean)
 
@@ -106,6 +109,10 @@ interface SyncStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun setState(state: SyncStateEntity)
+
+    /** Have the next sync ask for everything again. */
+    @Query("UPDATE sync_state SET cursor = 0")
+    suspend fun startOver()
 }
 
 @Dao
@@ -126,11 +133,15 @@ interface OutboxDao {
     @Query("UPDATE pending_changes SET problem = :problem, stopped = :stopped WHERE id = :id")
     suspend fun setProblem(id: Long, problem: String?, stopped: Boolean)
 
-    @Query("SELECT * FROM pending_changes WHERE problem IS NOT NULL")
+    @Query("SELECT * FROM pending_changes WHERE problem IS NOT NULL ORDER BY id")
     fun observeProblems(): Flow<List<PendingChangeEntity>>
 
     @Query("SELECT COUNT(*) FROM pending_changes")
     fun observeCount(): Flow<Int>
+
+    /** The changes of the same post or pool that this one was made after. */
+    @Query("DELETE FROM pending_changes WHERE id < :id AND type = :type AND (sha256 = :sha256 OR uuid = :uuid)")
+    suspend fun deleteEarlier(id: Long, type: String, sha256: String?, uuid: String?)
 
     @Query("DELETE FROM pending_changes WHERE id = :id")
     suspend fun delete(id: Long)
