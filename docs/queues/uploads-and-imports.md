@@ -14,3 +14,4 @@ Where a row and its evidence disagree, the evidence wins.
 - [ ] **A small upload is deleted when saving it fails for a passing reason, though the answer says to try again; target: delete it on success or a final refusal only** · uploads · `library/posts.py` `create_post` · **TAKEN 2026-12-23 S4-library**
 - [ ] **A file an admin deleted can be added again once the deletion is cleaned up after 30 days; target: the mark that stays counts too** · server library · `library/posts.py`, `library/deleted_posts.py` · **TAKEN 2026-12-23 S4-library**
 - [ ] **"All uploads complete" shows when uploads failed; target: say how many failed** · upload page · `upload/useUploadQueue.js` · **TAKEN 2026-12-23 S3-clients**
+- [ ] **Pushing a large pool from the phone takes about 0.8 ms a post (100,000: 92 s), seemingly one lookup each; target: look the posts up in batches** · sync · `sync/push.py` `_resolve_post_id` · **TAKEN 2026-12-23 S5-phone**
