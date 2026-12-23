@@ -51,6 +51,10 @@ label {
   justify-items: start;
 }
 
+form {
+  width: min(100%, 34rem);
+}
+
 label {
   gap: 0.25rem;
   width: 100%;
