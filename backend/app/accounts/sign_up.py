@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core import AttemptLimit, SettingsManager, settings, take_turn, visitor_network
 from ..models import SignUpCode, User
 from .auth import hash_token
+from .new_accounts import chosen_start
 from .refusals import Refusal
 from .users import has_any_user, new_user, save_new_user
 
@@ -33,8 +34,19 @@ def chosen_mode() -> str:
     return mode if mode in MODES else OFF
 
 
-def choose_mode(mode: str) -> None:
-    SettingsManager(settings.config_file).set_sign_up_settings({"mode": mode})
+def choose(mode: str, start: dict) -> None:
+    """Save who can make an account and what a new one starts with. Raises Refusal.
+
+    A server that let everyone in before there was a limit to choose stays as it is.
+    """
+    without_limit = mode == OPEN and start["storageLimit"] is None
+    if without_limit and not (chosen_mode() == OPEN and chosen_start()["storageLimit"] is None):
+        raise Refusal(
+            400,
+            "storage_limit_needed",
+            "When anyone can make an account, each new one needs a storage limit, or strangers could fill the disk.",
+        )
+    SettingsManager(settings.config_file).set_sign_up_settings({"mode": mode, "newAccounts": start})
 
 
 async def sign_up(db: AsyncSession, request: Request, username: str, password: str, code: str) -> User:

@@ -13,10 +13,15 @@ from ...models import SignUpCode, User
 from ..admin_log import record_admin_action
 from ..auth import create_session
 from ..current_user import get_current_admin
+from ..new_accounts import chosen_start
 from ..session_cookie import set_session_cookie
-from ..sign_up import add_code, choose_mode, chosen_mode, sign_up
+from ..sign_up import add_code, choose, chosen_mode, sign_up
+from .auth import StorageLimit, TicksRequest, record_storage_limit, record_tick
 
 router = APIRouter(prefix="/api", tags=["sign-up"])
+
+# Whom the admin log names, where a change to one account has its name.
+_NEW_ACCOUNTS = "new accounts"
 
 
 class SignUpRequest(BaseModel):
@@ -25,8 +30,17 @@ class SignUpRequest(BaseModel):
     code: str = ""
 
 
-class ModeRequest(BaseModel):
-    mode: Literal["off", "code", "open"]
+class NewAccountsRequest(BaseModel):
+    # Sent as null it takes the limit away; left out it stays.
+    storageLimit: StorageLimit = None
+    permissions: TicksRequest = TicksRequest()
+
+
+class ChoiceRequest(BaseModel):
+    """What is left out stays as it is."""
+
+    mode: Literal["off", "code", "open"] | None = None
+    newAccounts: NewAccountsRequest = NewAccountsRequest()
 
 
 class CodeRequest(BaseModel):
@@ -48,18 +62,28 @@ async def make_own_account(
 
 
 @router.get("/admin/sign-up")
-async def get_mode(admin: User = Depends(get_current_admin)):
-    return {"mode": chosen_mode()}
+async def get_choice(admin: User = Depends(get_current_admin)):
+    return {"mode": chosen_mode(), "newAccounts": chosen_start()}
 
 
 @router.put("/admin/sign-up")
-async def set_mode(
-    payload: ModeRequest, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+async def set_choice(
+    payload: ChoiceRequest, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
 ):
-    if payload.mode != chosen_mode():
-        record_admin_action(db, admin, "sign_up_mode_set", payload.mode)
-        choose_mode(payload.mode)
-    return {"mode": payload.mode}
+    before, mode, start = chosen_mode(), payload.mode or chosen_mode(), chosen_start()
+    wanted = payload.newAccounts
+    new_ticks = {**start["permissions"], **wanted.permissions.model_dump(exclude_none=True)}
+    limit = wanted.storageLimit if "storageLimit" in wanted.model_fields_set else start["storageLimit"]
+    choose(mode, {"storageLimit": limit, "permissions": new_ticks})
+    if mode != before:
+        record_admin_action(db, admin, "sign_up_mode_set", mode)
+    # In the words of the same changes to one account.
+    if limit != start["storageLimit"]:
+        record_storage_limit(db, admin, _NEW_ACCOUNTS, limit)
+    for tick, on in new_ticks.items():
+        if on != start["permissions"][tick]:
+            record_tick(db, admin, _NEW_ACCOUNTS, tick, on)
+    return await get_choice(admin)
 
 
 @router.get("/admin/sign-up-codes")

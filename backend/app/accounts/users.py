@@ -25,6 +25,7 @@ from ..models import (
     ensure_default_categories,
 )
 from .auth import sign_out_everywhere
+from .new_accounts import give_start
 from .passwords import hash_new_password
 from .usernames import UsernameTaken, clean_username, refuse_taken
 
@@ -71,7 +72,10 @@ async def new_user(username: str, password: str, *, is_admin: bool = False) -> U
     A step of its own because hashing takes its time, and saving holds the database.
     """
     name = clean_username(username)
-    return User(username=name, password_hash=await hash_new_password(password), is_admin=is_admin, is_active=True)
+    user = User(username=name, password_hash=await hash_new_password(password), is_admin=is_admin, is_active=True)
+    if not is_admin:
+        give_start(user)
+    return user
 
 
 async def save_new_user(db: AsyncSession, user: User) -> None:

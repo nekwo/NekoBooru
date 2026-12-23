@@ -187,6 +187,8 @@ In Settings, as the admin:
 
 - **Who can make an account:** nobody, people with a code from you, or everyone. It starts with
   nobody.
+- **What a new account starts with:** how much room it gets and what it may do. For everyone to
+  make an account, a limit on the room is needed.
 - **Terms of use:** write them and switch them on. Whoever signs up sees them.
 - **Each account:** how much room it gets, which files that wait to become posts take too, and whether it may search other boorus, have the
   server fetch links, use the AI, and add to the server library.

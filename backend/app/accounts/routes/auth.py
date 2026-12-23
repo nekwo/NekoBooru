@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -54,6 +55,9 @@ class TokenLoginRequest(BaseModel):
     label: str = "Browser Extension"
 
 
+StorageLimit = Annotated[int | None, Field(ge=0, lt=2**63)]
+
+
 class CreateUserRequest(BaseModel):
     username: str
     password: str
@@ -73,7 +77,7 @@ class UpdateUserRequest(BaseModel):
     password: str | None = None
     may: TicksRequest | None = None
     # Sent as null it takes the limit away; left out it stays.
-    storageLimit: int | None = Field(default=None, ge=0, lt=2**63)
+    storageLimit: StorageLimit = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -200,6 +204,14 @@ def _for_admins(user: User, storage_used: int) -> dict:
     return {**user.to_dict(), "may": ticks(user), "storageLimit": user.storage_limit, "storageUsed": storage_used}
 
 
+def record_tick(db: AsyncSession, admin: User, whose: str, tick: str, on: bool) -> None:
+    record_admin_action(db, admin, "account_may_changed", f"{whose}: {tick} {'allowed' if on else 'not allowed'}")
+
+
+def record_storage_limit(db: AsyncSession, admin: User, whose: str, limit: int | None) -> None:
+    record_admin_action(db, admin, "storage_limit_set", f"{whose}: {'none' if limit is None else f'{limit} bytes'}")
+
+
 @router.get("/users")
 async def list_users(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.leaving_at.is_(None)).order_by(User.username))
@@ -258,12 +270,10 @@ async def update_user(
         record_admin_action(db, admin, "password_set", user.username)
     if payload.may is not None:
         for tick in set_ticks(user, payload.may.model_dump(exclude_none=True)):
-            allowed = "allowed" if ticks(user)[tick] else "not allowed"
-            record_admin_action(db, admin, "account_may_changed", f"{user.username}: {tick} {allowed}")
+            record_tick(db, admin, user.username, tick, ticks(user)[tick])
     if "storageLimit" in payload.model_fields_set and user.storage_limit != payload.storageLimit:
         user.storage_limit = payload.storageLimit
-        limit = "none" if payload.storageLimit is None else f"{payload.storageLimit} bytes"
-        record_admin_action(db, admin, "storage_limit_set", f"{user.username}: {limit}")
+        record_storage_limit(db, admin, user.username, payload.storageLimit)
 
     await db.commit()
     return _for_admins(user, await storage_used(db, user.id))

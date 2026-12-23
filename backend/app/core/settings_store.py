@@ -144,11 +144,12 @@ class SettingsManager:
         self._store(booruSearch=values)
 
     def get_sign_up_settings(self) -> dict:
-        """Get how people make accounts ({"mode": "off" | "code" | "open"}; empty when unset)."""
+        """Get how people make accounts, and what a new one starts with ({"mode": "off" | "code" | "open",
+        "newAccounts": {"storageLimit": int | None, "permissions": {tick: bool}}}; empty when unset)."""
         return self._section("signUp")
 
     def set_sign_up_settings(self, values: dict) -> None:
-        """Persist how people make accounts."""
+        """Persist how people make accounts, and what a new one starts with."""
         self._store(signUp=values)
 
     def get_terms(self) -> dict:

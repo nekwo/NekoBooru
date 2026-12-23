@@ -15,8 +15,9 @@ class SignUpTests(ServerTestCase):
         assert cls.server.post("/api/auth/bootstrap-admin", json=ADMIN).status_code == 200
 
     def let_people_sign_up(self, mode: str) -> None:
-        self.assertEqual(self.server.put("/api/admin/sign-up", json={"mode": mode}).status_code, 200)
-        self.addCleanup(self.server.put, "/api/admin/sign-up", json={"mode": "off"})
+        chosen = self.server.put("/api/admin/sign-up", json={"mode": mode, "newAccounts": {"storageLimit": 10**9}})
+        self.assertEqual(chosen.status_code, 200, chosen.text)
+        self.addCleanup(self.server.put, "/api/admin/sign-up", json={"mode": "off", "newAccounts": {"storageLimit": None}})
 
     def code(self, **limits) -> dict:
         made = self.server.post("/api/admin/sign-up-codes", json={"label": "friends", **limits})
@@ -82,6 +83,62 @@ class SignUpTests(ServerTestCase):
             answers = [self.sign_up(name, "198.51.100.70")[1] for name in ["admin"] * 5 + [f"many-{n}" for n in range(7)]]
             self.assertEqual(answers, [409] * 5 + [200] * 5 + [429] * 2)
             self.assertEqual(self.sign_up("someone-else", "198.51.100.71")[1], 200)
+
+    def test_a_new_account_starts_with_what_the_admins_chose(self):
+        usual = {"browseBoorus": True, "downloadLinks": True, "useAi": True, "addToServerLibrary": False}
+        self.assertEqual(
+            self.server.get("/api/admin/sign-up").json(),
+            {"mode": "off", "newAccounts": {"storageLimit": None, "permissions": usual}},
+        )
+        chosen = {"storageLimit": 5000, "permissions": {**usual, "useAi": False, "addToServerLibrary": True}}
+        answer = self.server.put("/api/admin/sign-up", json={"mode": "open", "newAccounts": chosen})
+        self.assertEqual(answer.json(), {"mode": "open", "newAccounts": chosen})
+        self.addCleanup(self.server.put, "/api/admin/sign-up", json={
+            "mode": "off", "newAccounts": {"storageLimit": None, "permissions": usual},
+        })
+        log = [(entry["action"], entry["about"]) for entry in self.server.get("/api/admin/log").json()["entries"][:4]]
+        self.assertEqual(sorted(log), [
+            ("account_may_changed", "new accounts: addToServerLibrary allowed"),
+            ("account_may_changed", "new accounts: useAi not allowed"),
+            ("sign_up_mode_set", "open"),
+            ("storage_limit_set", "new accounts: 5000 bytes"),
+        ])
+
+        self.assertEqual(self.sign_up("starting", "192.0.2.80")[1], 200)
+        for name, is_admin in (("added", False), ("added-admin", True)):
+            made = {"username": name, "password": "a long password", "isAdmin": is_admin}
+            self.assertEqual(self.server.post("/api/auth/users", json=made).status_code, 200)
+        accounts = {user["username"]: user for user in self.server.get("/api/auth/users").json()}
+        for name in ("starting", "added"):
+            self.assertEqual((accounts[name]["storageLimit"], accounts[name]["may"]), tuple(chosen.values()), name)
+        self.assertEqual((accounts["added-admin"]["storageLimit"], accounts["added-admin"]["may"]), (None, usual))
+
+        # What is left out stays.
+        changed = self.server.put("/api/admin/sign-up", json={"newAccounts": {"permissions": {"useAi": True}}}).json()
+        self.assertEqual((changed["mode"], changed["newAccounts"]["storageLimit"]), ("open", 5000))
+        self.assertEqual(changed["newAccounts"]["permissions"], {**usual, "addToServerLibrary": True})
+
+    def test_strangers_are_only_let_in_with_a_storage_limit(self):
+        def choose(**choice):
+            answer = self.server.put("/api/admin/sign-up", json=choice)
+            return answer.status_code, (answer.json().get("detail") or {}).get("code")
+
+        needed, no_limit = (400, "storage_limit_needed"), {"storageLimit": None}
+        self.assertEqual(choose(mode="open"), needed)
+        self.assertEqual(self.server.get("/api/admin/sign-up").json()["mode"], "off")
+        self.assertEqual(choose(mode="code"), (200, None))
+        self.let_people_sign_up("open")
+        self.assertEqual(choose(newAccounts=no_limit), needed)
+        self.assertEqual(self.server.get("/api/admin/sign-up").json()["newAccounts"]["storageLimit"], 10**9)
+        self.assertEqual(choose(mode="off", newAccounts=no_limit), (200, None))
+
+        # Open since before there was a limit to choose: it stays open, and its admins can change the rest.
+        from app.core import SettingsManager
+
+        SettingsManager(self.settings.config_file).set_sign_up_settings({"mode": "open"})
+        self.assertEqual(self.sign_up("after-the-update", "192.0.2.81")[1], 200)
+        self.assertEqual(choose(newAccounts={"permissions": {"useAi": True}}), (200, None))
+        self.assertEqual(choose(mode="open", newAccounts={"storageLimit": 5000}), (200, None))
 
     def test_everyone_can_read_the_terms_once_they_are_shown(self):
         text = "Be kind.\n<b>No bold.</b>"

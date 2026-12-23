@@ -26,6 +26,11 @@ _REFUSALS = {
 }
 
 
+def usual_ticks() -> dict[str, bool]:
+    """The ticks of an account nobody decided anything about."""
+    return {tick: column.default.arg for tick, column in _COLUMNS.items()}
+
+
 def ticks(user: User) -> dict[str, bool]:
     """The ticks as they are set."""
     return {tick: bool(getattr(user, column.key)) for tick, column in _COLUMNS.items()}
@@ -42,8 +47,8 @@ def what_it_may(user: User, server: ServerLibrary | None) -> dict[str, bool]:
 
 def set_ticks(user: User, wanted: dict[str, bool]) -> list[str]:
     """Set these and leave the others; returns the ones that changed."""
-    before = ticks(user)
-    changed = [tick for tick, on in wanted.items() if before[tick] != on]
+    # Not yet saved, an account has none of them set either way.
+    changed = [tick for tick, on in wanted.items() if getattr(user, _COLUMNS[tick].key) is not on]
     for tick in changed:
         setattr(user, _COLUMNS[tick].key, wanted[tick])
     return changed
