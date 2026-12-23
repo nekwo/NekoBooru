@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import booru_search_allowed, for_signed_in_user, refuse_boorus, require_booru_search
 from ...core import AttemptLimit, count_request, get_db
-from ...models import User
+from ...models import HIDE_PATTERN, User
 from .. import saved
 from ..other_answers import MOST_PAGES, MOST_POSTS
 from ..relay import relay_file
@@ -80,13 +80,14 @@ async def remove_booru(booru_id: int, user: User = Depends(require_booru_search)
 @router.get("/{booru_id:int}/posts")
 async def list_posts(
     q: str = Query("", max_length=1000),
+    hide: str = Query("", pattern=HIDE_PATTERN),
     page: int = Query(1, ge=1, le=MOST_PAGES),
     limit: int = Query(42, ge=1, le=MOST_POSTS),
     sort: str = "date",
     order: str = "desc",
     asked: tuple[User, saved.Saved] = Depends(saved_booru),
 ):
-    return await saved.posts_of(asked[1], q, page, limit, sort, order)
+    return await saved.posts_of(asked[1], q, page, limit, sort, order, hide)
 
 
 @router.get("/{booru_id:int}/posts/{post_id:int}")

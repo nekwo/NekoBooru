@@ -11,8 +11,8 @@ import re
 from datetime import datetime, timezone
 
 from ..media import EXTENSIONS_BY_TYPE
+from ..models import SAFETY_LEVELS
 
-RATINGS = ("safe", "sketchy", "unsafe")
 MOST_POSTS = 100
 MOST_PAGES = 1000
 
@@ -85,7 +85,7 @@ def one_post(raw: object, media: str) -> dict | None:
         "width": _count(raw.get("width")),
         "height": _count(raw.get("height")),
         "duration": _seconds(raw.get("duration")),
-        "rating": raw["rating"] if raw.get("rating") in RATINGS else "unsafe",
+        "rating": raw["rating"] if raw.get("rating") in SAFETY_LEVELS else "unsafe",
         "tags": [tag for each in rows_of(raw, "tags", _MOST_TAGS) if (tag := _tag(each))],
         "createdAt": _date(raw.get("createdAt")),
         "source": source if _matches(_WEB_ADDRESS, source) and source.isprintable() else None,

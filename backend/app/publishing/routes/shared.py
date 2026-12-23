@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import in_lookup_session, in_visitor_session
 from ...core import AttemptLimit, count_request, get_db, visitor_network
+from ...models import HIDE_PATTERN
 from ..invites import Shown, read_shown, redeem
 from ..posts import API_VERSION, MOST_PAGES, about, one_post, public_addresses, suggestions
 from .public import not_found, search, send_file
@@ -64,13 +65,14 @@ async def get_library(shown: Shown = Depends(_searching)):
 async def list_posts(
     request: Request,
     q: str = Query("", max_length=1000),
+    hide: str = Query("", pattern=HIDE_PATTERN),
     page: int = Query(1, ge=1, le=MOST_PAGES),
     limit: int = Query(42, ge=1, le=100),
     sort: str = "date",
     order: str = "desc",
     shown: Shown = Depends(_searching),
 ):
-    return await in_visitor_session(lambda db: search(request, db, shown.booru, q, page, limit, sort, order))
+    return await in_visitor_session(lambda db: search(request, db, shown.booru, q, page, limit, sort, order, hide))
 
 
 @router.get("/shared/posts/{post_id}")

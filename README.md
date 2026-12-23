@@ -38,6 +38,11 @@ Organize your personal media collection with tags, pools, favorites, and more.
 ### Search
 - Tag-based queries: `cat dog`
 - Negation: `-unwanted_tag`
+- Either of two: `cat OR dog`, also with a negated one: `-cat OR dog` finds what has no cat or has a dog. `OR` joins the words on
+  either side of it before the rest is added, so `cat OR dog -sketch` is a cat or a dog, and no sketch
+- Filters: `safety:safe`, `type:video`, `width:>=1920`, `height:`, `fav:true`, `pool:3`, `md5:`, `sha256:`; `-` and `OR` work with them too
+- The rating boxes are kept apart from the text, so nothing typed gets past them. In the API they are the parameter `hide`, e.g.
+  `GET /api/posts?q=cat OR dog&hide=sketchy,unsafe`
 - Sorting by date, ID, or file size
 - Pagination
 

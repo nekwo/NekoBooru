@@ -4,6 +4,10 @@ from sqlalchemy.orm import relationship
 
 from ..core import Base
 
+SAFETY_LEVELS = ("safe", "sketchy", "unsafe")
+# What the ``hide`` parameter of a search may be: some of them with a comma between, or nothing.
+HIDE_PATTERN = "^(({0})(,({0}))*)?$".format("|".join(SAFETY_LEVELS))
+
 
 def _tag_detail(tag) -> dict:
     """Serialize a tag with its category, tolerating an unloaded relationship.
@@ -84,7 +88,7 @@ class Post(Base):
     width = Column(Integer)
     height = Column(Integer)
     duration = Column(Float)  # For videos, in seconds
-    safety = Column(String(10), default="safe")  # safe, sketchy, unsafe
+    safety = Column(String(10), default="safe")  # one of SAFETY_LEVELS
     source = Column(Text)
     # 64-bit perceptual hash (dHash) as 16-char hex, for near-duplicate
     # detection and "find similar". Null = not yet computed; "" = unhashable.

@@ -241,13 +241,18 @@ def _keep_preview(preview: _Preview) -> str:
 # Asking one
 # ---------------------------------------------------------------------------
 
-async def posts_of(saved: Saved, query: str, page: int, limit: int, sort: str, order: str) -> dict:
+async def posts_of(saved: Saved, query: str, page: int, limit: int, sort: str, order: str, hide: str = "") -> dict:
+    """``hide``: as in our own search, see HIDE_PATTERN."""
+    if hide:
+        # A server from before ``hide`` knows only this. It comes first, where an unfinished "a OR" does not reach it.
+        query = " ".join([*(f"-safety:{level}" for level in hide.split(",")), query]).strip()
     asked = {
         "q": query,
         "page": page,
         "limit": min(limit, MOST_POSTS),
         "sort": sort if sort in _SORTS else "date",
         "order": "asc" if order == "asc" else "desc",
+        **({"hide": hide} if hide else {}),
     }
     return await answer_of(saved, "/posts", asked, lambda answer: posts_page(answer, saved.media))
 

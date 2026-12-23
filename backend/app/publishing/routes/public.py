@@ -20,7 +20,7 @@ from ...boorus import boorus_added_by
 from ...core import AttemptLimit, address_asked, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
-from ...models import PublishedBooru
+from ...models import HIDE_PATTERN, PublishedBooru
 from ..boorus import read_open_booru, read_open_boorus
 from ..copies import CannotBeSent, file_answer
 from ..moved import asked_at_old_address
@@ -97,19 +97,21 @@ async def list_posts(
     request: Request,
     name: str,
     q: str = Query("", max_length=1000),
+    hide: str = Query("", pattern=HIDE_PATTERN),
     page: int = Query(1, ge=1, le=MOST_PAGES),
     limit: int = Query(42, ge=1, le=100),
     sort: str = "date",
     order: str = "desc",
 ):
-    return await _of_booru(name, lambda db, booru: search(request, db, booru, q, page, limit, sort, order))
+    return await _of_booru(name, lambda db, booru: search(request, db, booru, q, page, limit, sort, order, hide))
 
 
 def search(
-    request: Request, db: DbSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str
+    request: Request, db: DbSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str,
+    hide: str,
 ) -> JSONResponse:
     try:
-        found = posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order)
+        found = posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order, hide)
     except NotForVisitors as exc:
         raise HTTPException(status_code=400, detail={"code": "bad_search", "message": str(exc)}) from exc
     # Whoever still comes by the old address may ask for the new one, see routes/moved.py.

@@ -1,6 +1,6 @@
 """The database tables, and bringing a database up to them."""
 from .admin_action import AdminAction
-from .post import Post, PostTag, tag_detail_dict
+from .post import HIDE_PATTERN, SAFETY_LEVELS, Post, PostTag, tag_detail_dict
 from .tag import Tag, TagCategory, TagImplication, TagAlias
 from .pool import Pool, PoolPost
 from .note import Note
@@ -42,6 +42,7 @@ __all__ = [
     "DirectoryEntry",
     "Favorite",
     "FileToRemove",
+    "HIDE_PATTERN",
     "HiddenBooru",
     "LibraryShare",
     "Note",
@@ -54,6 +55,7 @@ __all__ = [
     "PostTag",
     "PostTagging",
     "PublishedBooru",
+    "SAFETY_LEVELS",
     "SIZES_UPRIGHT",
     "THUMBNAILS_BARE",
     "SavedBooru",

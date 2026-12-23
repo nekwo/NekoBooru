@@ -63,6 +63,9 @@ says so in its report.
   `canEdit`.
 - `GET /api/posts`, `/api/posts/{id}/neighbors` and the tag suggestions take `library`: missing for all you may
   see, `mine`, or `user:<name>`. A name that shares nothing with you answers as an empty library.
+- Wherever posts are searched with `q` (the first two, `/api/boorus/{id}/posts`, and the public `/boorus/{name}/posts` and `/shared/posts`), `hide`
+  takes the safety levels to leave out: `safe`, `sketchy`, `unsafe`, with commas between, e.g. `hide=sketchy,unsafe`. It holds whatever `q`
+  says, which `-safety:unsafe` in the text does not after an `OR`. Any other word: 422. Clients that still send the text keep working.
 
 ## Answers fixed for wave 2
 
@@ -135,7 +138,7 @@ Refusals keep the shape `detail: { code, message }`. Everything under `/api/admi
   `name_taken`. Neither a tag nor `everything`: 422 `nothing_chosen`. Publishing off: 403 `publishing_off`.
 - `POST /api/publishing/booru/preview?library=` with a booru that need not be saved, and `page` -> `{ posts, total, page, pages }` in the
   public shape, with the addresses of our own API. One function decides, for the preview and for visitors.
-- Public, without sign-in, no cookie read: `GET /api/public/v1/server`, `/boorus/{name}`, `/boorus/{name}/posts?q=&page=&limit=&sort=&order=`,
+- Public, without sign-in, no cookie read: `GET /api/public/v1/server`, `/boorus/{name}`, `/boorus/{name}/posts?q=&hide=&page=&limit=&sort=&order=`,
   `/boorus/{name}/posts/{id}`, `/boorus/{name}/tags?q=`, `/boorus/{name}/media/{thumbs|posts}/{file}`; `GET /api/public/v1/boorus` for those
   that are `listed`.
   - booru: `{ apiVersion: 1, name, title, description, contact, posts, adult, updatedAt }`
@@ -168,7 +171,7 @@ The local folder is the default; `NEKO_S3_*` choose object storage.
   `PUT /api/boorus/order` `{ ids }`; `DELETE /api/boorus/{id}`.
 - `POST /api/boorus/preview` `{ address }` -> `{ previewId, address, host, name, title, description, contact, posts, adult, private,
   added, samples: [{ thumbUrl }] }`. The samples are asked by `previewId`, which lives for minutes: nothing but `preview` and adding takes an address.
-- `GET /api/boorus/{id}/posts?q=&page=&limit=&sort=&order=`, `/posts/{postId}`, `/tags?q=`, `/media/{thumbs|posts}/{file}`: the public shapes of
+- `GET /api/boorus/{id}/posts?q=&hide=&page=&limit=&sort=&order=`, `/posts/{postId}`, `/tags?q=`, `/media/{thumbs|posts}/{file}`: the public shapes of
   wave 3, with `fileUrl` and `thumbUrl` on our own server. Refusals: 422 `booru_address_wrong`, 409 `already_added`, 404 `booru_gone`,
   502 `booru_unreachable`, 503 `booru_busy` with `Retry-After`.
 - `POST /api/uploads/from-booru` `{ booruId, postId }` -> `{ token }`, as every other way to fetch, for `POST /api/posts`.

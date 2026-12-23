@@ -21,7 +21,7 @@ from ...accounts import (
 )
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
-from ...models import Post, User
+from ...models import HIDE_PATTERN, SAFETY_LEVELS, Post, User
 from ...media import MediaRefused, original, upload_name
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
@@ -86,7 +86,7 @@ class BulkUpdateRequest(BaseModel):
 
 
 def _require_safety(safety: str | None) -> None:
-    if safety is not None and safety not in {"safe", "sketchy", "unsafe"}:
+    if safety is not None and safety not in SAFETY_LEVELS:
         raise HTTPException(status_code=400, detail="Unsupported safety rating")
 
 
@@ -166,6 +166,7 @@ async def create_post_from_upload(
 @router.get("/posts")
 async def list_posts(
     q: str = Query("", description="Search query"),
+    hide: str = Query("", pattern=HIDE_PATTERN, description="Safety levels to leave out whatever q says, e.g. sketchy,unsafe"),
     page: int = Query(1, ge=1),
     limit: int = Query(42, ge=1, le=500),
     sort: str = Query("date"),
@@ -182,6 +183,7 @@ async def list_posts(
         owner_ids=list(libraries),
         current_user_id=current_user.id,
         changeable=libraries.rights.posts,
+        hide=hide,
     )
 
     return JSONResponse({
@@ -236,6 +238,7 @@ async def similar_posts(
 async def post_neighbors(
     post_id: int,
     q: str = Query("", description="Search query (same syntax as the list)"),
+    hide: str = Query("", pattern=HIDE_PATTERN, description="Safety levels to leave out whatever q says, e.g. sketchy,unsafe"),
     sort: str = Query("date"),
     order: str = Query("desc"),
     library: str = Query("", pattern=LIBRARY_PATTERN, description="Whose posts: mine, user:<name>, or all you may see"),
@@ -254,6 +257,7 @@ async def post_neighbors(
         owner_ids=list(libraries),
         current_user_id=current_user.id,
         changeable=libraries.rights.posts,
+        hide=hide,
     )
 
 

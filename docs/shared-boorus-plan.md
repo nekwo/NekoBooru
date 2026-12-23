@@ -74,7 +74,7 @@ except redeeming an invite and applying to the list.
 | Request | Answer |
 |---|---|
 | `GET /boorus/{name}` | name, description, icon, post count, whether it has adult posts, API version, contact link |
-| `GET /boorus/{name}/posts?q=&page=&limit=&sort=&order=` | posts, total, pages |
+| `GET /boorus/{name}/posts?q=&hide=&page=&limit=&sort=&order=` | posts, total, pages |
 | `GET /boorus/{name}/tags?q=` | tag suggestions with counts from published posts only |
 | `GET /boorus/{name}/media/{thumbs or posts}/{file}` | the picture |
 | `POST /boorus/{name}/invites/redeem` | a grant token, once |

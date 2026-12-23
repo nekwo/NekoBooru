@@ -119,14 +119,13 @@ def build_conditions(
     favorites (each user favorites independently now), not the whole table.
     """
     # Every group must match, and a group matches when any of its conditions
-    # does. OR puts the next tag or filter in the group of the last one; a
-    # negated term always stands alone, on either side of an OR, so the
-    # gallery's -safety: boxes still apply after an unfinished "a OR".
+    # does. OR puts the next term in the group of the last one, negated or not:
+    # "-cat OR dog" is whatever has no cat or has a dog.
     groups: list[list] = []
-    joinable = joining = False
+    joining = False
     for token in tokenize(query):
         if token.type == TokenType.OR:
-            joining = joinable
+            joining = bool(groups)
             continue
         if token.type in (TokenType.TAG, TokenType.NEGATED_TAG):
             condition = _post_has_searched_tag(token.value, tag_ids)
@@ -134,17 +133,21 @@ def build_conditions(
             condition = apply_filter(token, hash_ids, current_user_id)
         if condition is None:
             continue
-        negated = token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER)
-        if negated:
-            groups.append([not_(condition)])
-        elif joining:
+        if token.type in (TokenType.NEGATED_TAG, TokenType.NEGATED_FILTER):
+            condition = not_(condition)
+        if joining:
             groups[-1].append(condition)
         else:
             groups.append([condition])
-        joinable, joining = not negated, False
+        joining = False
 
     # Soft-deleted posts never match.
     return [Post.deleted_at.is_(None), *(or_(*group) for group in groups)]
+
+
+def not_hidden(hide: str) -> list[ColumnElement[bool]]:
+    """The gallery's rating boxes, as HIDE_PATTERN has them. Beside the query, so that no OR in it reaches them."""
+    return [Post.safety.not_in(hide.split(","))] if hide else []
 
 
 def plain_words(query: str) -> list[str]:
@@ -267,9 +270,9 @@ def _starts_with(column, digits: str) -> ColumnElement[bool]:
 def safety_filters(query: str) -> str:
     """Just the query's safety: filters, which semantic expansion must keep.
 
-    The gallery's rating checkboxes add -safety:<rating> to every search, and
-    semantic expansion replaces the plain conditions wholesale - so without
-    this, unticking a rating did nothing as soon as a tag was in the box.
+    It replaces the plain conditions wholesale, and clients from before
+    ``hide`` add -safety:<rating> for every unticked rating - so without this,
+    unticking one did nothing as soon as a tag was in the box.
     """
     kept = []
     for part in (query or "").split():

@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import auto_tag_support as support
@@ -351,15 +352,45 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             ("or_a OR or_b OR or_c -or_b", "ac"),
             ("type:gif OR or_c", "c"),
             ("or_c OR type:gif", "c"),
-            # What the rating boxes add stays a limit, whatever comes before it.
-            ("or_a OR -safety:safe", ""),
-            # A negated term stands alone before an OR too.
-            ("-or_a OR or_b", "b"),
+            # A negated term is joined like any other: no A, or a B.
+            ("-or_a OR or_b or_a", ""),
+            ("-or_a OR or_b", "bc"),
+            ("or_a OR -or_b", "ac"),
+            ("or_a OR -safety:safe", "a"),
+            ("or_a -or_b -safety:unsafe", "a"),
             ("!! OR or_b", "b"),
         ):
             with self.subTest(query=query):
                 found = [post["id"] for post in self.client.get("/api/posts", params={"q": query}).json()["results"]]
-                self.assertEqual(sorted(found), [ids[f"or_{letter}"] for letter in names])
+                of_these = sorted({*found} & {*ids.values(), deleted["id"]})  # other tests' posts have no such tag either
+                self.assertEqual(of_these, [ids[f"or_{letter}"] for letter in names])
+
+    def test_hidden_ratings_stay_hidden_whatever_is_searched(self):
+        from app.library.routes import posts as routes
+
+        safe, sketchy, unsafe = (
+            self._upload_image_post(tags=["rated"], safety=safety)["id"] for safety in ("safe", "sketchy", "unsafe")
+        )
+
+        def found(**search):
+            return {post["id"] for post in self.client.get("/api/posts", params=search).json()["results"]} & {safe, sketchy, unsafe}
+
+        everything = {safe, sketchy, unsafe}
+        for query in ("", "rated", "rated OR safety:unsafe", "-other OR rated", "-rated OR safety:sketchy OR safety:unsafe OR rated"):
+            with self.subTest(query=query):
+                self.assertEqual(found(q=query), everything)
+                self.assertEqual(found(q=query, hide="unsafe"), {safe, sketchy})
+                self.assertEqual(found(q=query, hide="sketchy,unsafe"), {safe})
+                beside = self.client.get(f"/api/posts/{safe}/neighbors", params={"q": query, "hide": "sketchy,unsafe", "order": "asc"})
+                self.assertIsNone(beside.json()["next"])
+        self.assertEqual(self.client.get(f"/api/posts/{safe}/neighbors", params={"q": "rated", "order": "asc"}).json()["next"], sketchy)
+        with mock.patch.object(routes, "load_options", return_value=SimpleNamespace(semanticSearchEnabled=True)):
+            self.assertEqual((found(q="rated"), found(q="rated", hide="safe")), (everything, {sketchy, unsafe}))
+        # As older clients say it.
+        self.assertEqual(found(q="rated -safety:sketchy -safety:unsafe"), {safe})
+        for wrong in ("explicit", "safe,", "safe unsafe", ",", "Unsafe"):
+            for path in ("/api/posts", f"/api/posts/{safe}/neighbors"):
+                self.assertEqual(self.client.get(path, params={"hide": wrong}).status_code, 422, wrong)
 
     def test_pages_and_neighbors_walk_a_search_in_the_same_order(self):
         # All the same size, so sorting by width leaves the order to the ids.

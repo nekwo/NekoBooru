@@ -10,6 +10,7 @@ from .query import (
     ACCOUNT_KEYS,
     build_conditions,
     fuzzy_name_match,
+    not_hidden,
     plain_words,
     posts_with_hash,
     safety_filters,
@@ -133,6 +134,7 @@ def _matching_conditions(
     owner_ids: list[int] | None,
     current_user_id: int | None,
     changeable: ColumnElement[bool] | None,
+    hide: str,
 ) -> list:
     """The WHERE conditions of a search.
 
@@ -155,6 +157,7 @@ def _matching_conditions(
             for searched in searched_hashes(tokens)
         }
         conditions = build_conditions(query, tag_ids, hash_ids, current_user_id)
+    conditions += not_hidden(hide)
     if owner_ids is not None:
         conditions.append(Post.owner_id.in_(owner_ids))
     return conditions
@@ -170,6 +173,7 @@ async def get_post_neighbors(
     owner_ids: list[int] | None = None,
     current_user_id: int | None = None,
     changeable: ColumnElement[bool] | None = None,
+    hide: str = "",
 ) -> dict:
     """Return the prev/next post ids around ``post_id`` within a filtered view.
 
@@ -193,7 +197,7 @@ async def get_post_neighbors(
 
     cur_id, cur_val = current[0], current[1]
     conditions = await session.run_sync(
-        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable
+        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable, hide
     )
     descending = sort_order != "asc"
 
@@ -229,6 +233,7 @@ async def search_posts(
     owner_ids: list[int] | None = None,
     current_user_id: int | None = None,
     changeable: ColumnElement[bool] | None = None,
+    hide: str = "",
 ) -> tuple[list[Post], int]:
     """Search posts with tag-based query syntax.
 
@@ -236,14 +241,15 @@ async def search_posts(
     with them; ``None`` means unrestricted (only used by internal/maintenance
     callers, never a user-facing endpoint). ``changeable`` is ``Rights.posts``:
     what those are called on the caller's own computer, and the hashes they had before
-    their hidden details were taken out, are searched for hashes too.
+    their hidden details were taken out, are searched for hashes too. ``hide``: safety
+    levels left out whatever the query says, see HIDE_PATTERN.
 
     The posts come without their tags and favorites; the list endpoint reads
     those itself with two flat queries instead of hydrating thousands of ORM
     objects per page.
     """
     conditions = await session.run_sync(
-        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable
+        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable, hide
     )
     return await session.run_sync(_page_of, conditions, page, per_page, sort, sort_order)
 
@@ -262,6 +268,7 @@ def search_for_visitor(
     sort: str,
     sort_order: str,
     *,
+    hide: str = "",
     known_total: int | None = None,
 ) -> tuple[list[Post], int]:
     """search_posts() for somebody without an account, among the ``allowed`` posts of one library.
@@ -284,7 +291,7 @@ def search_for_visitor(
         searched: list(session.execute(posts_with_hash(*searched, named=False)).scalars())
         for searched in searched_hashes(tokens)
     }
-    conditions = [Post.owner_id == owner_id, *build_conditions(query, tag_ids, hash_ids), allowed]
+    conditions = [Post.owner_id == owner_id, *build_conditions(query, tag_ids, hash_ids), *not_hidden(hide), allowed]
     return _page_of(session, conditions, page, per_page, sort, sort_order, known_total)
 
 

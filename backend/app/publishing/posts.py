@@ -59,12 +59,14 @@ def own_addresses(post: Post) -> tuple[str, str]:
 def posts_page(
     db: DbSession, booru: PublishedBooru, addresses: Addresses,
     query: str = "", page: int = 1, limit: int = 42, sort: str = "date", order: str = "desc",
+    hide: str = "",
 ) -> dict:
     """Raises NotForVisitors for a search that visitors cannot make."""
-    this = (what_it_shows(booru), query.strip())
+    this = (what_it_shows(booru), query.strip(), hide)
     known = _counted_before(this)
     posts, total = search_for_visitor(
-        db, visible_posts(booru), booru.owner_id, query, page, limit, sort, order, known_total=known and known[0]
+        db, visible_posts(booru), booru.owner_id, query, page, limit, sort, order,
+        hide=hide, known_total=known and known[0],
     )
     if not known:
         _keep_counted(this, (total,))

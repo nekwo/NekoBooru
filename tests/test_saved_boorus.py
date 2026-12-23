@@ -71,6 +71,26 @@ class SavedBooruTests(OtherServersTestCase):
         self.assertEqual(self._code(self.ben.get(f"{booru}/posts?q=other")), (404, "booru_gone"))
         self.assertEqual(self._on_the_list(self.ben)[0]["state"], "gone")
 
+    def test_hidden_ratings_are_not_shown_from_another_server_either(self):
+        safe, unsafe = (self._added(self.ann, tags=["public"], safety=safety)["id"] for safety in ("safe", "unsafe"))
+        self._publish(ratings=["safe", "unsafe"])
+        booru = f"/api/boorus/{self._save()['id']}"
+        there = httpx.ASGITransport(app=self.client.app)
+
+        def an_older_server(request):  # which has never heard of "hide"
+            request.url = request.url.copy_remove_param("hide")
+            return there.handle_async_request(request)
+
+        def found(**search):
+            return {post["id"] for post in self.ben.get(f"{booru}/posts", params=search).json()["posts"]}
+
+        for server in (there.handle_async_request, an_older_server):
+            with self._ask_there(server):
+                self.assertEqual(found(q="public OR cat"), {safe, unsafe})
+                self.assertEqual(found(q="public OR cat", hide="unsafe"), {safe})
+                self.assertEqual(found(hide="safe,sketchy"), {unsafe})
+        self.assertEqual(self.ben.get(f"{booru}/posts?hide=explicit").status_code, 422)
+
     def test_the_list_keeps_the_order_it_is_given(self):
         self._publish()
         self._publish(self.client, "server", name="dogs")

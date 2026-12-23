@@ -78,6 +78,13 @@ class PublicApiTests(PublishingTestCase):
         about = self._seen("/boorus/cats")
         self.assertEqual((self._seen_ids(), about["posts"], about["adult"]), (shown, len(shown), True))
         self._gone(*self._addresses(hidden["somebody else's"]))
+        # A visitor who wants no unsafe ones gets none, whatever they search, and the right number of the others.
+        for query in ("", "shared_word OR rating:unsafe"):
+            self.assertEqual(self._seen_ids(q=query), shown)
+            found = self._seen(q=query, hide="unsafe")
+            wanted = shown - {hidden["of another rating"]["id"]}
+            self.assertEqual(({post["id"] for post in found["posts"]}, found["total"]), (wanted, len(wanted)))
+        self.assertEqual(self.stranger.get(f"{API}/boorus/cats/posts", params={"hide": "explicit"}).status_code, 422)
 
     def test_a_deleted_excluded_tag_hides_every_post_until_the_owner_looks_again(self):
         for tags in (["public"], ["public", "old"], ["kin"], ["public", "secret"]):
