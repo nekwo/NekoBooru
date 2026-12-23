@@ -122,6 +122,7 @@ describe('SettingsView', () => {
 
   it('opens the section a link names', async () => {
     route.hash = '#booru-list'
+    publishingApi.getListEntries.mockResolvedValueOnce([{ id: 1, address: 'https://lakes.example/b/lakes', title: 'Lakes', state: 'asked' }])
     const shown = []
     Element.prototype.scrollIntoView = function () { shown.push(this.id) }
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -143,7 +144,6 @@ describe('SettingsView', () => {
       'Your data',
       'Publishing on this server',
       'Public booru of the server library',
-      'This server’s list of boorus',
       'Search box',
       'Smart search and booru sites',
       'Browser extension uploads',
@@ -419,7 +419,7 @@ describe('SettingsView', () => {
 
   it('neither shows nor finds what is frozen until somebody needs it', async () => {
     const wrapper = await mountSettings({ mayPublish: true })
-    for (const [id, words] of [['booru-apply', 'another server’s list'], ['server-moved', 'new address']]) {
+    for (const [id, words] of [['booru-apply', 'another server’s list'], ['server-moved', 'new address'], ['booru-list-taking', 'let others apply'], ['booru-list-entries', 'the list others apply']]) {
       expect(wrapper.find(`[data-setting="${id}"]`).exists()).toBe(false)
       await wrapper.get('#settings-search').setValue(words)
       expect(shownSettings(wrapper), words).toEqual([])

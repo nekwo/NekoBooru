@@ -42,7 +42,7 @@
           <SettingsInvites v-if="authStore.user?.mayInvite" library="mine" />
           <SettingsPublicBooru v-if="authStore.isAdmin" library="server" />
           <SettingsInvites v-if="authStore.isAdmin && authStore.user?.mayInvite" library="server" />
-          <SettingsBooruList v-if="authStore.isAdmin" />
+          <SettingsBooruList v-if="authStore.isAdmin" @in-use="booruListInUse = true" />
         </template>
         <SettingsSearch v-else-if="group.id === 'search'" :prefs="prefs" :auto-tag="autoTag" />
         <template v-else-if="group.id === 'uploads'">
@@ -163,9 +163,13 @@ const { loadAiModelDefaults, hydrateAiModelDefaults } = aiModels
 const { autoTagJob, autoTagJobRunning, startAutoTagPolling } = bulk
 const { loadAccountSharing } = account
 
+// The list of boorus is there only where somebody uses it, which its section finds out.
+const booruListInUse = ref(false)
+
 const names = (list) => list.map((model) => model.name).join(' ')
 const search = useSettingsSearch({
   account: authStore,
+  hiddenSections: computed(() => (booruListInUse.value ? [] : ['booru-list'])),
   // Settings that name one of these in `needs` are on the page only while it is on.
   switches: computed(() => ({
     'ai-enabled': autoTagSettings.value.enabled === true,
@@ -197,7 +201,7 @@ useLeaveGuard(() => (authStore.isAuthenticated && anythingUnsaved()
   : ''))
 
 const content = ref(null)
-useSectionLink({ showSection, found: () => { query.value = '' }, content })
+useSectionLink({ showSection, found: () => { query.value = '' }, content, later: booruListInUse })
 
 onMounted(async () => {
   loadSearchPredictionSetting()

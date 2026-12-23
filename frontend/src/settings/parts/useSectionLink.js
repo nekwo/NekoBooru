@@ -6,10 +6,12 @@ import { useRoute } from 'vue-router'
 const SETTLING_MS = 4000
 const MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown']
 
-// `found` is called when the link names a section that is here; `content` is the element that grows.
-export function useSectionLink({ showSection, found, content }) {
+// `found` is called when the link names a section that is here; `content` is the element that grows;
+// `later` changes when a section came that was not there at first.
+export function useSectionLink({ showSection, found, content, later }) {
   const route = useRoute()
   let letGo = () => {}
+  let missing = false
 
   async function follow() {
     letGo()
@@ -18,6 +20,7 @@ export function useSectionLink({ showSection, found, content }) {
     found()
     await nextTick()
     const section = content.value?.querySelector(`#section-${id}`)
+    missing = !section
     if (section) keepInView(section)
   }
 
@@ -39,5 +42,6 @@ export function useSectionLink({ showSection, found, content }) {
 
   onMounted(follow)
   watch(() => route.hash, follow)
+  watch(later, () => { if (missing) follow() })
   onBeforeUnmount(() => letGo())
 }

@@ -1,5 +1,6 @@
 <template>
-  <SettingsSection id="booru-list">
+  <!-- Applying is frozen: only where it was in use already. -->
+  <SettingsSection v-if="inUse" id="booru-list">
     <SettingsSwitch id="booru-list-taking" :how="TAKING">
       <p v-if="appliedAt" class="settings-note">Others apply at <strong>{{ appliedAt }}</strong>. If they reach this server at another address, open this page there, then turn this off and on.</p>
     </SettingsSwitch>
@@ -82,7 +83,16 @@ const TAKING = {
 }
 
 const { state, asked, listed, turnedDown, busy, status, load, decide } = useSettingsBooruList()
-onMounted(load)
+
+// Whether anybody can apply or did. Once shown it stays, also when the last of it is turned off.
+const emit = defineEmits(['in-use'])
+const inUse = ref(false)
+onMounted(async () => {
+  const [taking] = await Promise.all([TAKING.read().catch(() => true), load()])
+  if (!taking && state.value === 'ready' && !asked.value.length && !listed.value.length && !turnedDown.value.length) return
+  inUse.value = true
+  emit('in-use')
+})
 
 // Each choice: the state it gives an entry, the button's words and, if it changes that, the adult mark.
 const PUT_ON = ['listed', 'Put on the list']

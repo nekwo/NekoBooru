@@ -22,8 +22,9 @@ export function textMatches(text, terms) {
   return terms.every((term) => words.some((word) => wordMatches(word, term)))
 }
 
-// `account` is the auth store: who looks, and on what kind of server.
-export function useSettingsSearch({ account, switches, extraWords }) {
+// `account` is the auth store: who looks, and on what kind of server. `hiddenSections`:
+// ids of sections that are not on the page although they are offered.
+export function useSettingsSearch({ account, switches, extraWords, hiddenSections = ref([]) }) {
   const query = ref('')
   const terms = computed(() => {
     const words = wordsOf(query.value)
@@ -41,7 +42,7 @@ export function useSettingsSearch({ account, switches, extraWords }) {
 
   const found = computed(() => {
     if (!searching.value) return []
-    const allowed = allSettings.filter((setting) => isOffered(setting, account))
+    const allowed = allSettings.filter((setting) => isOffered(setting, account) && !hiddenSections.value.includes(setting.section.id))
     const own = allowed.filter((setting) => textMatches(
       [setting.title, setting.description, setting.more, setting.words, extraWords.value[setting.id]].join(' '),
       terms.value,
