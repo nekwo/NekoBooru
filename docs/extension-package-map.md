@@ -19,17 +19,19 @@ below it.
 | 1 | `shared` | helpers several features need, and the common stylesheet | one object per file, see below | nothing |
 | 2 | `capture` | what is under the pointer in a page: the last right-click, X's media, a video frame, pasting a file, and popups placed next to the click | `NekoBooruCapture` | shared |
 | 3 | `reverse-search` | sending an image to SauceNAO, IQDB, TinEye, Google Lens and trace.moe, and reading trace.moe's results | `NekoBooruReverseSearch` | shared, capture |
-| 4 | `site-import` | one-click imports from Pixiv, Danbooru, Gelbooru, Safebooru and Sankaku | `NekoBooruSiteImport` | shared, capture |
-| 5 | `upload` | the upload popup and the menu items that open it | `NekoBooruUpload` | shared, capture |
-| 6 | `picker` | the "insert media" popup and its menu item | `NekoBooruPicker` | shared, capture |
-| 7 | `options` | the settings page | none | shared |
-| 8 | `background` | the service worker's entry: the menu, passing on clicks and messages, starting the local app | none | everything but options |
+| 4 | `boorus` | the boorus saved on the account: the list, and searching them from the menu | `NekoBooruBoorus` | shared |
+| 5 | `site-import` | one-click imports from Pixiv, Danbooru, Gelbooru, Safebooru and Sankaku | `NekoBooruSiteImport` | shared, capture |
+| 6 | `upload` | the upload popup and the menu items that open it | `NekoBooruUpload` | shared, capture |
+| 7 | `picker` | the "insert media" popup and its menu item | `NekoBooruPicker` | shared, capture |
+| 8 | `options` | the settings page | none | shared |
+| 9 | `background` | the service worker's entry: the menu, passing on clicks and messages, starting the local app | none | everything but options |
 
 ```mermaid
 flowchart TD
-  background --> picker & upload & site-import & reverse-search
+  background --> picker & upload & site-import & reverse-search & boorus
   picker & upload & site-import & reverse-search --> capture
   capture --> shared
+  boorus --> shared
   options --> shared
 ```
 
@@ -44,6 +46,9 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 - `shared` is a shelf of independent helpers, so each file has its own object and a
   page loads only the ones it needs. The web app imports `html-entities.js`,
   `booru-import-rules.js` and `server-library.js` from here too.
+- `boorus` is put together by the scripts a place loads: the public page has only
+  `public-booru.js`, which reads an address; `saved-boorus.js` adds the list and needs
+  the token; `worker.js` adds what the service worker does.
 - Outsiders use the other doors in the service worker only, where `<folder>/worker.js`
   completes them. Pages and content scripts of different folders never meet in one
   scope; they send messages, which `background.js` passes to the right door.

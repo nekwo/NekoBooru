@@ -26,6 +26,7 @@ const FOLDERS = {
   ],
   capture: ['NekoBooruCapture'],
   'reverse-search': ['NekoBooruReverseSearch'],
+  boorus: ['NekoBooruBoorus'],
   'site-import': ['NekoBooruSiteImport'],
   upload: ['NekoBooruUpload'],
   picker: ['NekoBooruPicker'],

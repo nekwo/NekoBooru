@@ -18,6 +18,9 @@ importScripts(
   '/reverse-search/trace-moe-core.js',
   '/reverse-search/trace-moe-series.js',
   '/reverse-search/worker.js',
+  '/boorus/public-booru.js',
+  '/boorus/saved-boorus.js',
+  '/boorus/worker.js',
   '/site-import/site-import-shared.js',
   '/site-import/site-import-sankaku.js',
   '/site-import/site-import-controls.js',
@@ -33,7 +36,11 @@ importScripts(
 
 // These only leave something behind; nobody waits for an answer.
 const NOTES = {
-  'nekobooru-cursor': (msg, sender) => NekoBooruCapture.rememberClick(msg, sender),
+  'nekobooru-cursor': (msg, sender) => {
+    NekoBooruCapture.rememberClick(msg, sender)
+    // The menu is about to be used, so its boorus should be today's.
+    NekoBooruBoorus.refreshMenu()
+  },
   'nekobooru-x-media-cache': (msg) => NekoBooruCapture.cacheXMedia(msg.entries),
 }
 
@@ -114,6 +121,7 @@ function createMenu() {
       NekoBooruUpload.addMenuItems()
       NekoBooruReverseSearch.addMenuItems(stored?.instanceUrl)
       NekoBooruPicker.addMenuItems()
+      NekoBooruBoorus.addMenuItems()
       menuCreateInProgress = false
       if (menuCreatePending) {
         menuCreatePending = false
@@ -127,12 +135,19 @@ chrome.runtime.onInstalled.addListener(createMenu)
 chrome.runtime.onStartup.addListener(createMenu)
 createMenu()
 
+// Another account or instance, or signed out: nothing of the last one stays.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'sync' || !(changes.instanceUrl || changes.apiToken)) return
+  NekoBooruBoorus.forget().then(createMenu)
+})
+
 // Each feature answers to its own menu items and ignores the rest.
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   NekoBooruReverseSearch.openFromClick(info, tab)
   // A failure here otherwise looks exactly like a menu item that does nothing.
   NekoBooruPicker.openFromClick(info, tab).catch(NekoBooruUpload.notifyOpenFailure)
   NekoBooruUpload.openFromClick(info, tab).catch(NekoBooruUpload.notifyOpenFailure)
+  NekoBooruBoorus.openFromClick(info, tab)
 })
 
 // Clicking the toolbar icon opens the options page (set the instance URL).
