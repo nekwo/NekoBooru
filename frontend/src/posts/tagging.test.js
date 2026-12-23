@@ -49,8 +49,12 @@ it('says that tags are coming, hands on the post once it has them, and tries aga
   const note = mount(TaggingNote, { props: { postId: 7 } })
   expect(note.text()).toContain('Its tags appear here by themselves.')
 
-  says({ 7: { state: 'failed', message: 'The worker is offline.' } })
+  says({ 7: { state: 'waiting', message: 'The AI worker does not answer.' } })
   await vi.advanceTimersByTimeAsync(2000)
+  expect(note.text()).toBe('Waiting for the AI. The AI worker does not answer. Its tags appear here by themselves.')
+
+  says({ 7: { state: 'failed', message: 'The worker is offline.' } })
+  await vi.advanceTimersByTimeAsync(3000)
   expect(note.text()).toContain('The worker is offline.')
   api.retryTagging.mockResolvedValueOnce({ posts: { 7: { state: 'waiting', message: null } } })
   await note.get('button').trigger('click')

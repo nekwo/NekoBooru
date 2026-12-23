@@ -5,7 +5,7 @@
       <button v-if="mayDo('useAi')" type="button" class="btn btn-secondary btn-sm" :disabled="asking" @click="tryAgain">Try again</button>
       <span v-if="problem" role="alert">{{ problem }}</span>
     </template>
-    <template v-else>{{ now.state === 'running' ? 'The AI is looking at this post.' : 'Waiting for the AI.' }} Its tags appear here by themselves.</template>
+    <template v-else>{{ now.state === 'running' ? 'The AI is looking at this post.' : `Waiting for the AI.${now.message ? ` ${now.message}` : ''}` }} Its tags appear here by themselves.</template>
   </p>
 </template>
 
