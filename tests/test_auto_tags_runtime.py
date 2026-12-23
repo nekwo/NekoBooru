@@ -464,6 +464,39 @@ class AutoTagRuntimeTests(unittest.TestCase):
             with self.subTest(files), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}):
                 self.assertEqual(job_after(model_id, files), expected)
 
+    def test_a_download_brings_only_the_files_the_model_is_loaded_from(self):
+        from app.ai import auto_tagger
+        from huggingface_hub.utils import filter_repo_objects
+
+        weights = ["flax_model.msgpack", "model.safetensors", "pytorch_model.bin", "tf_model.h5"]
+        small = ["config.json", "merges.txt", "preprocessor_config.json", "tokenizer.json", "vocab.json"]
+        self.addCleanup(setattr, auto_tagger.local_models.downloads, "_download_job", None)
+        for model_id, offered, expected in (
+            ("whisper", [*weights, *small], [*small, "model.safetensors"]),
+            ("ocr", [*weights, *small], [*small, "model.safetensors"]),
+            ("camie", ["camie-tagger-v2-metadata.json", "camie-tagger-v2.onnx", "camie-tagger-v2.safetensors", "game/game.py"],
+             ["camie-tagger-v2-metadata.json", "camie-tagger-v2.onnx"]),
+        ):
+            arrived = []
+
+            def fetch(repo_id, cache_dir, revision, allow_patterns=None, ignore_patterns=None, **_options):
+                folder = Path(cache_dir) / f"models--{repo_id.replace('/', '--')}" / "snapshots" / revision
+                for name in filter_repo_objects(offered, allow_patterns=allow_patterns, ignore_patterns=ignore_patterns):
+                    (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                    (folder / name).write_text("{}", encoding="utf-8")
+                    arrived.append(name)
+
+            auto_tagger.local_models.downloads._download_job = None
+            with self.subTest(model_id), tempfile.TemporaryDirectory() as tmp, \
+                 patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), patch("huggingface_hub.snapshot_download", fetch):
+                auto_tagger.start_model_download([model_id])
+                for _ in range(200):
+                    job = auto_tagger.current_download_job()
+                    if job["status"] in {"completed", "failed"}:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual((sorted(arrived), job["status"]), (sorted(expected), "completed"))
+
     def test_a_model_from_another_revision_goes_on_working_while_the_pinned_one_arrives(self):
         from app.ai import auto_tagger
 

@@ -51,6 +51,9 @@ QWEN_GGUF_FILE_SIZES = {
 
 QWEN_SEMANTIC_MODEL_IDS = {"qwen", "qwen_gguf_q4", "qwen_gguf_q8"}
 
+# The same weights again, for repos that have model.safetensors too, which transformers takes first.
+_OTHER_WEIGHT_FORMATS = ["*.msgpack", "*.h5", "pytorch_model*.bin"]
+
 # "revision" is the commit a model is downloaded at, so that what somebody changes in its repo
 # later reaches nobody before it was looked at here. One downloaded at another is used as it is.
 MODEL_REGISTRY = {
@@ -85,10 +88,10 @@ MODEL_REGISTRY = {
         "repoId": "Camais03/camie-tagger-v2",
         "revision": "7d40c1b85b86ab4f607b2caf26b1b50c99db743e",
         "purpose": "Anime character, copyright, artist, rating, and broad tag coverage",
-        "downloadSize": "~1-3 GB",
+        "downloadSize": "~800 MB",
         "vramRequirement": "~0.5-2 GB",
         "status": "tagging_ready",
-        "allowPatterns": None,
+        "allowPatterns": ["camie-tagger-v2.onnx", CAMIE_METADATA_FILE],
         "requiredFiles": ["camie-tagger-v2.onnx", CAMIE_METADATA_FILE],
     },
     "cl": {
@@ -189,6 +192,7 @@ MODEL_REGISTRY = {
         "vramRequirement": "~1-2 GB",
         "status": "tagging_ready",
         "allowPatterns": None,
+        "ignorePatterns": _OTHER_WEIGHT_FORMATS,
         "requiredFiles": ["config.json", "model.safetensors", "preprocessor_config.json"],
     },
     "whisper": {
@@ -201,6 +205,7 @@ MODEL_REGISTRY = {
         "vramRequirement": "~1-2 GB",
         "status": "tagging_ready",
         "allowPatterns": None,
+        "ignorePatterns": _OTHER_WEIGHT_FORMATS,
         "requiredFiles": ["config.json"],
         "requiredFileKinds": ["weights"],
     },
