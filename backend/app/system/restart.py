@@ -21,13 +21,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..core import settings
+from ..next_copy import SUCCESSOR_ARG, nobody_to_tell, why_it_failed
 from ..process_wait import wait_for_exit
 from ..runtime_paths import runtime_paths
 
 logger = logging.getLogger(__name__)
 
-# A launcher called with this first is the next copy: it loads, then calls wait_for_previous_copy().
-SUCCESSOR_ARG = "--nekobooru-successor"
 _LOAD_TIMEOUT_SECONDS = 120
 # uvicorn looks every 0.1 s whether it should stop, and from then on it takes no new request.
 _CLOSED_AFTER_SECONDS = 0.5
@@ -113,9 +112,12 @@ def _stop_when_ready(following: subprocess.Popen, ready: Path, stop: Callable[[]
     deadline = time.monotonic() + _LOAD_TIMEOUT_SECONDS
     while not ready.exists():
         if following.poll() is not None or time.monotonic() > deadline:
-            logger.error("The restarted NekoBooru did not load, so this one keeps running")
+            why = why_it_failed(ready)
             if following.poll() is None:
+                why = why or f"it was not ready after {_LOAD_TIMEOUT_SECONDS} seconds"
                 following.kill()
+            why = why or f"it ended with code {following.returncode}"
+            logger.error("The restarted NekoBooru did not load, so this one keeps running: %s", why)
             with _restart_lock:
                 _restarting = False
             return
@@ -135,6 +137,7 @@ def wait_for_previous_copy(argv: list[str]) -> None:
         return
     if _prepare is not None:
         _prepare()
+    nobody_to_tell()
     ready = Path(argv[2])
     ready.touch()
     try:

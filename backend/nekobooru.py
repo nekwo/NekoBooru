@@ -25,8 +25,10 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from app.next_copy import tell_previous_copy_why
 from app.quick_load import quick_load
 
+tell_previous_copy_why(sys.argv[1:])
 everything_loaded = quick_load(hurry=len(sys.argv) > 1)  # the next copy is started with arguments
 
 import uvicorn
