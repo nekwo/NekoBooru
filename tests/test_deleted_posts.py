@@ -150,6 +150,29 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.assertEqual((self._restore(self.ann, post), self._restore(self.ben, others)), ((410, "file_gone"), 200))
         self._added(self.ann, token)
 
+    def test_what_somebody_else_deleted_is_not_a_contributors_to_restore_or_remove(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        self.ann.post("/api/account/deleted-posts/remove")
+        by_admin, by_ann, later = (self._added(self.ann, library="server") for _ in range(3))
+        self._delete(self.client, by_admin)
+        self._delete(self.ann, by_ann)
+
+        def restored(person, post):
+            return person.post(f"/api/posts/{post['id']}/restore").status_code
+
+        self.assertEqual([restored(self.ann, post) for post in (by_admin, by_ann)], [404, 200])
+        self._delete(self.ann, by_ann)
+        self.assertEqual(self.ann.get("/api/account/storage").json()["deleted"], by_ann["fileSize"])
+        self.assertEqual(self.ann.post("/api/account/deleted-posts/remove").json()["removed"], 1)
+        self.assertEqual(restored(self.client, by_admin), 200)
+
+        # Nor their own once they may no longer change what they added.
+        self._delete(self.ann, later)
+        self._allow(self.ann, False)
+        self.assertEqual(self.ann.post("/api/account/deleted-posts/remove").json()["removed"], 0)
+        self.assertEqual([restored(person, later) for person in (self.ann, self.gallery)], [404, 200])
+
 
 if __name__ == "__main__":
     unittest.main()

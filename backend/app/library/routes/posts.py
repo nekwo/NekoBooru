@@ -318,7 +318,7 @@ async def restore_post(
     post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """Restore a soft-deleted post so duplicate uploads can recover it."""
-    post = await post_by_id(db, post_id, (await rights_of(db, current_user)).posts)
+    post = await post_by_id(db, post_id, (await rights_of(db, current_user)).restorable)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     await refuse_blocked_file(db, post.sha256, post.original_sha256)

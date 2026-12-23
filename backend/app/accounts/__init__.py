@@ -40,7 +40,7 @@ from .sharing import (
     visible_to,
 )
 from .sign_in import check_own_password
-from .storage import require_storage, require_storage_for, require_storage_left, who_added
+from .storage import own_deleted_posts, require_storage, require_storage_for, require_storage_left, who_added
 
 __all__ = [
     "BROWSE_BOORUS",
@@ -73,6 +73,7 @@ __all__ = [
     "library_for_new_post",
     "library_to_manage",
     "may_still",
+    "own_deleted_posts",
     "publishing_allowed",
     "read_visible_libraries",
     "read_visible_owner_ids",

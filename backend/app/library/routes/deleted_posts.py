@@ -41,7 +41,7 @@ async def preview_deleted_posts(days: int = Query(ge=1, le=_MOST_DAYS), db: Asyn
 
 @router.post("/account/deleted-posts/remove")
 async def remove_own_deleted_posts(current_user: User = Depends(get_current_user)):
-    """Remove the files of every post you added and deleted. They cannot be restored after that."""
+    """Remove the files of posts you added, once deleted: in the server library only by you. They cannot be restored after that."""
     return await remove_own(current_user)
 
 

@@ -73,7 +73,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     if ch.op == "delete":
         post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
         if post and post.deleted_at is None:
-            post.deleted_at = datetime.utcnow()
+            post.deleted_at, post.deleted_by_id = datetime.utcnow(), owner_id
             clear_from_cdn(db, post.sha256)
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "serverId": post.id if post else None, "status": "deleted"}

@@ -30,7 +30,7 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
     posts = await _live_posts(db, await rights_of(db, user), post_ids)
     now = datetime.utcnow()
     for post in posts:
-        post.deleted_at = now
+        post.deleted_at, post.deleted_by_id = now, user.id
     clear_from_cdn(db, *(post.sha256 for post in posts))
     of_others = [f"#{post.id}" for post in posts if user.id not in (post.owner_id, post.added_by_id)]
     if of_others:  # only an admin can, in the server library
@@ -41,7 +41,7 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
 
 async def restore(db: AsyncSession, post: Post) -> None:
     """Take back the deletion of a post, as long as its file is there. The caller commits."""
-    post.deleted_at = None
+    post.deleted_at = post.deleted_by_id = None
     post.updated_at = datetime.utcnow()
     await db.flush()  # from here on nobody else can take its file away
     if await db.scalar(select(Post.file_removed_at).where(Post.id == post.id)):

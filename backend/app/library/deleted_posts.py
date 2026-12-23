@@ -13,7 +13,7 @@ from sqlalchemy import ColumnElement, Row, and_, delete, exists, func, select, u
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ..accounts import record_admin_action, who_added
+from ..accounts import own_deleted_posts, record_admin_action
 from ..core import SettingsManager, async_session, settings, watched
 from ..models import Post, User
 from ..tags import take_tags_off
@@ -69,8 +69,10 @@ async def remove_old_files() -> None:
 
 
 async def remove_own(user: User) -> dict:
-    """Everything this account added and deleted: ``{removed, bytes}``, which its storage limit has back."""
-    posts = [post async for some in _turn_into_marks(who_added() == user.id) for post in some]
+    """The deleted posts this account added and may remove: ``{removed, bytes}``, which its storage limit has back."""
+    async with async_session() as db:
+        own = await own_deleted_posts(db, user)
+    posts = [post async for some in _turn_into_marks(own) for post in some]
     if posts:
         task = asyncio.create_task(watched("Removing the files of deleted posts", remove_unused_files(_files_of(posts))))
         _tasks.add(task)

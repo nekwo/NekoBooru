@@ -1,12 +1,13 @@
 """How much room an account's posts take, and the limit an admin may set on it."""
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import async_session
 from ..models import Post, User
 from .refusals import NotAllowed, Refusal
+from .sharing import rights_of
 
 
 class StorageLimitReached(Refusal):
@@ -29,10 +30,15 @@ async def storage_used(db: AsyncSession, user_id: int) -> int:
     return await db.scalar(select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id))
 
 
-async def storage_of_deleted(db: AsyncSession, user_id: int) -> int:
+async def own_deleted_posts(db: AsyncSession, user: User) -> ColumnElement[bool]:
+    """Those the account added and may remove for good, as a condition for a query on posts."""
+    return and_(who_added() == user.id, Post.deleted_at.is_not(None), (await rights_of(db, user)).restorable)
+
+
+async def storage_of_deleted(db: AsyncSession, user: User) -> int:
     """The part of storage_used() that removing the deleted posts for good would give back."""
     return await db.scalar(
-        select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id, Post.deleted_at.is_not(None))
+        select(func.coalesce(func.sum(Post.file_size), 0)).where(await own_deleted_posts(db, user))
     )
 
 

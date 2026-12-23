@@ -47,7 +47,7 @@ export const server = {
         {
           id: 'deleted-posts-removed',
           title: 'Remove deleted posts for good after a while',
-          description: 'Off, the files of deleted posts stay on the disk and count for the space of whoever added them, until that person removes them for good.',
+          description: 'Off, the files of deleted posts stay on the disk and count for the space of whoever added them. People can remove for good what they deleted themselves.',
           words: 'trash bin purge erase free disk space room cleanup clean up delete',
         },
         {

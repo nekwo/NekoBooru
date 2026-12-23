@@ -18,5 +18,5 @@ async def get_storage(current_user: User = Depends(get_current_user), db: AsyncS
     return {
         "used": await storage_used(db, current_user.id),
         "limit": current_user.storage_limit,
-        "deleted": await storage_of_deleted(db, current_user.id),
+        "deleted": await storage_of_deleted(db, current_user),
     }

@@ -44,6 +44,19 @@ class Rights:
             return whole
         return or_(whole, and_(Post.owner_id == self.additions_in, Post.added_by_id == self.user_id))
 
+    def may_restore(self, post: Post) -> bool:
+        """may_change(), but where the user only adds, a deleted post is theirs to restore, or to
+        remove for good, only if they deleted it themselves."""
+        return post.owner_id in self.libraries or (
+            self.may_change(post) and (post.deleted_at is None or post.deleted_by_id == self.user_id)
+        )
+
+    @property
+    def restorable(self) -> ColumnElement[bool]:
+        """may_restore() as a condition, for a query on posts."""
+        own = or_(Post.deleted_at.is_(None), Post.deleted_by_id == self.user_id)
+        return and_(self.posts, or_(Post.owner_id.in_(self.libraries), own))
+
 
 async def rights_of(db: AsyncSession, user: User) -> Rights:
     return _rights(user, await db.run_sync(read_server_library))

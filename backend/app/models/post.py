@@ -97,6 +97,9 @@ class Post(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     # Soft-delete marker so deletions can propagate through sync (tombstone).
     deleted_at = Column(DateTime, nullable=True, index=True)
+    # Who deleted it: restoring it in the server library is not for everyone (Rights.restorable). Null, for
+    # posts deleted before this was kept and once that account is deleted, is the owner.
+    deleted_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     # When a deleted post lost its file for good (library/deleted_posts.py). It is only a mark then.
     file_removed_at = Column(DateTime, nullable=True)
 

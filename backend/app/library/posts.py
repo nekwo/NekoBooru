@@ -120,8 +120,8 @@ async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination)
     post = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
     if post is None or post.file_removed_at is not None:  # a mark makes way for the file
         return
-    if post.deleted_at is None or to.rights.may_change(post):
-        raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_change(post))
+    if post.deleted_at is None or to.rights.may_restore(post):
+        raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_restore(post))
 
 
 async def ready_for(db: AsyncSession, to: Destination, source: Path, facts: FileFacts) -> FileFacts:
