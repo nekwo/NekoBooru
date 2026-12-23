@@ -2,7 +2,7 @@
 // server library's. What is let out starts empty, and nothing goes live before the
 // owner has been shown the posts it opens.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { publishingApi } from '../api'
+import { publicBooruApi, publishingApi } from '../api'
 import { useSavedCopy } from '../ui'
 
 const PREVIEW_AFTER_MS = 500
@@ -16,6 +16,8 @@ export function useSettingsPublicBooru(library) {
   const saved = ref(null)
   const form = reactive({})
   const { dirty, markSaved } = useSavedCopy(() => form)
+  // How many posts the open booru shows right now; null while that is not known.
+  const shownNow = ref(null)
   const saving = ref(false)
   const status = ref(null)
 
@@ -38,6 +40,17 @@ export function useSettingsPublicBooru(library) {
       listed: booru?.listed === true,
     })
     markSaved()
+    countShown()
+  }
+
+  // The preview shows what saving would open. That can be more than is open now: the
+  // server shows nothing at all once a tag that keeps posts out was deleted.
+  async function countShown() {
+    shownNow.value = null
+    const booru = saved.value
+    if (!booru?.enabled) return
+    const about = await publicBooruApi.getBooru(booru.name).catch(() => null)
+    if (booru === saved.value) shownNow.value = about?.posts ?? null
   }
   adopt(null)
 
@@ -139,5 +152,5 @@ export function useSettingsPublicBooru(library) {
 
   const address = computed(() => (saved.value?.enabled ? new URL(saved.value.address || `/b/${saved.value.name}`, window.location.origin).href : ''))
 
-  return { state, saved, form, dirty, saving, status, missing, nameProblem, preview, opening, canSave, address, load, loadPreview, save, remove }
+  return { state, saved, shownNow, form, dirty, saving, status, missing, nameProblem, preview, opening, canSave, address, load, loadPreview, save, remove }
 }

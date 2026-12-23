@@ -12,6 +12,11 @@
         <CopyField :value="address" label="Address of the public booru">
           <a :href="address" target="_blank" rel="noopener">Open</a>
         </CopyField>
+        <p v-if="shownNow" class="settings-note">Visitors see {{ shownNow.toLocaleString() }} post{{ shownNow === 1 ? '' : 's' }} now.</p>
+        <p v-else-if="shownNow === 0" class="settings-warning" role="status">
+          Visitors see no posts now. Either none fits your choice, or a tag you chose was deleted from the library:
+          then everything stays hidden, so that nothing gets out by accident. Look at the tags and the preview below, then save again.
+        </p>
       </div>
 
       <SettingItem :id="`${prefix}-enabled`" v-slot="{ control }">
@@ -29,7 +34,7 @@
       <SettingItem :id="`${prefix}-texts`" kind="group">
         <label class="text">Title<input v-model="form.title" type="text" maxlength="100" /></label>
         <label class="text">Description<textarea v-model="form.description" rows="3" maxlength="2000"></textarea></label>
-        <label class="text">Contact<input v-model="form.contact" type="text" maxlength="200" placeholder="https://... or name@example.org" /></label>
+        <label class="text">Contact<input v-model="form.contact" type="text" maxlength="300" placeholder="https://... or name@example.org" /></label>
       </SettingItem>
       <SettingItem :id="`${prefix}-ratings`" kind="group">
         <div class="ticks">
@@ -99,7 +104,7 @@ const RATINGS = [['safe', 'Safe'], ['sketchy', 'Sketchy'], ['unsafe', 'Unsafe']]
 const { origin } = window.location
 
 const {
-  state, saved, form, dirty, saving, status, missing, nameProblem, preview, opening, canSave, address,
+  state, saved, shownNow, form, dirty, saving, status, missing, nameProblem, preview, opening, canSave, address,
   load, loadPreview, save, remove,
 } = useSettingsPublicBooru(props.library)
 

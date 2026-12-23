@@ -41,14 +41,15 @@ vi.mock('../api', () => {
     previewBooru: vi.fn(async () => ({ posts: [], total: 0, page: 1, pages: 0 })),
     saveBooru: vi.fn(async (library, booru) => ({ ...booru, address: `/b/${booru.name}` })),
   }
+  const publicBooruApi = { getBooru: vi.fn(async () => ({ posts: 128 })) }
   const imageCdnApi = {
     get: vi.fn(async () => ({ enabled: true, address: 'https://pics.example', linkHours: 72, cloudflareZone: 'z1', cloudflareTokenSet: true })),
     save: vi.fn(async ({ cloudflareToken, ...kept }) => ({ ...kept, cloudflareTokenSet: true })),
   }
-  return { api, default: api, publishingApi, imageCdnApi }
+  return { api, default: api, publishingApi, publicBooruApi, imageCdnApi }
 })
 
-import api, { imageCdnApi, publishingApi } from '../api'
+import api, { imageCdnApi, publicBooruApi, publishingApi } from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
@@ -161,6 +162,21 @@ describe('SettingsView', () => {
     await flushPromises()
     expect(publishingApi.saveBooru).toHaveBeenCalledWith('mine', expect.objectContaining({ ...chosen, enabled: true }))
     expect(wrapper.get('.copy-field input').element.value).toBe(`${window.location.origin}/b/my-lakes`)
+  })
+
+  it('says so when an open booru shows nothing any more, and lets it be saved again as it is', async () => {
+    const kept = { name: 'lakes', enabled: true, ratings: ['safe'], everything: true, requiredTags: [], excludedTags: ['gone'], address: '/b/lakes' }
+    publishingApi.getBooru.mockResolvedValueOnce(kept)
+    publishingApi.previewBooru.mockResolvedValueOnce({ posts: [], total: 5, page: 1, pages: 1 })
+    publicBooruApi.getBooru.mockResolvedValueOnce({ posts: 0 })
+    const wrapper = await mountSettings({ isAdmin: false, mayPublish: true })
+    expect(publicBooruApi.getBooru).toHaveBeenLastCalledWith('lakes')
+    expect(wrapper.text()).toContain('Visitors see no posts now.')
+
+    await vi.waitFor(() => expect(button(wrapper, 'Save public booru').element.disabled).toBe(false))
+    await button(wrapper, 'Save public booru').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Visitors see 128 posts now.')
   })
 
   it('has no public booru for an account that may not publish', async () => {
