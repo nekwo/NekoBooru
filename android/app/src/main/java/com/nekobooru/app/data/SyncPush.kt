@@ -44,7 +44,7 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
             c.isNewPost -> {
                 val file = File(c.localMediaPath!!)
                 if (file.exists()) {
-                    NewPosts(api, asking).add(file, PostFacts(c.tagList, c.safety, c.source), UnderWay(c.uploadId, c.jobId)) {
+                    NewPosts(api, asking).add(file, PostFacts(c.tagList, c.safety, c.source, c.library), UnderWay(c.uploadId, c.jobId)) {
                         outboxDao.setUnderWay(c.id, it.uploadId, it.jobId)
                     }
                 }
@@ -53,10 +53,12 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
             }
             // Metadata edit of an existing post (no updatedAt -> client change wins).
             c.type == "post" && c.op == "upsert" -> sendOne(
-                PushChangeDto(type = "post", sha256 = c.sha256, tags = c.tagList, safety = c.safety)
+                PushChangeDto(type = "post", sha256 = c.sha256, library = c.library, tags = c.tagList, safety = c.safety)
             )
             // Delete (soft-delete on the server, propagates as a tombstone), or favorite toggle.
-            c.type == "post" || c.type == "favorite" -> sendOne(PushChangeDto(c.type, c.op, sha256 = c.sha256))
+            c.type == "post" || c.type == "favorite" -> sendOne(
+                PushChangeDto(c.type, c.op, sha256 = c.sha256, library = c.library)
+            )
             // Pool create/update (full membership reconcile).
             c.type == "pool" && c.op == "upsert" -> {
                 sendOne(

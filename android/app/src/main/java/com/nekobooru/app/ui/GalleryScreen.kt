@@ -143,7 +143,7 @@ fun GalleryScreen(
                 }
                 if (showRefused) {
                     RefusedChangesDialog(
-                        state.refused, onTryAgain = vm::tryAgain, onDiscard = vm::discard,
+                        state.refused, vm.everyoneSees, onTryAgain = vm::tryAgain, onDiscard = vm::discard,
                         onDismiss = { showRefused = false },
                     )
                 }

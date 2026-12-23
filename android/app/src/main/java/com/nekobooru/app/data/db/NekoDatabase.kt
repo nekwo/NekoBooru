@@ -50,10 +50,13 @@ private val MIGRATIONS = arrayOf(
             db.execSQL("ALTER TABLE pending_changes ADD COLUMN jobId TEXT")
             db.execSQL("ALTER TABLE pending_changes ADD COLUMN problem TEXT")
             db.execSQL("ALTER TABLE pending_changes ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE posts ADD COLUMN inServerLibrary INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE pending_changes ADD COLUMN library TEXT")
+            db.execSQL("UPDATE pending_changes SET library = 'mine' WHERE localMediaPath IS NOT NULL")
             // Have the server tell everything again, for these two.
             db.execSQL("ALTER TABLE sync_state ADD COLUMN startedOverAt INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE sync_state SET cursor = 0")
-            for (column in listOf("server TEXT", "serverKey TEXT", "accountId INTEGER", "accountName TEXT")) {
+            for (column in listOf("server TEXT", "serverKey TEXT", "accountId INTEGER", "accountName TEXT", "serverLibrary TEXT")) {
                 db.execSQL("ALTER TABLE sync_state ADD COLUMN $column")
             }
         }

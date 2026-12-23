@@ -47,6 +47,7 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val serverUrl: String get() = settings.serverUrl
+    val everyoneSees: Boolean get() = settings.everyoneSees
 
     /** Pools the user can add this post to (offline-aware, live from Room). */
     val pools: StateFlow<List<PoolEntity>> = repo.poolDao.observeVisible()
@@ -106,7 +107,7 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tryAgain(change: PendingChangeEntity) {
         viewModelScope.launch {
-            repo.tryAgain(change)
+            repo.tryAgain(change, everyoneSees)
             trySync()
         }
     }

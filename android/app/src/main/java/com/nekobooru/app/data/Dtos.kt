@@ -50,6 +50,8 @@ data class NewPostDto(
     val tags: List<String>,
     val safety: String,
     val source: String?,
+    /** "mine" is refused where everyone shares what they add; null leaves it to the server. */
+    val library: String?,
     val autoTag: Boolean,
     /** We can wait for a job, which a large file is saved by; an older server saves it right away. */
     val mayAnswerLater: Boolean,
@@ -98,7 +100,11 @@ data class TokenLoginResponseDto(
 
 /** Who the token belongs to. */
 @Serializable
-data class MeDto(val id: Int, val username: String)
+data class MeDto(val id: Int, val username: String, val serverLibrary: ServerLibraryDto? = null)
+
+/** The library that everyone on the server sees. ``mustAdd``: all that this account adds goes there. */
+@Serializable
+data class ServerLibraryDto(val mustAdd: Boolean = false)
 
 /** ``publicKey`` is the server's own, whatever its address; null when it has none. */
 @Serializable

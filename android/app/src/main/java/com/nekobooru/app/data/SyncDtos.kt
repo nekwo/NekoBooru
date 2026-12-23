@@ -10,6 +10,8 @@ data class SyncChangesResponse(
     val cursor: Long = 0,
     val hasMore: Boolean = false,
     val changes: List<SyncChange> = emptyList(),
+    /** The library that everyone sees and that these changes tell of as well; null when there is none. */
+    val serverLibrary: String? = null,
 )
 
 /**
@@ -94,6 +96,7 @@ data class PushChangeDto(
     val op: String = "upsert",
     val clientId: String? = null,
     val sha256: String? = null,
+    val library: String? = null,
     val tags: List<String>? = null,
     val safety: String? = null,
     val source: String? = null,

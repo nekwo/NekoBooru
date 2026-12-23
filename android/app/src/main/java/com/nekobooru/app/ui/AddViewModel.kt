@@ -9,6 +9,7 @@ import com.nekobooru.app.data.AppSettings
 import com.nekobooru.app.data.LinkImport
 import com.nekobooru.app.data.MediaPaths
 import com.nekobooru.app.data.NewPosts
+import com.nekobooru.app.data.SignIn
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
 import com.nekobooru.app.data.UrlClassifier
@@ -34,15 +35,19 @@ data class AddUiState(
     val fetching: Boolean = false,
     val error: String? = null,
     val done: Boolean = false,
+    /** What is added here goes into the library that everyone on the server sees; the screen says so. */
+    val everyoneSees: Boolean = false,
 ) {
     /** Whether the pasted text looks like a link the server can fetch. */
     val urlSupported: Boolean get() = url.isNotBlank() && UrlClassifier.looksLikeSupportedUrl(url)
 }
 
 class AddViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = SyncRepository(NekoDatabase.get(app))
+    private val settings = AppSettings(app)
+    private val db = NekoDatabase.get(app)
+    private val repo = SyncRepository(db)
 
-    private val _state = MutableStateFlow(AddUiState())
+    private val _state = MutableStateFlow(AddUiState(everyoneSees = settings.everyoneSees))
     val state: StateFlow<AddUiState> = _state.asStateFlow()
 
     /** Known tags for autocomplete. */
@@ -50,7 +55,15 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Clear state so the screen is fresh next time it's opened. */
-    fun reset() { _state.value = AddUiState() }
+    fun reset() { _state.value = AddUiState(everyoneSees = settings.everyoneSees) }
+
+    /** Ask the server who sees what is added now; without a connection what the last sync heard has to do. */
+    fun askWhoSees() {
+        viewModelScope.launch {
+            runCatching { SignIn(settings, db).confirm() }
+            _state.value = _state.value.copy(everyoneSees = settings.everyoneSees)
+        }
+    }
 
     fun onPicked(uri: Uri) { _state.value = _state.value.copy(pickedUri = uri, error = null) }
     fun onUrlChange(u: String) { _state.value = _state.value.copy(url = u, error = null) }
@@ -72,10 +85,9 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = cur.copy(fetching = true, error = null)
         viewModelScope.launch {
             try {
-                val appSettings = AppSettings(getApplication())
                 val result = withContext(Dispatchers.IO) {
-                    LinkImport(ApiFactory.create(appSettings.serverUrl, appSettings.apiToken))
-                        .submitUrlPost(url, cur.tags, cur.safety)
+                    LinkImport(ApiFactory.create(settings.serverUrl, settings.apiToken))
+                        .submitUrlPost(url, cur.tags, cur.safety, cur.everyoneSees)
                 }
                 if (result.added == 0) {
                     _state.value = _state.value.copy(
@@ -117,7 +129,7 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val clientId = UUID.randomUUID().toString()
                 val file = withContext(Dispatchers.IO) { copyToStorage(uri, clientId) }
-                repo.enqueueNewPost(clientId, file, cur.tags, cur.safety, source = null)
+                repo.enqueueNewPost(clientId, file, cur.tags, cur.safety, source = null, cur.everyoneSees)
 
                 // Best-effort immediate sync; if offline, a worker retries online.
                 if (file.length() <= NewPosts.PIECE_BYTES) {

@@ -30,6 +30,10 @@ interface PostDao {
     @Query("UPDATE posts SET deleted = 1 WHERE sha256 = :sha")
     suspend fun markDeleted(sha: String)
 
+    /** Until the server tells of them again. */
+    @Query("UPDATE posts SET deleted = 1 WHERE inServerLibrary = 1")
+    suspend fun hideServerLibrary()
+
     @Query("UPDATE posts SET deleted = 0 WHERE sha256 = :sha")
     suspend fun unmarkDeleted(sha: String)
 
@@ -132,6 +136,9 @@ interface OutboxDao {
 
     @Query("UPDATE pending_changes SET problem = :problem, stopped = :stopped WHERE id = :id")
     suspend fun setProblem(id: Long, problem: String?, stopped: Boolean)
+
+    @Query("UPDATE pending_changes SET library = :library WHERE id = :id")
+    suspend fun setLibrary(id: Long, library: String?)
 
     @Query("SELECT * FROM pending_changes WHERE problem IS NOT NULL ORDER BY id")
     fun observeProblems(): Flow<List<PendingChangeEntity>>

@@ -62,6 +62,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GalleryUiState())
 
     val serverUrl: String get() = settings.serverUrl
+    val everyoneSees: Boolean get() = settings.everyoneSees
 
     // All distinct tags from the offline cache, ordered by frequency (for
     // autocomplete). Recomputed only when the cached posts change.
@@ -108,7 +109,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun tryAgain(refused: PendingChangeEntity) {
         viewModelScope.launch {
-            repo.tryAgain(refused)
+            repo.tryAgain(refused, everyoneSees)
             sync()
         }
     }

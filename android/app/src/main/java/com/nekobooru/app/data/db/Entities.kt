@@ -40,6 +40,8 @@ data class PostEntity(
     // For the search. The MD5 is null until the server has told it, and "" when it cannot read the file.
     val md5: String? = null,
     val originalName: String? = null,
+    /** This account added it to the library that everyone on the server sees. */
+    @ColumnInfo(defaultValue = "0") val inServerLibrary: Boolean = false,
 ) {
     val isVideo: Boolean get() = extension == ".mp4" || extension == ".webm"
     val tagList: List<String> get() = if (tags.isBlank()) emptyList() else tags.split(" ")
@@ -90,6 +92,8 @@ data class SyncStateEntity(
     val serverKey: String? = null,
     val accountId: Int? = null,
     val accountName: String? = null,
+    /** The library that everyone there sees, whose posts by this account are here too. */
+    val serverLibrary: String? = null,
 )
 
 /**
@@ -108,6 +112,11 @@ data class PendingChangeEntity(
     val tags: String = "",            // space-separated
     val safety: String = "safe",
     val source: String? = null,
+    /**
+     * "server" for a change of a post in the server library. A new post is only for "mine", unless the
+     * person was told that everyone will see it; then this is null, and the server decides.
+     */
+    val library: String? = null,
     // pool payload (type == "pool")
     val uuid: String? = null,
     val name: String? = null,

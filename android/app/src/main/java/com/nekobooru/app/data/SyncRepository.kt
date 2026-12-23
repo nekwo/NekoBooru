@@ -10,6 +10,9 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 
+/** Nothing is shown to everyone on the server without the person having been told: "mine" is refused there. */
+fun libraryOfNew(toldEveryoneSees: Boolean): String? = if (toldEveryoneSees) null else "mine"
+
 /** A change that the server did not take, and what the post or pool it is about is called. */
 data class RefusedChange(val change: PendingChangeEntity, val name: String?)
 
@@ -45,6 +48,7 @@ class SyncRepository(db: NekoDatabase) {
         tags: List<String>,
         safety: String,
         source: String?,
+        toldEveryoneSees: Boolean,
     ) {
         val tagStr = tags.joinToString(" ")
         outboxDao.insert(
@@ -56,6 +60,7 @@ class SyncRepository(db: NekoDatabase) {
                 tags = tagStr,
                 safety = safety,
                 source = source,
+                library = libraryOfNew(toldEveryoneSees),
             )
         )
         val now = Instant.now().toString()
@@ -95,9 +100,14 @@ class SyncRepository(db: NekoDatabase) {
         }
     }
 
-    /** Send it again although the server refused it for good. */
-    suspend fun tryAgain(refused: PendingChangeEntity) =
+    /** Send it again although the server refused it for good; a new post now for everyone, if the person was told so. */
+    suspend fun tryAgain(refused: PendingChangeEntity, toldEveryoneSees: Boolean) {
+        if (refused.isNewPost) outboxDao.setLibrary(refused.id, libraryOfNew(toldEveryoneSees))
         outboxDao.setProblem(refused.id, null, stopped = false)
+    }
+
+    private suspend fun libraryOf(sha: String): String? =
+        if (postDao.getBySha(sha)?.inServerLibrary == true) "server" else null
 
     /**
      * Give up on a change. A new post goes from this phone, with the copy of its file;
@@ -126,7 +136,7 @@ class SyncRepository(db: NekoDatabase) {
         outboxDao.insert(
             PendingChangeEntity(
                 type = "post", op = "upsert", clientId = UUID.randomUUID().toString(),
-                sha256 = sha, tags = tagStr, safety = safety,
+                sha256 = sha, tags = tagStr, safety = safety, library = libraryOf(sha),
             )
         )
     }
@@ -137,7 +147,7 @@ class SyncRepository(db: NekoDatabase) {
         outboxDao.insert(
             PendingChangeEntity(
                 type = "post", op = "delete", clientId = UUID.randomUUID().toString(),
-                sha256 = sha,
+                sha256 = sha, library = libraryOf(sha),
             )
         )
     }
@@ -149,6 +159,7 @@ class SyncRepository(db: NekoDatabase) {
             PendingChangeEntity(
                 type = "favorite", op = if (favorited) "upsert" else "delete",
                 clientId = UUID.randomUUID().toString(), sha256 = sha,
+                library = libraryOf(sha),
             )
         )
     }

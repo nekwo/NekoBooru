@@ -113,7 +113,7 @@ class SyncTest {
                 else -> json("""{"cursor":9,"results":[{"status":"favorited"}]}""")
             }
         }
-        library.enqueueNewPost("one", file, listOf("cat"), "safe", null)
+        library.enqueueNewPost("one", file, listOf("cat"), "safe", null, toldEveryoneSees = false)
         db.postDao().upsertOne(post(OLD))
         library.enqueueFavorite(OLD, true)
 
@@ -127,7 +127,7 @@ class SyncTest {
         // Refused for now, which may pass: every sync tries it.
         asked.clear()
         refusal = """{"code":"storage_limit_reached","message":"Your space is full."}"""
-        library.tryAgain(refused)
+        library.tryAgain(refused, toldEveryoneSees = false)
         SyncPush(db, api).push()
         refusal = null
         SyncPush(db, api).push()
@@ -172,6 +172,58 @@ class SyncTest {
     }
 
     @Test
+    fun whatWasAddedForEveryoneIsShownAndChangedThere() = runBlocking<Unit> {
+        var name: String? = "gallery"
+        val sent = mutableListOf<String>()
+        answer = { request ->
+            if (request.method == "POST") {
+                sent += request.body.readUtf8()
+                json("""{"results":[{"status":"updated"}]}""")
+            } else {
+                val post = change(NEW, """"inServerLibrary":true""")
+                val changes = if (name != null && "since=0&" in request.path!!) post else ""
+                json("""{"cursor":9,"hasMore":false,"changes":[$changes]${name?.let { ""","serverLibrary":"$it"""" }.orEmpty()}}""")
+            }
+        }
+        // Synced before, when the server or this app did not tell of them.
+        db.syncStateDao().setState(SyncStateEntity(cursor = 8))
+        db.postDao().upsertOne(post(OLD))
+
+        SyncPull(db, api).pull()
+        assertEquals(listOf(OLD to false, NEW to true), db.postDao().allVisible().map { it.sha256 to it.inServerLibrary }.sortedBy { it.first })
+        library.enqueueEdit(NEW, listOf("cat"), "safe")
+        library.enqueueEdit(OLD, listOf("cat"), "safe")
+        SyncPush(db, api).push()
+        assertEquals(listOf(true, false), sent.map { """"library":"server"""" in it })
+
+        name = null // nobody's any more
+        SyncPull(db, api).pull()
+        assertEquals(listOf(OLD), db.postDao().allVisible().map { it.sha256 })
+    }
+
+    @Test
+    fun aPictureIsShownToEveryoneOnlyIfThePersonWasTold() = runBlocking<Unit> {
+        val file = File(context.cacheDir, "told.png").apply { writeText("picture") }
+        // While everyone shares, as backend/app/accounts/server_library.py.
+        answer = { request ->
+            when {
+                request.path == "/api/uploads" -> json("""{"token":"token"}""")
+                """"library":"mine"""" in request.body.readUtf8() ->
+                    json("""{"detail":{"code":"must_share","message":"Everyone shares here."}}""", 403)
+                else -> json("""{"id":1,"sha256":"$NEW"}""")
+            }
+        }
+        library.enqueueNewPost("told", file, emptyList(), "safe", null, toldEveryoneSees = false)
+        SyncPush(db, api).push()
+        val refused = library.observeProblems().first().single().change
+        assertEquals("Everyone shares here." to true, refused.problem to refused.stopped)
+
+        library.tryAgain(refused, toldEveryoneSees = true)
+        SyncPush(db, api).push()
+        assertEquals(0, db.outboxDao().count())
+    }
+
+    @Test
     fun aSlowLinkIsAskedForUntilItIsDone() = runBlocking<Unit> {
         val outcomes = ArrayDeque(
             listOf("""{"done":false}""", """{"done":true,"answer":{"token":"token","filename":"cat.png"}}""")
@@ -185,13 +237,13 @@ class SyncTest {
         }
         val links = LinkImport(api, Asking(pause = {}))
 
-        val result = links.submitUrlPost("https://example.com/cat.png", listOf("cat"), "safe")
+        val result = links.submitUrlPost("https://example.com/cat.png", listOf("cat"), "safe", toldEveryoneSees = false)
 
         assertEquals(1, result.added)
         assertEquals("POST /api/posts", asked.last())
 
         outcomes += """{"done":true,"refusal":{"status":400,"detail":"There is no picture at this address."}}"""
-        val refused = runCatching { links.submitUrlPost("https://example.com/cat.png", emptyList(), "safe") }
+        val refused = runCatching { links.submitUrlPost("https://example.com/cat.png", emptyList(), "safe", false) }
         assertEquals("There is no picture at this address.", refused.exceptionOrNull()?.message)
     }
 

@@ -122,7 +122,13 @@ class AppSettings(context: Context) {
             .putString(KEY_API_TOKEN, token).putString(KEY_ACCOUNT_USERNAME, username).apply()
     }
 
-    fun signOut() = prefs.edit().remove(KEY_SIGNED_IN_AT).remove(KEY_API_TOKEN).remove(KEY_ACCOUNT_USERNAME).apply()
+    fun signOut() = prefs.edit().remove(KEY_SIGNED_IN_AT).remove(KEY_API_TOKEN).remove(KEY_ACCOUNT_USERNAME)
+        .remove(KEY_EVERYONE_SEES).apply()
+
+    /** All that this account adds goes into the library that everyone on the server sees, as of the last sync. */
+    var everyoneSees: Boolean
+        get() = prefs.getBoolean(KEY_EVERYONE_SEES, false)
+        set(value) = prefs.edit().putBoolean(KEY_EVERYONE_SEES, value).apply()
 
     /** The server of the account is at [serverUrl] now. */
     fun serverHasMoved() {
@@ -139,6 +145,7 @@ class AppSettings(context: Context) {
         private const val KEY_LAST_SYNCED = "last_synced_at"
         private const val KEY_API_TOKEN = "api_token"
         private const val KEY_SIGNED_IN_AT = "signed_in_at"
+        private const val KEY_EVERYONE_SEES = "everyone_sees"
         private const val KEY_ACCOUNT_USERNAME = "account_username"
     }
 }

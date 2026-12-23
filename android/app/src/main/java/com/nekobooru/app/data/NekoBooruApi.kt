@@ -50,10 +50,12 @@ interface NekoBooruApi {
     @GET("api/upload-jobs/{id}")
     suspend fun uploadJob(@Path("id") id: String): UploadJobDto
 
+    /** [additions]: also of what this account added to the server library. Servers up to 4.7.0 leave that out. */
     @GET("api/sync/changes")
     suspend fun getChanges(
         @Query("since") since: Long = 0,
         @Query("limit") limit: Int = 500,
+        @Query("additions") additions: Boolean = true,
     ): SyncChangesResponse
 
     @Multipart

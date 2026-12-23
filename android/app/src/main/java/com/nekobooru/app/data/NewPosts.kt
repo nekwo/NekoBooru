@@ -14,7 +14,7 @@ import java.io.File
 import java.io.IOException
 
 /** What the person says about a new post. */
-data class PostFacts(val tags: List<String>, val safety: String, val source: String? = null)
+data class PostFacts(val tags: List<String>, val safety: String, val source: String? = null, val library: String? = null)
 
 /** Where the server keeps a file that is under way: its upload (in pieces, or by its token), and the job that makes a post of it. */
 data class UnderWay(val uploadId: String? = null, val jobId: String? = null)
@@ -80,7 +80,7 @@ class NewPosts(private val api: NekoBooruApi, private val asking: Asking = Askin
         val answer = try {
             asking.patiently {
                 api.createPost(
-                    NewPostDto(token, facts.tags, facts.safety, facts.source, autoTag = false, mayAnswerLater = true)
+                    NewPostDto(token, facts.tags, facts.safety, facts.source, facts.library, autoTag = false, mayAnswerLater = true)
                 )
             }
         } catch (e: Refused) {

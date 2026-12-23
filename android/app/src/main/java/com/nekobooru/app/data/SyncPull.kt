@@ -29,6 +29,15 @@ class SyncPull(private val db: NekoDatabase, private val api: NekoBooruApi) {
         var state = if (start.cursor > 0) start else start.copy(startedOverAt = System.currentTimeMillis())
         while (true) {
             val resp = api.getChanges(since = state.cursor, limit = 500)
+            if (resp.serverLibrary != state.serverLibrary) {
+                // Another one is the server library now, or none, or the server has only now begun to tell of it.
+                state = state.copy(cursor = 0, serverLibrary = resp.serverLibrary, startedOverAt = System.currentTimeMillis())
+                db.withTransaction {
+                    postDao.hideServerLibrary()
+                    syncDao.setState(state)
+                }
+                continue
+            }
             state = state.copy(cursor = resp.cursor)
             db.withTransaction {
                 applyChanges(resp.changes)
@@ -131,4 +140,5 @@ private fun PostDto.toEntity(): PostEntity = PostEntity(
     isFavorited = isFavorited,
     thumbUrl = thumbUrl,
     contentUrl = contentUrl,
+    inServerLibrary = inServerLibrary == true,
 )

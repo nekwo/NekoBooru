@@ -36,7 +36,7 @@ class Refused(
     }
 
     companion object {
-        private val FOR_GOOD = setOf("deleted_by_admin", "file_blocked", "post_gone", "not_allowed")
+        private val FOR_GOOD = setOf("deleted_by_admin", "file_blocked", "post_gone", "not_allowed", "must_share")
 
         /** The refusal of one change among those of a request that was answered. */
         fun of(result: PushResultDto?): Refused {

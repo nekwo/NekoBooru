@@ -43,9 +43,10 @@ class DatabaseUpgradeTest {
 
         val db = NekoDatabase.open(instrumentation.targetContext, NAME)
         try {
+            // Nobody was told that everyone may see the new one, so it is not for the server library.
             assertEquals(
-                listOf("new" to "/pending/new.png", "edit" to null),
-                db.outboxDao().all().map { it.clientId to it.localMediaPath },
+                listOf(listOf("new", "/pending/new.png", "mine"), listOf("edit", null, null)),
+                db.outboxDao().all().map { listOf(it.clientId, it.localMediaPath, it.library) },
             )
             val post = db.postDao().observeVisible().first().single()
             assertEquals(listOf("dog", "unsafe", "/originals/aa.png"), listOf(post.tags, post.safety, post.localOriginalPath))

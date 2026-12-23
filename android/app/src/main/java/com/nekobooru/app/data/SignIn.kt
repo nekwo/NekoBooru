@@ -78,6 +78,7 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
             throw SignInNeeded("The library on this phone is that of ${other.holder}. Log in again under Settings.")
         }
         remember(account)
+        settings.everyoneSees = me.serverLibrary?.mustAdd == true
         return api
     }
 

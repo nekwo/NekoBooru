@@ -21,6 +21,7 @@ import com.nekobooru.app.data.db.PendingChangeEntity
 @Composable
 fun RefusedChangesDialog(
     refused: List<RefusedChange>,
+    everyoneSees: Boolean,
     onTryAgain: (PendingChangeEntity) -> Unit,
     onDiscard: (PendingChangeEntity) -> Unit,
     onDismiss: () -> Unit,
@@ -35,7 +36,7 @@ fun RefusedChangesDialog(
             ) {
                 refused.forEachIndexed { i, it ->
                     if (i > 0) HorizontalDivider()
-                    RefusedNotice(it, onTryAgain, onDiscard)
+                    RefusedNotice(it, everyoneSees, onTryAgain, onDiscard)
                 }
             }
         },
@@ -47,6 +48,7 @@ fun RefusedChangesDialog(
 @Composable
 fun RefusedNotice(
     refused: RefusedChange,
+    everyoneSees: Boolean,
     onTryAgain: (PendingChangeEntity) -> Unit,
     onDiscard: (PendingChangeEntity) -> Unit,
 ) {
@@ -57,6 +59,7 @@ fun RefusedNotice(
         Text(
             (if (change.isNewPost) "It" else "This change") + " is only on this phone${if (change.stopped) ", and is not sent again by itself." else " so far. The next sync tries again."}",
         )
+        if (change.stopped && change.isNewPost && everyoneSees) EveryoneSeesNotice()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (change.stopped) OutlinedButton(onClick = { onTryAgain(change) }) { Text("Try again") }
             OutlinedButton(onClick = { onDiscard(change) }) {

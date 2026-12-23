@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,8 @@ fun AddScreen(vm: AddViewModel, onDone: () -> Unit, sharedUri: Uri? = null) {
         if (sharedUri != null) vm.onPicked(sharedUri)
     }
 
+    LaunchedEffect(Unit) { vm.askWhoSees() }
+
     LaunchedEffect(state.done) {
         if (state.done) {
             onDone()
@@ -64,6 +67,7 @@ fun AddScreen(vm: AddViewModel, onDone: () -> Unit, sharedUri: Uri? = null) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Add media", style = MaterialTheme.typography.titleLarge)
+            if (state.everyoneSees) EveryoneSeesNotice()
 
             Box(
                 modifier = Modifier.fillMaxWidth().aspectRatio(1.4f)
@@ -184,4 +188,15 @@ fun AddScreen(vm: AddViewModel, onDone: () -> Unit, sharedUri: Uri? = null) {
             }
         }
     }
+}
+
+/** Said wherever something is added, while all of it goes into the server library. */
+@Composable
+fun EveryoneSeesNotice() {
+    Text(
+        "Everyone on this server will see this.",
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(8.dp)).padding(12.dp),
+    )
 }

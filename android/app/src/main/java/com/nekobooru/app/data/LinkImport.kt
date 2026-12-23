@@ -21,17 +21,18 @@ class LinkImport(private val api: NekoBooruApi, private val asking: Asking = Ask
      * Requires the server to be reachable — unlike file uploads, a remote fetch
      * can't be queued offline since the server is the one doing the download.
      */
-    suspend fun submitUrlPost(url: String, tags: List<String>, safety: String): LinkResult {
+    suspend fun submitUrlPost(url: String, tags: List<String>, safety: String, toldEveryoneSees: Boolean): LinkResult {
+        val library = libraryOfNew(toldEveryoneSees)
         val trimmed = url.trim()
         return when (UrlClassifier.classify(trimmed)) {
             UrlClassifier.Kind.FEDIVERSE -> {
                 val found = json.decodeFromJsonElement<FediverseUploadResultDto>(fetch(trimmed, api::uploadFromFediverse))
                 // Merge the user's tags with the post's hashtags (the website does this too).
-                add(found.uploads.map { it.token }, PostFacts((tags + found.tags).distinct(), safety, found.source))
+                add(found.uploads.map { it.token }, PostFacts((tags + found.tags).distinct(), safety, found.source, library))
             }
-            UrlClassifier.Kind.VIDEO -> add(oneFile(fetch(trimmed, api::uploadFromYtdlp)), PostFacts(tags, safety))
+            UrlClassifier.Kind.VIDEO -> add(oneFile(fetch(trimmed, api::uploadFromYtdlp)), PostFacts(tags, safety, library = library))
             // IMAGE or anything else: let the server try a direct download.
-            else -> add(oneFile(fetch(trimmed, api::uploadFromUrl)), PostFacts(tags, safety))
+            else -> add(oneFile(fetch(trimmed, api::uploadFromUrl)), PostFacts(tags, safety, library = library))
         }
     }
 

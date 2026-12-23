@@ -234,9 +234,11 @@ fun DetailScreen(
                 Text("Safety: ${p.safety}", modifier = Modifier.padding(start = 8.dp))
             }
 
+            if (p.inServerLibrary) Text("In the server library: everyone on this server sees it.")
+
             val refused by vm.refused.collectAsStateWithLifecycle()
             refused.forEach { change ->
-                RefusedNotice(change, onTryAgain = vm::tryAgain, onDiscard = { vm.discard(it, onBack) })
+                RefusedNotice(change.copy(name = null), vm.everyoneSees, onTryAgain = vm::tryAgain, onDiscard = { vm.discard(it, onBack) })
             }
 
             if (vm.isPending && refused.isEmpty()) {
@@ -278,9 +280,12 @@ fun DetailScreen(
                             Text("Delete", modifier = Modifier.padding(start = 6.dp))
                         }
                     }
-                    OutlinedButton(onClick = { addingToPool = true }) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Text("Add to pool", modifier = Modifier.padding(start = 6.dp))
+                    // A pool holds posts of its own library only.
+                    if (!p.inServerLibrary) {
+                        OutlinedButton(onClick = { addingToPool = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("Add to pool", modifier = Modifier.padding(start = 6.dp))
+                        }
                     }
                 }
             }

@@ -48,7 +48,7 @@ class SignInTest {
     fun anotherAccountStartsWithAnEmptyLibrary() = runBlocking<Unit> {
         signIn.accept(signIn.ask(home.address, "ann", "password"))
         val file = File(MediaPaths.pendingDir(context).apply { mkdirs() }, "new.png").apply { writeText("picture") }
-        library.enqueueNewPost("new", file, listOf("anns"), "safe", null)
+        library.enqueueNewPost("new", file, listOf("anns"), "safe", null, toldEveryoneSees = false)
         db.syncStateDao().setState(db.syncStateDao().get()!!.copy(cursor = 8))
 
         val ben = signIn.ask(home.address, "ben", "password")
