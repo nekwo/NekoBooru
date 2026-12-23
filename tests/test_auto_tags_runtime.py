@@ -423,6 +423,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
                     seen.append(auto_tagger.model_cache_status(model_id)["downloaded"])
                 self.assertEqual(seen, [False] * (len(arriving) - 1) + [True])
 
+    @needs_huggingface_hub
     def test_a_download_is_finished_when_the_last_file_is_there(self):
         import threading
 
@@ -469,6 +470,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             with self.subTest(files), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}):
                 self.assertEqual(job_after(model_id, files), expected)
 
+    @needs_huggingface_hub
     def test_a_download_brings_only_the_files_the_model_is_loaded_from(self):
         from app.ai import auto_tagger
         from huggingface_hub.utils import filter_repo_objects
