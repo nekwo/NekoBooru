@@ -411,6 +411,7 @@ def _run_model_download_job(job_id: str) -> None:
         try:
             kwargs = {
                 "repo_id": str(meta["repoId"]),
+                "revision": meta["revision"],
                 "token": huggingface_token(),
                 "allow_patterns": meta.get("allowPatterns"),
                 "tqdm_class": _ProgressTqdm,

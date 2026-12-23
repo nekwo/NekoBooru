@@ -173,24 +173,22 @@ class WdTagger(OnnxTagger):
         from huggingface_hub import hf_hub_download  # type: ignore
         import onnxruntime as ort  # type: ignore
 
-        token = huggingface_token()
         if progress:
             progress("resolve_files", 8, "Resolving cached model files")
-        # The cache first: without local_files_only every load asked
-        # huggingface.co for both files' etags, the bulk of WD's load time.
-        # The network is only used when a file is genuinely missing.
-        try:
-            model_path = hf_hub_download(
-                WD_MODEL_ID, "model.onnx", token=token, cache_dir=hf_cache_dir(), local_files_only=True
+
+        def path_of(name: str) -> str:
+            # The network is only used when a file is genuinely missing: asking
+            # huggingface.co about both files was the bulk of WD's load time.
+            return _cached_file(files, name) or hf_hub_download(
+                WD_MODEL_ID, name, revision=MODEL_REGISTRY["wd"]["revision"], token=huggingface_token(),
+                cache_dir=hf_cache_dir(),
             )
-            tags_path = hf_hub_download(
-                WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=hf_cache_dir(), local_files_only=True
-            )
-        except Exception:  # noqa: BLE001 - not cached yet: download as before
-            model_path = hf_hub_download(WD_MODEL_ID, "model.onnx", token=token, cache_dir=hf_cache_dir())
-            if progress:
-                progress("resolve_tags", 22, "Resolving tag metadata")
-            tags_path = hf_hub_download(WD_MODEL_ID, "selected_tags.csv", token=token, cache_dir=hf_cache_dir())
+
+        files = model_cache_status("wd")["files"]
+        model_path = path_of("model.onnx")
+        if progress:
+            progress("resolve_tags", 22, "Resolving tag metadata")
+        tags_path = path_of("selected_tags.csv")
         if progress:
             progress("load_weights", 35, "Loading ONNX weights into memory")
         self._open_session(ort, model_path)

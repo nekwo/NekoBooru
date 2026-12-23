@@ -13,14 +13,14 @@ from ....media import upright
 from ..core import AutoTagOptions, AutoTagResult
 from ..local_models import (
     clear_torch_cache,
-    hf_cache_dir,
+    model_folder,
     prepare_llama_cpp_runtime,
     qwen_device_map,
     qwen_gguf_paths,
     qwen_gguf_use_gpu,
     transformers_pipeline,
 )
-from ..options import huggingface_token, load_options, normalize_torch_device
+from ..options import load_options, normalize_torch_device
 from ..registry import MODEL_REGISTRY, QWEN_GGUF_MAX_TOKENS, QWEN_MAX_NEW_TOKENS, QWEN_VIDEO_FPS
 from ..sensitivity import normalize_safety_label
 from .media_io import (
@@ -70,19 +70,9 @@ class OcrTagger:
                 return True
             from transformers import TrOCRProcessor, VisionEncoderDecoderModel  # type: ignore
 
-            repo_id = MODEL_REGISTRY["ocr"]["repoId"]
-            self._processor = TrOCRProcessor.from_pretrained(
-                repo_id,
-                token=huggingface_token(),
-                local_files_only=True,
-                cache_dir=hf_cache_dir(),
-            )
-            self._model = VisionEncoderDecoderModel.from_pretrained(
-                repo_id,
-                token=huggingface_token(),
-                local_files_only=True,
-                cache_dir=hf_cache_dir(),
-            )
+            folder = str(model_folder("ocr"))
+            self._processor = TrOCRProcessor.from_pretrained(folder, local_files_only=True)
+            self._model = VisionEncoderDecoderModel.from_pretrained(folder, local_files_only=True)
             self._loaded = True
             return True
 
@@ -130,17 +120,10 @@ class WhisperTagger:
         with self._lock:
             if self._loaded:
                 return True
-            from huggingface_hub import snapshot_download
-
             pipeline = transformers_pipeline()
             # A folder, not the repo id: pipeline() has no cache options of its
             # own and hands unknown ones to the model, which then refuses to run.
-            folder = snapshot_download(
-                MODEL_REGISTRY["whisper"]["repoId"],
-                local_files_only=True,
-                cache_dir=hf_cache_dir(),
-            )
-            self._pipeline = pipeline("automatic-speech-recognition", model=folder)
+            self._pipeline = pipeline("automatic-speech-recognition", model=str(model_folder("whisper")))
             self._loaded = True
             return True
 
@@ -219,22 +202,15 @@ class QwenSemanticTagger:
             import transformers  # type: ignore
             from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration  # type: ignore
 
-            repo_id = MODEL_REGISTRY["qwen"]["repoId"]
+            folder = str(model_folder("qwen"))
             device_map = qwen_device_map(device_preference)
             dtype = torch.float16 if device_map != "cpu" and torch.cuda.is_available() else "auto"
             # Renamed in 4.56; the old name is on its way out in 5.
             renamed = tuple(int(part) for part in transformers.__version__.split(".")[:2]) >= (4, 56)
-            self._processor = AutoProcessor.from_pretrained(
-                repo_id,
-                token=huggingface_token(),
-                local_files_only=True,
-                cache_dir=hf_cache_dir(),
-            )
+            self._processor = AutoProcessor.from_pretrained(folder, local_files_only=True)
             self._model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-                repo_id,
-                token=huggingface_token(),
+                folder,
                 local_files_only=True,
-                cache_dir=hf_cache_dir(),
                 device_map=device_map,
                 **{"dtype" if renamed else "torch_dtype": dtype},
             )

@@ -427,14 +427,16 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.addCleanup(go_on.set)
         self.addCleanup(setattr, auto_tagger.local_models.downloads, "_download_job", None)
 
-        def job_after(files):
+        def job_after(model_id, files):
             """What a download that brings these files says before and after its end."""
             arrived.clear()
             go_on.clear()
             auto_tagger.local_models.downloads._download_job = None
 
-            def fetch(repo_id, cache_dir, **_options):
-                folder = Path(cache_dir) / f"models--{repo_id.replace('/', '--')}" / "snapshots" / "abc"
+            # As the hub does: for a commit it does not write which one "main" is.
+            def fetch(repo_id, cache_dir, revision, **_options):
+                self.assertRegex(revision, "^[0-9a-f]{40}$")
+                folder = Path(cache_dir) / f"models--{repo_id.replace('/', '--')}" / "snapshots" / revision
                 folder.mkdir(parents=True)
                 for name in files:
                     (folder / name).write_text("{}", encoding="utf-8")
@@ -442,7 +444,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
                 go_on.wait(timeout=10)
 
             with patch("huggingface_hub.snapshot_download", fetch):
-                auto_tagger.start_model_download(["whisper"])
+                auto_tagger.start_model_download([model_id])
                 self.assertTrue(arrived.wait(timeout=10))
                 during = auto_tagger.current_download_job()["status"]
                 go_on.set()
@@ -451,15 +453,38 @@ class AutoTagRuntimeTests(unittest.TestCase):
                     if job["status"] in {"completed", "failed"}:
                         break
                     time.sleep(0.02)
-            return during, job["status"], job["models"]["whisper"]["error"]
+            return during, job["status"], job["models"][model_id]["error"]
 
-        for files, expected in (
-            (["config.json", "model.safetensors"], ("running", "completed", None)),
+        for model_id, files, expected in (
+            ("whisper", ["config.json", "model.safetensors"], ("running", "completed", None)),
+            ("wd", ["model.onnx", "selected_tags.csv"], ("running", "completed", None)),
             # What the hub answers from the cache when it cannot reach huggingface.co.
-            (["config.json"], ("running", "failed", "Some of the model's files did not arrive. Try the download again.")),
+            ("whisper", ["config.json"], ("running", "failed", "Some of the model's files did not arrive. Try the download again.")),
         ):
             with self.subTest(files), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}):
-                self.assertEqual(job_after(files), expected)
+                self.assertEqual(job_after(model_id, files), expected)
+
+    def test_a_model_from_another_revision_goes_on_working_while_the_pinned_one_arrives(self):
+        from app.ai import auto_tagger
+
+        for model_id in ("wd", "camie", "cl", "haruka", "whisper"):
+            meta = auto_tagger.MODEL_REGISTRY[model_id]
+            names = meta.get("requiredFiles") or meta["allowPatterns"]
+            names = [*names, "model.safetensors"] if model_id == "whisper" else names
+            with self.subTest(model_id), tempfile.TemporaryDirectory() as tmp, \
+                 patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), \
+                 patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True):
+                cache = Path(tmp) / "huggingface" / "hub" / f"models--{meta['repoId'].replace('/', '--')}"
+                (cache / "refs").mkdir(parents=True)
+                (cache / "refs" / "main").write_text("older", encoding="utf-8")
+                for revision, there in (("older", names), (meta["revision"], names[:1])):
+                    for name in there:
+                        path = cache / "snapshots" / revision / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("x", encoding="utf-8")
+                status = auto_tagger.model_cache_status(model_id)
+                self.assertTrue(status["downloaded"])
+                self.assertEqual({Path(tmp).joinpath(row["path"]).relative_to(cache).parts[1] for row in status["files"].values() if row["path"]}, {"older"})
 
     def test_qwen_only_goes_on_a_gpu_with_room_for_it(self):
         from app.ai.auto_tagger.local_models.runtime import qwen_device_map
@@ -574,18 +599,22 @@ class AutoTagRuntimeTests(unittest.TestCase):
     def test_whisper_loads_from_the_downloaded_folder(self):
         from app.ai.auto_tagger.taggers.media_taggers import WhisperTagger
 
-        hub = Mock(snapshot_download=Mock(return_value="downloaded-folder"))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "huggingface" / "hub" / "models--openai--whisper-small" / "snapshots" / "abc"
+            folder.mkdir(parents=True)
+            for name in ("config.json", "model.safetensors"):
+                (folder / name).write_text("{}", encoding="utf-8")
 
-        # Like the real pipeline(), which passes anything else on to the model.
-        def pipeline(task, model=None, **model_options):
-            self.assertEqual((model, model_options), ("downloaded-folder", {}))
-            return Mock(return_value={"text": "hello there"})
+            # Like the real pipeline(), which passes anything else on to the model.
+            def pipeline(task, model=None, **model_options):
+                self.assertEqual((Path(model), model_options), (folder, {}))
+                return Mock(return_value={"text": "hello there"})
 
-        tagger = WhisperTagger()
-        with patch.dict("sys.modules", {"huggingface_hub": hub}), \
-             patch("app.ai.auto_tagger.taggers.media_taggers.transformers_pipeline", return_value=pipeline):
-            tagger.ensure_loaded()
-        self.assertTrue(hub.snapshot_download.call_args.kwargs["local_files_only"])
+            tagger = WhisperTagger()
+            with patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), \
+                 patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True), \
+                 patch("app.ai.auto_tagger.taggers.media_taggers.transformers_pipeline", return_value=pipeline):
+                self.assertTrue(tagger.ensure_loaded())
 
     def test_loading_a_model_does_not_let_transformers_run_code_from_the_hub(self):
         from app.ai.auto_tagger.taggers.media_taggers import OcrTagger
@@ -596,7 +625,8 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
         model = Mock(from_pretrained=from_pretrained)
         fake = Mock(TrOCRProcessor=model, VisionEncoderDecoderModel=model)
-        with patch.dict("sys.modules", {"transformers": fake}):
+        with patch.dict("sys.modules", {"transformers": fake}), \
+             patch("app.ai.auto_tagger.taggers.media_taggers.model_folder", return_value=Path("downloaded")):
             self.assertTrue(OcrTagger().ensure_loaded())
 
     def test_fatal_cuda_error_rebuilds_the_tagger_on_cpu(self):

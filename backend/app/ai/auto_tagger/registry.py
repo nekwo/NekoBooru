@@ -40,6 +40,7 @@ QWEN_VIDEO_FPS = 2.0
 QWEN_MAX_NEW_TOKENS = 512
 QWEN_GGUF_MAX_TOKENS = 512
 QWEN_GGUF_REPO_ID = "Qwen/Qwen3-VL-8B-Instruct-GGUF"
+QWEN_GGUF_REVISION = "f982a07559d4a2f6c8744d840bf6fccab30eea96"
 QWEN_GGUF_MMPROJ_FILE = "mmproj-Qwen3VL-8B-Instruct-F16.gguf"
 
 QWEN_GGUF_FILE_SIZES = {
@@ -50,11 +51,14 @@ QWEN_GGUF_FILE_SIZES = {
 
 QWEN_SEMANTIC_MODEL_IDS = {"qwen", "qwen_gguf_q4", "qwen_gguf_q8"}
 
+# "revision" is the commit a model is downloaded at, so that what somebody changes in its repo
+# later reaches nobody before it was looked at here. One downloaded at another is used as it is.
 MODEL_REGISTRY = {
     "wd": {
         "id": "wd",
         "name": "WD Tagger",
         "repoId": WD_MODEL_ID,
+        "revision": "b25b82a03f7282e41aa2f257a52c7583b710bd1c",
         "purpose": "Booru-style image and sampled video-frame tags",
         "downloadSize": "~1.2 GB",
         "vramRequirement": "~0.5-1.5 GB",
@@ -65,6 +69,7 @@ MODEL_REGISTRY = {
         "id": "pixai",
         "name": "PixAI Tagger v0.9",
         "repoId": "deepghs/pixai-tagger-v0.9-onnx",
+        "revision": "d8cf666911a2c3d10d586d7823259192313c7eb7",
         "purpose": "Fast Danbooru-style anime/illustration tags from PixAI Tagger v0.9",
         "downloadSize": "~1.3 GB",
         "vramRequirement": "~0.5-1.5 GB",
@@ -78,6 +83,7 @@ MODEL_REGISTRY = {
         "id": "camie",
         "name": "Camie Tagger v2",
         "repoId": "Camais03/camie-tagger-v2",
+        "revision": "7d40c1b85b86ab4f607b2caf26b1b50c99db743e",
         "purpose": "Anime character, copyright, artist, rating, and broad tag coverage",
         "downloadSize": "~1-3 GB",
         "vramRequirement": "~0.5-2 GB",
@@ -89,6 +95,7 @@ MODEL_REGISTRY = {
         "id": "cl",
         "name": "CL Tagger v2",
         "repoId": CL_MODEL_ID,
+        "revision": "b57909b8e9c63f71e208a26473e7aabdf45ed6b6",
         "purpose": "SigLIP2 Danbooru tagger with a 108k-tag character/copyright/general vocabulary",
         "downloadSize": "~2.3 GB",
         "vramRequirement": "~2-3 GB",
@@ -111,6 +118,7 @@ MODEL_REGISTRY = {
         "id": "haruka",
         "name": "Haruka Tagger",
         "repoId": HARUKA_MODEL_ID,
+        "revision": "a65f3de8a32da3a40eec6b41bd45b47ad1a1e7be",
         "purpose": "EVA02 Danbooru tagger with a 98k-tag general/character/copyright/artist vocabulary",
         "downloadSize": "~835 MB",
         "vramRequirement": "~1-2 GB",
@@ -123,6 +131,7 @@ MODEL_REGISTRY = {
         "id": "qwen",
         "name": "Qwen2.5-VL 7B Instruct",
         "repoId": "Qwen/Qwen2.5-VL-7B-Instruct",
+        "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
         "purpose": "Semantic video/edit understanding, political context, and natural-language evidence",
         "downloadSize": "~15-17 GB",
         "vramRequirement": "~14-18 GB fp16, 24 GB comfortable",
@@ -138,6 +147,7 @@ MODEL_REGISTRY = {
         "id": "qwen_gguf_q4",
         "name": "Qwen3-VL 8B GGUF Q4",
         "repoId": QWEN_GGUF_REPO_ID,
+        "revision": QWEN_GGUF_REVISION,
         "purpose": "Fast local semantic image/video-frame understanding through llama.cpp GGUF",
         "downloadSize": "~6.4 GB",
         "vramRequirement": "~6-8 GB, 8-12 GB comfortable",
@@ -155,6 +165,7 @@ MODEL_REGISTRY = {
         "id": "qwen_gguf_q8",
         "name": "Qwen3-VL 8B GGUF Q8",
         "repoId": QWEN_GGUF_REPO_ID,
+        "revision": QWEN_GGUF_REVISION,
         "purpose": "Higher-quality local semantic image/video-frame understanding through llama.cpp GGUF",
         "downloadSize": "~10.0 GB",
         "vramRequirement": "~10-12 GB, 12-16 GB comfortable",
@@ -172,6 +183,7 @@ MODEL_REGISTRY = {
         "id": "ocr",
         "name": "TrOCR Printed",
         "repoId": "microsoft/trocr-base-printed",
+        "revision": "93450be3f1ed40a930690d951ef3932687cc1892",
         "purpose": "Text extraction from meme/edit frames and subtitles",
         "downloadSize": "~1.3 GB",
         "vramRequirement": "~1-2 GB",
@@ -183,6 +195,7 @@ MODEL_REGISTRY = {
         "id": "whisper",
         "name": "Whisper Small",
         "repoId": "openai/whisper-small",
+        "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
         "purpose": "Speech/audio transcript signals for AMVs and edits",
         "downloadSize": "~1 GB",
         "vramRequirement": "~1-2 GB",

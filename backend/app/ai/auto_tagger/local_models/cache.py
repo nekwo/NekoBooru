@@ -173,26 +173,32 @@ def model_cache_status(model_id: str = "wd") -> dict:
             "files": files,
         }
 
-    files = {}
     if find_spec("huggingface_hub") is None:
         return {
             "downloaded": False,
             "files": {},
         }
+    found = [_files_in(folder, meta) for folder in _snapshot_dirs(str(meta["repoId"]), str(meta["revision"]))]
+    return next((status for status in found if status["downloaded"]), found[0] if found else _files_in(None, meta))
 
-    repo_id = str(meta["repoId"])
-    patterns = meta.get("allowPatterns")
+
+def model_folder(model_id: str) -> Path:
+    """The folder transformers loads a downloaded model from."""
+    status = model_cache_status(model_id)
+    if not status["downloaded"]:
+        raise RuntimeError(f"{MODEL_REGISTRY[model_id]['name']} is not downloaded")
+    return Path(status["files"]["config.json"]["path"]).parent
+
+
+def _files_in(snapshot_root: Path | None, meta: dict) -> dict:
+    files = {}
     required_files = [str(name) for name in meta.get("requiredFiles") or []]
     required_kinds = [str(name) for name in meta.get("requiredFileKinds") or []]
-    snapshot_root = None
-    if patterns:
-        snapshot_root = _main_snapshot_dir(repo_id)
-        filenames = list(patterns)
+    if meta.get("allowPatterns"):
+        filenames = list(meta["allowPatterns"])
     elif required_files:
-        snapshot_root = _latest_snapshot_dir(repo_id)
         filenames = required_files
     else:
-        snapshot_root = _latest_snapshot_dir(repo_id)
         filenames = _snapshot_file_names(snapshot_root) if snapshot_root else []
     if "weights" in required_kinds:
         required_files = filenames = [*filenames, *_weight_files(snapshot_root)]
@@ -267,21 +273,17 @@ def _snapshot_file_names(snapshot_root: Path) -> list[str]:
     return names
 
 
-def _main_snapshot_dir(repo_id: str) -> Path | None:
-    """The snapshot hf_hub_download(local_files_only=True) looks in, without the second or two its import takes."""
+def _snapshot_dirs(repo_id: str, revision: str) -> list[Path]:
+    """The downloaded revisions of a repo: the pinned one, then what "main" was last, then the others, newest first."""
     repo_cache = repo_cache_path(repo_id)
     try:
-        return repo_cache / "snapshots" / (repo_cache / "refs" / "main").read_text(encoding="utf-8").strip()
+        there = {path.name: path for path in (repo_cache / "snapshots").iterdir() if path.is_dir()}
+        names = sorted(there, key=lambda name: there[name].stat().st_mtime, reverse=True)
     except OSError:
-        return None
-
-
-def _latest_snapshot_dir(repo_id: str) -> Path | None:
-    repo_cache = repo_cache_path(repo_id)
-    snapshots = repo_cache / "snapshots"
-    if not snapshots.exists():
-        return None
-    candidates = [path for path in snapshots.iterdir() if path.is_dir()]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda path: path.stat().st_mtime)
+        return []
+    try:
+        main = (repo_cache / "refs" / "main").read_text(encoding="utf-8").strip()
+    except OSError:
+        main = None
+    first = [name for name in dict.fromkeys((revision, main)) if name in there]
+    return [there[name] for name in [*first, *(name for name in names if name not in first)]]
