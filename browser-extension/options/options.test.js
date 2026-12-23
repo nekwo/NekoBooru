@@ -22,11 +22,13 @@ function openPage(sync) {
     URL, Headers,
     document: { getElementById: (id) => (elements[id] ??= element()) },
     chrome: { storage: {
-      sync: { get: async () => ({ ...sync }), set: async (values) => { Object.assign(sync, values) } },
+      sync: { get: async () => ({ ...sync }), set: async (values) => { Object.assign(sync, values) },
+        remove: async (keys) => { for (const key of keys) delete sync[key] } },
       local: { remove: async () => {} },
     } },
     fetch: async (url, options = {}) => {
-      asked.push({ url, token: new Headers(options.headers).get('Authorization') })
+      asked.push({ url, token: new Headers(options.headers).get('Authorization'), method: options.method })
+      if (options.method === 'DELETE') throw new TypeError('Failed to fetch') // the server is gone
       return { ok: true, status: 200, json: async () => ({ isAdmin: true, booruSuggestEnabled: true }) }
     },
   })
@@ -40,6 +42,7 @@ function openPage(sync) {
 }
 
 const signedIn = () => ({ instanceUrl: 'https://home.test', apiToken: 'secret', accountUsername: 'neko' })
+const ended = (page) => page.asked.filter(({ method }) => method === 'DELETE').map(({ url, token }) => [url, token])
 const toOther = (page) => page.asked.filter(({ url }) => !url.startsWith('https://home.test/'))
 
 async function run() {
@@ -58,6 +61,8 @@ async function run() {
   assert.equal(page.elements['api-token'].value, '')
   assert.match(page.elements.status.textContent, /another server, so you are logged out/)
   assert.equal(page.elements['logged-out-view'].classList.contains('hidden'), false)
+  // The token that was dropped ends where it was made.
+  assert.deepEqual(ended(page), [['https://home.test/api/auth/token', 'Bearer secret']])
 
   // A token made on the new server is kept, and the same server written another way changes nothing.
   await page.type('instance', 'https://home.test')
@@ -68,6 +73,18 @@ async function run() {
   await page.click('save')
   assert.equal(sync.apiToken, 'new one')
   assert.match(page.elements.status.textContent, /^Saved!/)
+
+  // Logging out ends the token of a login, whatever address is typed, but not one that was pasted.
+  await page.click('logout')
+  assert.equal(ended(page).length, 1)
+  const login = signedIn()
+  const other = openPage(login)
+  await other.settled()
+  await other.type('instance', 'https://other.test')
+  await other.click('logout')
+  assert.deepEqual(login, { instanceUrl: 'https://home.test' })
+  assert.equal(other.elements.status.textContent, 'Logged out.')
+  assert.deepEqual(ended(other), [['https://home.test/api/auth/token', 'Bearer secret']])
   console.log('options: all tests passed')
 }
 

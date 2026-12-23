@@ -112,8 +112,22 @@ function tooManyAttempts(seconds) {
   return `too many attempts, try again ${wait}.`
 }
 
+// Ends a token that is not kept here any more, at the server that made it. Nobody
+// waits for it: a server that is gone, or from before 4.9, keeps the token as it is.
+// One that was pasted (no name with it) may be in use elsewhere, so it stays too.
+function endToken({ instanceUrl, apiToken, accountUsername }) {
+  if (!instanceUrl || !apiToken || !accountUsername) return
+  fetch(`${normalize(instanceUrl)}/api/auth/token`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${apiToken}` },
+    keepalive: true, // also when this page is closed right away
+  }).catch(() => {})
+}
+
 async function logout() {
+  const prior = await chrome.storage.sync.get(['instanceUrl', 'apiToken', 'accountUsername'])
   await chrome.storage.sync.remove(['apiToken', 'accountUsername'])
+  endToken(prior)
   await NekoBooruLibraryPicker.forget()
   apiTokenInput.value = ''
   refreshLoginView(null, null)
@@ -213,6 +227,7 @@ async function save() {
     saveSourcePageUrl: saveSourcePageUrlInput.checked,
     saveMediaUrl: saveMediaUrlInput.checked,
   })
+  if (newToken !== prior.apiToken) endToken(prior)
   await NekoBooruLibraryPicker.forget()
   refreshLoginView(newToken, accountUsername)
   if (leftBehind) {
