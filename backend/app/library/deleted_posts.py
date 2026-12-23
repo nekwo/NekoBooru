@@ -1,7 +1,8 @@
 """Deleted posts giving up their file for good: some days after the deletion when the admin wants that, or one's own at once.
 
 What stays is a mark, so that a phone that syncs later still hears of the deletion. It has
-neither file nor tags nor text, cannot be restored, and makes way when the file is added again.
+neither file nor tags nor text, cannot be restored, and makes way when the file is added again,
+but not for a contributor when an admin had deleted it: so it keeps both hashes of the file.
 """
 from __future__ import annotations
 
@@ -119,8 +120,7 @@ async def _empty(db: AsyncSession, posts: list[Row]) -> None:
                 changes.append(delete(table).where(key.parent.in_(among(ids))))
     changes.append(update(Post.__table__).where(Post.id.in_(among(ids))).values(
         file_removed_at=datetime.utcnow(), updated_at=Post.updated_at, file_size=0, filename="",
-        original_name=None, original_sha256=None, original_md5=None, source=None, md5=None, phash=None,
-        width=None, height=None, duration=None,
+        original_name=None, original_md5=None, source=None, md5=None, phash=None, width=None, height=None, duration=None,
     ))
     for change in changes:
         await db.execute(change)

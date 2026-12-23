@@ -132,15 +132,16 @@ async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination)
 
 
 async def _refuse_unless_it_makes_way(db: AsyncSession, post: Post, facts: FileFacts, to: Destination) -> None:
-    """A mark does, and what a contributor deleted themself when somebody else adds the file."""
-    if post.file_removed_at is not None:
+    """A mark does for who might have restored the post, and what a contributor deleted themself for everybody else."""
+    may_restore = to.rights.may_restore(post)
+    if post.file_removed_at is not None and may_restore:
         return
-    if post.deleted_at is None or to.rights.may_restore(post):
-        raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_restore(post))
+    if post.deleted_at is None or may_restore:
+        raise DuplicatePost(facts.original_sha256 or facts.sha256, post, may_restore)
     by_whoever_added_it = post.deleted_by_id is not None and post.deleted_by_id == post.added_by_id
     if not by_whoever_added_it or await db.scalar(select(User.is_admin).where(User.id == post.deleted_by_id)):
         raise Refusal(
-            403, "deleted_by_admin", "This file was deleted from the server library. Ask an admin to restore it."
+            403, "deleted_by_admin", "This file was deleted from the server library. Ask an admin to restore or add it."
         )
 
 

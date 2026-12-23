@@ -167,6 +167,32 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.assertEqual(self._restore(self.client, post), 200)
         self.assertEqual(self.ann.get(f"/api/posts/{post['id']}").json()["tags"], ["kept"])
 
+    def test_what_an_admin_deleted_stays_out_when_its_file_is_long_gone(self):
+        self._choose("gallery", removeMetadata=True)
+        for person in (self.ann, self.ben):
+            self._allow(person)
+            self.addCleanup(self._allow, person, False)
+        photo = self._photo("Anns roof")
+        by_admin, by_ann = self._added(self.ann, photo, library="server"), picture(next(self.colors))
+        stored = self.ann.get(by_admin["contentUrl"]).content
+        self.assertNotEqual(stored, photo)
+        self._delete(self.client, by_admin, days_ago=31)
+        self._delete(self.ann, self._added(self.ann, by_ann, library="server"), days_ago=31)
+        self._keep_for(30)
+        self.addCleanup(self._keep_for, None)
+        self._an_hour_later()
+        self.assertEqual(self._files(by_admin), [False, False])
+
+        for removes in (True, False):
+            self._choose("gallery", removeMetadata=removes)
+            for content in (photo, stored):
+                for how, add in self._every_way_to_add(self.ann, content):
+                    self.assertEqual(add(library="server"), (None, "deleted_by_admin"), (how, removes))
+        self._added(self.ann, photo)  # her own library is hers
+        self._added(self.ben, by_ann, library="server")  # what Ann deleted herself is nobody's to keep out
+        # An admin may want it back.
+        self.assertTrue(self._sees(self.ben, self._added(self.client, photo, library="server")))
+
     def test_what_somebody_else_deleted_is_not_a_contributors_to_restore_or_remove(self):
         self._allow(self.ann)
         self.addCleanup(self._allow, self.ann, False)
