@@ -1,32 +1,35 @@
 <template>
   <SettingsSection :id="`${library}-invites`">
-    <SettingItem :id="`${library}-invite-new`" kind="group" :status="status">
-      <div v-if="fresh" class="settings-callout fresh" role="status">
-        <p><strong>Copy this link now{{ fresh.label ? ` and send it to ${fresh.label}` : '' }}.</strong> It is not shown again, and it works once.</p>
-        <CopyField :value="fresh.link" label="The invite link">
-          <button type="button" class="btn btn-secondary" @click="fresh = null">Done</button>
-        </CopyField>
-      </div>
-      <form class="settings-inline" @submit.prevent="create">
-        <label class="wide">Who it is for<input v-model.trim="label" type="text" maxlength="64" placeholder="Kim" /></label>
-        <label>Days to use the link<input v-model="days" type="number" min="1" max="365" step="1" required /></label>
-        <button type="submit" class="btn" :disabled="busy">Make an invite link</button>
-      </form>
-    </SettingItem>
-    <SettingItem :id="`${library}-invite-list`" kind="group">
-      <p v-if="state === 'loading'" class="settings-note" role="status">Loading...</p>
-      <div v-else-if="state === 'failed'" class="settings-inline">
-        <p class="settings-note" role="alert">Could not load the invites.</p>
-        <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
-      </div>
-      <p v-else-if="!invites.length" class="settings-note">Nobody is invited.</p>
-      <ul v-else class="settings-entries">
-        <li v-for="invite in invites" :key="invite.id">
-          <span><strong>{{ invite.label || 'Without a name' }}</strong><small>{{ inWords(invite) }}</small></span>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" :aria-label="`Take back the invite for ${invite.label || 'somebody without a name'}`" @click="takeBack(invite)">Take back</button>
-        </li>
-      </ul>
-    </SettingItem>
+    <p v-if="state === 'no library'" class="settings-note">There is no server library. Choose one under Server first.</p>
+    <template v-else>
+      <SettingItem :id="`${library}-invite-new`" kind="group" :status="status">
+        <div v-if="fresh" class="settings-callout fresh" role="status">
+          <p><strong>Copy this link now{{ fresh.label ? ` and send it to ${fresh.label}` : '' }}.</strong> It is not shown again, and it works once.</p>
+          <CopyField :value="fresh.link" label="The invite link">
+            <button type="button" class="btn btn-secondary" @click="fresh = null">Done</button>
+          </CopyField>
+        </div>
+        <form class="settings-inline" @submit.prevent="create">
+          <label class="wide">Who it is for<input v-model.trim="label" type="text" maxlength="64" placeholder="Kim" /></label>
+          <label>Days to use the link<input v-model="days" type="number" min="1" max="365" step="1" required /></label>
+          <button type="submit" class="btn" :disabled="busy">Make an invite link</button>
+        </form>
+      </SettingItem>
+      <SettingItem :id="`${library}-invite-list`" kind="group">
+        <p v-if="state === 'loading'" class="settings-note" role="status">Loading...</p>
+        <div v-else-if="state === 'failed'" class="settings-inline">
+          <p class="settings-note" role="alert">Could not load the invites.</p>
+          <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
+        </div>
+        <p v-else-if="!invites.length" class="settings-note">Nobody is invited.</p>
+        <ul v-else class="settings-entries">
+          <li v-for="invite in invites" :key="invite.id">
+            <span><strong>{{ invite.label || 'Without a name' }}</strong><small>{{ inWords(invite) }}</small></span>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" :aria-label="`Take back the invite for ${invite.label || 'somebody without a name'}`" @click="takeBack(invite)">Take back</button>
+          </li>
+        </ul>
+      </SettingItem>
+    </template>
   </SettingsSection>
 </template>
 

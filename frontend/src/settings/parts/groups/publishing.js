@@ -57,7 +57,7 @@ function booruSettings(prefix, whose) {
     {
       id: `${prefix}-listed`,
       title: 'Let people find it',
-      description: 'It is named in this server’s list of boorus, which everyone here sees under Boorus and other servers can ask for. Off, only who has the address finds it.',
+      description: 'It is named among the boorus of this server, for whoever asks the server. Off, only who has the address finds it.',
       words: 'list listed directory discover find browse',
     },
     {

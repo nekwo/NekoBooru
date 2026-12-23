@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { publishingApi } from '../api'
 
 export function useSettingsInvites(library) {
-  const state = ref('loading') // 'loading', 'ready' or 'failed'
+  const state = ref('loading') // 'loading', 'ready', 'failed' or 'no library'
   const invites = ref([])
   const busy = ref(false)
   const status = ref(null)
@@ -14,8 +14,8 @@ export function useSettingsInvites(library) {
     try {
       invites.value = (await publishingApi.getInvites(library)).invites
       state.value = 'ready'
-    } catch {
-      state.value = 'failed'
+    } catch (error) {
+      state.value = error.detail?.code === 'no_server_library' ? 'no library' : 'failed'
     }
   }
 

@@ -1,6 +1,7 @@
 <template>
   <SettingsSection id="booru-list">
     <SettingsSwitch id="booru-list-taking" :how="TAKING" />
+    <p v-if="appliedAt" class="settings-note">Others apply at <strong>{{ appliedAt }}</strong>. If they reach this server at another address, open this page there, then turn this off and on.</p>
     <SettingItem id="booru-list-entries" kind="group" :status="status">
       <p v-if="state === 'loading'" class="settings-note" role="status">Loading...</p>
       <div v-else-if="state === 'failed'" class="settings-inline">
@@ -47,7 +48,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { publishingApi } from '../api'
 import { linkFrom } from '../posts'
 import { serverTime } from '../ui'
@@ -55,7 +56,12 @@ import { SettingItem, SettingsSection } from './parts'
 import SettingsSwitch from './SettingsSwitch.vue'
 import { useSettingsBooruList } from './useSettingsBooruList.js'
 
-const isTaking = ({ taking }) => taking === true
+// The address applications must be for: the one this server had when an admin turned it on.
+const appliedAt = ref('')
+function isTaking({ taking, address }) {
+  appliedAt.value = taking ? address : ''
+  return taking === true
+}
 const TAKING = {
   read: async () => isTaking(await publishingApi.getListSwitch()),
   write: async (wanted) => isTaking(await publishingApi.setListSwitch(wanted)),

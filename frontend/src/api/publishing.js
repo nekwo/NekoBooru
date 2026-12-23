@@ -20,7 +20,7 @@ export const publishingApi = {
 
   // Asks the admin of another server to put this booru on their list.
   async applyToList({ server, note, library }) { return request('/publishing/applications', send('POST', { server, note, library })) },
-  // For admins, this server's own list: { taking }, and who asked: [{ id, address, title, note, state, keyChanged, at, decidedBy }]
+  // For admins, this server's own list: { taking, address }, and who asked: [{ id, address, title, note, state, keyChanged, at, decidedBy }]
   async getListSwitch() { return request('/admin/directory') },
   async setListSwitch(taking) { return request('/admin/directory', send('PUT', { taking })) },
   async getListEntries() { return request('/admin/directory/entries') },
