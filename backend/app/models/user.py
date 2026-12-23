@@ -38,9 +38,10 @@ class User(Base):
 class Session(Base):
     """Server-side session backing the httpOnly login cookie.
 
-    The id itself (a random token) is the cookie value, so a lookup is a
-    direct primary-key hit; storing it server-side (rather than a signed JWT)
-    is what makes logout/deactivation/password-reset take effect instantly.
+    The cookie holds a random token and the id is its SHA-256, so a lookup is
+    a direct primary-key hit and nobody signs in with what a backup holds.
+    Storing it server-side (rather than a signed JWT) is what makes
+    logout/deactivation/password-reset take effect instantly.
     """
 
     __tablename__ = "sessions"

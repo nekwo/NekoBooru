@@ -1,6 +1,7 @@
 """Bringing a database up to the current tables and columns."""
 from __future__ import annotations
 
+import hashlib
 import uuid
 
 from sqlalchemy.exc import DBAPIError
@@ -62,6 +63,7 @@ def _migrate(conn) -> None:
     # Part of the thumbnail's address, so browsers fetch one that was made again.
     _add_column(conn, "posts", "thumb_version", "INTEGER DEFAULT 0")
     _give_uuids(conn)
+    _hash_session_ids(conn)
 
     # Multi-user: ownership columns. Nullable at the DB level - NULL means
     # "not yet claimed" and is only possible on a pre-existing install before
@@ -181,6 +183,13 @@ def _give_uuids(conn) -> None:
         conn.exec_driver_sql(
             f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{table}_uuid ON {table}(uuid)"
         )
+
+
+def _hash_session_ids(conn) -> None:
+    """Sessions were kept by what the cookie holds, 43 characters. A hash has 64."""
+    for (session_id,) in conn.exec_driver_sql("SELECT id FROM sessions WHERE length(id) <> 64").fetchall():
+        hashed = hashlib.sha256(session_id.encode()).hexdigest()
+        conn.exec_driver_sql("UPDATE sessions SET id = ? WHERE id = ?", (hashed, session_id))
 
 
 def _make_tags_private(conn) -> None:

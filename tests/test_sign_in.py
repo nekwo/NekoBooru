@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -269,6 +270,35 @@ class SignInTests(ServerTestCase):
 
             guesses = [change("wrong")[0] for _ in range(10)]
             self.assertEqual((guesses[0], guesses[-1]), (403, 429))
+
+    def test_what_the_database_keeps_signs_nobody_in(self):
+        from app.accounts import SESSION_COOKIE_NAME
+        from app.models import create_schema
+
+        def query(statement, *values):
+            with closing(sqlite3.connect(self.settings.database_path)) as database, database:
+                return database.execute(statement, values).fetchall()
+
+        def who(cookie):
+            browser = self.visitor()
+            browser.cookies.set(SESSION_COOKIE_NAME, cookie)
+            return browser.get("/api/auth/me").json().get("username")
+
+        browser = self.visitor("192.0.2.45")
+        user_id = browser.post("/api/auth/login", json=self.account("vera")).json()["id"]
+        held = browser.cookies[SESSION_COOKIE_NAME]
+        ((kept,),) = query("SELECT id FROM sessions WHERE user_id = ?", user_id)
+        self.assertEqual((who(held), who(kept)), ("vera", None))
+
+        # As an older version left it: whoever is signed in stays so.
+        query("UPDATE sessions SET id = ? WHERE id = ?", held, kept)
+        self.server.portal.call(create_schema)
+        self.assertEqual((who(held), who(kept)), ("vera", None))
+
+        query("UPDATE sessions SET expires_at = '2020-01-01 00:00:00.000000' WHERE id = ?", kept)
+        self.assertIsNone(who(held))
+        self.assertEqual(self.visitor("192.0.2.45").post("/api/auth/login", json=ADMIN).status_code, 200)
+        self.assertEqual(query("SELECT id FROM sessions WHERE user_id = ?", user_id), [])
 
     def test_the_password_script_also_ends_what_the_old_password_opened(self):
         import runpy

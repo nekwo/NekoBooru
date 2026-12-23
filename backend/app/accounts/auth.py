@@ -21,13 +21,15 @@ _ACTIVITY_WRITE_INTERVAL = timedelta(minutes=1)
 
 
 async def create_session(db: AsyncSession, user_id: int, user_agent: str | None = None) -> str:
+    """A new session; returns what the cookie holds, which is not kept."""
     session_id = secrets.token_urlsafe(32)
-    expires_at = datetime.utcnow() + timedelta(days=settings.session_ttl_days)
+    now = datetime.utcnow()
+    await db.execute(delete(Session).where(Session.expires_at < now))  # everybody's that are over
     db.add(
         Session(
-            id=session_id,
+            id=hash_token(session_id),
             user_id=user_id,
-            expires_at=expires_at,
+            expires_at=now + timedelta(days=settings.session_ttl_days),
             user_agent=(user_agent or "")[:255],
         )
     )
@@ -38,26 +40,24 @@ async def create_session(db: AsyncSession, user_id: int, user_agent: str | None 
 def get_session_user(db: DbSession, session_id: str) -> User | None:
     # One query: this runs before every request, each thumbnail's included.
     row = db.execute(
-        select(User, Session).join(Session, Session.user_id == User.id).where(Session.id == session_id)
+        select(User, Session).join(Session, Session.user_id == User.id).where(Session.id == hash_token(session_id))
     ).first()
     now = datetime.utcnow()
     if row is None or not row.User.is_active or row.Session.expires_at < now:
         return None
     if is_stale(row.Session.last_seen_at, now):
-        record_activity(db, update(Session).where(Session.id == session_id).values(last_seen_at=now))
+        record_activity(db, update(Session).where(Session.id == row.Session.id).values(last_seen_at=now))
     return row.User
 
 
 async def revoke_session(db: AsyncSession, session_id: str) -> None:
-    result = await db.execute(select(Session).where(Session.id == session_id))
-    session = result.scalars().first()
-    if session is not None:
-        await db.delete(session)
+    await db.execute(delete(Session).where(Session.id == hash_token(session_id)))
 
 
 async def sign_out_everywhere(db: AsyncSession, user_id: int, keep_session: str | None = None) -> None:
     """End every session and API token of an account, except the one given."""
-    await db.execute(delete(Session).where(Session.user_id == user_id, Session.id != (keep_session or "")))
+    kept = hash_token(keep_session or "")
+    await db.execute(delete(Session).where(Session.user_id == user_id, Session.id != kept))
     await db.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
 
 
