@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import coil.Coil
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.PostEntity
 import kotlinx.coroutines.CancellationException
@@ -35,6 +36,19 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
         for (post in postDao.allDeleted()) {
             thumbs.remove(post)
             if (post.localOriginalPath != null) evict(post)
+        }
+    }
+
+    /** Remove every file that came with the library or waits to be sent, also from the folder the user chose. */
+    suspend fun forgetEverything() = withContext(Dispatchers.IO) {
+        removeHalfCopies()
+        for (kept in postDao.localPaths()) kept.localOriginalPath?.let { removeFile(it, kept.sha256) }
+        originalsDir.deleteRecursively()
+        thumbs.clear()
+        MediaPaths.pendingDir(appContext).deleteRecursively()
+        Coil.imageLoader(appContext).run {
+            memoryCache?.clear()
+            diskCache?.clear()
         }
     }
 
@@ -137,8 +151,10 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
                 if (known != null) postDao.setLocalOriginal(post.sha256, null)
                 val file = download(serverUrl, post)
                 // A folder that does not take it is no reason to do without it.
-                tree?.let { moveIntoFolder(post, file, it) }
+                val path = tree?.let { moveIntoFolder(post, file, it) }
                     ?: file.path.also { postDao.setLocalOriginal(post.sha256, it) }
+                // The library may have been taken off this phone meanwhile, see forgetEverything().
+                path.takeIf { postDao.getBySha(post.sha256) != null || !removeFile(it, post.sha256) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -220,11 +236,12 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
     }
 
     private suspend fun evict(post: PostEntity) {
-        val p = post.localOriginalPath ?: return
-        val gone = if (p.startsWith("content://")) removeFromFolder(Uri.parse(p), post.sha256)
-        else !File(p).exists() || File(p).delete()
-        if (gone) postDao.setLocalOriginal(post.sha256, null)
+        if (removeFile(post.localOriginalPath ?: return, post.sha256)) postDao.setLocalOriginal(post.sha256, null)
     }
+
+    private fun removeFile(path: String, sha256: String): Boolean =
+        if (path.startsWith("content://")) removeFromFolder(Uri.parse(path), sha256)
+        else !File(path).exists() || File(path).delete()
 
     /**
      * Delete the original we wrote into the folder the user chose. It is their folder: they may have

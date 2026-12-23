@@ -78,13 +78,18 @@ data class PostLocalPaths(
     val lastAccessedAt: Long,
 )
 
-/** Single-row table holding the last applied sync cursor. */
+/** Single-row table: whose library is on this phone, and how much of it. */
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(
     @PrimaryKey val id: Int = 0,
     val cursor: Long = 0,
     /** When everything was last asked for from the start. */
     @ColumnInfo(defaultValue = "0") val startedOverAt: Long = 0,
+    // The account whose library this is (see SignIn); null until the first sync that could ask.
+    val server: String? = null,
+    val serverKey: String? = null,
+    val accountId: Int? = null,
+    val accountName: String? = null,
 )
 
 /**

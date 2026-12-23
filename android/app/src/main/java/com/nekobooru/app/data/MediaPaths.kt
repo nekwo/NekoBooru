@@ -17,6 +17,9 @@ object MediaPaths {
 
     fun originalsDir(context: Context): File = File(context.filesDir, "originals")
 
+    /** New posts that the server does not have yet. */
+    fun pendingDir(context: Context): File = File(context.filesDir, "pending")
+
     /**
      * Turn a stored original path into a Uri: a ``content://`` string (user's
      * chosen folder) is parsed as-is; anything else is treated as a file path.

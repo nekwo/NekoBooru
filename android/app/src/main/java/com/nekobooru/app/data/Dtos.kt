@@ -95,3 +95,11 @@ data class TokenLoginResponseDto(
     val isActive: Boolean = true,
     val token: String = "",
 )
+
+/** Who the token belongs to. */
+@Serializable
+data class MeDto(val id: Int, val username: String)
+
+/** ``publicKey`` is the server's own, whatever its address; null when it has none. */
+@Serializable
+data class ServerDto(val publicKey: String? = null)

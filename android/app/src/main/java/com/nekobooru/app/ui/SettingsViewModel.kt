@@ -8,24 +8,25 @@ import androidx.lifecycle.viewModelScope
 import com.nekobooru.app.data.ApiFactory
 import com.nekobooru.app.data.AppSettings
 import com.nekobooru.app.data.ConnectionTester
+import com.nekobooru.app.data.NewSignIn
 import com.nekobooru.app.data.OfflinePolicy
+import com.nekobooru.app.data.Refused
 import com.nekobooru.app.data.RetentionManager
+import com.nekobooru.app.data.SignIn
+import com.nekobooru.app.data.SignInNeeded
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.ThemeMode
-import com.nekobooru.app.data.TokenLoginRequestDto
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.sync.SyncScheduler
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import retrofit2.HttpException
 
 data class SettingsUiState(
     val serverUrl: String = AppSettings.DEFAULT_SERVER_URL,
     val accountUsername: String? = null,
+    val signedInAt: String? = null,
     val loginUsername: String = "",
     val loginPassword: String = "",
     val loggingIn: Boolean = false,
@@ -38,18 +39,24 @@ data class SettingsUiState(
     val migrating: Boolean = false,
     val lastSyncedAt: Long = 0,
     val message: String? = null,
+    /** A login that waits for an answer: the library on this phone is another one's. */
+    val undecided: NewSignIn? = null,
 ) {
-    val loggedIn: Boolean get() = !accountUsername.isNullOrBlank()
+    /** At the address above. */
+    val loggedIn: Boolean get() = signedInAt == ApiFactory.normalizeBaseUrl(serverUrl)
 }
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = AppSettings(app)
-    private val postDao = NekoDatabase.get(app).postDao()
+    private val db = NekoDatabase.get(app)
+    private val postDao = db.postDao()
+    private val signIn = SignIn(settings, db)
 
     private val _state = MutableStateFlow(
         SettingsUiState(
             serverUrl = settings.serverUrl,
             accountUsername = settings.accountUsername,
+            signedInAt = settings.signedInAt,
             offlinePolicy = settings.offlinePolicy,
             themeMode = settings.themeMode,
             storageLabel = storageLabel(),
@@ -115,8 +122,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun testConnection() {
         _state.value = _state.value.copy(testing = true, message = null)
         viewModelScope.launch {
-            val result = ConnectionTester.test(_state.value.serverUrl, settings.apiToken)
-            _state.value = _state.value.copy(testing = false, message = result)
+            // At a new address this finds out whether the account can go on there.
+            val refused = if (settings.signedInAt == null) null else runCatching { signIn.confirm() }.exceptionOrNull()
+            val result = (refused as? SignInNeeded)?.message
+                ?: ConnectionTester.test(_state.value.serverUrl, settings.apiToken)
+            _state.value = _state.value.copy(testing = false, message = result, signedInAt = settings.signedInAt)
         }
     }
 
@@ -144,33 +154,53 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = cur.copy(loggingIn = true, message = null)
         viewModelScope.launch {
             try {
-                val api = ApiFactory.create(cur.serverUrl)
-                val result = withContext(Dispatchers.IO) {
-                    api.tokenLogin(TokenLoginRequestDto(username, cur.loginPassword, label = "Android"))
-                }
-                settings.apiToken = result.token
-                settings.accountUsername = result.username
-                _state.value = _state.value.copy(
-                    loggingIn = false,
-                    accountUsername = result.username,
-                    loginPassword = "",
-                    message = "Logged in as ${result.username}.",
-                )
+                val new = signIn.ask(cur.serverUrl, username, cur.loginPassword)
+                if (new.other == null) accept(new) else _state.value = _state.value.copy(loggingIn = false, undecided = new)
             } catch (e: Exception) {
                 _state.value = _state.value.copy(loggingIn = false, message = "Could not log in: ${loginErrorMessage(e)}")
             }
         }
     }
 
+    private suspend fun accept(new: NewSignIn) {
+        signIn.accept(new)
+        _state.value = _state.value.copy(
+            serverUrl = settings.serverUrl,
+            accountUsername = settings.accountUsername,
+            signedInAt = settings.signedInAt,
+            loggingIn = false,
+            loginPassword = "",
+            message = "Logged in as ${new.account.name}.",
+        )
+    }
+
+    /** The answer to [SettingsUiState.undecided]: go on with the library that is here, or [startOver] with an empty one. */
+    fun goOn(startOver: Boolean) {
+        val new = _state.value.undecided ?: return
+        _state.value = _state.value.copy(loggingIn = true, undecided = null)
+        viewModelScope.launch {
+            if (startOver) SyncManager.startOver(getApplication())
+            accept(new)
+            refreshCachedCount()
+        }
+    }
+
+    fun cancelLogin() {
+        _state.value = _state.value.copy(undecided = null, loginPassword = "", message = "Not logged in. Nothing was changed.")
+    }
+
     fun logout() {
-        settings.apiToken = null
-        settings.accountUsername = null
-        _state.value = _state.value.copy(accountUsername = null, message = "Logged out.")
+        viewModelScope.launch {
+            signIn.signOut()
+            val unsent = db.outboxDao().count()
+            val kept = if (unsent == 0) "" else " Changes that wait to be sent: $unsent. They go once you log in again."
+            _state.value = _state.value.copy(accountUsername = null, signedInAt = null, message = "Logged out.$kept")
+        }
     }
 
     private fun loginErrorMessage(e: Exception): String = when {
-        e is HttpException && e.code() == 401 -> "invalid username or password"
-        e is HttpException && e.code() == 403 -> "that account has been deactivated"
+        e is Refused && e.status == 401 -> "invalid username or password"
+        e is Refused && e.status == 403 -> "that account has been deactivated"
         else -> e.message ?: e.javaClass.simpleName
     }
 
@@ -184,6 +214,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             val result = SyncManager.sync(getApplication())
             _state.value = _state.value.copy(
                 syncing = false,
+                signedInAt = settings.signedInAt,
                 message = result.fold({ "Synced" }, { it.message ?: "Sync failed" }),
             )
             refreshCachedCount()

@@ -53,6 +53,9 @@ private val MIGRATIONS = arrayOf(
             // Have the server tell everything again, for these two.
             db.execSQL("ALTER TABLE sync_state ADD COLUMN startedOverAt INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE sync_state SET cursor = 0")
+            for (column in listOf("server TEXT", "serverKey TEXT", "accountId INTEGER", "accountName TEXT")) {
+                db.execSQL("ALTER TABLE sync_state ADD COLUMN $column")
+            }
         }
     },
 )

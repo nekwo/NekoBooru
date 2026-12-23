@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.nekobooru.app.data.ApiFactory
 import com.nekobooru.app.data.AppSettings
 import com.nekobooru.app.data.LinkImport
+import com.nekobooru.app.data.MediaPaths
 import com.nekobooru.app.data.NewPosts
 import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.SyncRepository
@@ -139,7 +140,7 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
         val mime = resolver.getType(uri) ?: "application/octet-stream"
         val ext = mimeToExt(mime)
             ?: throw IllegalArgumentException("Unsupported file type: $mime")
-        val dir = File(getApplication<Application>().filesDir, "pending").apply { mkdirs() }
+        val dir = MediaPaths.pendingDir(getApplication()).apply { mkdirs() }
         val file = File(dir, "$clientId$ext")
         resolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { output -> input.copyTo(output) }

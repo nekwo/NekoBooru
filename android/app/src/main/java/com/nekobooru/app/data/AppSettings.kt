@@ -94,16 +94,40 @@ class AppSettings(context: Context) {
      * Bearer token for this account, obtained by logging in against the server
      * (Settings > Account). Every NekoBooru endpoint requires a logged-in user
      * now, so this is attached as `Authorization: Bearer <token>` on every
-     * request the app makes - see [com.nekobooru.app.data.ApiFactory].
+     * request the app makes - see [com.nekobooru.app.data.ApiFactory]. Null while
+     * [serverUrl] is another address than the one it was given at.
      */
-    var apiToken: String?
-        get() = prefs.getString(KEY_API_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_API_TOKEN, value).apply()
+    val apiToken: String?
+        get() = if (signedInAt == ApiFactory.normalizeBaseUrl(serverUrl)) prefs.getString(KEY_API_TOKEN, null) else null
+
+    /** The address the account is logged in at, null when it is not. */
+    var signedInAt: String?
+        get() {
+            if (!prefs.contains(KEY_API_TOKEN)) return null
+            // An app up to 4.7.0 did not write it down, nor its default address.
+            return prefs.getString(KEY_SIGNED_IN_AT, null)
+                ?: ApiFactory.normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, null) ?: "http://10.0.2.2:8000")
+                    .also { signedInAt = it }
+        }
+        private set(value) = prefs.edit().putString(KEY_SIGNED_IN_AT, value).apply()
 
     /** Username shown in Settings once logged in; purely cosmetic. */
-    var accountUsername: String?
+    val accountUsername: String?
         get() = prefs.getString(KEY_ACCOUNT_USERNAME, null)
-        set(value) = prefs.edit().putString(KEY_ACCOUNT_USERNAME, value).apply()
+
+    /** [server] is a normalized address. */
+    fun signIn(server: String, token: String, username: String) {
+        val asTyped = serverUrl.takeIf { ApiFactory.normalizeBaseUrl(it) == server } ?: server
+        prefs.edit().putString(KEY_SERVER_URL, asTyped).putString(KEY_SIGNED_IN_AT, server)
+            .putString(KEY_API_TOKEN, token).putString(KEY_ACCOUNT_USERNAME, username).apply()
+    }
+
+    fun signOut() = prefs.edit().remove(KEY_SIGNED_IN_AT).remove(KEY_API_TOKEN).remove(KEY_ACCOUNT_USERNAME).apply()
+
+    /** The server of the account is at [serverUrl] now. */
+    fun serverHasMoved() {
+        signedInAt = ApiFactory.normalizeBaseUrl(serverUrl)
+    }
 
     companion object {
         const val DEFAULT_SERVER_URL = "http://10.0.2.2:8772"
@@ -114,6 +138,7 @@ class AppSettings(context: Context) {
         private const val KEY_VISIBLE_SAFETY = "visible_safety"
         private const val KEY_LAST_SYNCED = "last_synced_at"
         private const val KEY_API_TOKEN = "api_token"
+        private const val KEY_SIGNED_IN_AT = "signed_in_at"
         private const val KEY_ACCOUNT_USERNAME = "account_username"
     }
 }

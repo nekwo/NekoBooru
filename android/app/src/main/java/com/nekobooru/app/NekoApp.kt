@@ -15,6 +15,8 @@ class NekoApp : Application(), ImageLoaderFactory {
         super.onCreate()
         // Seed the theme from saved settings before any UI is drawn.
         AppThemeState.mode.value = AppSettings(this).themeMode
+        // Before anybody can type another address.
+        AppSettings(this).signedInAt
         // Primary auto-sync trigger; the manual "Sync" button remains available.
         SyncScheduler.ensureScheduled(this)
     }

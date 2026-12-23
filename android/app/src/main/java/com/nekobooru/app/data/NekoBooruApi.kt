@@ -106,6 +106,13 @@ interface NekoBooruApi {
      */
     @POST("api/auth/token-login")
     suspend fun tokenLogin(@Body body: TokenLoginRequestDto): TokenLoginResponseDto
+
+    @GET("api/auth/me")
+    suspend fun me(): MeDto
+
+    /** Which server this is. Servers up to 4.7.0 do not tell. */
+    @GET("api/public/v1/server")
+    suspend fun server(): ServerDto
 }
 
 /** Builds a [NekoBooruApi] bound to a given server base URL (e.g. http://10.0.2.2:8772/). */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,10 +35,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nekobooru.app.data.NewSignIn
 import com.nekobooru.app.data.OfflinePolicy
 import com.nekobooru.app.data.ThemeMode
 import java.text.DateFormat
@@ -48,6 +51,8 @@ import java.util.Date
 fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    state.undecided?.let { OtherLibraryDialog(it, onGoOn = vm::goOn, onCancel = vm::cancelLogin) }
 
     Scaffold(
         topBar = {
@@ -98,8 +103,10 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 OutlinedButton(onClick = vm::logout) { Text("Log out") }
             } else {
                 Text(
-                    "Log in with your NekoBooru account so the app can pull and add content " +
-                        "on your behalf.",
+                    if (state.signedInAt == null) "Log in with your NekoBooru account so the app can pull and add content " +
+                        "on your behalf."
+                    else "You are logged in as ${state.accountUsername} at ${state.signedInAt}. If that server has the " +
+                        "address above now, tap Test connection to go on there. Otherwise log in to the other one.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -228,6 +235,36 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
     }
+}
+
+/** Before the library on this phone, and what was not sent yet, makes way for another account's. */
+@Composable
+private fun OtherLibraryDialog(new: NewSignIn, onGoOn: (startOver: Boolean) -> Unit, onCancel: () -> Unit) {
+    val other = new.other ?: return
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(if (other.mayBeTheSame) "Is this the same library?" else "Another library") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This phone has the library of ${other.holder ?: "an account that is not known any more"}.")
+                val now = "${new.account.name} at ${new.account.server}"
+                Text(if (now == other.holder) "The server at this address is not the same as before." else "You are logging in as $now.")
+                Text(
+                    if (other.unsent == 0) "Every change made here was sent. Starting with an empty library removes only the copies on this phone, those in the storage folder too."
+                    else "Changes made here that were not sent yet: ${other.unsent}. Starting with an empty library loses them. " +
+                        "To keep them, cancel, and log in to the old one to sync first.",
+                    color = if (other.unsent == 0) Color.Unspecified else MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (other.mayBeTheSame) TextButton(onClick = { onGoOn(false) }) { Text("It is the same, go on") }
+                TextButton(onClick = { onGoOn(true) }) { Text("Start with an empty library") }
+                TextButton(onClick = onCancel) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 @Composable

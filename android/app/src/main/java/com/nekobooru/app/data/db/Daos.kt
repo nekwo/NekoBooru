@@ -137,7 +137,7 @@ interface OutboxDao {
     fun observeProblems(): Flow<List<PendingChangeEntity>>
 
     @Query("SELECT COUNT(*) FROM pending_changes")
-    fun observeCount(): Flow<Int>
+    suspend fun count(): Int
 
     /** The changes of the same post or pool that this one was made after. */
     @Query("DELETE FROM pending_changes WHERE id < :id AND type = :type AND (sha256 = :sha256 OR uuid = :uuid)")
