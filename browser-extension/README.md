@@ -161,9 +161,6 @@ open their official UIs and inject the captured image into their upload controls
 **Download current frame PNG** for video/GIF/image frame searches where a site
 needs an uploaded file instead of a URL.
 
-No login/token is required — it talks to the same open API the web UI uses, so
-point it at an instance only you can reach (localhost or your LAN/VPN).
-
 ## Install (Chrome / Edge / Brave)
 
 If you grabbed a packaged zip from the GitHub releases page, unzip it first and
@@ -219,6 +216,8 @@ the extension needs to be signed/packaged.
 
 - **Instance URL** — the base URL of your NekoBooru server (where you open the
   gallery). Saved with `chrome.storage.sync`.
+- **Log in** — with your username and password, or with an API token made in the web
+  app. Every request to your instance needs it.
 - The last rating you used is remembered for the next upload.
 - On an instance with a server library, the upload popup and the import page ask
   where a post goes and remember it. If everyone has to share there, they say so
