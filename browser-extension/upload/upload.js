@@ -54,7 +54,9 @@ const els = {
 }
 
 let instanceUrl = ''
-const askServer = (path, options) => NekoBooruServer.ask(`${instanceUrl}${path}`, options)
+const askServer = (path, options) => (
+  NekoBooruServer.askPatiently(`${instanceUrl}${path}`, options, (text) => setStatus(text, 'working'))
+)
 // Where the post goes and what the account may do (library-picker.js), once the instance answered.
 let libraryPicker = null
 let contentToken = ''
