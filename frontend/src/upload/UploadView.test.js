@@ -113,6 +113,7 @@ describe('UploadView', () => {
     api.getUploadJob.mockResolvedValueOnce({ ...READY_JOB, status: 'failed', error: { code: 'file_blocked', message: 'blocked_sha' } })
     expect((await uploadOne(wrapper)).library).toBe('server')
     expect(wrapper.get('.status.error').text()).toContain('An admin has blocked this file on this server.')
+    expect(wrapper.get('.progress-banner').text()).toBe('1 of 1 could not be uploaded. The list below says why.')
   })
 
   it('sends nothing more when sharing becomes a must, until you have seen where it goes', async () => {

@@ -44,6 +44,7 @@ export function useUploadQueue({ autoTagUploads }) {
   const uploadProgress = reactive({
     current: 0,
     total: 0,
+    failed: 0,
     done: false
   })
 
@@ -321,6 +322,7 @@ export function useUploadQueue({ autoTagUploads }) {
     const pending = chosen.filter(u => !u.completed && !u.error && !u.uploading)
     uploadProgress.total = pending.length
     uploadProgress.current = 0
+    uploadProgress.failed = 0
     uploadProgress.done = false
 
     let successCount = 0
@@ -357,6 +359,7 @@ export function useUploadQueue({ autoTagUploads }) {
           break
         }
         upload.error = e.message
+        uploadProgress.failed++
       } finally {
         upload.uploading = false
       }
@@ -369,9 +372,9 @@ export function useUploadQueue({ autoTagUploads }) {
       showToast(`Successfully uploaded ${successCount} file${successCount > 1 ? 's' : ''}!`)
     }
 
-    // Clear progress after a delay
+    // Clear progress after a delay; what went wrong stays to be read.
     setTimeout(() => {
-      if (uploadProgress.done) {
+      if (uploadProgress.done && !uploadProgress.failed) {
         uploadProgress.total = 0
         uploadProgress.current = 0
         uploadProgress.done = false

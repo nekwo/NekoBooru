@@ -54,12 +54,15 @@
     </div>
 
     <!-- Upload Progress Banner -->
-    <div v-if="uploadProgress.total > 0" class="progress-banner" :class="{ done: uploadProgress.done }">
+    <div v-if="uploadProgress.total > 0" class="progress-banner" :class="{ done: uploadProgress.done && !uploadProgress.failed, failed: uploadProgress.failed }">
       <div class="progress-bar">
         <div class="progress-fill" :style="{ width: progressPercent + '%' }"></div>
       </div>
       <div class="progress-text">
-        <span v-if="uploadProgress.done">All uploads complete! Nyaa~</span>
+        <span v-if="uploadProgress.done && uploadProgress.failed" role="alert">
+          {{ uploadProgress.failed }} of {{ uploadProgress.total }} could not be uploaded. The list below says why.
+        </span>
+        <span v-else-if="uploadProgress.done">All uploads complete! Nyaa~</span>
         <span v-else>&#x1F43E; Uploading {{ uploadProgress.current }} of {{ uploadProgress.total }}...</span>
       </div>
     </div>
@@ -257,6 +260,10 @@ function onFileSelect(e) {
 .progress-banner.done {
   border-left-color: var(--success);
   background: var(--success-soft);
+}
+
+.progress-banner.failed {
+  border-left-color: var(--coral);
 }
 
 .progress-bar {
