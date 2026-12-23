@@ -227,6 +227,23 @@ class PublicApiTests(PublishingTestCase):
             self.assertGreaterEqual(int(answers[-1].headers["retry-after"]), 1)
         self.assertEqual(self.ann.get("/api/posts").status_code, 200)
 
+    def test_the_page_of_a_booru_says_whose_it_is(self):
+        self._publish(title='Cats "&" <script>alert(1)</script>')
+        page = self.stranger.get("/b/cats")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('<meta name="nekobooru-booru" content="cats">', page.text)
+        self.assertIn("<title>Cats &quot;&amp;&quot; &lt;script&gt;alert(1)&lt;/script&gt;</title>", page.text)
+        self.assertIn('<meta name="robots" content="noindex, nofollow">', page.text)
+        self.assertEqual(page.headers["content-security-policy"], self.stranger.get("/").headers["content-security-policy"])
+        self._publish(searchEngines=True)
+        self.assertNotIn("robots", self.stranger.get("/b/cats").text)
+        self._switch(False)
+        for path in ("/b/cats", "/b/dogs", "/b/cats/post/1"):
+            gone = self.stranger.get(path)
+            self.assertEqual(gone.status_code, 404)
+            self.assertIn('<div id="app">', gone.text)
+            self.assertNotIn("nekobooru-booru", gone.text)
+
 
 if __name__ == "__main__":
     unittest.main()

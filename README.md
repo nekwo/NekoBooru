@@ -26,6 +26,7 @@ Organize your personal media collection with tags, pools, favorites, and more.
 - **Favorites**: Mark posts as favorites
 - **Notes**: Add annotations to images
 - **Comments**: Comment on posts
+- **Public booru** (off by default): once an admin allows publishing, let anybody look at the posts with a tag of your choice, at `/b/<name>`, without an account. Photos are sent without what they say about where they were taken
 
 ### AI Auto-Tagging (optional)
 - Local image/video tagging (WD/Camie/CL/PixAI/Haruka taggers, plus optional OCR/Whisper/Qwen)
@@ -142,6 +143,7 @@ nekobooru/
 │   │   ├── tags/          # Tags, aliases, categories
 │   │   ├── ai/            # Auto-tagging
 │   │   ├── library/       # Posts, search, pools, notes, comments
+│   │   ├── publishing/    # Published boorus, the public API
 │   │   ├── uploads/       # Uploads, imports, upload jobs
 │   │   ├── sync/          # Sync with the Android app
 │   │   ├── system/        # Settings, updates, diagnostics
@@ -172,6 +174,7 @@ nekobooru/
 | GET /api/tags | List tags |
 | GET /api/pools | List pools |
 | GET /api/settings/dashboard | Library statistics |
+| GET /api/public/v1/boorus/&lt;name&gt;/posts | Posts of a published booru; needs no sign-in |
 
 With `NEKO_API_DOCS=true` the server shows the full API documentation at `/docs`.
 

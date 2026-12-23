@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
+from html import escape
 from pathlib import Path
 
 from starlette.datastructures import Headers
@@ -22,6 +24,7 @@ _MEDIA_TYPES = {
     ".svg": "image/svg+xml",
     ".woff2": "font/woff2",
 }
+_TITLE = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 _COMPRESSED_TYPES = {".js", ".css", ".svg"}
 _COMPRESS_FROM_BYTES = 1024
 
@@ -76,3 +79,17 @@ class PageFiles(_TypedFiles):
             # With "not modified" as well: a browser takes the headers of that answer for its copy.
             response.headers["content-security-policy"] = page_policy(Path(full_path), stat_result)
         return response
+
+    def page_about(self, page: Path, title: str | None, names: dict[str, str], status_code: int) -> Response:
+        """The page with a title of its own and ``<meta name=... content=...>`` for each of ``names``.
+
+        Without an etag: what is said here changes while the file does not.
+        """
+        html = page.read_text(encoding="utf-8")
+        known = _TITLE.search(html)
+        head = f"<title>{escape(title)}</title>" if title else known.group() if known else ""
+        head += "".join(f'<meta name="{escape(name)}" content="{escape(content)}">' for name, content in names.items())
+        html = _TITLE.sub(lambda _: head, html, count=1)
+        policy = page_policy(page, page.stat())
+        headers = {"cache-control": "no-cache", "content-security-policy": policy}
+        return Response(html, status_code=status_code, headers=headers, media_type="text/html")

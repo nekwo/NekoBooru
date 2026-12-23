@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from ..accounts import get_current_admin
 from ..core import get_bundle_dir, settings
+from ..publishing import find_booru_page
 from .static_files import AssetFiles, PageFiles
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,21 @@ def install_frontend(app: FastAPI) -> None:
             logger.warning(f"Assets directory not found at: {assets_dir}")
 
         pages = PageFiles(directory=str(frontend_dist))
+
+        @app.get("/b/{name}", include_in_schema=False)
+        @app.get("/b/{name}/{rest:path}", include_in_schema=False)
+        async def serve_booru_page(name: str, rest: str = ""):
+            """The web app at a published booru's address, saying in its head whose page it is.
+
+            Browser extensions know a NekoBooru by the tag, and search engines run no scripts.
+            """
+            booru = await find_booru_page(name)
+            names = {"nekobooru-booru": booru.name} if booru else {}
+            if not booru or not booru.search_engines:
+                names["robots"] = "noindex, nofollow"
+            return pages.page_about(
+                frontend_dist / "index.html", booru.title if booru else None, names, 200 if booru else 404
+            )
 
         # Serve index.html for all non-API routes (must be last route)
         @app.get("/{full_path:path}")
