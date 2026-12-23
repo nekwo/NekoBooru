@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from ..core import settings
-from ..media import encode_seconds, get_video_info, media_input, media_tool, run_media_tool
+from ..media import MAIN_PICTURE, encode_seconds, get_video_info, media_input, media_tool, run_media_tool
 from .job_state import JobCancelled, JobError
 
 
@@ -32,7 +32,7 @@ def x_video_filter(landscape: bool) -> str:
 
 
 def render_commands(profile: str, landscape: bool, offset: float, duration: float, downloaded: Path, passlog: Path, final_part: Path) -> list[list[str]]:
-    head = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", *media_input(downloaded), "-map", "0:v:0"]
+    head = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-ss", f"{offset:.3f}", "-t", f"{duration:.3f}", *media_input(downloaded), *MAIN_PICTURE]
     if profile == "original":
         return [[
             *head, "-map", "0:a:0?", "-vf", original_video_filter(), "-c:v", "libx264", "-preset", "medium", "-crf", "18",
@@ -50,7 +50,7 @@ def passthrough_command(downloaded: Path, final_part: Path) -> list[str]:
     # An untrimmed original-quality clip is the download itself: copy the streams into
     # a faststart MP4 instead of re-encoding (seconds, not minutes, and no quality loss).
     return [
-        "ffmpeg", "-y", "-hide_banner", "-nostats", *media_input(downloaded), "-map", "0:v:0", "-map", "0:a:0?",
+        "ffmpeg", "-y", "-hide_banner", "-nostats", *media_input(downloaded), *MAIN_PICTURE, "-map", "0:a:0?",
         "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", str(final_part),
     ]
 

@@ -62,7 +62,8 @@ def check_video(path: Path) -> dict:
         return info
     if not info["width"] or not info["height"]:
         raise MediaRefused("This video cannot be read. It may be damaged, or have no picture.")
-    _check_pixels(info["width"], info["height"])
+    # Every track: a program that reads the file later may choose another than FFmpeg is told to here.
+    _check_pixels(max(info["width"] * info["height"], info.get("largestPicture", 0)))
     if (info["duration"] or 0) > settings.max_video_seconds:
         raise MediaRefused(f"This video is longer than the limit of {settings.max_video_seconds / 3600:g} hours.")
     if info["streams"] > settings.max_media_streams:
@@ -75,7 +76,7 @@ def _check_picture(path: Path, extension: str) -> tuple[int, int]:
     try:
         with Image.open(path, formats=_PICTURE_FORMATS[extension]) as img:
             width, height = img.size
-            _check_pixels(width, height)
+            _check_pixels(width * height)
             return (height, width) if exif_orientation(img) >= 5 else (width, height)
     except MediaRefused:
         raise
@@ -85,8 +86,8 @@ def _check_picture(path: Path, extension: str) -> tuple[int, int]:
         raise MediaRefused("This picture cannot be read. It may be damaged.") from exc
 
 
-def _check_pixels(width: int, height: int) -> None:
-    if width * height > settings.max_media_pixels:
+def _check_pixels(pixels: int) -> None:
+    if pixels > settings.max_media_pixels:
         raise MediaRefused(_too_many_pixels())
 
 

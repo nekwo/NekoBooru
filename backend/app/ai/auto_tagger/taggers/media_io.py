@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 
 from ....core import settings
 from ....media import (
+    MAIN_PICTURE,
     check_ffmpeg_available,
     get_video_info,
     media_input,
@@ -276,7 +277,7 @@ def _extract_frame(source: Path, dest: Path, timestamp: float) -> bool:
         proc = run_media_tool(
             [
                 "ffmpeg", "-y", "-ss", f"{timestamp:.3f}", *media_input(source),
-                "-frames:v", "1", "-q:v", "2", str(dest),
+                *MAIN_PICTURE, "-frames:v", "1", "-q:v", "2", str(dest),
             ],
             timeout=20,
         )

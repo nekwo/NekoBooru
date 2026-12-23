@@ -69,6 +69,7 @@ def get_video_info(file_path: Path) -> dict:
                 "audioCodec": str(audio_stream.get("codec_name") or "").lower() or None,
                 "audioChannels": int(audio_stream.get("channels") or 0) or None,
                 "streams": len(streams),
+                "largestPicture": max((int(item.get("width") or 0) * int(item.get("height") or 0) for item in pictures), default=0),
             }
     except (subprocess.TimeoutExpired, FileNotFoundError, ValueError, json.JSONDecodeError):
         pass

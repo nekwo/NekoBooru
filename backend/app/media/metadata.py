@@ -21,7 +21,7 @@ from .file_types import VIDEO_EXTENSIONS
 from .orientation import exif_orientation
 from .probe import get_video_info
 from .tool_run import encode_seconds, run_media_tool
-from .tools import media_input
+from .tools import MAIN_PICTURE, media_input
 from .upload_check import MediaRefused
 
 # A stretch of the file to copy, or bytes to put in its place.
@@ -240,7 +240,7 @@ def _write_video(source: Path, target: Path) -> None:
     """
     command = [
         "ffmpeg", "-y", "-v", "error", *media_input(source),
-        "-map", "0:V:0", "-map", "0:a?", "-c", "copy", *_without_notes(source),
+        *MAIN_PICTURE, "-map", "0:a?", "-c", "copy", *_without_notes(source),
         "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
         "-fflags", "+bitexact", "-movflags", "+faststart", str(target),
     ]

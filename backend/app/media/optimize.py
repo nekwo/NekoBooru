@@ -233,6 +233,8 @@ def _smaller_encode(
 ) -> VideoEncode:
     cpu_codec, audio = _optimizer_codec(codec, dest.suffix, bitrate_kbps)
     job = VideoEncode(source, dest, cpu_codec=cpu_codec, bitrate_kbps=bitrate_kbps, output=audio)
+    if dest.suffix == ".webm":
+        job.maps += ["-map", "0:s:0?"]
     if max_dimension:
         job.filters = [_fit_filter(max_dimension)]
         job.downscale = max(1.0, longest_side / max_dimension)
@@ -312,7 +314,6 @@ def _social_encode(source: Path, dest: Path, info: dict, width: int, height: int
         nvenc_rate=["-cq", str(crf + 3), "-b:v", "0", "-maxrate", "25M", "-bufsize", "50M"],
         filters=filters,
         downscale=width / target_width if target_width else 1.0,
-        maps=["-map", "0:v:0", "-map", "0:a:0?"],
         shared=[
             "-profile:v", "high",
             "-level:v", "4.2",

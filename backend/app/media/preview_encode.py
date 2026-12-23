@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .probe import get_video_info
 from .tool_run import runs_cleanly
-from .tools import PLATFORM_HWACCEL, media_input
+from .tools import MAIN_PICTURE, PLATFORM_HWACCEL, media_input
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def _decode_works(source: Path, decode: tuple[list[str], str]) -> bool:
     # Run the real filter chain on one frame: the driver, the codec, the FFmpeg build
     # and a rotated source can each rule a decoder out.
     args, video_filter = decode
-    return runs_cleanly(["ffmpeg", "-v", "error", *args, *media_input(source), "-map", "0:v:0", "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"])
+    return runs_cleanly(["ffmpeg", "-v", "error", *args, *media_input(source), *MAIN_PICTURE, "-vf", video_filter, "-frames:v", "1", "-f", "null", "-"])
 
 
 def preview_decodes(source: Path) -> list[tuple[list[str], str]]:
@@ -52,7 +52,7 @@ def preview_command(source: Path, dest: Path, decode: tuple[list[str], str]) -> 
     args, video_filter = decode
     return [
         "ffmpeg", "-y", "-hide_banner", "-nostats", *args, *media_input(source),
-        "-map", "0:v:0", "-map", "0:a:0?", "-vf", video_filter,
+        *MAIN_PICTURE, "-map", "0:a:0?", "-vf", video_filter,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", str(dest),
     ]

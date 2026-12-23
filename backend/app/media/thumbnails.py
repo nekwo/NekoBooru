@@ -9,7 +9,7 @@ from PIL import Image
 from ..core import settings
 from .orientation import upright
 from .tool_run import run_media_tool
-from .tools import check_ffmpeg_available, media_input
+from .tools import MAIN_PICTURE, check_ffmpeg_available, media_input
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,7 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
         )
         return False
     
-    def _run_ffmpeg(seek: str | None) -> bool:
+    def _run_ffmpeg(seek: str | None, picture: list[str] = MAIN_PICTURE) -> bool:
         # -ss must come BEFORE -i (input seeking) so the demuxer seeks the
         # container rather than making the decoder walk every frame.  Output
         # seeking (-ss after -i) leaves some H.264 files with "No filtered
@@ -104,6 +104,7 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
         cmd += [
             "-threads", "2",  # each one more keeps a frame in memory
             *media_input(source),
+            *picture,
             "-vframes", "1",
             "-vf", (
                 f"scale={settings.thumb_size}:{settings.thumb_size}"
@@ -121,7 +122,8 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         # Try input-seek to 1 s first; for short clips (<1 s) fall back to
         # no seek at all so we always land on a real decoded frame.
-        if not _run_ffmpeg("1") and not _run_ffmpeg(None):
+        # Music may have nothing but its cover to show.
+        if not _run_ffmpeg("1") and not _run_ffmpeg(None) and not _run_ffmpeg(None, ["-map", "0:v:0"]):
             logger.error(f"ffmpeg could not extract a frame from {source}")
             return False
         logger.info(f"Successfully created video thumbnail: {dest}")
@@ -158,7 +160,7 @@ def convert_video_to_gif(source: Path, dest: Path, fps: int = 15, max_width: int
             f"fps={fps},scale={max_width}:-1:flags=lanczos,"
             f"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
         )
-        cmd = ["ffmpeg", "-y", *media_input(source), "-vf", vf, "-loop", "0", str(dest)]
+        cmd = ["ffmpeg", "-y", *media_input(source), *MAIN_PICTURE, "-vf", vf, "-loop", "0", str(dest)]
         result = run_media_tool(cmd, timeout=120)
         if result.returncode != 0 or not dest.exists():
             logger.error(f"ffmpeg could not convert {source} to GIF")

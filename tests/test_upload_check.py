@@ -1,4 +1,5 @@
 """A file must be the picture or video its name says, whichever way it comes in."""
+import io
 import shutil
 import subprocess
 import tempfile
@@ -156,6 +157,36 @@ class UploadCheckTests(support.AutoTagApiTestCase):
                 post = self.client.post("/api/posts", json={"contentToken": upload.json()["token"], "autoTag": False}).json()
                 self.assertEqual((post["width"], post["extension"]), (64, path.suffix))
                 self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 200)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_the_picture_that_was_checked_is_the_one_that_is_decoded(self):
+        from PIL import Image
+
+        from app.core import settings
+        from app.media import convert_video_to_gif, get_video_info, optimize_media_to_temp
+
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "two.mp4"  # left to itself FFmpeg takes the second: it is larger, and the default
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=128x96:duration=1", "-f", "lavfi", "-i",
+                 "testsrc=size=360x480:duration=1", "-map", "0", "-map", "1", "-pix_fmt", "yuv420p", "-c:v", "libx264",
+                 "-disposition:v:0", "0", "-disposition:v:1", "default", str(path)], check=True, timeout=60,
+            )
+            token = self._upload(path.read_bytes(), path.name).json()["token"]
+            post = self.client.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+            self.assertEqual((post["width"], post["height"]), (128, 96))
+            shapes = {"thumbnail": Image.open(io.BytesIO(self.client.get(post["thumbUrl"]).content)).size}
+            self.assertTrue(convert_video_to_gif(path, Path(raw) / "a.gif"))
+            with Image.open(Path(raw) / "a.gif") as gif:
+                shapes["GIF"] = gif.size
+            smaller = optimize_media_to_temp(path, ".mp4", video_max_dimension=64)
+            shapes["smaller copy"] = (get_video_info(smaller["path"])["width"], get_video_info(smaller["path"])["height"])
+            for name, (width, height) in shapes.items():
+                self.assertAlmostEqual(width / height, 128 / 96, delta=0.05, msg=name)
+            with patch.object(settings, "max_media_pixels", 128 * 96):
+                refused = self._upload(path.read_bytes(), path.name)
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertIn("megapixels", refused.json()["detail"])
 
 
 if __name__ == "__main__":

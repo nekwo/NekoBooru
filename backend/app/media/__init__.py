@@ -34,6 +34,7 @@ from .storage import StoredFile, files_are_here, original, storage_folders, thum
 from .thumbnails import convert_video_to_gif, create_thumbnail
 from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool, transcode_slots
 from .tools import (
+    MAIN_PICTURE,
     SINGLE_FILE_ONLY,
     check_ffmpeg_available,
     media_input,
@@ -47,6 +48,7 @@ from .upload_check import MediaFacts, MediaRefused, check_media, check_video, re
 __all__ = [
     "CDN_PATH",
     "EXTENSIONS_BY_TYPE",
+    "MAIN_PICTURE",
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
     "MediaFacts",

@@ -127,6 +127,11 @@ SINGLE_FILE_ONLY = ["-protocol_whitelist", "file", "-format_whitelist", _SINGLE_
 OWN_FRAME_LIST_ONLY = [*SINGLE_FILE_ONLY[:-1], f"concat,{_SINGLE_FILE_FORMATS}"]
 
 
+# The picture get_video_info() describes: the first that is not a cover. Left to itself FFmpeg takes
+# another, the one marked as default or the largest, whose size nobody has checked.
+MAIN_PICTURE = ["-map", "0:V:0"]
+
+
 def media_input(source: Path) -> list[str]:
     """The FFmpeg or ffprobe arguments that open a user's file."""
     return [*SINGLE_FILE_ONLY, "-i", str(source)]

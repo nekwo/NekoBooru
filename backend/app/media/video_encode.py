@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .tool_run import runs_cleanly
-from .tools import PLATFORM_HWACCEL, media_input
+from .tools import MAIN_PICTURE, PLATFORM_HWACCEL, media_input
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ class VideoEncode:
     downscale: float = 1.0  # source size / output size
     ten_bit: bool = False
     rotated: bool = False  # the source carries a rotation tag, as phone videos do
-    maps: list[str] = field(default_factory=list)
+    maps: list[str] = field(default_factory=lambda: ["-map", "0:a:0?"])  # what comes with the picture
     # Options for either encoder (profile, GOP, ...), then audio and container options.
     shared: list[str] = field(default_factory=list)
     output: list[str] = field(default_factory=list)
@@ -100,7 +100,7 @@ def _works(job: VideoEncode, attempt: Attempt) -> bool:
     # Encode a few real frames: the card, the driver, the FFmpeg build, and the source
     # format can each rule an attempt out.
     return runs_cleanly([
-        "ffmpeg", "-v", "error", *attempt.decode, *media_input(job.source), "-map", "0:v:0", "-vf", ",".join(attempt.filters),
+        "ffmpeg", "-v", "error", *attempt.decode, *media_input(job.source), *MAIN_PICTURE, "-vf", ",".join(attempt.filters),
         *attempt.codec, *job.shared, "-frames:v", "3", "-f", "null", "-",
     ])
 
@@ -116,7 +116,7 @@ def encode_attempts(job: VideoEncode) -> list[Attempt]:
 
 def encode_command(job: VideoEncode, attempt: Attempt) -> list[str]:
     return [
-        "ffmpeg", "-y", "-hide_banner", "-nostats", *attempt.decode, *media_input(job.source), *job.maps,
+        "ffmpeg", "-y", "-hide_banner", "-nostats", *attempt.decode, *media_input(job.source), *MAIN_PICTURE, *job.maps,
         *(["-vf", ",".join(attempt.filters)] if attempt.filters else []),
         *attempt.codec, *job.shared, *job.output, "-progress", "pipe:1", str(job.dest),
     ]
