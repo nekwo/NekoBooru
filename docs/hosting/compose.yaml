@@ -16,6 +16,7 @@ services:
       NEKO_TRUSTED_PROXIES: 172.30.87.0/24   # Caddy, by the network below
       NEKO_HTTPS_ONLY: "true"
       NEKO_MEDIA_TOOL_MEMORY_MB: "1500"      # for one FFmpeg; two may convert at once
+      NEKO_MAX_MEDIA_PIXELS: "110000000"     # a WebP takes 16 bytes of memory for each
     mem_limit: 4g
     read_only: true
     tmpfs: [/tmp]

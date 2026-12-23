@@ -8,7 +8,8 @@ The example files are in [hosting/](hosting/).
 
 ## What you need
 
-- A Linux server with a disk of its own, and about 4 GB of memory.
+- A Linux server with a disk of its own, and about 4 GB of memory, with the limits that the
+  examples set (see [Memory](#memory)).
 - A name that points to it, such as `booru.example.com`. HTTPS needs one.
 - Docker with Compose, or Kubernetes.
 
@@ -146,15 +147,30 @@ As environment variables. The image already sets where files are, `NEKO_HOST` an
 | `NEKO_TRUSTED_PROXIES` | your proxies' addresses or ranges, with commas | nobody is believed |
 | `NEKO_HTTPS_ONLY` | `true`, once HTTPS works: browsers then refuse plain HTTP for a year | plain HTTP stays possible |
 | `NEKO_ORIGIN_SECRET` | what the CDN sends as `X-Origin-Secret` | everyone is answered |
-| `NEKO_MEDIA_TOOL_MEMORY_MB` | memory for one FFmpeg; two may convert at once, and the app needs some 500 MB | 8192 |
+| `NEKO_MEDIA_TOOL_MEMORY_MB` | memory for one FFmpeg, see [Memory](#memory) | 8192 |
 | `NEKO_MIN_FREE_DISK_MB` | below this much free disk uploads are refused | 1024 |
 | `NEKO_MAX_DIRECT_UPLOAD_SIZE` | the largest file one upload or link may bring, in bytes | 4 GB |
 | `NEKO_MAX_UPLOAD_SIZE` | the same for a direct link that the upload page has the server download, in bytes | 100 MB |
 | `NEKO_MAX_UNFINISHED_UPLOAD_JOBS` | unfinished uploads per account | 100 |
-| `NEKO_MAX_MEDIA_PIXELS`, `NEKO_MAX_VIDEO_SECONDS`, `NEKO_MAX_MEDIA_STREAMS` | what a picture or video may be | 200 million, 12 hours, 32 |
+| `NEKO_MAX_MEDIA_PIXELS`, `NEKO_MAX_VIDEO_SECONDS`, `NEKO_MAX_MEDIA_STREAMS` | what a picture or video may be; for the pixels see [Memory](#memory) | 200 million, 12 hours, 32 |
 | `NEKO_THUMB_CACHE_MB` | with object storage, room for recent thumbnails on this disk | 512 |
 | `NEKO_TAGGER_WORKER_URL` | where the machine that does the [AI tagging](#ai-tagging) is, such as `http://10.0.0.7:8772` | no other machine does it |
 | `NEKO_SESSION_TTL_DAYS` | how long somebody stays signed in | 30 |
+
+### Memory
+
+The app itself needs some 500 MB. On top of that come, each at its worst:
+
+- **FFmpeg**, `NEKO_MEDIA_TOOL_MEMORY_MB` for each one running. That is two conversions at a time,
+  one for an account; two looks at new videos and their thumbnails, which are short and take far
+  less than a conversion; and up to four video downloads, which join picture and sound at the end.
+- **Pictures**, when their thumbnail is made: at most four usual ones at a time with up to 250 MB
+  each, and one larger one. At 200 million pixels that one takes up to 1.4 GB, and as a WebP
+  3.2 GB; `NEKO_MAX_MEDIA_PIXELS` makes it less in proportion.
+
+All of it at once is unlikely, but one large file is enough to go over a tight limit, and then the
+container is started again. The examples give 4 GB, 1500 MB for one FFmpeg, and 110 million pixels,
+which every phone's usual pictures keep to: 1.8 GB for the worst WebP.
 
 Leave these alone on a public server: `NEKO_ALLOW_PRIVATE_FETCH` would let people reach your
 own network through it, `NEKO_API_DOCS` shows the API's documentation to everyone, and
@@ -167,14 +183,19 @@ In Settings, as the admin:
 - **Who can make an account:** nobody, people with a code from you, or everyone. It starts with
   nobody.
 - **Terms of use:** write them and switch them on. Whoever signs up sees them.
-- **Each account:** how much room it gets, and whether it may search other boorus, have the
+- **Each account:** how much room it gets, which files that wait to become posts take too, and whether it may search other boorus, have the
   server fetch links, use the AI, and add to the server library.
 - **Deleted posts** keep their files, so that they can be restored, and count towards the room of
   whoever added them. Have the files removed some days after the deletion, or the disk only fills.
 - **Reports** and removing and blocking files: look in now and then.
 
 One account gets at most two downloads and one conversion at a time, so that it cannot keep
-the server from the others. Who waits longer than half a minute is told that the server is busy.
+the server from the others. All together get four downloads and two conversions. Who waits longer
+than half a minute for one is told that the server is busy; upload jobs, and the check and thumbnail
+of every new file, wait as long as it takes.
+
+The cookies for video sites are somebody's login. They are used for the downloads of admins only,
+unless you switch on "Use them for every account's downloads".
 
 ## AI tagging
 
