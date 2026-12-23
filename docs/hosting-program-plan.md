@@ -28,7 +28,7 @@ means the code sits in the wrong package.
 
 ## Waves
 
-Waves 1 (`24ae18f`), 2 (`4a8099a`), 3 (`3523087`), 4 (`c2f3cbb`, without the phone) and 5 (`cc0143c`) landed on 2026-12-22, wave 6 on 2026-12-23.
+Waves 1 (`24ae18f`), 2 (`4a8099a`), 3 (`3523087`), 4 (`c2f3cbb`) and 5 (`cc0143c`) landed on 2026-12-22, wave 6 on 2026-12-23.
 
 | Wave | Lanes | Rows |
 |---|---|---|
@@ -39,7 +39,8 @@ Waves 1 (`24ae18f`), 2 (`4a8099a`), 3 (`3523087`), 4 (`c2f3cbb`, without the pho
 | 5 | boorus, uploads, accounts, files | What wave 4 left open / the security review's findings (accounts; files, fetching and publishing) / load test |
 | 6 | video, uploads, library | What wave 5 left open, final sweep by someone who built none of it |
 
-The phone rows, and the phone's half of wave 2 and 4, need the app to build; they go when it does.
+The phone's half of wave 4 landed on 2026-12-23, once the app could be built; it still does not show the
+server library (wave 2).
 
 ## Answers fixed for wave 1
 

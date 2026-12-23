@@ -8,6 +8,7 @@ pointer (`- [ ] **what** · area · evidence · status`); claim with
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
-
-- [ ] **The phone app has not been built since its thumbnail change, so the changed screens were never compiled or tried; target: a release build, its unit tests, and a try on a phone. Here the Android Gradle plugin and libraries must be downloaded first (ask the owner), the Gradle wrapper file is missing, and `buildToolsVersion` 34.0.0 is not among the installed ones (35, 36.1, 37)** · android · `android/build-apk.bat`, `android/app/build.gradle.kts`, `PostThumb.kt`, `DetailScreen.kt` (9a5bf0b) · **TAKEN 2026-12-23 L1-phone**
-- [ ] **`npm audit` lists 13 packages with known holes, all with fixes, vue (high) and vite (critical) among them; target: update the lock file and rebuild dist. Until then the weekly report fails** · hosting · `frontend/package-lock.json` · **TAKEN 2026-12-23 L2-web**
+- [ ] **The web tests need a parse5 override and a Node flag because the dev PC has Node 20.17; target: Node 22.12 or later there, the version named in README, a current jsdom, and both workarounds removed** · hosting · `frontend/package.json` `overrides`, `frontend/vite.config.js` `REQUIRE_MODULES`, `d9e7af9` · UNCLAIMED
+- [ ] **Each release's APK is signed with a key made anew in CI, so by the workflow it cannot be installed over the last one: people must uninstall, which loses changes not yet synced; target: one kept signing key (owner: a repository secret)** · android · `.github/workflows/release.yml` "Generate the debug-style signing key" · UNCLAIMED
+- [ ] **CI runs none of the phone app's tests; target: `testDebugUnitTest` before the APK, and the device tests on an emulator** · android · `.github/workflows/release.yml`, `DatabaseUpgradeTest`, `SyncTest` · UNCLAIMED
+- [ ] **Making the Gradle wrapper leaves `gradlew` and `gradlew.bat` changed and a Gradle daemon running; target: make only the jar, with `--no-daemon`** · android · `android/build-apk.ps1`, `build-apk.bat` · UNCLAIMED

@@ -6,7 +6,8 @@ claim with `**TAKEN <date> <who>**` before starting; the landing commit deletes
 the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
-
-- [ ] **An app update that changes the phone's database format empties it, changes not yet synced included; target: real migrations, and never dropping the outbox** · android · `NekoDatabase` (`fallbackToDestructiveMigration`), `PendingChangeEntity` · **TAKEN 2026-12-23 L1-phone**
-- [ ] **The phone's offline search cannot find a post by its file's MD5, as the server does not send it; target: `md5` in the synced post, a column for it (after the migrations row), and the server's rule in `hashCondition`** · android · `Post.to_dict`, `PostDto`, `PostEntity`, `LibrarySearch.hashCondition` · **TAKEN 2026-12-23 L1-phone**
-- [ ] **The phone never removes the thumbnail and original of a deleted post: clean-up only looks at visible posts; target: delete both once the deletion is pulled** · android · `RetentionManager.run` (`allVisible`), `PostDao.markDeleted` · **TAKEN 2026-12-23 L1-phone**
+- [ ] **Signing in to another account or server keeps the old library, sync cursor and queue: the new one is pulled from the old cursor and gets the old one's changes; target: a store per account, or a warning and a fresh start** · android · `SettingsViewModel.login`/`logout`, `SyncStateEntity` · UNCLAIMED
+- [ ] **In a network without internet the phone does not sync in the background, though the server is reachable (seen: job held back by CONNECTIVITY); target: a constraint that a home network meets** · android · `SyncScheduler.networkConstraint` · UNCLAIMED
+- [ ] **An edit, favourite or pool that the server answers with `error` is sent again at every sync without a word; target: stop when the post is gone, and say so** · android · `SyncPush.push` · UNCLAIMED
+- [ ] **A download into the user's folder that breaks off leaves half a file, and the next try makes another; target: remove it** · android · `RetentionManager.ensureDownloaded` · UNCLAIMED
+- [ ] **"Last synced" in the gallery stays old after a sync from another screen; `refreshStatus()` is never called. The default address and README also say port 8000, the server uses 8772** · android · `GalleryViewModel`, `AppSettings.DEFAULT_SERVER_URL` · UNCLAIMED
