@@ -49,6 +49,12 @@ async def rights_of(db: AsyncSession, user: User) -> Rights:
     return _rights(user, await db.run_sync(read_server_library))
 
 
+async def rights_now(db: AsyncSession, user_id: int) -> Rights:
+    """rights_of() for work that goes on after its request: the account is read again."""
+    user = await db.get(User, user_id, populate_existing=True)
+    return await rights_of(db, user) if user else Rights(user_id, frozenset())
+
+
 async def library_to_manage(db: AsyncSession, user: User, library: str | None) -> int:
     """Whose tags or pools a request is about: this user's own, or with "server" the server library's.
 
@@ -63,6 +69,8 @@ async def library_to_manage(db: AsyncSession, user: User, library: str | None) -
 
 
 def _rights(user: User, server: ServerLibrary | None) -> Rights:
+    if not user.is_active:
+        return Rights(user.id, frozenset())
     if server is None or not server.may_add(user):
         return Rights(user.id, frozenset({user.id}))
     if user.is_admin:

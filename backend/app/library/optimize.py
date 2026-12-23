@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import Rights, rights_of
+from ..accounts import rights_now, rights_of
 from ..core import ServerBusy, async_session
 from ..media import VIDEO_EXTENSIONS, StoredFile, optimize_media_to_temp, original, transcode_slots
 from ..models import Post, User
@@ -158,12 +158,13 @@ async def optimize_posts(
             await db.commit()  # frees the connection while this waits
             async with turn:
                 # Loaded one by one: a post that fails rolls the session back, which expires the others.
+                may_change = (await rights_now(db, user.id)).posts
                 post = (
-                    await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id, rights.posts))
+                    await db.execute(select(Post).options(selectinload(Post.tags)).where(Post.id == post_id, may_change))
                 ).scalars().first()
                 if post is None:
-                    raise LookupError("the post was removed")
-                results.append(await _optimize_post(request, db, rights, post, report))
+                    raise LookupError("the post was removed, or this account may not change it any more")
+                results.append(await _optimize_post(request, db, user.id, post, report))
         except ServerBusy as exc:
             results.extend(_failed(left, str(exc)) for left in post_ids[index:])
             break
@@ -208,7 +209,7 @@ def _skipped(post: Post, message: str, **extra) -> dict:
 
 
 async def _optimize_post(
-    request: OptimizeRequest, db: AsyncSession, rights: Rights, post: Post, report: Callable[[float, str], None]
+    request: OptimizeRequest, db: AsyncSession, user_id: int, post: Post, report: Callable[[float, str], None]
 ) -> dict:
     stored = original(post.sha256, post.extension)
     if not await asyncio.to_thread(stored.exists):
@@ -247,7 +248,7 @@ async def _optimize_post(
             post, output.get("reason") or "no media changes needed", compatibility="social" if social else None
         )
     try:
-        return await _use_output(request, db, rights, post, output)
+        return await _use_output(request, db, user_id, post, output)
     finally:
         Path(output["path"]).unlink(missing_ok=True)
 
@@ -258,7 +259,7 @@ def _smaller_copy(stored: StoredFile, extension: str, **options) -> dict:
 
 
 async def _use_output(
-    request: OptimizeRequest, db: AsyncSession, rights: Rights, post: Post, output: dict
+    request: OptimizeRequest, db: AsyncSession, user_id: int, post: Post, output: dict
 ) -> dict:
     """Check the optimized file, then offer it as a preview, save it as a new post or replace the post's file."""
     path = Path(output["path"])
@@ -277,6 +278,9 @@ async def _use_output(
         return _failed(post.id, "reviewed preview bytes changed after inspection")
     if facts.sha256 == post.sha256:
         return _skipped(post, "optimized bytes matched original", compatibility=compatibility)
+    rights = await rights_now(db, user_id)  # making the copy took its time
+    if not rights.may_change(post):
+        return _failed(post.id, "this account may not change the post any more")
     await refuse_known_file(db, facts, await destination_in(db, post.owner_id, rights))
 
     if request.preview:

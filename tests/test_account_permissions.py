@@ -178,6 +178,89 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             ended = self._until(lambda: (row := theirs.get(f"/api/auto-tags/jobs/{job.json()['id']}").json())["finishedAt"] and row)
         self.assertEqual((ended["status"], tagged), ("failed", [mine["sha256"]]))
 
+    def test_work_under_way_ends_when_its_account_is_deactivated(self):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+
+        from app.library import create_post
+        from app.uploads.job_state import _subscribers
+
+        self._enable_auto_tags()
+
+        def deactivate(user_id):
+            changed = self.client.patch(f"/api/auth/users/{user_id}", json={"isActive": False})
+            self.assertEqual(changed.status_code, 200, changed.text)
+
+        def begin(name):
+            theirs, user_id = self._account(name)
+            files = [{"content": ("a.png", picture((user_id, shade, 5), (300, 300)))} for shade in (1, 90)]
+            tokens = [theirs.post("/api/uploads", files=file).json()["token"] for file in files]
+            posts = [theirs.post("/api/posts", json={"contentToken": token}).json() for token in tokens]
+            return theirs, user_id, [post["id"] for post in posts], [post["sha256"] for post in posts]
+
+        with self.subTest("tagging"):
+            theirs, user_id, ids, hashes = begin("leaves-the-ai")
+            tagged = []
+
+            def tag(path, _opts):
+                tagged.append(path.stem)
+                deactivate(user_id)
+                return self._fake_result()
+
+            with patch("app.ai.post_tagging.tag_media", side_effect=tag), \
+                    patch("app.ai.jobs._model_unready", return_value=None):
+                job = theirs.post("/api/auto-tags/jobs", json={"mode": "selected", "postIds": ids}).json()["id"]
+                self._until(lambda: not self._stored("SELECT 1 FROM auto_tag_jobs WHERE id = ? AND finished_at IS NULL", job))
+            self.assertEqual(tagged, hashes[:1])
+
+        with self.subTest("optimizing"):
+            from app.library.optimize import _tasks
+            from app.media import optimize_media_to_temp
+
+            theirs, user_id, ids, hashes = begin("leaves-the-optimiser")
+            asked = []
+
+            def smaller(source, *args, **more):
+                asked.append(source.stem)
+                deactivate(user_id)
+                return optimize_media_to_temp(source, *args, **more)
+
+            with patch("app.library.optimize.optimize_media_to_temp", side_effect=smaller):
+                theirs.post("/api/posts/optimize-jobs", json={"postIds": ids, "imageMaxDimension": 100})
+                self._until(lambda: asked and not _tasks)
+            files = [sha256 for (sha256,) in self._stored("SELECT sha256 FROM posts WHERE owner_id = ? ORDER BY id", user_id)]
+            self.assertEqual((asked, files), (hashes[:1], hashes))
+
+        with self.subTest("uploading"):
+            theirs, user_id, *_ = begin("leaves-an-upload")
+            content = picture((user_id, 200, 5))
+            made = theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png", "size": len(content)}).json()
+            path = f"/api/upload-jobs/{made['id']}"
+            ready = theirs.put(f"{path}/content", content=content).json()
+
+            async def once_it_is_deactivated(*args):
+                await asyncio.to_thread(deactivate, user_id)
+                return await create_post(*args)
+
+            with ThreadPoolExecutor(1) as pool, patch("app.uploads.publish.create_post", once_it_is_deactivated):
+                listening = pool.submit(theirs.get, f"{path}/events")
+                self._until(lambda: _subscribers)
+                body = {"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"]}
+                self.assertEqual(theirs.post(f"{path}/publish", json=body).status_code, 202)
+                ended = self._until(lambda: self._stored("SELECT status, error_json FROM upload_jobs WHERE id = ? AND status = 'failed'", made["id"]))
+                self.assertIn("not_allowed", ended[0][1])
+                self.assertNotIn("not_allowed", listening.result(10).text)
+            self.assertEqual(len(self._stored("SELECT 1 FROM posts WHERE owner_id = ?", user_id)), 2)
+
+    def _stored(self, query, *values):
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+
+        with closing(sqlite3.connect(settings.database_path)) as database:
+            return database.execute(query, values).fetchall()
+
     def _limit(self, user_id: int, limit: int | None) -> dict:
         changed = self.client.patch(f"/api/auth/users/{user_id}", json={"storageLimit": limit})
         self.assertEqual(changed.status_code, 200, changed.text)

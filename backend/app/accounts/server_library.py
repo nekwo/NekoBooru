@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..models import Post, ServerLibraryChoice, User
 from .admin_log import record_admin_action
-from .refusals import Refusal
+from .refusals import NotAllowed, Refusal
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,8 @@ def library_for_new_post(user: User, server: ServerLibrary | None, asked: str | 
     The only place that decides it. ``asked`` is "mine", "server", or None from
     a client that does not say. A request that is refused is never quietly changed.
     """
+    if not user.is_active:
+        raise NotAllowed("This account is deactivated.")
     must = server is not None and server.must_add(user)
     if (asked or ("server" if must else "mine")) == "mine":
         if must:

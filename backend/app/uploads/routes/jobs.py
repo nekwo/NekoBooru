@@ -162,13 +162,17 @@ async def get_upload_job(job_id: str, current_user: User = Depends(get_current_u
 
 
 @router.get("/upload-jobs/{job_id}/events", dependencies=OWN_JOB)
-async def upload_job_events(job_id: str, current_user: User = Depends(get_current_user)):
+async def upload_job_events(job_id: str, request: Request):
     if await snapshot(job_id) is None:
         raise HTTPException(status_code=404, detail={"code": "job_not_found", "message": "Upload job not found."})
 
     async def stream():
         first = True
         async for payload in subscribe(job_id):
+            try:
+                await get_current_user(request)
+            except HTTPException:  # signed out, or shut out, since it began
+                return
             if payload is None:
                 yield ": heartbeat\n\n"
             else:

@@ -10,9 +10,9 @@ from datetime import datetime
 from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
-from ..accounts import USE_AI, may_still, rights_of
+from ..accounts import USE_AI, may_still, rights_now
 from ..core import async_session, backup_before_job
-from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag, User
+from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
 from .auto_tagger import (
@@ -299,12 +299,9 @@ async def candidate_post_ids(
 
 async def changeable_among(db, user_id: int, post_ids: list[int]) -> list[int]:
     """Those of these posts the user may change now: a job may wait for long."""
-    user = await db.get(User, user_id)
-    if user is None:
-        return []
     rows = await db.scalars(
         select(Post.id)
-        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_of(db, user)).posts)
+        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_now(db, user_id)).posts)
         .order_by(Post.id)
     )
     return list(rows)
@@ -343,12 +340,6 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
         job = await db.get(AutoTagJob, job_id)
         if not job:
             return
-        if not await may_still(job.owner_id, USE_AI):
-            job.status = "failed"
-            job.error = "An admin no longer allows this account to use the AI."
-            job.finished_at = datetime.utcnow()
-            await db.commit()
-            return
         job.status = "running"
         job.started_at = datetime.utcnow()
         await db.commit()
@@ -361,6 +352,12 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
                     job.status = "cancelled"
                     job.finished_at = datetime.utcnow()
                     await db.commit()
+                return
+            if not await may_still(job.owner_id, USE_AI):
+                job.status = "failed"
+                job.error = "An admin no longer allows this account to use the AI."
+                job.finished_at = datetime.utcnow()
+                await db.commit()
                 return
             opts = validate_options(json.loads(job.settings_snapshot or "{}"))
             try:
