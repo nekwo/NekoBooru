@@ -1,7 +1,8 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, ColumnElement, DateTime, Insert, Integer, String, insert, literal, select
 
 from ..core import Base
+from .post import Post
 
 
 class SyncLog(Base):
@@ -30,3 +31,11 @@ class SyncLog(Base):
     ts = Column(DateTime, default=datetime.utcnow, nullable=False)
     # Whose library changed. NULL only until the first account exists, which then takes the history over.
     user_id = Column(Integer, nullable=True, index=True)
+
+
+def log_posts(which: ColumnElement[bool]) -> Insert:
+    """The statement that logs these posts as changed, by their id: for writes that no ORM event tells of."""
+    posts = select(literal("post"), Post.sha256, literal("upsert"), literal(datetime.utcnow()), Post.owner_id)
+    return insert(SyncLog.__table__).from_select(
+        ["entity_type", "entity_key", "op", "ts", "user_id"], posts.where(which).order_by(Post.id)
+    )

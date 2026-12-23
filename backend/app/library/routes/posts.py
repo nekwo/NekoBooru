@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import DiskFull, get_db, unexpected
@@ -25,7 +25,7 @@ from ...models import HIDE_PATTERN, SAFETY_LEVELS, Post, User
 from ...media import MediaRefused, original, upload_name
 from ...tags import change_tags_of_post, replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
-from ..editing import TAG_MODES, delete_posts, edit_posts, restore
+from ..editing import TAG_MODES, become_only_writer, delete_posts, edit_posts, restore
 from ..from_upload import job_saving, upload_for_post
 from ..lookup import has_file, post_by_id, post_dict, post_page_dicts
 from ..moving import move_to_server_library
@@ -312,7 +312,7 @@ async def update_post(
     """Update a post."""
     _require_safety(request.safety)
     # From here on nobody else can write: the tags that are changed are those it has now.
-    await db.execute(update(Post.__table__).where(Post.id < 0).values(sha256=""))
+    await become_only_writer(db)
     # Without its tags: once loaded here, the answer would keep the old ones.
     rights = await rights_of(db, current_user)
     result = await db.execute(select(Post).where(Post.id == post_id, has_file(), rights.posts))

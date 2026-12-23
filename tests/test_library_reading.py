@@ -318,6 +318,42 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         deleted = self.client.post("/api/posts/bulk-delete", json={"postIds": selected})
         self.assertEqual((deleted.status_code, deleted.json()), (200, {"deleted": 1}))
 
+    def test_an_edit_of_many_posts_that_is_cut_off_leaves_no_post_half_changed(self):
+        from app.library import editing
+
+        def broken_off(which, *, times=[]):
+            times.append(which)
+            if len(times) == 2:
+                raise RuntimeError("cut off")
+            return log_posts(which)
+
+        def told():
+            changes = self.client.get("/api/sync/changes", params={"since": cursor}).json()["changes"]
+            return [change["key"] for change in changes if change["type"] == "post"]
+
+        def state():
+            now = [self.client.get(f"/api/posts/{post['id']}").json() for post in posts]
+            return [(sorted(post["tags"]), post["safety"]) for post in now]
+
+        log_posts = editing.log_posts
+        posts = [self._upload_image_post(tags=["many_old", "many_kept"]) for _ in range(5)]
+        cursor = self.client.get("/api/sync/changes", params={"limit": 1000}).json()["cursor"]
+        ids, hashes = [post["id"] for post in posts], [post["sha256"] for post in posts]
+        change = {"postIds": ids[::-1], "tagMode": "replace", "tags": ["many_kept", "many_new"], "safety": "sketchy"}
+        before, after = (["many_kept", "many_old"], "safe"), (["many_kept", "many_new"], "sketchy")
+        with mock.patch.object(editing, "_PORTION", 2):
+            with mock.patch.object(editing, "log_posts", broken_off), self.assertRaisesRegex(RuntimeError, "cut off"):
+                self.client.post("/api/posts/bulk-update", json=change)
+            self.assertEqual((state(), told()), ([after] * 2 + [before] * 3, hashes[:2]))
+            self.assertEqual(self.client.post("/api/posts/bulk-update", json=change).json(), {"updated": 5})
+        self.assertEqual((state(), told()), ([after] * 5, hashes))
+        counts = [self.client.get(f"/api/tags/{name}").json()["usageCount"] for name in ("many_old", "many_kept", "many_new")]
+        self.assertEqual(counts, [0, 5, 5])
+
+        cursor = self.client.get("/api/sync/changes", params={"limit": 1000}).json()["cursor"]
+        self.client.post("/api/posts/bulk-delete", json={"postIds": ids[::-1]})
+        self.assertEqual(told(), hashes)
+
     def test_a_deleted_post_is_not_found(self):
         post = self._upload_image_post()
         self.client.delete(f"/api/posts/{post['id']}")

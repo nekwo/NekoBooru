@@ -13,7 +13,7 @@ from .moderation import BlockedFile, PostReport
 from .published_booru import PublishedBooru
 from .saved_booru import HiddenBooru, SavedBooru
 from .server_library import ServerLibraryChoice
-from .sync import SyncLog
+from .sync import SyncLog, log_posts
 from .booru_follow import BooruFollow, BooruNewPost
 from .booru_grant import BooruGrant
 from .auto_tag import AutoTagJob, AutoTagSuggestion, PostTagging
@@ -76,6 +76,7 @@ __all__ = [
     "schema_change_pending",
     "data_repair_done",
     "ensure_default_categories",
+    "log_posts",
     "mark_data_repair_done",
     "searchable_words",
     "tag_detail_dict",
