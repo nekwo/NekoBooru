@@ -239,6 +239,8 @@ capability via `nvidia-smi` (7.0+ → CUDA 12.8, 6.x Pascal → CUDA 12.6, else 
 skips work if the right build is already present, and if an installed build can't
 launch a kernel on your GPU it uninstalls it and installs the correct one (auto
 falling back standard → legacy → CPU).
+Run it again after updating NekoBooru: it then updates the AI packages to the
+versions this release asks for (transformers 5 since December 2026).
 Or install manually into the Python environment running NekoBooru:
 ```bash
 # NVIDIA GPU (CUDA 12.8):
