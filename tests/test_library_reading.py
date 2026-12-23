@@ -185,6 +185,22 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self._set_active(self.admin_id, active)
             self.assertEqual(get("/api/auth/me")["sharedWithMe"], offered)
 
+        # Who does not want it says so: gone at once, and sharing it again does not bring it back.
+        def decline(declined, username="test-admin"):
+            return self.client.put("/api/auth/shares/declined", json={"username": username, "declined": declined})
+
+        self.assertEqual(decline(True, "nobody").status_code, 404)
+        self.assertEqual(decline(True).json()["declinedByMe"], ["test-admin"])
+        self._sign_in("test-admin")
+        for names in ([], ["guest"]):
+            shares = self.client.put("/api/auth/shares", json={"granteeUsernames": names}).json()
+            self.assertEqual((shares["sharedByMe"], shares["declinedByOthers"]), (names, ["guest"]))
+        self._sign_in("guest")
+        self.assertEqual((get("/api/auth/me")["sharedWithMe"], listed(limit=500).keys() & whose.keys()), ([], {own["id"]}))
+        self.assertEqual(self.client.get(f"/api/posts/{theirs['id']}").status_code, 404)
+        self.assertEqual(decline(False).json()["sharedWithMe"], ["test-admin"])
+        self.assertEqual(listed(limit=500).keys() & whose.keys(), set(whose))
+
         # Once it is no longer shared, naming the library shows nothing of it.
         self._sign_in("test-admin")
         self.client.put("/api/auth/shares", json={"granteeUsernames": []})

@@ -31,8 +31,8 @@ export const account = {
         {
           id: 'shared-with-me',
           title: 'Shared with me',
-          description: 'Libraries that other accounts let you look at.',
-          words: 'friends people users access',
+          description: 'Libraries that other accounts let you look at. One you decline is no longer shown to you, and its owner sees that you declined it.',
+          words: 'friends people users access decline refuse hide remove stop unwanted',
         },
       ],
     },

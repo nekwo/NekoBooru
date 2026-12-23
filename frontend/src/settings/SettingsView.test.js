@@ -30,8 +30,9 @@ vi.mock('../api', () => {
     getAiModelDefaults: vi.fn(async () => ({ modelDefaults: {} })),
     getAutoTagRegistry: vi.fn(async () => AI_MODEL_REGISTRY),
     getDirectory: vi.fn(async () => ['alice']),
-    getShares: vi.fn(async () => ({ sharedByMe: [] })),
-    getMe: vi.fn(async () => ({ sharedWithMe: [] })),
+    getShares: vi.fn(async () => ({ sharedByMe: ['alice'], sharedWithMe: ['bob', 'gallery'], declinedByOthers: ['alice'], declinedByMe: [] })),
+    setShareDeclined: vi.fn(async () => ({ sharedWithMe: ['gallery'], declinedByOthers: [], declinedByMe: ['bob'] })),
+    getMe: vi.fn(async () => ({ username: 'neko', serverLibrary: { name: 'gallery' } })),
     getApiTokens: vi.fn(async () => [{ id: 1, label: 'Browser Extension', createdAt: '2026-01-02T00:00:00Z' }]),
     getAutoTagJobSuggestions: vi.fn(async () => [{ id: 1, postId: 5, status: 'suggested', suggestedTags: ['cat'], suggestedSafety: 'safe' }]),
     updateDataDir: vi.fn(async () => ({ needs_migration: true, old_path: '/srv/neko', new_path: '/mnt/neko' })),
@@ -486,6 +487,19 @@ describe('SettingsView', () => {
     // Without a library there is nowhere to share to.
     await row.get('select').setValue(null)
     expect(setting(wrapper, 'everyone-shares').get('input').element.checked).toBe(false)
+  })
+
+  it('lets somebody decline a library that is shared with them, and take that back', async () => {
+    const wrapper = await mountSettings({ serverLibrary: { name: 'gallery' } })
+    const shared = setting(wrapper, 'shared-with-me')
+    expect(setting(wrapper, 'share-library').text()).toContain('alice (declined)')
+    expect(shared.findAll('button')).toHaveLength(1) // everyone sees the server library
+    await shared.get('button').trigger('click')
+    await flushPromises()
+    expect(api.setShareDeclined).toHaveBeenLastCalledWith('bob', true)
+    expect(shared.text()).toContain('bob (declined)')
+    await shared.get('button').trigger('click')
+    expect(api.setShareDeclined).toHaveBeenLastCalledWith('bob', false)
   })
 
   it('offers no bulk tagging to an account that may not use AI, and says why', async () => {

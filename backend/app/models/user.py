@@ -93,3 +93,15 @@ class LibraryShare(Base):
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     grantee_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class DeclinedShare(Base):
+    """``grantee_id`` does not want to see ``owner_id``'s library, whatever LibraryShare says.
+
+    Apart from the share itself, so that the owner cannot undo it by sharing again.
+    """
+
+    __tablename__ = "declined_shares"
+
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    grantee_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)

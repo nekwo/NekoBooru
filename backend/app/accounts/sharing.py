@@ -9,8 +9,8 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ..models import LibraryShare, Post, ServerLibraryChoice, User
-from .refusals import NotAllowed
+from ..models import DeclinedShare, LibraryShare, Post, ServerLibraryChoice, User
+from .refusals import NotAllowed, Refusal
 from .server_library import ServerLibrary, find_server_library, read_server_library
 
 
@@ -136,7 +136,10 @@ def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:
 
 def _sharing_with(user: User, *columns):
     """SELECT these columns of the accounts whose library this user may see besides their own."""
-    named = select(LibraryShare.owner_id).where(LibraryShare.grantee_id == user.id)
+    declined = select(DeclinedShare.owner_id).where(DeclinedShare.grantee_id == user.id)
+    named = select(LibraryShare.owner_id).where(
+        LibraryShare.grantee_id == user.id, LibraryShare.owner_id.not_in(declined)
+    )
     with_everybody = select(ServerLibraryChoice.owner_id)
     return select(*columns).where(
         User.id.in_(union_all(named, with_everybody)), User.id != user.id, User.is_active.is_(True)
@@ -152,18 +155,35 @@ def shared_with_me(db: DbSession, user: User) -> list[str]:
     return list(db.scalars(_sharing_with(user, User.username)))
 
 
-async def shared_by_me(db: AsyncSession, user: User) -> list[str]:
-    """Whom this user has shared their library with."""
-    result = await db.execute(
-        select(User.username)
-        .join(LibraryShare, LibraryShare.grantee_id == User.id)
-        .where(LibraryShare.owner_id == user.id)
-    )
-    return [row[0] for row in result.all()]
+def read_shares(db: DbSession, user: User) -> dict:
+    """This user's shares in both directions, by name, and which of them were declined."""
+
+    def names(whose, *conditions) -> list[str]:
+        return list(db.scalars(select(User.username).join(whose.class_, whose == User.id).where(*conditions)))
+
+    return {
+        "sharedByMe": names(LibraryShare.grantee_id, LibraryShare.owner_id == user.id),
+        "declinedByOthers": names(DeclinedShare.grantee_id, DeclinedShare.owner_id == user.id),
+        "sharedWithMe": shared_with_me(db, user),
+        "declinedByMe": names(DeclinedShare.owner_id, DeclinedShare.grantee_id == user.id),
+    }
 
 
-async def share_library_with(db: AsyncSession, owner: User, usernames: set[str]) -> list[str]:
-    """Share the owner's library with exactly these accounts; returns their names, the owner's left out."""
+async def decline_share(db: AsyncSession, user: User, owner_name: str, declined: bool) -> None:
+    """Stop seeing this account's library though it is shared with the user, or see it again."""
+    owner_id = await db.scalar(select(User.id).where(User.username == owner_name))
+    this = {"owner_id": owner_id, "grantee_id": user.id}
+    if not declined:
+        await db.execute(delete(DeclinedShare).filter_by(**this))
+    elif await db.scalar(select(LibraryShare.id).filter_by(**this)) is None:
+        raise Refusal(404, "not_shared", "This library is not shared with you.")
+    else:
+        await db.execute(insert(DeclinedShare).values(**this).on_conflict_do_nothing())
+    await db.commit()
+
+
+async def share_library_with(db: AsyncSession, owner: User, usernames: set[str]) -> None:
+    """Share the owner's library with exactly these accounts."""
     result = await db.execute(select(User).where(User.username.in_(usernames)))
     grantees = result.scalars().all()
     missing = usernames - {user.username for user in grantees}
@@ -180,4 +200,3 @@ async def share_library_with(db: AsyncSession, owner: User, usernames: set[str])
         shares = [{"owner_id": owner.id, "grantee_id": user.id} for user in grantees]
         await db.execute(insert(LibraryShare).on_conflict_do_nothing(), shares)
     await db.commit()
-    return sorted(user.username for user in grantees)

@@ -347,7 +347,7 @@ class AuthApiTests(unittest.TestCase):
         self.client.post("/api/auth/users", json={"username": "dora", "password": "hunter2222"})
         for names in (["bob", "dora"], ["dora"], ["bob"]):
             changed = self.client.put("/api/auth/shares", json={"granteeUsernames": names})
-            self.assertEqual((changed.status_code, changed.json()), (200, {"sharedByMe": names}))
+            self.assertEqual((changed.status_code, changed.json()["sharedByMe"]), (200, names))
             self.assertEqual(self.client.get("/api/auth/shares").json()["sharedByMe"], names)
         self.client.post("/api/auth/logout")
 

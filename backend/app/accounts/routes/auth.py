@@ -23,7 +23,7 @@ from ..publishing_switch import invites_allowed, publishing_allowed
 from ..session_cookie import clear_session_cookie, set_session_cookie
 from ..setup_code import check_setup_code, setup_code_needed
 from ..server_library import read_server_library
-from ..sharing import UnknownUsers, share_library_with, shared_by_me, shared_with_me
+from ..sharing import decline_share, read_shares, share_library_with, shared_with_me, UnknownUsers
 from ..sign_in import check_own_password, check_sign_in
 from ..sign_up import sign_up_mode
 from ..storage import storage_used, storage_used_by_all
@@ -82,6 +82,11 @@ class ChangePasswordRequest(BaseModel):
 
 class SharesRequest(BaseModel):
     granteeUsernames: list[str]
+
+
+class DeclineShareRequest(BaseModel):
+    username: str
+    declined: bool
 
 
 class CreateTokenRequest(BaseModel):
@@ -286,10 +291,7 @@ async def change_password(
 
 @router.get("/shares")
 async def list_shares(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return {
-        "sharedByMe": await shared_by_me(db, current_user),
-        "sharedWithMe": await db.run_sync(shared_with_me, current_user),
-    }
+    return await db.run_sync(read_shares, current_user)
 
 
 @router.put("/shares")
@@ -300,9 +302,21 @@ async def set_shares(
 ):
     usernames = {name.strip() for name in payload.granteeUsernames if name.strip()}
     try:
-        return {"sharedByMe": await share_library_with(db, current_user, usernames)}
+        await share_library_with(db, current_user, usernames)
     except UnknownUsers as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await db.run_sync(read_shares, current_user)
+
+
+@router.put("/shares/declined")
+async def set_share_declined(
+    payload: DeclineShareRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """For whom a library is shared with: not to see it, or to see it after all."""
+    await decline_share(db, current_user, payload.username, payload.declined)
+    return await db.run_sync(read_shares, current_user)
 
 
 # ---------------------------------------------------------------------------

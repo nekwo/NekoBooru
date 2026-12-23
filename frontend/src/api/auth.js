@@ -74,6 +74,8 @@ export const authApi = {
 
   async getShares() { return request('/auth/shares') },
   async setShares(granteeUsernames) { return request('/auth/shares', { method: 'PUT', body: JSON.stringify({ granteeUsernames }) }) },
+  // Not to see a library somebody shares with you, or to see it after all.
+  async setShareDeclined(username, declined) { return request('/auth/shares/declined', { method: 'PUT', body: JSON.stringify({ username, declined }) }) },
 
   async getApiTokens() { return request('/auth/tokens') },
   async createApiToken(label) { return request('/auth/tokens', { method: 'POST', body: JSON.stringify({ label }) }) },

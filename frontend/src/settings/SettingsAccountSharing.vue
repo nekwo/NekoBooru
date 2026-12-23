@@ -19,7 +19,7 @@
         <div class="share-list">
           <label v-for="name in directoryUsernames" :key="name">
             <input type="checkbox" :value="name" v-model="shareSelection" />
-            {{ name }}
+            {{ name }}<template v-if="declinedByOthers.includes(name)"> (declined)</template>
           </label>
         </div>
         <SettingsSaveRow
@@ -32,9 +32,22 @@
       </template>
     </SettingItem>
 
-    <SettingItem id="shared-with-me" kind="group">
+    <SettingItem id="shared-with-me" kind="group" :status="declineStatus">
       <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
-      <p v-else class="account-line">{{ sharedNames.join(', ') || 'Nobody shares a library with you yet.' }}</p>
+      <p v-else-if="!sharedLibraries.length" class="account-line">Nobody shares a library with you yet.</p>
+      <ul v-else class="token-list">
+        <li v-for="{ name, note, declined } in sharedLibraries" :key="name">
+          <span>{{ name }}{{ note }}</span>
+          <button
+            v-if="declined !== null"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :aria-label="declined ? `Show ${name}'s library again` : `Decline ${name}'s library`"
+            :disabled="declining"
+            @click="setDeclined(name, !declined)"
+          >{{ declined ? 'Show again' : 'Decline' }}</button>
+        </li>
+      </ul>
     </SettingItem>
   </SettingsSection>
 
@@ -96,6 +109,11 @@ const {
   directoryUsernames,
   shareSelection,
   sharedWithMe,
+  declinedByMe,
+  declinedByOthers,
+  declining,
+  declineStatus,
+  setDeclined,
   sharesSaving,
   sharesDirty,
   sharesStatus,
@@ -110,9 +128,16 @@ const {
   formatDate,
 } = props.account
 
-const sharedNames = computed(() => sharedWithMe.value.map((name) => (
-  name === authStore.user?.serverLibrary?.name ? `${name} (server library)` : name
-)))
+// Everyone sees the server library, so that one cannot be declined.
+const sharedLibraries = computed(() => [
+  ...sharedWithMe.value.map((name) => (
+    name === authStore.user?.serverLibrary?.name
+      ? { name, note: ' (server library)', declined: null }
+      : { name, note: '', declined: false }
+  )),
+  ...declinedByMe.value.filter((name) => !sharedWithMe.value.includes(name))
+    .map((name) => ({ name, note: ' (declined)', declined: true })),
+])
 const notLoaded = computed(() => (accountState.value === 'failed' ? 'Could not load this. Reload the page to try again.' : 'Loading...'))
 </script>
 
