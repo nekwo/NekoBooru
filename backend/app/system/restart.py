@@ -6,6 +6,7 @@ moment instead of a whole start - and stays up if the next copy cannot load.
 """
 from __future__ import annotations
 
+import asyncio
 import atexit
 import logging
 import os
@@ -15,6 +16,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,6 +29,9 @@ logger = logging.getLogger(__name__)
 # A launcher called with this first is the next copy: it loads, then calls wait_for_previous_copy().
 SUCCESSOR_ARG = "--nekobooru-successor"
 _LOAD_TIMEOUT_SECONDS = 120
+# uvicorn looks every 0.1 s whether it should stop, and from then on it takes no new request.
+_CLOSED_AFTER_SECONDS = 0.5
+_QUIET_SECONDS = 1
 # Changes with every start: the old copy keeps answering for a while, so this is how a client sees the new one.
 INSTANCE = uuid.uuid4().hex
 
@@ -34,6 +39,8 @@ _restart_lock = threading.Lock()
 _launcher: tuple[Callable[[list[str]], subprocess.Popen], Callable[[], None]] | None = None
 _restarting = False
 _exit_when_stopped = False
+_on_stopping: Callable[[], object] | None = None
+_open_requests: set[_OpenRequest] = set()
 
 
 def register_restart_handler(
@@ -138,6 +145,70 @@ def exit_when_server_stops() -> None:
     """
     global _exit_when_stopped
     _exit_when_stopped = True
+    if _on_stopping is not None:
+        _on_stopping()
+
+
+class _OpenRequest:
+    """One that is not answered to its end yet."""
+
+    def __init__(self, scope: dict) -> None:
+        self._reads = scope["method"] in ("GET", "HEAD")
+        self._endless = False
+        self._last_sent: float | None = None
+
+    async def passed_on(self, message: dict, send: Callable[[dict], Awaitable[None]]) -> None:
+        if message["type"] == "http.response.start":
+            self._endless = any(
+                name.lower() == b"content-type" and value.startswith(b"text/event-stream")
+                for name, value in message.get("headers", ())
+            )
+        self._last_sent = time.monotonic()
+        await send(message)  # does not return while the other end takes nothing, as for a paused video
+        self._last_sent = time.monotonic()
+
+    def only_held_open(self) -> bool:
+        """Whether waiting for it is no use: progress somebody watches, or a file nobody goes on reading."""
+        if not self._reads or self._last_sent is None:
+            return False
+        return self._endless or time.monotonic() - self._last_sent > _QUIET_SECONDS
+
+
+class WatchOpenRequests:
+    """The outermost layer of the app: knows which requests a restart would wait for."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request = _OpenRequest(scope)
+        _open_requests.add(request)
+        try:
+            await self.app(scope, receive, lambda message: request.passed_on(message, send))
+        finally:
+            _open_requests.discard(request)
+
+
+def stop_early_for_restart(finish: Callable[[], Awaitable[None]]) -> None:
+    """Have a restart run ``finish``, the lifespan's end, as soon as every open request is only held open.
+
+    uvicorn waits up to five seconds for all of them, and no answer that only waits ends by itself:
+    each restart with such a page open took that long. Uploads and unanswered requests get their time.
+    Call it from the event loop.
+    """
+    global _on_stopping
+    loop, ending = asyncio.get_running_loop(), []
+
+    async def finish_early() -> None:
+        await asyncio.sleep(_CLOSED_AFTER_SECONDS)
+        while not all(request.only_held_open() for request in _open_requests):
+            await asyncio.sleep(0.05)
+        await finish()
+
+    # Kept, as a task nobody holds may be collected before it is done.
+    _on_stopping = lambda: ending.append(asyncio.run_coroutine_threadsafe(finish_early(), loop))  # noqa: E731
 
 
 def restart_pending() -> bool:

@@ -43,7 +43,15 @@ from .publishing.routes import (
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs, stop_imports
 from .uploads.routes import files as upload_files, from_booru, jobs as upload_jobs
 from .sync import router as sync_router
-from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
+from .system import (
+    INSTANCE,
+    WatchOpenRequests,
+    database_answers,
+    exit_if_restarting,
+    restart_pending,
+    stop_early_for_restart,
+    update_ytdlp_if_due,
+)
 from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
 from .web import AnswerHeaders, CompressJson, LimitBody, RefuseOtherSites, RequireOriginSecret, install_frontend
 from .startup import init_db
@@ -78,24 +86,32 @@ async def lifespan(app: FastAPI):
     # collections saves each full one some 150 ms, during which no request is answered.
     gc.collect()
     gc.freeze()
+    stopping = asyncio.Lock()
+
+    async def stop_everything() -> None:
+        # A restart may be here first. It ends the process, so the other one waits until then.
+        async with stopping:
+            for task in (cleanup_task, md5_task, cdn_task, tidy_task, tagging_task, copies_task, follows_task):
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            await stop_optimizing()
+            await stop_imports()
+            await stop_active_jobs()
+            await close_media_client()
+            await close_other_servers()
+            if restart_pending():
+                # Close the database cleanly; the process ends without the usual teardown.
+                await get_engine().dispose()
+                exit_if_restarting()
+
+    stop_early_for_restart(stop_everything)
     try:
         yield
     finally:
-        for task in (cleanup_task, md5_task, cdn_task, tidy_task, tagging_task, copies_task, follows_task):
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-        await stop_optimizing()
-        await stop_imports()
-        await stop_active_jobs()
-        await close_media_client()
-        await close_other_servers()
-        if restart_pending():
-            # Close the database cleanly; the process ends without the usual teardown.
-            await get_engine().dispose()
-            exit_if_restarting()
+        await stop_everything()
 
 
 app = FastAPI(
@@ -194,3 +210,4 @@ install_frontend(app)
 app.add_middleware(RefuseOtherSites)
 app.add_middleware(RequireOriginSecret)
 app.add_middleware(AnswerHeaders)
+app.add_middleware(WatchOpenRequests)

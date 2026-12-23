@@ -193,6 +193,45 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         ])
         self.assertNotIn("secret-login", str(entries))
 
+    def test_a_restart_waits_for_an_upload_but_not_for_answers_that_are_only_held_open(self):
+        from app.system import WatchOpenRequests, exit_when_server_stops, restart, stop_early_for_restart
+
+        async def restarted_with(path, method, ends_after=None):
+            """How long the server's end is put off by this open request."""
+            never, ended = asyncio.Event(), asyncio.Event()
+
+            async def app(scope, receive, send):
+                if method == "PUT":
+                    return await asyncio.sleep(ends_after)
+                kind = b"text/event-stream" if path == "/events" else b"video/mp4"
+                await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", kind)]})
+                await send({"type": "http.response.body", "body": b"x", "more_body": True})
+                await never.wait()
+
+            async def send(message):
+                if path == "/video" and message["type"] == "http.response.body":
+                    await never.wait()  # a paused player takes nothing more
+
+            async def finish():
+                ended.set()
+
+            stop_early_for_restart(finish)
+            request = asyncio.create_task(WatchOpenRequests(app)({"type": "http", "method": method, "path": path}, None, send))
+            await asyncio.sleep(0)
+            begun = asyncio.get_running_loop().time()
+            exit_when_server_stops()
+            await asyncio.wait_for(ended.wait(), 5)
+            request.cancel()
+            return asyncio.get_running_loop().time() - begun
+
+        with (
+            patch.object(restart, "_exit_when_stopped", False), patch.object(restart, "_on_stopping", None),
+            patch.object(restart, "_CLOSED_AFTER_SECONDS", 0), patch.object(restart, "_QUIET_SECONDS", 0.1),
+        ):
+            for path in ("/events", "/video"):
+                self.assertLess(asyncio.run(restarted_with(path, "GET")), 1, path)
+            self.assertGreaterEqual(asyncio.run(restarted_with("/upload", "PUT", ends_after=1.5)), 1.4)
+
 
 if __name__ == "__main__":
     unittest.main()
