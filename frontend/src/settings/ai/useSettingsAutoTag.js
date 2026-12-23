@@ -8,6 +8,7 @@ import { loadAiModelRegistry } from '../../ai'
 // A worker that answers but does not do the job needs something else from the
 // person than one that does not answer at all.
 const WORKER_PROBLEMS = {
+  worker_starting: 'The AI worker is still starting. Check again in a moment.',
   worker_error_401: 'The other computer answered but refused the worker token. Enter the same token here and there.',
   worker_error_403: 'The other computer answered but has no worker token yet. Save the same token here and there.',
   worker_error_404: 'The other computer answered but its NekoBooru is too old. Update NekoBooru there, or check the address.',
