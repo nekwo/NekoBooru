@@ -1,6 +1,7 @@
 """The OCR, Whisper and Qwen (transformers and GGUF) taggers, with their singletons."""
 from __future__ import annotations
 
+import shutil
 import threading
 import uuid
 from pathlib import Path
@@ -27,8 +28,8 @@ from .media_io import (
     _chat_completion_text,
     _extract_audio,
     _image_data_url,
-    _video_input_frame_count,
     _whisper_audio_seconds,
+    sample_native_video_frames,
 )
 from .semantic import (
     _compact_semantic_raw_output,
@@ -263,28 +264,37 @@ class QwenSemanticTagger:
 
         prompt = _semantic_prompt_with_context(opts, context)
         frame_cap = max(2, min(64, int(opts.qwenVideoMaxFrames or 20)))
+        # Our own frames: qwen_vl_utils reads a file with torchvision, which can no longer do it.
+        frames, fps = sample_native_video_frames(path, fps=QWEN_VIDEO_FPS, max_frames=frame_cap)
+        if not frames:
+            return AutoTagResult(enabled=True, model=self.name, error="no_video_frames")
         messages = [{
             "role": "user",
             "content": [
-                {
-                    "type": "video",
-                    "video": str(path),
-                    "fps": QWEN_VIDEO_FPS,
-                    "min_frames": 2,
-                    "max_frames": frame_cap,
-                },
+                {"type": "video", "video": [str(frame) for _, frame in frames], "sample_fps": fps},
                 {"type": "text", "text": prompt},
             ],
         }]
-        image_inputs, video_inputs, video_kwargs = process_vision_info(messages, return_video_kwargs=True)
-        output = self._answer(messages, image_inputs, video_inputs, **(video_kwargs or {}))
+        try:
+            image_inputs, video_inputs = process_vision_info(messages)
+        finally:
+            shutil.rmtree(frames[0][1].parent, ignore_errors=True)
+        # It may have repeated a frame, as Qwen takes them in pairs.
+        count = len(video_inputs[0])
+        output = self._answer(
+            messages, image_inputs, video_inputs,
+            do_sample_frames=False,
+            # transformers 4 takes the time between frames from fps, 5 from the metadata.
+            fps=fps,
+            video_metadata=[{"fps": fps, "total_num_frames": count, "frames_indices": list(range(count))}],
+        )
         return _semantic_result(
             self.name, output, context, opts,
             kind="qwen",
             videoFrames={
                 "mode": "native_video_2fps",
-                "count": _video_input_frame_count(video_inputs),
-                "fps": QWEN_VIDEO_FPS,
+                "count": count,
+                "fps": round(fps, 3),
                 "maxFrames": frame_cap,
             },
         )

@@ -483,6 +483,40 @@ class AutoTagRuntimeTests(unittest.TestCase):
         pipeline.assert_called_once_with(str(extract_audio.call_args.args[1]), return_timestamps=False)
         self.assertEqual(set(result.tags), {"has_speech", "political_audio", "music", "edit"})
 
+    def test_qwen_is_given_the_frames_of_a_video_and_the_time_between_them(self):
+        from PIL import Image
+        from app.ai.auto_tagger import AutoTagOptions
+        from app.ai.auto_tagger.taggers import media_io
+        from app.ai.auto_tagger.taggers.media_taggers import QwenSemanticTagger
+
+        def extract_frame(_source, dest, _timestamp):
+            Image.new("RGB", (56, 56), "white").save(dest)
+            return True
+
+        # As with a torchvision that can no longer read a video file.
+        def process_vision_info(messages, **_options):
+            frames = messages[0]["content"][0]["video"]
+            self.assertIsInstance(frames, list, "module 'torchvision.io' has no attribute 'read_video'")
+            return None, [[Path(frame).read_bytes() for frame in frames]]
+
+        tagger = QwenSemanticTagger()
+        tagger._loaded, tagger._device_preference = True, "auto"
+        answer = Mock(return_value='{"tags": ["dancing"], "safety": "safe"}')
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(media_io, "settings", Mock(cache_dir=Path(tmp))), \
+             patch.object(media_io, "check_ffmpeg_available", return_value=True), \
+             patch.object(media_io, "get_video_info", return_value={"duration": 10.0}), \
+             patch.object(media_io, "_extract_frame", extract_frame), \
+             patch.object(tagger, "_answer", answer), \
+             patch.dict("sys.modules", {"qwen_vl_utils": Mock(process_vision_info=process_vision_info)}):
+            result = tagger.analyze_video(Path("clip.mp4"), opts=AutoTagOptions(qwenVideoMaxFrames=8))
+            self.assertEqual([path for path in Path(tmp).rglob("*") if path.is_file()], [])
+
+        self.assertEqual(result.tags, ["dancing"])
+        self.assertEqual(len(answer.call_args.args[2][0]), 8)
+        self.assertEqual(answer.call_args.kwargs["fps"], 0.8)
+        self.assertEqual(answer.call_args.kwargs["video_metadata"][0]["fps"], 0.8)
+
     def test_whisper_loads_from_the_downloaded_folder(self):
         from app.ai.auto_tagger.taggers.media_taggers import WhisperTagger
 

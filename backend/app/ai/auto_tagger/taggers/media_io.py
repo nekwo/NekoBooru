@@ -145,21 +145,6 @@ def _analysis_image_evidence(path: Path) -> dict:
         return {}
 
 
-def _video_input_frame_count(video_inputs: Any) -> int | None:
-    try:
-        if not video_inputs:
-            return None
-        first = video_inputs[0]
-        shape = getattr(first, "shape", None)
-        if shape and len(shape) >= 1:
-            return int(shape[0])
-        if isinstance(first, (list, tuple)):
-            return len(first)
-    except Exception:
-        return None
-    return None
-
-
 def _chat_completion_text(output: Any) -> str:
     if isinstance(output, dict):
         choices = output.get("choices") or []
@@ -214,6 +199,17 @@ def sample_qwen_video_frames(path: Path, opts: AutoTagOptions) -> tuple[list[tup
         duration = float(opts.videoMaxDurationSeconds)
     timestamps = _fps_timestamps(duration, fps=2.0, max_frames=opts.qwenVideoMaxFrames)
     return extract_video_frames_at_timestamps(path, timestamps, prefix="qwen-video-2fps-"), "contact_sheet_2fps"
+
+
+def sample_native_video_frames(path: Path, *, fps: float, max_frames: int) -> tuple[list[tuple[float, Path]], float]:
+    """Frames spread over the whole video, and how many of them there are to a second."""
+    duration = get_video_info(path)["duration"] if check_ffmpeg_available() else None
+    if not duration or duration <= 0:
+        return [], fps
+    count = max(2, min(max_frames, round(duration * fps)))
+    timestamps = [duration * (idx + 0.5) / count for idx in range(count)]
+    frames = extract_video_frames_at_timestamps(path, timestamps, prefix="qwen-video-native-")
+    return frames, len(frames) / duration
 
 
 def _fps_timestamps(duration: float | None, *, fps: float, max_frames: int) -> list[float]:
