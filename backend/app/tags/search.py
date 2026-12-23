@@ -80,8 +80,8 @@ def suggest_visible_tags(
     return [tag.to_dict() for tag in _tags_by_id(db, ids.all())]
 
 
-async def suggest_tags_of(
-    db: AsyncSession, owner_id: int, posts: ColumnElement[bool], q: str, limit: int
+def suggest_tags_of(
+    db: Session, owner_id: int, posts: ColumnElement[bool], q: str, limit: int
 ) -> list[tuple[dict, int]]:
     """The tags of one library that a half-typed name may mean, each with how many of these posts have it.
 
@@ -90,20 +90,20 @@ async def suggest_tags_of(
     match_condition, rank = _autocomplete_match(q, False)
     if match_condition is None:
         return []
-    ranks = dict((await db.execute(
+    ranks = dict(db.execute(
         select(Tag.id, rank)
         .where(match_condition, Tag.owner_id == owner_id)
         .order_by(rank.asc(), Tag.usage_count.desc(), Tag.id.asc())
         .limit(_COUNTED_SUGGESTIONS)
-    )).tuples().all())
-    counts = dict((await db.execute(
+    ).tuples().all())
+    counts = dict(db.execute(
         # The posts are found once. "+ 0" keeps SQLite from looking up each of them under every tag.
         select(PostTag.c.tag_id, func.count())
         .where(PostTag.c.tag_id.in_(ranks), (PostTag.c.post_id + 0).in_(select(Post.id).where(posts)))
         .group_by(PostTag.c.tag_id)
-    )).tuples().all())
+    ).tuples().all())
     shown = sorted(counts, key=lambda tag_id: (ranks[tag_id], -counts[tag_id], tag_id))[:limit]
-    return [(tag.to_dict(), counts[tag.id]) for tag in await db.run_sync(_tags_by_id, shown)]
+    return [(tag.to_dict(), counts[tag.id]) for tag in _tags_by_id(db, shown)]
 
 
 def category_colors(db: Session, user: User) -> dict[str, str]:

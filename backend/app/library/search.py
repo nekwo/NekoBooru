@@ -1,6 +1,7 @@
 """Running a search: a page of posts, and the posts before and after one."""
 from sqlalchemy import ColumnElement, func, literal, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ..ai import semantic_analysis_condition
 from ..core import normalize_tag
@@ -32,8 +33,8 @@ def _order_column(sort: str):
     }.get(sort, Post.created_at)
 
 
-async def _alias_target_map(
-    session: AsyncSession, names: set[str], owner_ids: list[int] | None = None
+def _alias_target_map(
+    session: Session, names: set[str], owner_ids: list[int] | None = None
 ) -> dict[str, str]:
     """Resolve any of the given normalized search terms that name a TagAlias to its target's name.
 
@@ -60,24 +61,24 @@ async def _alias_target_map(
         )
         if owner_ids is not None:
             stmt = stmt.where(TagAlias.owner_id.in_(owner_ids))
-        target_name = (await session.execute(stmt)).scalars().first()
+        target_name = session.execute(stmt).scalars().first()
         if target_name:
             result[name] = target_name
     return result
 
 
-async def _matching_tag_ids(
-    session: AsyncSession, names: set[str], alias_map: dict[str, str], *where: ColumnElement[bool]
+def _matching_tag_ids(
+    session: Session, names: set[str], alias_map: dict[str, str], *where: ColumnElement[bool]
 ) -> dict[str, list[int]]:
     """The tags each searched name matches, read once however many statements a search takes."""
     return {
-        name: list((await session.execute(select(Tag.id).where(*where, searched_tag(name, alias_map)))).scalars())
+        name: list(session.execute(select(Tag.id).where(*where, searched_tag(name, alias_map))).scalars())
         for name in names
     }
 
 
-async def _semantic_expansion_conditions(
-    session: AsyncSession, query: str, owner_ids: list[int] | None = None
+def _semantic_expansion_conditions(
+    session: Session, query: str, owner_ids: list[int] | None = None
 ) -> list:
     """Expand plain-language search words into known tags and saved AI analysis.
 
@@ -93,7 +94,7 @@ async def _semantic_expansion_conditions(
     normalized_words = [n for n in normalized_words if n not in {"a", "i"}] or normalized_words
     if not normalized_words:
         return []
-    alias_map = await _alias_target_map(session, set(normalized_words), owner_ids)
+    alias_map = _alias_target_map(session, set(normalized_words), owner_ids)
 
     groups = []
     for normalized in normalized_words:
@@ -110,7 +111,7 @@ async def _semantic_expansion_conditions(
         )
         if owner_ids is not None:
             tag_stmt = tag_stmt.where(Tag.owner_id.in_(owner_ids))
-        rows = (await session.execute(tag_stmt)).scalars().all()
+        rows = session.execute(tag_stmt).scalars().all()
         tag_names = [name for name in rows if name]
         conditions = []
         if tag_names:
@@ -125,8 +126,8 @@ async def _semantic_expansion_conditions(
     return groups
 
 
-async def _matching_conditions(
-    session: AsyncSession,
+def _matching_conditions(
+    session: Session,
     query: str,
     semantic_search: bool,
     owner_ids: list[int] | None,
@@ -138,19 +139,19 @@ async def _matching_conditions(
     Shared by :func:`search_posts` and :func:`get_post_neighbors` so the gallery
     list and the prev/next navigation always agree on which posts match.
     """
-    semantic = await _semantic_expansion_conditions(session, query, owner_ids) if semantic_search else []
+    semantic = _semantic_expansion_conditions(session, query, owner_ids) if semantic_search else []
     if semantic:
         conditions = [*build_conditions(safety_filters(query), {}, {}, current_user_id), *semantic]
     else:
         tokens = tokenize(query)
         names = searched_tag_names(tokens)
-        alias_map = await _alias_target_map(session, names, owner_ids)
+        alias_map = _alias_target_map(session, names, owner_ids)
         # A post's tags are those of its own library.
         visible = [Tag.owner_id.in_(owner_ids)] if owner_ids is not None else []
-        tag_ids = await _matching_tag_ids(session, names, alias_map, *visible)
+        tag_ids = _matching_tag_ids(session, names, alias_map, *visible)
         # Read once too: each of these looks at every post.
         hash_ids = {
-            searched: list((await session.execute(posts_with_hash(*searched, own_names=changeable))).scalars())
+            searched: list(session.execute(posts_with_hash(*searched, own_names=changeable)).scalars())
             for searched in searched_hashes(tokens)
         }
         conditions = build_conditions(query, tag_ids, hash_ids, current_user_id)
@@ -191,7 +192,9 @@ async def get_post_neighbors(
         return {"prev": None, "next": None}
 
     cur_id, cur_val = current[0], current[1]
-    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id, changeable)
+    conditions = await session.run_sync(
+        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable
+    )
     descending = sort_order != "asc"
 
     # Strictly-before / strictly-after in value, breaking ties by id. Compared as
@@ -238,16 +241,18 @@ async def search_posts(
     those itself with two flat queries instead of hydrating thousands of ORM
     objects per page.
     """
-    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id, changeable)
-    return await _page_of(session, conditions, page, per_page, sort, sort_order)
+    conditions = await session.run_sync(
+        _matching_conditions, query, semantic_search, owner_ids, current_user_id, changeable
+    )
+    return await session.run_sync(_page_of, conditions, page, per_page, sort, sort_order)
 
 
 class NotForVisitors(ValueError):
     """A search that only somebody with an account can make."""
 
 
-async def search_for_visitor(
-    session: AsyncSession,
+def search_for_visitor(
+    session: Session,
     allowed: ColumnElement[bool],
     owner_id: int,
     query: str,
@@ -273,19 +278,17 @@ async def search_for_visitor(
     if len(tokens) > _MOST_WORDS:
         raise NotForVisitors(f"A search can have {_MOST_WORDS} words at most.")
     names = searched_tag_names(tokens)
-    tag_ids = await _matching_tag_ids(
-        session, names, await _alias_target_map(session, names, [owner_id]), Tag.owner_id == owner_id
-    )
+    tag_ids = _matching_tag_ids(session, names, _alias_target_map(session, names, [owner_id]), Tag.owner_id == owner_id)
     hash_ids = {
-        searched: list((await session.execute(posts_with_hash(*searched, named=False))).scalars())
+        searched: list(session.execute(posts_with_hash(*searched, named=False)).scalars())
         for searched in searched_hashes(tokens)
     }
     conditions = [Post.owner_id == owner_id, *build_conditions(query, tag_ids, hash_ids), allowed]
-    return await _page_of(session, conditions, page, per_page, sort, sort_order, known_total)
+    return _page_of(session, conditions, page, per_page, sort, sort_order, known_total)
 
 
-async def _page_of(
-    session: AsyncSession,
+def _page_of(
+    session: Session,
     conditions: list,
     page: int,
     per_page: int,
@@ -306,15 +309,15 @@ async def _page_of(
 
     # Apply pagination
     offset = (page - 1) * per_page
-    ids = (await session.execute(stmt.offset(offset).limit(per_page))).scalars().all()
+    ids = session.execute(stmt.offset(offset).limit(per_page)).scalars().all()
 
     if 0 < len(ids) < per_page or (page == 1 and not ids):
         total = offset + len(ids)  # the last page
     elif known_total is not None:
         total = max(known_total, offset + len(ids))
     else:
-        total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
+        total = session.execute(select(func.count(Post.id)).where(*conditions)).scalar() or 0
 
-    rows = await session.execute(select(Post).where(Post.id.in_(ids)))
+    rows = session.execute(select(Post).where(Post.id.in_(ids)))
     by_id = {post.id: post for post in rows.scalars()}
     return [by_id[post_id] for post_id in ids if post_id in by_id], total

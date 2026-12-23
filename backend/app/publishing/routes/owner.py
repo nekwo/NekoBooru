@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...accounts import Refusal, allow_publishing, get_current_admin, get_current_user, publishing_allowed
+from ...accounts import (
+    Refusal,
+    allow_publishing,
+    get_current_admin,
+    get_current_user,
+    in_visitor_session,
+    publishing_allowed,
+)
 from ...core import get_db
 from ...models import PublishedBooru, User
 from ..boorus import BooruForm, Published, booru_settings, fill_in, library_to_publish, remove_booru, save_booru
@@ -74,7 +81,7 @@ async def preview_booru(
     """What visitors would see. With nothing chosen that is nothing, which is no error here."""
     booru = PublishedBooru(owner_id=(await may_publish(db, user, library)).owner_id)
     await fill_in(db, booru, form)
-    return await posts_page(db, booru, own_addresses, page=page)
+    return await in_visitor_session(lambda db: posts_page(db, booru, own_addresses, page=page))
 
 
 async def may_publish(db: AsyncSession, user: User, library: Library) -> Published:

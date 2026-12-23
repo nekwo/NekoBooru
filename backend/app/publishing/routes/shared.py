@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...accounts import in_lookup_session
+from ...accounts import in_lookup_session, in_visitor_session
 from ...core import AttemptLimit, count_request, get_db, visitor_network
 from ..invites import Shown, read_shown, redeem
 from ..posts import API_VERSION, MOST_PAGES, about, one_post, public_addresses, suggestions
-from .public import database, not_found, search, send_file
+from .public import not_found, search, send_file
 
 router = APIRouter(prefix=f"/api/public/v{API_VERSION}", tags=["public"])
 
@@ -57,8 +57,7 @@ async def _searching(shown: Shown = Depends(_shown)) -> Shown:
 
 @router.get("/shared")
 async def get_library(shown: Shown = Depends(_searching)):
-    async with database() as db:
-        return await about(db, shown.booru)
+    return await in_visitor_session(lambda db: about(db, shown.booru))
 
 
 @router.get("/shared/posts")
@@ -70,14 +69,12 @@ async def list_posts(
     order: str = "desc",
     shown: Shown = Depends(_searching),
 ):
-    async with database() as db:
-        return await search(db, shown.booru, q, page, limit, sort, order)
+    return await in_visitor_session(lambda db: search(db, shown.booru, q, page, limit, sort, order))
 
 
 @router.get("/shared/posts/{post_id}")
 async def get_post(post_id: int, shown: Shown = Depends(_searching)):
-    async with database() as db:
-        post = await one_post(db, shown.booru, post_id)
+    post = await in_visitor_session(lambda db: one_post(db, shown.booru, post_id))
     if post is None:
         raise not_found()
     return post
@@ -85,8 +82,7 @@ async def get_post(post_id: int, shown: Shown = Depends(_searching)):
 
 @router.get("/shared/tags")
 async def suggest_tags(q: str = Query("", max_length=200), shown: Shown = Depends(_searching)):
-    async with database() as db:
-        return {"tags": await suggestions(db, shown.booru, q)}
+    return {"tags": await in_visitor_session(lambda db: suggestions(db, shown.booru, q))}
 
 
 @router.get("/shared/media/{kind}/{file}")

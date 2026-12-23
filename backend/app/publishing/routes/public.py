@@ -7,17 +7,16 @@ be added to version 1, never taken away or given another meaning.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ...accounts import in_lookup_session, publishing_allowed
+from ...accounts import in_lookup_session, in_visitor_session, publishing_allowed
 from ...boorus import boorus_added_by
-from ...core import AttemptLimit, async_session, count_request, public_key, visitor_network
+from ...core import AttemptLimit, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
 from ...models import Post, PublishedBooru
@@ -25,13 +24,13 @@ from ..boorus import read_open_booru, read_open_boorus
 from ..copies import CannotBeSent, file_answer
 from ..posts import API_VERSION, MOST_PAGES, about, find_post_of_file, one_post, posts_page, public_addresses, suggestions
 
+_Answer = TypeVar("_Answer")
+
 router = APIRouter(prefix=f"/api/public/v{API_VERSION}", tags=["public"])
 
 # For each address. A page of posts is one search and as many pictures as it shows.
 _SEARCHES = AttemptLimit(120, forget_every=0.5)
 _PICTURES = AttemptLimit(1500, forget_every=0.1)
-# However many visitors there are, the accounts here have to get to the database too.
-_search_slots = asyncio.Semaphore(4)
 
 # Short, because closing a booru cannot take back what a CDN or browser holds.
 _KEEP_SHORTLY = "public, max-age=300"
@@ -58,20 +57,14 @@ async def _limit_pictures(request: Request) -> None:
 _searches = [Depends(_require_publishing), Depends(limit_searches)]
 
 
-@asynccontextmanager
-async def database() -> AsyncIterator[AsyncSession]:
-    # Left before the answer is sent: whoever reads slowly must not keep a slot.
-    async with _search_slots, async_session() as db:
-        yield db
-
-
-@asynccontextmanager
-async def _open_booru(name: str) -> AsyncIterator[tuple[AsyncSession, PublishedBooru]]:
-    async with database() as db:
-        booru = await db.run_sync(read_open_booru, name)
+async def _of_booru(name: str, work: Callable[[DbSession, PublishedBooru], _Answer]) -> _Answer:
+    def find(db: DbSession) -> _Answer:
+        booru = read_open_booru(db, name)
         if booru is None:
             raise not_found()
-        yield db, booru
+        return work(db, booru)
+
+    return await in_visitor_session(find)
 
 
 @router.get("/server", dependencies=[Depends(limit_searches)])
@@ -88,15 +81,13 @@ async def get_server():
 @router.get("/boorus", dependencies=_searches)
 async def list_boorus():
     """The boorus whose owners want them to be found."""
-    async with database() as db:
-        listed = await db.run_sync(read_open_boorus, PublishedBooru.listed.is_(True))
-        return {"boorus": [await about(db, booru) for booru in listed]}
+    listed = PublishedBooru.listed.is_(True)
+    return {"boorus": await in_visitor_session(lambda db: [about(db, booru) for booru in read_open_boorus(db, listed)])}
 
 
 @router.get("/boorus/{name}", dependencies=_searches)
 async def get_booru(name: str):
-    async with _open_booru(name) as (db, booru):
-        return await about(db, booru)
+    return await _of_booru(name, about)
 
 
 @router.get("/boorus/{name}/posts", dependencies=_searches)
@@ -108,23 +99,21 @@ async def list_posts(
     sort: str = "date",
     order: str = "desc",
 ):
-    async with _open_booru(name) as (db, booru):
-        return await search(db, booru, q, page, limit, sort, order)
+    return await _of_booru(name, lambda db, booru: search(db, booru, q, page, limit, sort, order))
 
 
-async def search(
-    db: AsyncSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str
+def search(
+    db: DbSession, booru: PublishedBooru, q: str, page: int, limit: int, sort: str, order: str
 ) -> JSONResponse:
     try:
-        return JSONResponse(await posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order))
+        return JSONResponse(posts_page(db, booru, public_addresses(booru), q, page, limit, sort, order))
     except NotForVisitors as exc:
         raise HTTPException(status_code=400, detail={"code": "bad_search", "message": str(exc)}) from exc
 
 
 @router.get("/boorus/{name}/posts/{post_id}", dependencies=_searches)
 async def get_post(name: str, post_id: int):
-    async with _open_booru(name) as (db, booru):
-        post = await one_post(db, booru, post_id)
+    post = await _of_booru(name, lambda db, booru: one_post(db, booru, post_id))
     if post is None:
         raise not_found()
     return post
@@ -133,15 +122,15 @@ async def get_post(name: str, post_id: int):
 @router.get("/boorus/{name}/tags", dependencies=_searches)
 async def suggest_tags(name: str, q: str = Query("", max_length=200)):
     """The tags a half-typed name may mean, with how many published posts have each."""
-    async with _open_booru(name) as (db, booru):
-        return {"tags": await suggestions(db, booru, q)}
+    return {"tags": await _of_booru(name, lambda db, booru: suggestions(db, booru, q))}
 
 
 @router.get("/boorus/{name}/neighbours", dependencies=_searches)
 async def list_neighbours(name: str):
     """The boorus its owner added, if they show them; none otherwise."""
-    async with _open_booru(name) as (db, booru):
-        return {"boorus": await db.run_sync(boorus_added_by, booru.owner_id) if booru.show_added else []}
+    return {"boorus": await _of_booru(
+        name, lambda db, booru: boorus_added_by(db, booru.owner_id) if booru.show_added else []
+    )}
 
 
 @router.get("/boorus/{name}/media/{kind}/{file}", dependencies=[Depends(_limit_pictures)])

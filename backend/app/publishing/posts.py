@@ -1,18 +1,18 @@
 """What a visitor gets of a booru: its posts, its tags and what it says about itself.
 
+All of it is for work inside in_visitor_session().
+
 Every answer is built from the fields named here, never from Post.to_dict(): what is
 added to a post for its owner stays with the owner.
 """
 from __future__ import annotations
 
-import asyncio
 import re
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from time import monotonic
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ..library import search_for_visitor, tag_details_of
@@ -55,33 +55,33 @@ def own_addresses(post: Post) -> tuple[str, str]:
     return f"/api/media/posts/{post.content_path}", post.thumb_url
 
 
-async def posts_page(
-    db: AsyncSession, booru: PublishedBooru, addresses: Addresses,
+def posts_page(
+    db: DbSession, booru: PublishedBooru, addresses: Addresses,
     query: str = "", page: int = 1, limit: int = 42, sort: str = "date", order: str = "desc",
 ) -> dict:
     """Raises NotForVisitors for a search that visitors cannot make."""
     this = (what_it_shows(booru), query.strip())
     known = _counted_before(this)
-    posts, total = await search_for_visitor(
+    posts, total = search_for_visitor(
         db, visible_posts(booru), booru.owner_id, query, page, limit, sort, order, known_total=known and known[0]
     )
     if not known:
         _keep_counted(this, (total,))
     return {
-        "posts": await _as_visitors_see(db, booru, posts, addresses),
+        "posts": _as_visitors_see(db, booru, posts, addresses),
         "total": total,
         "page": page,
         "pages": min((total + limit - 1) // limit, MOST_PAGES),
     }
 
 
-async def one_post(db: AsyncSession, booru: PublishedBooru, post_id: int) -> dict | None:
-    post = await db.scalar(select(Post).where(Post.id == post_id, visible_posts(booru)))
-    return (await _as_visitors_see(db, booru, [post], public_addresses(booru)))[0] if post else None
+def one_post(db: DbSession, booru: PublishedBooru, post_id: int) -> dict | None:
+    post = db.scalar(select(Post).where(Post.id == post_id, visible_posts(booru)))
+    return _as_visitors_see(db, booru, [post], public_addresses(booru))[0] if post else None
 
 
-async def suggestions(db: AsyncSession, booru: PublishedBooru, typed: str) -> list[dict]:
-    found = await suggest_tags_of(db, booru.owner_id, visible_posts(booru), typed, limit=10)
+def suggestions(db: DbSession, booru: PublishedBooru, typed: str) -> list[dict]:
+    found = suggest_tags_of(db, booru.owner_id, visible_posts(booru), typed, limit=10)
     return [{**_tag(tag_details), "count": count} for tag_details, count in found]
 
 
@@ -91,20 +91,20 @@ def _counted_before(this: tuple) -> tuple | None:
 
 
 def _keep_counted(this: tuple, numbers: tuple) -> None:
+    _counted.pop(this, None)  # so that it stands last
     _counted[this] = monotonic() + _COUNTED_LASTS, numbers
-    _counted.move_to_end(this)
     if len(_counted) > _MOST_COUNTED:
         _counted.popitem(last=False)
 
 
-async def about(db: AsyncSession, booru: PublishedBooru) -> dict:
+def about(db: DbSession, booru: PublishedBooru) -> dict:
     this = (what_it_shows(booru),)
     numbers = _counted_before(this)
     if numbers is None:
-        numbers = tuple((await db.execute(
+        numbers = tuple(db.execute(
             select(func.count(Post.id), func.max(Post.safety == "unsafe"), func.max(Post.created_at))
             .where(visible_posts(booru))
-        )).one())
+        ).one())
         _keep_counted(this, numbers)
     count, adult, latest = numbers
     return {
@@ -131,11 +131,11 @@ def find_post_of_file(db: DbSession, booru: PublishedBooru, kind: str, file: str
     return post
 
 
-async def _as_visitors_see(
-    db: AsyncSession, booru: PublishedBooru, posts: Sequence[Post], addresses: Addresses
+def _as_visitors_see(
+    db: DbSession, booru: PublishedBooru, posts: Sequence[Post], addresses: Addresses
 ) -> list[dict]:
-    tags = await tag_details_of(db, [post.id for post in posts])
-    unchanged = await asyncio.to_thread(sent_as_stored, posts, booru.keep_metadata)
+    tags = tag_details_of(db, [post.id for post in posts])
+    unchanged = sent_as_stored(posts, booru.keep_metadata)
     answer = []
     for post in posts:
         file_url, thumb_url = addresses(post)

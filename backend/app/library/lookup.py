@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 
 from sqlalchemy import ColumnElement, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from ..accounts import Libraries, visible_libraries
 from ..models import Favorite, Post, PostTag, Tag, TagCategory, User, tag_detail_dict
@@ -94,7 +94,7 @@ async def post_page_dicts(
     ids = [post.id for post in posts]
     if not ids:
         return []
-    details = await tag_details_of(db, ids)
+    details = await db.run_sync(tag_details_of, ids)
     own_favorites = select(Favorite.post_id).where(
         Favorite.post_id.in_(among(ids)), Favorite.user_id == current_user_id
     )
@@ -116,7 +116,7 @@ async def post_page_dicts(
     ]
 
 
-async def tag_details_of(db: AsyncSession, ids: Sequence[int]) -> dict[int, list[dict]]:
+def tag_details_of(db: Session, ids: Sequence[int]) -> dict[int, list[dict]]:
     """The tagDetails of each of these posts.
 
     A page averages ~40 tags per post; selectinload() hydrated every one as a
@@ -125,13 +125,13 @@ async def tag_details_of(db: AsyncSession, ids: Sequence[int]) -> dict[int, list
     its entry shared: do not change one in place. Ordered by tag_id per post,
     the same order the selectinload returned.
     """
-    rows = await db.execute(
+    rows = db.execute(
         select(PostTag.c.post_id, PostTag.c.tag_id)
         .where(PostTag.c.post_id.in_(among(ids)))
         .order_by(PostTag.c.post_id, PostTag.c.tag_id)
     )
     links = rows.all()
-    tags = await db.execute(
+    tags = db.execute(
         select(
             Tag.id, Tag.name, Tag.display_name, Tag.sankaku_name, Tag.e621_name, Tag.usage_count,
             TagCategory.name, TagCategory.color,

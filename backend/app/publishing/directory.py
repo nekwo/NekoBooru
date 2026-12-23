@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
-from ..accounts import Refusal, in_lookup_session, record_admin_action
+from ..accounts import Refusal, in_lookup_session, in_visitor_session, record_admin_action
 from ..boorus import (
     BooruAddress,
     BooruGone,
@@ -60,9 +60,8 @@ _ANSWERS = {
 
 async def find(user: User, own_address: str) -> dict:
     """See boorus.find_boorus(). Those of this server are the ones whose owners want them found, but for one's own."""
-    async with async_session() as db:
-        listed = await db.run_sync(read_open_boorus, PublishedBooru.listed.is_(True), PublishedBooru.owner_id != user.id)
-        said = [await about(db, booru) for booru in listed]
+    others = PublishedBooru.listed.is_(True), PublishedBooru.owner_id != user.id
+    said = await in_visitor_session(lambda db: [about(db, booru) for booru in read_open_boorus(db, *others)])
     here = [
         {"address": f"/b/{booru['name']}", "title": booru["title"], "note": booru["description"], "adult": booru["adult"]}
         for booru in said
