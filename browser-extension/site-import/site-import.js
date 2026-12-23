@@ -533,6 +533,13 @@ function followDownload(progressId, onProgress) {
   }
 }
 
+// Asked once: the same server answers for the whole page.
+let serverAddsTags = null
+function canAddTags() {
+  serverAddsTags ||= askServer('/api/info').then(({ version }) => rules.addsTags(version), () => false)
+  return serverAddsTags
+}
+
 async function mergeDuplicate(job, detail, item) {
   const { postId, post: found, deleted } = rules.duplicateTarget(detail)
   const post = deleted
@@ -541,7 +548,7 @@ async function mergeDuplicate(job, detail, item) {
   if (!rules.mayMerge(post)) return { id: postId, duplicate: true, kept: true }
   await askServer(`/api/posts/${postId}`, {
     method: 'PUT',
-    json: rules.mergePostBody(post, item),
+    json: rules.mergePostBody(post, item, { wholeList: !await canAddTags() }),
   })
   const tagging = job.kind === 'pixiv' && libraryPicker.may('useAi') ? await tagLater(postId) : ''
   return { id: postId, duplicate: true, tagging }

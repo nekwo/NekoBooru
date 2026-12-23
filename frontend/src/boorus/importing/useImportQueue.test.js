@@ -163,9 +163,9 @@ describe('useImportQueue', () => {
     expect(api.getPost).toHaveBeenCalledWith(42)
     expect(api.fetchFromUrl).not.toHaveBeenCalled()
     expect(api.createPost).not.toHaveBeenCalled()
-    // The extension's mergeDuplicate body: library tags first, stricter rating.
+    // The extension's mergeDuplicate body: tags to add, stricter rating.
     const body = {
-      tags: ['old_tag', '1girl', 'miyu_blue_archive', 'danbooru_1'],
+      addTags: ['1girl', 'miyu_blue_archive', 'danbooru_1'],
       safety: 'unsafe',
       source: 'https://danbooru.example/posts/1',
       tagCategories: { '1girl': 'general', miyu_blue_archive: 'character', danbooru_1: 'meta' },

@@ -72,8 +72,9 @@
         "tagDisplayNames": {},
         "source": "https://danbooru.donmai.us/posts/3"
       },
+      "wholeList": ["old", "1girl", "new", "danbooru_3"],
       "expected": {
-        "tags": ["old", "1girl", "new", "danbooru_3"],
+        "addTags": ["1girl", "new", "danbooru_3"],
         "safety": "sketchy",
         "source": "https://pixiv.example/1",
         "tagCategories": { "new": "general", "danbooru_3": "meta" },
@@ -92,8 +93,9 @@
         "tagDisplayNames": { "miyu_(blue_archive)": "miyu (blue archive)" },
         "source": "https://danbooru.donmai.us/posts/4"
       },
+      "wholeList": ["restored", "miyu_(blue_archive)", "danbooru_4"],
       "expected": {
-        "tags": ["restored", "miyu_(blue_archive)", "danbooru_4"],
+        "addTags": ["miyu_(blue_archive)", "danbooru_4"],
         "safety": "unsafe",
         "source": "https://danbooru.donmai.us/posts/4",
         "tagCategories": { "miyu_(blue_archive)": "character", "danbooru_4": "meta" },
@@ -112,8 +114,9 @@
         "tagDisplayNames": {},
         "source": ""
       },
+      "wholeList": ["danbooru_5"],
       "expected": {
-        "tags": ["danbooru_5"],
+        "addTags": ["danbooru_5"],
         "safety": "safe",
         "source": null,
         "tagCategories": { "danbooru_5": "meta" },

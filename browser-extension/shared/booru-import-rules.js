@@ -104,12 +104,25 @@
     return { postId, post, deleted: Boolean(detail?.deleted || post.deletedAt) }
   }
 
-  // The PUT /api/posts/<id> body merging an import into the library copy:
-  // the library's tags first, then the import's, the stricter rating, and the
-  // library's source unless it has none.
-  function mergePostBody(existing, incoming) {
+  // The first server that can be told which tags to add to a post.
+  const ADDS_TAGS_SINCE = [4, 9, 0]
+
+  // Whether the server of this version (from its /api/info) can; one that says none cannot.
+  function addsTags(version) {
+    const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(version || '')?.slice(1).map(Number)
+    if (!parts) return false
+    const differs = parts.findIndex((part, index) => part !== ADDS_TAGS_SINCE[index])
+    return differs < 0 || parts[differs] > ADDS_TAGS_SINCE[differs]
+  }
+
+  // The PUT /api/posts/<id> body merging an import into the library copy: the
+  // import's tags are added, the stricter rating, and the library's source unless
+  // it has none. `wholeList`: for a server that takes only a post's whole list of
+  // tags, the library's first; one that is added at the same moment is lost there.
+  function mergePostBody(existing, incoming, { wholeList = false } = {}) {
+    const tags = incoming?.tags || []
     return {
-      tags: [...new Set([...(existing?.tags || []), ...(incoming?.tags || [])])],
+      ...(wholeList ? { tags: [...new Set([...(existing?.tags || []), ...tags])] } : { addTags: tags }),
       safety: stricterSafety(existing?.safety, incoming?.safety),
       source: existing?.source || incoming?.source || null,
       tagCategories: incoming?.tagCategories || {},
@@ -158,6 +171,7 @@
     importPostBody,
     isDuplicatePost,
     duplicateTarget,
+    addsTags,
     mergePostBody,
     isInLibrary,
     mayMerge,

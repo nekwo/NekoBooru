@@ -57,6 +57,7 @@ function fakeBackend(routes) {
   return (method, url, body) => {
     const { pathname, searchParams } = new URL(url)
     if (pathname === '/api/health') return ok({ status: 'ok' })
+    if (pathname === '/api/info') return ok({ version: routes.version || '4.9.0' })
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
     if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
     if (pathname === '/api/uploads/from-url' || pathname === '/api/uploads/from-pixiv-ugoira') return routes.fromUrl(body)
@@ -228,18 +229,21 @@ for (const entry of fixture.postBody) {
   })
 }
 
-for (const entry of fixture.merge) {
-  test(`merge: ${entry.name}`, async () => {
+// A server before 4.9.0 takes only the whole list of a post's tags.
+for (const entry of fixture.merge) for (const version of ['4.10.0', '4.7.0']) {
+  test(`merge on ${version}: ${entry.name}`, async () => {
     const restores = []
     const { requests, rows } = await runImport(singleJob(entry.postId, entry.import), {
       fromUrl: () => ok({ token: 'tok' }),
       createPost: () => ({ status: 409, body: { detail: { code: 'duplicate_post', ...entry.duplicate } } }),
       restore: (id) => { restores.push(id); return ok(entry.restored) },
+      version,
     })
     assert.deepEqual(restores, entry.restored ? [entry.duplicate.postId] : [])
     const put = requests.find((request) => request.method === 'PUT')
     assert.equal(put.path, `/api/posts/${entry.duplicate.postId}`)
-    assert.deepEqual(put.body, entry.expected)
+    const { addTags, ...rest } = entry.expected
+    assert.deepEqual(put.body, version === '4.7.0' ? { tags: entry.wholeList, ...rest } : entry.expected)
     assert.equal(rows[0].state, 'done')
   })
 }
@@ -354,6 +358,7 @@ test('a large original is saved by a job, and one that is there already is merge
     const states = [{ status: 'publishing', overallProgress: 30 }, null, last]
     return runImport(singleJob('7'), {
       fromUrl: () => ok({ token: 'tok' }),
+      version: '4.7.0', // so that what it merges with is in the request
       createPost: (body) => (body.mayAnswerLater ? { status: 202, body: { job: { id: 'j1', status: 'publishing' } } } : { status: 500, body: {} }),
       job: () => {
         const state = states.shift()

@@ -157,8 +157,8 @@ export function importPostBody(post, prepared, options, contentToken, library) {
   return body.autoTag ? { ...body, tagAfterwards: true } : body
 }
 
-// The shared merge body: the library's tags first, then the import's, and
-// the stricter of the two ratings.
+// The shared merge body: the import's tags are added, and the stricter of the
+// two ratings holds.
 export function mergePostBody(existing, prepared, post) {
   return sharedMergePostBody(existing, importedFields(prepared, post))
 }
