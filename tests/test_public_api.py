@@ -113,6 +113,20 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual(self._seen()["total"], 0)
         self.assertEqual(self.ann.delete(f"{alias}?closeBooru=true").status_code, 200)
 
+    def test_a_tag_excluded_before_the_library_had_it_is_not_let_out_without_a_word(self):
+        for tags in (["public"], ["public", "clan"]):
+            self._added(self.ann, tags=tags)
+        self._publish(excludedTags=["cousins"])
+        alias = self.ann.post("/api/tag-aliases", json={"alias": "cousins", "target": "clan"}).json()
+        self.assertEqual(self._seen()["total"], 1)
+        for keeps_it_in in (f"/api/tag-aliases/{alias['id']}", "/api/tags/clan"):
+            for sure in ("", "?closeBooru=true"):
+                asked = self.ann.delete(keeps_it_in + sure)
+                self.assertEqual((asked.status_code, asked.json()["detail"]["code"]), (409, "shows_posts"))
+        self.assertEqual(self._seen()["total"], 1)
+        self.assertEqual(self.ann.delete(f"/api/tag-aliases/{alias['id']}?showPosts=true").status_code, 200)
+        self.assertEqual(self._seen()["total"], 2)
+
     def test_an_excluded_tag_that_was_renamed_and_then_merged_still_keeps_its_posts_in(self):
         for tags in (["public"], ["public", "cousins"], ["clan"]):
             self._added(self.ann, tags=tags)

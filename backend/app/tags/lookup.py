@@ -53,16 +53,40 @@ async def booru_closed_without_alias(db: AsyncSession, alias: TagAlias) -> Publi
     return await _booru_excluding(db, alias.owner_id, _merged_by(TagAlias.id == alias.id))
 
 
+async def booru_showing_more_without(db: AsyncSession, tag: Tag) -> PublishedBooru | None:
+    """The public booru of the tag's library that would let out the posts with this tag if it were deleted.
+
+    It leaves them out by name alone: the library did not have the tag when it was excluded,
+    and has it since, or an alias of that name (publishing/visibility.py).
+    """
+    aliases = await db.scalars(select(TagAlias.alias_name).where(TagAlias.target_id == tag.id))
+    return await _booru_excluding_by_name(db, tag.owner_id, {tag.name, *aliases})
+
+
+async def booru_showing_more_without_alias(db: AsyncSession, alias: TagAlias) -> PublishedBooru | None:
+    """The same for an alias, and the posts with the tag it stands for."""
+    return await _booru_excluding_by_name(db, alias.owner_id, {alias.alias_name})
+
+
 def _merged_by(which: ColumnElement[bool]) -> Select:
     return select(TagAlias.replaced_tag_id, TagAlias.replaced_tag_made).where(which, TagAlias.replaced_tag_id.is_not(None))
 
 
 async def _booru_excluding(db: AsyncSession, owner_id: int, *going: Select) -> PublishedBooru | None:
     """The library's open booru, if it leaves out one of the tags selected as (id, when_made())."""
-    booru = await db.scalar(
-        select(PublishedBooru).where(PublishedBooru.owner_id == owner_id, PublishedBooru.enabled.is_(True))
-    )
+    booru = await _open_booru(db, owner_id)
     if booru is None:
         return None
     tags = {tag for each in going for tag in (await db.execute(each)).tuples()}
     return booru if any((tag_id, made) in tags for tag_id, made, _name in booru.excluded_tags) else None
+
+
+async def _booru_excluding_by_name(db: AsyncSession, owner_id: int, names: set[str]) -> PublishedBooru | None:
+    booru = await _open_booru(db, owner_id)
+    return booru if booru and any(tag_id is None and name in names for tag_id, _, name in booru.excluded_tags) else None
+
+
+async def _open_booru(db: AsyncSession, owner_id: int) -> PublishedBooru | None:
+    return await db.scalar(
+        select(PublishedBooru).where(PublishedBooru.owner_id == owner_id, PublishedBooru.enabled.is_(True))
+    )

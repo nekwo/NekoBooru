@@ -57,9 +57,10 @@ export const tagsApi = {
     return request(`/tags/${encodeURIComponent(name)}/e621-name`, { method: 'POST' })
   },
 
-  // Refused with 409 closes_booru, until closeBooru, when a public booru would show nothing without the tag.
-  async deleteTag(name, library, { closeBooru } = {}) {
-    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library, closeBooru ? { closeBooru } : {})}`, { method: 'DELETE' })
+  // Refused with 409 closes_booru, until closeBooru, when a public booru would show nothing without the tag,
+  // and with shows_posts, until showPosts, when it would show the posts with it.
+  async deleteTag(name, library, sure = {}) {
+    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library, sure)}`, { method: 'DELETE' })
   },
 
   async getCategories(library) {
@@ -96,9 +97,9 @@ export const tagsApi = {
     })
   },
 
-  // Refused as deleteTag() is, when the alias tells such a booru what became of a merged tag.
-  async deleteAlias(id, library, { closeBooru } = {}) {
-    return request(`/tag-aliases/${id}${forLibrary(library, closeBooru ? { closeBooru } : {})}`, { method: 'DELETE' })
+  // Refused as deleteTag() is, when the alias tells such a booru which posts to leave out.
+  async deleteAlias(id, library, sure = {}) {
+    return request(`/tag-aliases/${id}${forLibrary(library, sure)}`, { method: 'DELETE' })
   },
 
   // What Danbooru's current aliases would merge, rename or add here; changes nothing.

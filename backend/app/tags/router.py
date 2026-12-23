@@ -24,7 +24,15 @@ from ..boorus import fetch_danbooru_aliases, lookup_e621_name, lookup_sankaku_na
 from ..models import PublishedBooru, Tag, TagCategory, TagImplication, TagAlias, User
 from . import danbooru_aliases
 from .aliases import TagAliasConflict, alias_tag, log_posts_with_tag
-from .lookup import alias_named, booru_closed_without, booru_closed_without_alias, category_named, tag_named
+from .lookup import (
+    alias_named,
+    booru_closed_without,
+    booru_closed_without_alias,
+    booru_showing_more_without,
+    booru_showing_more_without_alias,
+    category_named,
+    tag_named,
+)
 from .search import add_booru_suggestions, category_colors, search_tags, suggest_visible_tags
 from .site_names import name_on_site
 
@@ -98,10 +106,19 @@ async def _managed_category(tags: ManagedTags, name: str) -> TagCategory:
 
 def _refuse_to_close(booru: PublishedBooru, why: str) -> None:
     """Until the caller says closeBooru."""
+    _ask_first(booru, "closes_booru", f"{why} it shows nothing until its settings are saved again.")
+
+
+def _refuse_to_show(booru: PublishedBooru, why: str) -> None:
+    """Until the caller says showPosts."""
+    _ask_first(booru, "shows_posts", f"{why} its visitors see these posts.")
+
+
+def _ask_first(booru: PublishedBooru, code: str, what_happens: str) -> None:
     title = booru.title or booru.name
     raise HTTPException(status_code=409, detail={
-        "code": "closes_booru",
-        "message": f"The public booru {title} {why} it shows nothing until its settings are saved again.",
+        "code": code,
+        "message": f"The public booru {title} {what_happens}",
         "booru": {"name": booru.name, "title": title},
     })
 
@@ -281,14 +298,18 @@ async def update_tag(
 async def delete_tag(
     tag_name: str,
     close_booru: bool = Query(False, alias="closeBooru", description="Also when a public booru shows nothing without it"),
+    show_posts: bool = Query(False, alias="showPosts", description="Also when a public booru shows its posts without it"),
     tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a tag. One that the library's public booru excludes only once the caller knows that this closes it."""
+    """Delete a tag. One that the library's public booru excludes only once the caller knows what this does to it."""
     tag = await _managed_tag(tags, tag_name)
-    booru = None if close_booru else await booru_closed_without(db, tag)
-    if booru:
-        _refuse_to_close(booru, "leaves out the posts with this tag. Without the tag")
+    closed = await booru_closed_without(db, tag)
+    if closed and not close_booru:
+        _refuse_to_close(closed, "leaves out the posts with this tag. Without the tag")
+    showing = None if closed or show_posts else await booru_showing_more_without(db, tag)
+    if showing:
+        _refuse_to_show(showing, "leaves out the posts with this tag. Without the tag")
 
     tags.record(f"{tag_name} deleted")
     await db.execute(log_posts_with_tag(tag.id))
@@ -472,10 +493,11 @@ async def apply_danbooru_alias_sync(
 async def delete_alias(
     alias_id: int,
     close_booru: bool = Query(False, alias="closeBooru", description="Also when a public booru shows nothing without it"),
+    show_posts: bool = Query(False, alias="showPosts", description="Also when a public booru shows more posts without it"),
     tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a tag alias. One of a merged tag that the public booru excludes is kept like that tag, see delete_tag()."""
+    """Delete a tag alias. One that keeps posts out of the public booru is kept like an excluded tag, see delete_tag()."""
     result = await db.execute(
         select(TagAlias).where(TagAlias.id == alias_id, TagAlias.owner_id == tags.owner_id)
     )
@@ -483,9 +505,12 @@ async def delete_alias(
 
     if not alias:
         raise HTTPException(status_code=404, detail="Alias not found")
-    booru = None if close_booru else await booru_closed_without_alias(db, alias)
-    if booru:
-        _refuse_to_close(booru, "leaves out the posts of the tag that became this alias. Without the alias")
+    closed = await booru_closed_without_alias(db, alias)
+    if closed and not close_booru:
+        _refuse_to_close(closed, "leaves out the posts of the tag that became this alias. Without the alias")
+    showing = None if closed or show_posts else await booru_showing_more_without_alias(db, alias)
+    if showing:
+        _refuse_to_show(showing, "leaves out the posts this alias stands for. Without the alias")
 
     tags.record(f"{alias.alias_name} is no longer an alias")
     await db.delete(alias)

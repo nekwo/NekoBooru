@@ -315,16 +315,24 @@ async function updateCategory(tag, category) {
   }
 }
 
-// Deletes, and asks first when that closes a public booru. False when the answer was no.
-async function deleteAsking(remove, thing, why) {
+// What deleting would do to a public booru: what to answer to the server, and what its visitors get.
+const BOORU_QUESTIONS = {
+  closes_booru: ['closeBooru', 'visitors see nothing there until you save it again in Settings'],
+  shows_posts: ['showPosts', 'visitors see these posts'],
+}
+
+// Deletes, and asks first when that changes a public booru. False when the answer was no.
+async function deleteAsking(remove, thing, whys) {
   try {
     await remove()
   } catch (e) {
-    if (e.detail?.code !== 'closes_booru') throw e
-    const question = `The public booru “${e.detail.booru?.title}” ${why}. Without the ${thing}, `
-      + `visitors see nothing there until you save it again in Settings.\n\nDelete the ${thing} anyway?`
+    const code = e.detail?.code
+    if (!BOORU_QUESTIONS[code]) throw e
+    const [sure, happens] = BOORU_QUESTIONS[code]
+    const question = `The public booru “${e.detail.booru?.title}” ${whys[code]}. Without the ${thing}, `
+      + `${happens}.\n\nDelete the ${thing} anyway?`
     if (!confirm(question)) return false
-    await remove({ closeBooru: true })
+    await remove({ [sure]: true })
   }
   return true
 }
@@ -333,7 +341,9 @@ async function deleteTag(tag) {
   if (!confirm(`Delete tag "${tag.name}"? This will remove it from all posts.`)) return
   const asked = library.value
   try {
-    if (await deleteAsking((sure) => api.deleteTag(tag.name, asked, sure), 'tag', 'leaves out posts with this tag')) {
+    const why = 'leaves out posts with this tag'
+    const whys = { closes_booru: why, shows_posts: why }
+    if (await deleteAsking((sure) => api.deleteTag(tag.name, asked, sure), 'tag', whys)) {
       tags.value = tags.value.filter(t => t.id !== tag.id)
     }
   } catch (e) {
@@ -437,7 +447,11 @@ async function onAliasSyncApplied() {
 async function deleteAlias(id) {
   const asked = library.value
   try {
-    if (await deleteAsking((sure) => api.deleteAlias(id, asked, sure), 'alias', 'leaves out the posts of the tag that became this alias')) {
+    const whys = {
+      closes_booru: 'leaves out the posts of the tag that became this alias',
+      shows_posts: 'leaves out the posts this alias stands for',
+    }
+    if (await deleteAsking((sure) => api.deleteAlias(id, asked, sure), 'alias', whys)) {
       aliases.value = aliases.value.filter(a => a.id !== id)
     }
   } catch (e) {

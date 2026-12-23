@@ -140,20 +140,23 @@ it('asks again before it deletes a tag that keeps posts out of a public booru', 
   expect(view.text()).not.toContain('honoka_dead_or_alive')
 })
 
-it('asks before it deletes an alias that keeps posts out of a public booru', async () => {
-  const detail = { code: 'closes_booru', booru: { name: 'lakes', title: 'Lakes' } }
+it.each([
+  ['closes_booru', 'closeBooru', 'leaves out the posts of the tag that became this alias'],
+  ['shows_posts', 'showPosts', 'leaves out the posts this alias stands for. Without the alias, visitors see these posts'],
+])('asks before it deletes an alias that keeps posts out of a public booru: %s', async (code, answer, question) => {
+  const detail = { code, booru: { name: 'lakes', title: 'Lakes' } }
   api.getAliases.mockResolvedValue([{ id: 3, aliasName: 'uncles', targetName: 'clan' }])
   api.deleteAlias.mockImplementation(async (id, library, sure) => {
-    if (!sure?.closeBooru) throw Object.assign(new Error('closes'), { status: 409, detail })
+    if (!sure?.[answer]) throw Object.assign(new Error(code), { status: 409, detail })
   })
   const ask = vi.spyOn(window, 'confirm').mockReset().mockReturnValueOnce(false).mockReturnValue(true)
   const view = await mountView()
   await view.get('.alias-item button').trigger('click')
   await flushPromises()
-  expect(ask.mock.calls[0][0]).toContain('“Lakes” leaves out the posts of the tag that became this alias')
+  expect(ask.mock.calls[0][0]).toContain(`“Lakes” ${question}`)
   expect(view.find('.alias-item').exists()).toBe(true)
   await view.get('.alias-item button').trigger('click')
   await flushPromises()
-  expect(api.deleteAlias).toHaveBeenLastCalledWith(3, 'mine', { closeBooru: true })
+  expect(api.deleteAlias).toHaveBeenLastCalledWith(3, 'mine', { [answer]: true })
   expect(view.find('.alias-item').exists()).toBe(false)
 })
