@@ -14,6 +14,12 @@ class SignUpTests(ServerTestCase):
         super().setUpClass()
         assert cls.server.post("/api/auth/bootstrap-admin", json=ADMIN).status_code == 200
 
+    def setUp(self):
+        # For the whole test: people who sign up at once would each put back what another had set.
+        quick_passwords = patch("app.accounts.passwords._PBKDF2_ITERATIONS", 1)
+        quick_passwords.start()
+        self.addCleanup(quick_passwords.stop)
+
     def let_people_sign_up(self, mode: str) -> None:
         chosen = self.server.put("/api/admin/sign-up", json={"mode": mode, "newAccounts": {"storageLimit": 10**9}})
         self.assertEqual(chosen.status_code, 200, chosen.text)
@@ -27,8 +33,7 @@ class SignUpTests(ServerTestCase):
     def sign_up(self, name: str, address: str, **more):
         """Their browser and what it was told."""
         browser = self.visitor(address)
-        with patch("app.accounts.passwords._PBKDF2_ITERATIONS", 1):
-            answer = browser.post("/api/auth/sign-up", json={"username": name, "password": "a long password", **more})
+        answer = browser.post("/api/auth/sign-up", json={"username": name, "password": "a long password", **more})
         return browser, answer.status_code, (answer.json().get("detail") or {}).get("code")
 
     def test_nobody_signs_up_while_it_is_off(self):
