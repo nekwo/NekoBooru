@@ -114,9 +114,12 @@ class UploadPiecesTests(ServerLibraryTestCase):
         before = self._uploads()
         self.assertEqual(begin(10, "a.exe"), (400, "unsupported_file_type"))
         self.assertEqual(begin(settings.max_direct_upload_size + 1), (413, "upload_too_large"))
-        with disk_with(3 * GB):  # of which one stays free
+        with disk_with(2 * GB):  # of which one stays free
             self.assertEqual(begin(GB), 200)
-            self.assertEqual(begin(GB + 1), (507, "disk_full"))
+            self.assertEqual(begin(GB), (507, "disk_full"))
+            # What is only promised takes the room from nobody but for one piece.
+            theirs = self._begin(self.ben, GB - 16 * 1024**2)
+        self.ben.delete(theirs)
         with patch.object(settings, "max_unfinished_upload_jobs", 1):
             self.assertEqual(begin(10), (429, "too_many_uploads"))
             job = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"})

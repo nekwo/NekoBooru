@@ -1,7 +1,8 @@
 """Files that arrive in pieces, each a request of its own, so that a break costs one piece at most.
 
 The pieces go straight to one file among the uploads, in order: how long it is says how
-far the upload has come, also after a restart. What was declared counts from the start.
+far the upload has come, also after a restart. What was declared counts towards the account's
+storage limit from the start, but keeps no room on the disk: a promise is not to stop the others.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 from weakref import WeakValueDictionary
 
 from fastapi import Request
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from starlette.requests import ClientDisconnect
 
 from ..accounts import Refusal
@@ -61,8 +62,8 @@ async def begin(owner_id: int, name: str, size: int) -> dict:
         except TooManyUploads as exc:
             raise Refusal(429, "too_many_uploads", str(exc)) from exc
         await require_room_to_wait(db, owner_id)  # which this one is part of already
-        arrived = sum(_received(each) for each in await db.scalars(select(PieceUpload)))
-        _require_disk_room(await db.scalar(select(func.sum(PieceUpload.size))) - arrived)
+        others = await db.scalars(select(PieceUpload).where(PieceUpload.id != upload.id))
+        _require_disk_room(size + sum(min(PIECE_BYTES, each.size - _received(each)) for each in others))
         _path(upload).touch()
         await db.commit()
     return _as_dict(upload)
