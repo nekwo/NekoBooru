@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import Select, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Tag, TagCategory, TagImplication, PostTag
@@ -110,6 +110,18 @@ async def process_tags_for_post(
             )
 
 
+async def take_tags_off(db: AsyncSession, post_ids: list[int] | Select) -> None:
+    """Take every tag off these posts and count its uses down. Nothing is logged for sync clients."""
+    tagged = PostTag.c.post_id.in_(post_ids)
+    uses = select(func.count()).select_from(PostTag).where(PostTag.c.tag_id == Tag.id, tagged).scalar_subquery()
+    await db.execute(
+        update(Tag.__table__)
+        .where(Tag.id.in_(select(PostTag.c.tag_id).where(tagged)))
+        .values(usage_count=func.max(0, func.coalesce(Tag.usage_count, 0) - uses))
+    )
+    await db.execute(delete(PostTag).where(tagged))
+
+
 async def replace_tags_for_post(
     db: AsyncSession,
     post,
@@ -119,14 +131,7 @@ async def replace_tags_for_post(
     display_names: dict[str, str] | None = None,
 ):
     """Replace a post's tag set and adjust usage counts."""
-    result = await db.execute(
-        select(Tag).join(PostTag, PostTag.c.tag_id == Tag.id).where(PostTag.c.post_id == post.id)
-    )
-    old_tags = list(result.scalars().all())
-    for tag in old_tags:
-        tag.usage_count = max(0, (tag.usage_count or 0) - 1)
-
-    await db.execute(delete(PostTag).where(PostTag.c.post_id == post.id))
+    await take_tags_off(db, [post.id])
     await process_tags_for_post(
         db, post.id, tag_names, owner_id=post.owner_id, categories=categories, display_names=display_names
     )

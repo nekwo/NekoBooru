@@ -15,7 +15,8 @@ from sqlalchemy.orm import aliased
 
 from ..accounts import record_admin_action, who_added
 from ..core import SettingsManager, async_session, settings, watched
-from ..models import Post, PostTag, Tag, User
+from ..models import Post, User
+from ..tags import take_tags_off
 from .files_to_remove import write_down
 from .lookup import among, has_file
 from .optimize_previews import forget_previews
@@ -107,14 +108,9 @@ async def _turn_into_marks(which: ColumnElement[bool]) -> AsyncIterator[list[Row
 async def _empty(db: AsyncSession, posts: list[Row]) -> None:
     """Straight in the tables: sync clients were told of the deletion when it happened."""
     ids = [post.id for post in posts]
-    tagged = PostTag.c.post_id.in_(among(ids))
-    count = select(func.count()).select_from(PostTag).where(PostTag.c.tag_id == Tag.id, tagged).scalar_subquery()
-    changes = [
-        update(Tag.__table__)
-        .where(Tag.id.in_(select(PostTag.c.tag_id).where(tagged)))
-        .values(usage_count=func.max(0, Tag.usage_count - count))
-    ]
-    # Tags, notes, comments, places in pools, favorites, what the AI said: all that would go with the row.
+    await take_tags_off(db, among(ids))
+    changes = []
+    # Notes, comments, places in pools, favorites, what the AI said: all that would go with the row.
     for table in Post.metadata.tables.values():
         for key in table.foreign_keys:
             if key.column is Post.__table__.c.id and key.ondelete == "CASCADE":
