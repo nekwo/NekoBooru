@@ -19,6 +19,7 @@ from pathlib import Path
 from .runtime_paths import is_frozen, runtime_paths
 
 _READERS = 16
+_NORMAL_PRIORITY, _ABOVE_NORMAL_PRIORITY = 0x20, 0x8000
 # What was read ahead, until the import that wants it takes it.
 _compiled: dict[str, bytes] = {}
 _sources: dict[str, tuple[tuple, bytes]] = {}
@@ -42,18 +43,34 @@ class _Loader(importlib.machinery.SourceFileLoader):
         return super().get_data(path) if content is None else content
 
 
-def quick_load():
-    """Call before the program's imports, and what it returns after them."""
+def quick_load(*, hurry: bool):
+    """Call before the program's imports, and what it returns after them.
+
+    ``hurry``: go before other programs until then, on Windows. For the next copy
+    in a restart, which somebody is waiting for.
+    """
     gc.disable()  # everything loaded stays, so looking for garbage is wasted
+    raised = hurry and os.name == "nt" and _change_priority(_NORMAL_PRIORITY, _ABOVE_NORMAL_PRIORITY)
     # A packaged app has its modules in one file.
     stop_reading = None if is_frozen() else _start_reading()
 
     def loaded() -> None:
         if stop_reading:
             stop_reading()
+        if raised:
+            _change_priority(_ABOVE_NORMAL_PRIORITY, _NORMAL_PRIORITY)
         gc.enable()
 
     return loaded
+
+
+def _change_priority(old: int, new: int) -> bool:
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    process = ctypes.c_void_p(kernel32.GetCurrentProcess())
+    return kernel32.GetPriorityClass(process) == old and bool(kernel32.SetPriorityClass(process, new))
 
 
 def _start_reading():

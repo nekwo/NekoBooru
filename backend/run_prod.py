@@ -72,7 +72,7 @@ _ensure_standard_streams()
 
 from app.quick_load import quick_load
 
-everything_loaded = quick_load()
+everything_loaded = quick_load(hurry=len(sys.argv) > 1)  # the next copy is started with arguments
 
 import uvicorn
 from app.ai_runtime_link import link_ai_runtime

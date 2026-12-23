@@ -9,7 +9,7 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 # What a launcher does: its imports between the two calls.
 LAUNCHER = """
 from app.quick_load import quick_load
-loaded = quick_load()
+loaded = quick_load(hurry=True)
 import neko_probe
 loaded()
 print(neko_probe.VALUE)
