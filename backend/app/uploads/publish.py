@@ -3,19 +3,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import threading
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..accounts import Refusal
-from ..core import async_session, calculate_sha256, settings
+from ..core import async_session, settings
 from ..models import UploadArtifact, UploadJob
-from ..library import DuplicatePost, NewPost, create_post
+from ..library import DuplicatePost, NewPost, create_post, inspect_file
 from .job_stages import completed_stages, new_stages
 from .job_state import (
     JobCancelled,
@@ -25,6 +27,7 @@ from .job_state import (
     get_job,
     require_job,
     require_library,
+    require_room,
     set_progress,
     snapshot,
     start,
@@ -92,13 +95,13 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             raise JobCancelled()
         await update_job(job_id, status="publishing", operation="publish", ready_for=None, overall_progress=0, stages=new_stages("publish"), metrics={}, error=None)
         await set_progress(job_id, "publish", "validate", 5, "Validating reviewed clip")
-        digest = await asyncio.to_thread(calculate_sha256, source_path)
-        if digest != artifact.sha256:
-            raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
-        await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
         settings.uploads_dir.mkdir(parents=True, exist_ok=True)
         copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
-        await asyncio.to_thread(shutil.copy2, source_path, copied_path)
+        await asyncio.to_thread(_link_or_copy, source_path, copied_path)
+        facts = await asyncio.to_thread(inspect_file, copied_path)
+        if facts.sha256 != artifact.sha256:
+            raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
+        await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")
         if cancel_event.is_set():
             raise JobCancelled()
         await set_progress(job_id, "publish", "store", 30, "Storing reviewed media")
@@ -131,6 +134,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                         auto_tag_profile=request.autoTagProfile,
                         tag_afterwards=request.tagAfterwards,
                     ),
+                    facts,
                 )
             except DuplicatePost:
                 raise
@@ -168,6 +172,15 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
     finally:
         if copied_path:
             copied_path.unlink(missing_ok=True)
+
+
+def _link_or_copy(source: Path, target: Path) -> None:
+    """The library uses the file up, and the job keeps its own. Under a second name it takes no more room, and no time."""
+    try:
+        os.link(source, target)
+    except OSError:  # on another disk, or one that cannot do this
+        require_room(source.stat().st_size)
+        shutil.copy2(source, target)
 
 
 def _name_as_sent(job: UploadJob) -> str | None:

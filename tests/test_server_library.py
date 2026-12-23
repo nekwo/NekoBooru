@@ -201,6 +201,18 @@ class ServerLibraryTests(ServerLibraryTestCase):
         for again in (photo, stored):
             self.assertEqual(self._add(self.ann, again, library="server").json()["detail"]["postId"], shown["id"])
 
+        # An upload job keeps what it was sent: publishing it can be tried again.
+        sent = self._photo("Anns gate")
+        path = f"/api/upload-jobs/{self.ann.post('/api/upload-jobs', json={'kind': 'local', 'filename': 'a.jpg'}).json()['id']}"
+        ready = self.ann.put(f"{path}/content", content=sent).json()
+        artifact = ready["artifacts"][0]
+        self.ann.post(
+            f"{path}/publish", json={"artifactId": artifact["id"], "revision": ready["revision"], "library": "server"}
+        )
+        post = self.ann.get(f"/api/posts/{self._wait_for_job(self.ann, path)['resultPostId']}").json()
+        self.assertNotIn(b"Anns gate", self.ben.get(post["contentUrl"]).content)
+        self.assertEqual(self.ann.get(artifact["contentUrl"]).content, sent)
+
         # An admin may want to keep it. The photo is known all the same.
         self._choose("gallery", removeMetadata=False)
         self.assertEqual(self._add(self.ann, photo, library="server").json()["detail"]["postId"], shown["id"])

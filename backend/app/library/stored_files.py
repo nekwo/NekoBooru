@@ -71,6 +71,7 @@ def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:
         after = inspect_file(cleaned)
         if after.sha256 == facts.sha256:
             return facts
+        path.unlink()  # not written over: an upload job may have the same file under another name
         shutil.move(cleaned, path)
         return replace(after, original_sha256=facts.sha256)
     finally:
