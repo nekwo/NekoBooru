@@ -55,6 +55,35 @@ class ObjectStorageTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.post(f"/api/admin/posts/{post['id']}/remove", json={}).json()["removed"], 1)
         self.assertEqual((self.storage.objects, self._here()), ({}, []))
 
+    def test_recent_thumbnails_are_not_asked_for_again(self):
+        from app.core import settings
+        from app.media import thumbnail
+
+        posts = [self._create(picture((red, 0, 0), (300, 300))).json() for red in (50, 90, 130)]
+
+        def asked_for(post):
+            """How often the storage was asked for the post's thumbnail when somebody looked at it."""
+            key = f"neko/thumbs/{post['thumbUrl'].removeprefix('/api/media/thumbs/')}"
+            before = self.storage.requests.count(("GET", key))
+            self.assertEqual(self.client.get(post["thumbUrl"]).content, self.storage.objects[key])
+            return self.storage.requests.count(("GET", key)) - before
+
+        self.assertEqual([asked_for(post) for post in (*posts, *posts)], [1, 1, 1, 0, 0, 0])
+        # One made again takes the place of the one that was kept.
+        other = settings.uploads_dir / "other.jpg"
+        other.write_bytes(picture((9, 9, 9), kind="JPEG"))
+        thumbnail(posts[0]["sha256"]).put(other)
+        self.assertEqual([asked_for(posts[0]), asked_for(posts[0])], [1, 0])
+        # A limit that has room for one of them at most.
+        size = len(self.client.get(posts[1]["thumbUrl"]).content)
+        with patch.object(settings, "thumb_cache_mb", size * 1.5 / 1024**2):
+            posts.append(self._create(picture((170, 0, 0), (300, 300))).json())
+            self.assertEqual([asked_for(post) for post in (posts[3], posts[3], posts[1], posts[3])], [1, 0, 1, 1])
+        for post in posts:
+            self.client.post(f"/api/admin/posts/{post['id']}/remove", json={})
+            self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 404)
+        self.assertEqual([path for path in settings.cache_dir.rglob("*.jpg")], [])
+
     def test_what_cannot_be_stored_leaves_neither_post_nor_file(self):
         for broken in (
             lambda method, key: method == "PUT",

@@ -25,6 +25,7 @@ from fastapi import HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from ..core import require_disk_room, settings
+from .recent_thumbnails import RecentThumbnails
 from .s3_signature import EMPTY_SHA256, query_string, signed_headers
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,9 @@ _NOTHING = _Piece(0, EMPTY_SHA256, lambda: ())
 class ObjectStorage:
     """The same keys as in the local folder, after NEKO_S3_PREFIX."""
 
+    def __init__(self) -> None:
+        self._recent = RecentThumbnails()
+
     def size(self, key: str) -> int | None:
         with self._ask("HEAD", key, timeout=_QUICK, missing_is_fine=True) as answer:
             return None if answer.status_code == 404 else int(answer.headers["content-length"])
@@ -85,6 +89,7 @@ class ObjectStorage:
         else:
             with self._ask("PUT", key, body=_part_of(source, 0, size)):
                 pass
+        self._recent.forget(key)
 
     def copy_to(self, key: str, target: Path) -> None:
         for wait in (*_WAITS, None):
@@ -107,8 +112,11 @@ class ObjectStorage:
             time.sleep(wait)
 
     def remove(self, key: str) -> None:
-        with self._ask("DELETE", key, timeout=_QUICK, missing_is_fine=True):
-            pass
+        try:
+            with self._ask("DELETE", key, timeout=_QUICK, missing_is_fine=True):
+                pass
+        finally:
+            self._recent.forget(key)
 
     @contextlib.contextmanager
     def local(self, key: str) -> Iterator[Path]:
@@ -147,7 +155,11 @@ class ObjectStorage:
     def small_answer(
         self, key: str, media_type: str, cache_control: str, if_none_match: str | None
     ) -> Response | None:
+        kept = self._recent.answer(key, media_type, cache_control, if_none_match)
+        if kept is not None:
+            return kept
         asked = {"if-none-match": if_none_match} if if_none_match else {}
+        changes = self._recent.changes()
         with self._ask("GET", key, headers=asked, missing_is_fine=True, allowed={304}) as found:
             if found.status_code == 404:
                 return None
@@ -155,9 +167,13 @@ class ObjectStorage:
             if found.status_code == 304:
                 return Response(status_code=304, headers=headers)
             try:
-                return Response(found.read(), media_type=media_type, headers=headers)
+                content = found.read()
             except httpx.HTTPError as exc:
                 raise StorageUnavailable(_in_words(exc)) from exc
+        self._recent.keep(key, content, changes)
+        return self._recent.answer(key, media_type, cache_control, None) or Response(
+            content, media_type=media_type, headers=headers
+        )
 
     def _send_in_parts(self, key: str, source: Path, size: int) -> None:
         with self._ask("POST", key, query={"uploads": ""}) as answer:

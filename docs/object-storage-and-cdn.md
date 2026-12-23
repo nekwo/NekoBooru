@@ -23,6 +23,8 @@ NEKO_S3_PREFIX=neko                       # optional: a folder in the bucket
   list, a missing file answers 403 and the server takes the storage to be broken.
 - FFmpeg, the taggers and the optimizer work on a copy that is on the server's disk
   for as long as they need it, so leave room for the largest video a few times over.
+- Thumbnails that were looked at lately stay in the cache folder, up to 512 MB of them.
+  `NEKO_THUMB_CACHE_MB` changes that; 0 keeps none.
 - Have the storage end unfinished multipart uploads after a day. A server that is
   killed during a large upload leaves the parts behind.
 

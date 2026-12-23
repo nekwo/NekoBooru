@@ -126,6 +126,8 @@ class Settings(BaseSettings):
     s3_key_id: str = ""
     s3_secret: SecretStr = SecretStr("")
     s3_prefix: str = ""  # a folder in the bucket
+    # Thumbnails from there that were asked for lately stay in the cache folder, up to this much. 0: none.
+    thumb_cache_mb: int = 512
 
     # Browser origins allowed to call the API (CORS). Local-only by default:
     # the web UI is served same-origin and the extension/Android app aren't
