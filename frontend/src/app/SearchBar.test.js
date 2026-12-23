@@ -9,6 +9,8 @@ vi.mock('../tags/tags.js', () => ({ useTagsStore: () => ({ autocomplete }) }))
 vi.mock('../api', () => ({ api: { getAutoTagSettings: async () => ({}) } }))
 
 import SearchBar from './SearchBar.vue'
+import { useAuthStore } from '../account'
+import { useRemoteSourcesStore } from '../boorus'
 import { usePostsStore } from '../posts'
 
 const THOMAS = { name: 'thomas_aoakumasan', displayName: 'thomas (aoakumasan)', usageCount: 2 }
@@ -22,7 +24,13 @@ async function type(text) {
   await flushPromises()
 }
 
+function searchBoorus() {
+  useAuthStore(pinia).user = { canBrowseBoorus: true }
+  useRemoteSourcesStore(pinia).toggle('danbooru')
+}
+
 beforeEach(() => {
+  localStorage.clear()
   vi.useFakeTimers()
   push.mockReset()
   autocomplete.mockReset().mockResolvedValue([])
@@ -92,6 +100,22 @@ describe('SearchBar', () => {
 
     await vi.advanceTimersByTimeAsync(200)
     expect(wrapper.find('.suggestions').exists()).toBe(false)
+  })
+
+  it('searches the boorus for a typed tag the library lacks, not for a similar one it has', async () => {
+    autocomplete.mockResolvedValue([{ name: 'hatsune_miku_append', displayName: 'hatsune miku (append)', usageCount: 2 }])
+    const enter = () => wrapper.get('input').trigger('keydown', { key: 'Enter' })
+    await type('hatsune_miku')
+    await enter()
+    expect(push.mock.lastCall[0].query.q).toBe('hatsune_miku_(append)')
+
+    searchBoorus()
+    await type('hatsune_miku')
+    await enter()
+    expect(push.mock.lastCall[0].query.q).toBe('hatsune_miku')
+    await type('hatsune_miku_append')
+    await enter()
+    expect(push.mock.lastCall[0].query.q).toBe('hatsune_miku_(append)')
   })
 
   it('strips only a leading minus for the lookup and keeps it when a tag is picked', async () => {

@@ -32,14 +32,17 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../account'
 import { usePostsStore } from '../posts'
 import { createTagLookup, useTagsStore } from '../tags'
 import { api } from '../api'
-import { booruSearchTag, searchTerms, sourcesInAddress } from '../boorus'
+import { booruSearchTag, searchTerms, sourcesInAddress, useRemoteSourcesStore } from '../boorus'
 
 const router = useRouter()
 const tagsStore = useTagsStore()
 const postsStore = usePostsStore()
+const authStore = useAuthStore()
+const remoteSources = useRemoteSourcesStore()
 
 const inputEl = ref(null)
 const searchQuery = ref('')
@@ -52,6 +55,7 @@ const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
 let debounceTimer = null
 let autoRouteQuery = ''
 
+const boorusSearched = computed(() => authStore.canBrowseBoorus && remoteSources.remoteSites.length > 0)
 const searchPlaceholder = computed(() =>
   semanticSearchEnabled.value ? 'Search tags or phrases~ nyaa' : 'Search tags~ nyaa'
 )
@@ -164,8 +168,16 @@ function onEnter() {
 }
 
 // The suggestion that Enter takes without one being chosen: never one for the letters before.
+// A booru may well have the typed tag that the library lacks, so there only that very tag counts.
 function completion() {
-  return semanticSearchEnabled.value || !lookup.isFor(typedTag()) ? null : suggestions.value[0]
+  const typed = typedTag()
+  if (semanticSearchEnabled.value || !lookup.isFor(typed)) return null
+  return sameTag(typed) || (boorusSearched.value ? null : suggestions.value[0])
+}
+
+function sameTag(typed) {
+  const name = typed.toLowerCase()
+  return suggestions.value.find((tag) => tag.name === name || spelling(tag) === name)
 }
 
 function applyAutomaticSearch() {
