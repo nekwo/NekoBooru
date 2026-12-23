@@ -16,7 +16,7 @@
 
 <script setup>
 import { computed, onUnmounted, watch } from 'vue'
-import { SettingsStatus } from '../parts'
+import { SettingsStatus, reportUnsaved } from '../parts'
 
 const props = defineProps({
   // The object returned by useSettingsAutoTag().
@@ -24,6 +24,8 @@ const props = defineProps({
 })
 
 const { autoTagDirty, savingAutoTags, autoTagSaveStatus, saveAutoTagSettings, discardAutoTagChanges } = props.autoTag
+
+reportUnsaved(() => autoTagDirty.value && !savingAutoTags.value)
 
 const failed = computed(() => autoTagSaveStatus.value?.success === false)
 

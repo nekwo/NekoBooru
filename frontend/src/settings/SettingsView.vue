@@ -112,6 +112,7 @@ import SettingsSearch from './SettingsSearch.vue'
 import {
   SettingsSearchBox,
   SettingsStatus,
+  anythingUnsaved,
   groupsFor,
   settingsLayoutKey,
   settingsSearchKey,
@@ -130,6 +131,7 @@ import { useSettingsRuntime } from './useSettingsRuntime.js'
 import { useSettingsServer } from './useSettingsServer.js'
 import { useSettingsYtdlp } from './useSettingsYtdlp.js'
 import { useAuthStore } from '../account'
+import { useLeaveGuard } from '../ui'
 
 const authStore = useAuthStore()
 const { isAdmin, managed } = storeToRefs(authStore)
@@ -186,6 +188,11 @@ function openGroup(id) {
   query.value = ''
   selectGroup(id)
 }
+
+// Signing out, or a sign-in that ended, is not held up: nothing could be saved any more.
+useLeaveGuard(() => (authStore.isAuthenticated && anythingUnsaved()
+  ? 'Some settings are not saved yet. Leave and lose the changes?'
+  : ''))
 
 const content = ref(null)
 useSectionLink({ showSection, found: () => { query.value = '' }, content })

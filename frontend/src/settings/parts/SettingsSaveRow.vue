@@ -11,8 +11,9 @@
 
 <script setup>
 import SettingsStatus from './SettingsStatus.vue'
+import { reportUnsaved } from './unsaved.js'
 
-defineProps({
+const props = defineProps({
   label: { type: String, required: true },
   busy: { type: Boolean, default: false },
   dirty: { type: Boolean, default: false },
@@ -20,6 +21,8 @@ defineProps({
   status: { type: Object, default: null },
 })
 defineEmits(['save'])
+
+reportUnsaved(() => props.dirty && !props.busy)
 </script>
 
 <style scoped>

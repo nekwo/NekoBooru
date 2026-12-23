@@ -3,6 +3,7 @@ import AI_MODEL_REGISTRY from '../ai/aiModelRegistry.fixture.json'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 
 const MODELS = [
   { id: 'wd', name: 'WD Tagger', repoId: 'SmilingWolf/wd', purpose: 'Booru tags', downloaded: true, loaded: false, runtimeAvailable: true, status: 'tagging_ready' },
@@ -83,6 +84,39 @@ describe('SettingsView', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('asks before the page is left with unsaved changes, but not when signing out', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/settings', component: SettingsView }, { path: '/', component: { render: () => null } }],
+    })
+    await router.push('/settings')
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    auth.user = { id: 1, username: 'neko', isAdmin: true }
+    const wrapper = mount(RouterView, { global: { plugins: [pinia, router], stubs: { RouterLink: true } } })
+    await flushPromises()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const closeTab = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(closeTab()).toBe(false)
+
+    await setting(wrapper, 'extension-post-id').get('input').setValue(false)
+    expect(wrapper.text()).toContain('Not saved yet')
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/settings')
+    expect(confirm).toHaveBeenCalledWith('Some settings are not saved yet. Leave and lose the changes?')
+    expect(closeTab()).toBe(true)
+
+    auth.user = null
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(confirm).toHaveBeenCalledOnce()
+    wrapper.unmount()
   })
 
   it('opens the section a link names', async () => {
