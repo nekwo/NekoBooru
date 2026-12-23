@@ -25,6 +25,10 @@ NEKO_S3_PREFIX=neko                       # optional: a folder in the bucket
   for as long as they need it, so leave room for the largest video a few times over.
 - Thumbnails that were looked at lately stay in the cache folder, up to 512 MB of them.
   `NEKO_THUMB_CACHE_MB` changes that; 0 keeps none.
+- Before it sends a file, the server writes down that it did. If it is killed before the post is
+  saved, it removes that file a day later, and what the storage refused to remove it tries again
+  every hour. It removes nothing else: files that no post has, such as after you restored an older
+  copy of the database, stay in the bucket until you remove them.
 - Have the storage end unfinished multipart uploads after a day. A server that is
   killed during a large upload leaves the parts behind.
 

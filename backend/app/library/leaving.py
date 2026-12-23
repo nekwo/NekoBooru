@@ -13,6 +13,7 @@ from ..core import async_session, record_failure
 from ..media import files_are_here, remove_uploads_of
 from ..models import Post
 from .cdn_clearing import clear_from_cdn
+from .files_to_remove import write_down
 from .optimize import stop_optimizing
 from .stored_files import remove_file
 
@@ -69,12 +70,15 @@ async def _remove_posts(owner_id: int) -> None:
             unused = {(post.sha256, post.extension) for post in going} - kept
             clear_from_cdn(db, *hashes)
             # Before the commit: cut off here, the rows are still there to name the files.
-            await asyncio.to_thread(_remove_files, unused, {sha256 for sha256, _ in kept})
+            left = await asyncio.to_thread(_remove_files, unused, {sha256 for sha256, _ in kept})
+            await write_down(db, left)
             await db.commit()
         await asyncio.sleep(_PAUSE_SECONDS)
 
 
-def _remove_files(files: set[tuple[str, str]], still_used: set[str]) -> None:
+def _remove_files(files: set[tuple[str, str]], still_used: set[str]) -> list[tuple[str, str]]:
+    """Returns those that could not be removed yet."""
     # An object storage takes its time for each, and the database is locked meanwhile.
     with ThreadPoolExecutor(1 if files_are_here() else 16) as at_once:
-        list(at_once.map(lambda file: remove_file(*file, keep_previews=file[0] in still_used), files))
+        removed = at_once.map(lambda file: remove_file(*file, keep_previews=file[0] in still_used), files)
+        return [file for file, done in zip(files, removed) if not done]

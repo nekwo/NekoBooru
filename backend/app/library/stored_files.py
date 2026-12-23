@@ -162,11 +162,12 @@ def remove_copies(sha256: str) -> None:
         remove(sha256)
 
 
-def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> None:
+def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> bool:
     """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg).
 
-    Raises StorageUnavailable when an object storage does not remove it.
+    False when something of it is still there. Raises StorageUnavailable when an object storage does not remove it.
     """
+    done = True
     removals = [original(sha256, extension).remove, lambda: remove_copies(sha256)]
     if not keep_previews:
         removals += [thumbnail(sha256).remove, lambda: _gif_path(sha256).unlink(missing_ok=True)]
@@ -175,6 +176,8 @@ def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> 
             remove()
         except OSError as exc:  # e.g. still being served, on Windows
             logger.warning("Could not remove a file of %s: %s", sha256, exc)
+            done = False
+    return done
 
 
 def _gif_path(sha256: str) -> Path:

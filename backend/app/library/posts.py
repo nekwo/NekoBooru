@@ -26,6 +26,7 @@ from ..media import files_are_here, name_as_sent
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .blocked_files import refuse_blocked_file
+from .files_to_remove import cross_off, write_down_upload
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
 from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata, send_ahead
@@ -260,6 +261,7 @@ async def store_file(
     placing, freed = False, None
     try:
         if not files_are_here():
+            await write_down_upload(facts.sha256, facts.extension)
             placing = True
             await asyncio.to_thread(send_ahead, source, thumb, facts)
         in_the_way = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
@@ -270,6 +272,7 @@ async def store_file(
         await refuse_blocked_file(db, facts.sha256, facts.original_sha256)  # blocked since the first check
         placing = True
         await asyncio.to_thread(place_file, source, thumb, facts)
+        await cross_off(db, facts.sha256, facts.extension)
         await db.commit()
     except BaseException as exc:
         await db.rollback()

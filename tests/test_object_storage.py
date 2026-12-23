@@ -84,6 +84,78 @@ class ObjectStorageTests(support.AutoTagApiTestCase):
             self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 404)
         self.assertEqual([path for path in settings.cache_dir.rglob("*.jpg")], [])
 
+    def _tidy(self, days_later=0):
+        from datetime import datetime, timedelta
+
+        from app.library import files_to_remove
+        from app.library.tidying import tidy
+
+        class Later(datetime):
+            @classmethod
+            def utcnow(cls):
+                return datetime.utcnow() + timedelta(days=days_later)
+
+        with patch.object(files_to_remove, "datetime", Later):
+            self.client.portal.call(tidy)
+
+    def test_only_files_the_server_wrote_down_are_cleared_away(self):
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+        from app.library import stored_files
+
+        def send_and_die(*args):
+            stored_files.send_ahead(*args)
+            raise RuntimeError("killed")
+
+        async def nothing(*_args):
+            """What a server that was killed does about it."""
+
+        older = settings.config_dir / "older.db"
+        with closing(sqlite3.connect(settings.database_path)) as database, closing(sqlite3.connect(older)) as copy:
+            database.backup(copy)
+
+        kept, content = self._create(picture((61, 1, 1))).json(), picture((62, 1, 1))
+        before = set(self.storage.objects)
+        with patch("app.library.posts.send_ahead", send_and_die), patch("app.library.posts.remove_unused_file", nothing):
+            self.assertEqual(self._create(content).status_code, 500)
+        left = set(self.storage.objects) - before
+        self.assertEqual(len(left), 2)
+        self._tidy()  # it may still be on its way
+        self.assertEqual(set(self.storage.objects), before | left)
+        self._tidy(days_later=2)
+        self.assertEqual(set(self.storage.objects), before)
+
+        # The database is put back to before the post was made. Whoever did it may want its file.
+        with closing(sqlite3.connect(settings.database_path)) as database, closing(sqlite3.connect(older)) as copy:
+            copy.backup(database)
+        self.assertEqual(self.client.get(f"/api/posts/{kept['id']}").status_code, 404)
+        self._tidy(days_later=30)
+        self.assertEqual(set(self.storage.objects), before)
+        self.storage.objects.clear()
+
+    def test_a_file_that_could_not_be_removed_goes_later(self):
+        from contextlib import nullcontext
+        from pathlib import Path
+
+        def refused(path, **_options):
+            raise PermissionError(f"{path} is being served")
+
+        for where, broken, files in (
+            (nullcontext(), patch.object(self.storage, "broken", lambda method, _key: method == "DELETE"),
+             lambda: list(self.storage.objects)),
+            (patch("app.core.settings.s3_endpoint", ""), patch.object(Path, "unlink", refused), self._here),
+        ):
+            with where:
+                post = self._create(picture((71, 1, 1))).json()
+                with broken:
+                    self.client.post(f"/api/admin/posts/{post['id']}/remove", json={})
+                    self._tidy()
+                self.assertEqual(len(files()), 2)
+                self._tidy()
+                self.assertEqual(files(), [])
+
     def test_what_cannot_be_stored_leaves_neither_post_nor_file(self):
         for broken in (
             lambda method, key: method == "PUT",

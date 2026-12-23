@@ -7,6 +7,7 @@ from .note import Note
 from .comment import Comment
 from .directory_entry import DirectoryEntry
 from .favorite import Favorite
+from .file_to_remove import FileToRemove
 from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
 from .published_booru import PublishedBooru
@@ -38,6 +39,7 @@ __all__ = [
     "Comment",
     "DirectoryEntry",
     "Favorite",
+    "FileToRemove",
     "HiddenBooru",
     "LibraryShare",
     "Note",

@@ -19,6 +19,7 @@ from .reports import count_open_reports
 from .search import NotForVisitors, search_for_visitor
 from .similarity import compute_dhash, image_size
 from .stored_files import remove_with_file
+from .tidying import keep_tidy
 
 __all__ = [
     "ClearingFailed",
@@ -39,6 +40,7 @@ __all__ = [
     "destination_of",
     "image_size",
     "keep_clearing",
+    "keep_tidy",
     "not_blocked",
     "post_by_sha256",
     "remove_with_file",
