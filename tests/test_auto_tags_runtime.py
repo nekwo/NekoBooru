@@ -61,8 +61,12 @@ class AutoTagRuntimeTests(unittest.TestCase):
 
         auto_tagger.local_models.downloads._download_job = None
         try:
-            # downloaded=False keeps the reconciler from completing rows early.
-            with patch("huggingface_hub.snapshot_download", fake_snapshot_download),                  patch.object(auto_tagger.local_models.downloads, "model_cache_status", return_value={"downloaded": False, "files": {}}):
+            def cached(model_id):
+                there = release.is_set() and auto_tagger.MODEL_REGISTRY[model_id]["repoId"] in repos
+                return {"downloaded": there, "files": {}}
+
+            with patch("huggingface_hub.snapshot_download", fake_snapshot_download), \
+                 patch.object(auto_tagger.local_models.downloads, "model_cache_status", cached):
                 first = auto_tagger.start_model_download(["wd"])
                 for _ in range(100):
                     if repos:
@@ -390,22 +394,72 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertNotIn("false_character", result.character_tags)
         self.assertIn("likely_character", result.character_tags)
 
-    def test_snapshot_model_status_uses_local_snapshot_without_snapshot_download(self):
-        import tempfile
+    def test_a_model_is_downloaded_once_its_weights_are_there_whole(self):
         from app.ai import auto_tagger
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot = root / "huggingface" / "hub" / "models--openai--whisper-small" / "snapshots" / "abc"
-            snapshot.mkdir(parents=True)
-            (snapshot / "config.json").write_text("{}", encoding="utf-8")
+        shards = [f"model-0000{number}-of-00002.safetensors" for number in (1, 2)]
+        index = json.dumps({"weight_map": {"a": shards[0], "b": shards[1], "c": shards[1]}})
+        for model_id, repo, arriving in (
+            ("whisper", "openai--whisper-small", [("config.json", "{}"), ("model.safetensors", "x")]),
+            # As older downloads may have it.
+            ("whisper", "openai--whisper-small", [("config.json", "{}"), ("pytorch_model.bin", "x")]),
+            ("qwen", "Qwen--Qwen2.5-VL-7B-Instruct", [
+                ("config.json", "{}"), ("model.safetensors.index.json", index), (shards[0], "x"), (shards[1], "x"),
+            ]),
+        ):
+            with self.subTest(model_id, last=arriving[-1][0]), tempfile.TemporaryDirectory() as tmp, \
+                 patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), \
+                 patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True):
+                snapshot = Path(tmp) / "huggingface" / "hub" / f"models--{repo}" / "snapshots" / "abc"
+                snapshot.mkdir(parents=True)
+                seen = []
+                for name, text in arriving:
+                    (snapshot / name).write_text(text, encoding="utf-8")
+                    seen.append(auto_tagger.model_cache_status(model_id)["downloaded"])
+                self.assertEqual(seen, [False] * (len(arriving) - 1) + [True])
 
-            with patch.dict(os.environ, {"NEKO_MODELS_DIR": str(root)}), \
-                 patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True), \
-                 patch("huggingface_hub.hf_hub_download"):
-                status = auto_tagger.model_cache_status("whisper")
+    def test_a_download_is_finished_when_the_last_file_is_there(self):
+        import threading
 
-        self.assertTrue(status["downloaded"])
+        from app.ai import auto_tagger
+
+        arrived, go_on = threading.Event(), threading.Event()
+        self.addCleanup(go_on.set)
+        self.addCleanup(setattr, auto_tagger.local_models.downloads, "_download_job", None)
+
+        def job_after(files):
+            """What a download that brings these files says before and after its end."""
+            arrived.clear()
+            go_on.clear()
+            auto_tagger.local_models.downloads._download_job = None
+
+            def fetch(repo_id, cache_dir, **_options):
+                folder = Path(cache_dir) / f"models--{repo_id.replace('/', '--')}" / "snapshots" / "abc"
+                folder.mkdir(parents=True)
+                for name in files:
+                    (folder / name).write_text("{}", encoding="utf-8")
+                arrived.set()
+                go_on.wait(timeout=10)
+
+            with patch("huggingface_hub.snapshot_download", fetch):
+                auto_tagger.start_model_download(["whisper"])
+                self.assertTrue(arrived.wait(timeout=10))
+                during = auto_tagger.current_download_job()["status"]
+                go_on.set()
+                for _ in range(200):
+                    job = auto_tagger.current_download_job()
+                    if job["status"] in {"completed", "failed"}:
+                        break
+                    time.sleep(0.02)
+            return during, job["status"], job["models"]["whisper"]["error"]
+
+        for files, expected in (
+            (["config.json", "model.safetensors"], ("running", "completed", None)),
+            # What the hub answers from the cache when it cannot reach huggingface.co.
+            (["config.json"], ("running", "failed", "Some of the model's files did not arrive. Try the download again.")),
+        ):
+            with self.subTest(files), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}):
+                self.assertEqual(job_after(files), expected)
 
     def test_qwen_only_goes_on_a_gpu_with_room_for_it(self):
         from app.ai.auto_tagger.local_models.runtime import qwen_device_map

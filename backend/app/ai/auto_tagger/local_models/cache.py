@@ -1,6 +1,7 @@
 """HuggingFace cache lookup: where each model's files live and whether they are downloaded."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 from importlib.util import find_spec
@@ -193,6 +194,8 @@ def model_cache_status(model_id: str = "wd") -> dict:
     else:
         snapshot_root = _latest_snapshot_dir(repo_id)
         filenames = _snapshot_file_names(snapshot_root) if snapshot_root else []
+    if "weights" in required_kinds:
+        required_files = filenames = [*filenames, *_weight_files(snapshot_root)]
 
     for filename in filenames:
         try:
@@ -214,6 +217,22 @@ def model_cache_status(model_id: str = "wd") -> dict:
         "downloaded": downloaded,
         "files": files,
     }
+
+
+def _weight_files(folder: Path | None) -> list[str]:
+    """The files transformers needs for the weights: one, or an index and the parts it names."""
+    default = "model.safetensors"
+    if not folder:
+        return [default]
+    for name in (default, "pytorch_model.bin"):
+        if (folder / name).exists():
+            return [name]
+        try:
+            parts = set(json.loads((folder / f"{name}.index.json").read_text(encoding="utf-8"))["weight_map"].values())
+        except (OSError, ValueError, LookupError):
+            continue
+        return [f"{name}.index.json", *sorted(parts)]
+    return [default]
 
 
 def _files_satisfy_required_kinds(files: dict, required_kinds: list[str]) -> bool:

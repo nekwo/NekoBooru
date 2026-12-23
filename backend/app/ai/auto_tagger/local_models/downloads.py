@@ -225,7 +225,8 @@ def _reconcile_download_job_locked() -> None:
     changed = False
     for model_id in list(_download_job.get("modelIds") or []):
         row = _download_job["models"].get(model_id)
-        if not row or row.get("status") in _DOWNLOAD_TERMINAL_STATUSES:
+        # The one being fetched is finished when its last file is there: the worker says so.
+        if not row or row.get("status") != "queued":
             continue
         try:
             cache = model_cache_status(model_id)
@@ -443,8 +444,11 @@ def _run_model_download_job(job_id: str) -> None:
                     row["updatedAt"] = time.time()
                     _mark_download_job_cancelled_locked()
                     return
+                if not cache["downloaded"]:
+                    # Without a connection the hub answers with what an earlier attempt left.
+                    raise RuntimeError("Some of the model's files did not arrive. Try the download again.")
                 row["status"] = "completed"
-                row["downloaded"] = cache["downloaded"]
+                row["downloaded"] = True
                 row["files"] = cache["files"]
                 row["current"] = "Downloaded"
                 row["updatedAt"] = time.time()

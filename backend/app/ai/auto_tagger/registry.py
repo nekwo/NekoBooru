@@ -132,6 +132,7 @@ MODEL_REGISTRY = {
         "downloadAll": True,
         "allowPatterns": None,
         "requiredFiles": ["config.json"],
+        "requiredFileKinds": ["weights"],
     },
     "qwen_gguf_q4": {
         "id": "qwen_gguf_q4",
@@ -188,6 +189,7 @@ MODEL_REGISTRY = {
         "status": "tagging_ready",
         "allowPatterns": None,
         "requiredFiles": ["config.json"],
+        "requiredFileKinds": ["weights"],
     },
 }
 
