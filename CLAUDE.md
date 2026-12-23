@@ -144,11 +144,14 @@ cd frontend && npm run test
 # Browser extension tests (plain node, one file at a time; from the repo root, in bash)
 for t in browser-extension/*/*.test.js; do node "$t" || break; done
 
+# Phone app's unit tests (JAVA_HOME: a JDK 17 or newer; build-apk makes the missing wrapper jar)
+cd android && ./gradlew testDebugUnitTest
+
 # Frontend production build (REQUIRED after src changes — dist/ is committed)
 cd frontend && npm run build
 ```
 
-Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/<folder>/<name>.test.js`. A red test is a real failure.
+Every suite passes on a clean tree: backend, frontend, and each `node browser-extension/<folder>/<name>.test.js`. A red test is a real failure. GitHub runs them all on every push (`.github/workflows/tests.yml`); there `NEKOBOORU_TESTS_NEED_ALL` makes a test that is skipped for a missing tool fail.
 
 Env vars: `NEKO_PORT`, `NEKO_HOST`, `NEKO_DEBUG`, `NEKO_CORS_ORIGINS`, `NEKO_ALLOW_PRIVATE_FETCH`, plus the path overrides `NEKO_APP_DIR`, `NEKO_CONFIG_DIR`, `NEKO_CONFIG_FILE`, `NEKO_DATA_DIR`, `NEKO_LOGS_DIR`, `NEKO_MODELS_DIR`, `NEKO_RUNTIMES_DIR`, `NEKO_CACHE_DIR`, and `NEKO_TAGGER_WORKER_TOKEN` (with `NEKO_MANAGED`, `NEKO_TAGGER_WORKER_URL` too). For a public server: `NEKO_TRUSTED_PROXIES`, `NEKO_ORIGIN_SECRET`, `NEKO_HTTPS_ONLY`, `NEKO_SETUP_CODE`, `NEKO_MANAGED`, `NEKO_API_DOCS`; for object storage `NEKO_S3_*`. Every one is a field of `Settings` in `backend/app/core/config.py`.
 
@@ -261,7 +264,7 @@ Posts saved with `tagAfterwards` wait in the table `post_tagging`, worked off on
 A model id touches more places than you'd expect. Use `cl` or `pixai` (the two most recently added ONNX taggers) as the reference implementation and grep for one of them — every hit is a place you likely need a matching entry.
 
 Backend ([backend/app/ai/auto_tagger/](backend/app/ai/auto_tagger/)):
-1. `registry.py`: `MODEL_REGISTRY` entry (id, name, repoId, purpose, downloadSize, vramRequirement, `allowPatterns` / `requiredFiles` / `requiredFileKinds`, plus `expectedTotalBytes` and `downloadAll: False` for large or gated repos).
+1. `registry.py`: `MODEL_REGISTRY` entry (id, name, repoId, purpose, downloadSize, vramRequirement, `allowPatterns` / `requiredFiles` / `requiredFileKinds`, `revision`: the commit it is downloaded at, plus `expectedTotalBytes` and `downloadAll: False` for large or gated repos).
 2. A tagger class + module-level singleton: for ONNX a subclass of `OnnxTagger` (`_reset`, `_load`, `_vocabulary_rows`, `tag_image`) in `taggers/onnx_taggers.py`, otherwise one in `taggers/media_taggers.py`.
 3. `core.py`: `AutoTagOptions.<model>Enabled` field (defaults to `False`).
 4. `taggers/catalog.py`: a `_TAGGERS` row.
