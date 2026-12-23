@@ -158,6 +158,54 @@ export const server = {
       ],
     },
     {
+      id: 'image-cdn',
+      title: 'Image CDN',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      collapsed: true,
+      intro: 'For a busy server that can be reached from the internet. A CDN keeps copies of pictures near the people who look at them.',
+      settings: [
+        {
+          id: 'cdn-enabled',
+          title: 'Send pictures through a CDN',
+          description: 'Pictures and videos come from the address below. Off, they come from this server, only to people who are signed in.',
+          more: 'Any CDN works that fetches files from this server when it is asked for them. Set it up there first, with this server as the origin. Every link is signed and runs out, and the CDN is told to keep a file no longer than that.',
+          words: 'content delivery network cloudflare bunny cache fast images pictures bandwidth traffic',
+        },
+        {
+          id: 'cdn-address',
+          title: 'Address of the CDN',
+          description: 'What stands before every link to a picture.',
+          words: 'url domain host https',
+        },
+        {
+          id: 'cdn-link-hours',
+          title: 'Hours a link works',
+          description: 'At the most; at the least it works for half as long. Shorter ends access sooner. Longer lets the CDN keep files longer, so it asks this server less often.',
+          words: 'time expire expiry valid lifetime signed private sharing',
+        },
+        {
+          id: 'cdn-cloudflare',
+          title: 'Cloudflare',
+          description: 'Only if your CDN is Cloudflare, and you want deleted pictures to be cleared there at once. The token needs the permission to purge the cache of this zone.',
+          words: 'purge clear cache token zone api key secret',
+        },
+        {
+          id: 'cdn-test',
+          title: 'Test',
+          description: 'Asks the CDN for a picture of this server, and tells what came back. Works before you send pictures through it.',
+          words: 'check works connection try',
+        },
+        {
+          id: 'cdn-new-key',
+          title: 'New key',
+          description: 'Ends every link given out so far, for example when one got into the wrong hands.',
+          words: 'rotate signing secret revoke invalidate links leak',
+        },
+      ],
+    },
+    {
       id: 'about',
       title: 'About this server',
       settings: [

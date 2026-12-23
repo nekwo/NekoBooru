@@ -41,10 +41,14 @@ vi.mock('../api', () => {
     previewBooru: vi.fn(async () => ({ posts: [], total: 0, page: 1, pages: 0 })),
     saveBooru: vi.fn(async (library, booru) => ({ ...booru, address: `/b/${booru.name}` })),
   }
-  return { api, default: api, publishingApi }
+  const imageCdnApi = {
+    get: vi.fn(async () => ({ enabled: true, address: 'https://pics.example', linkHours: 72, cloudflareZone: 'z1', cloudflareTokenSet: true })),
+    save: vi.fn(async ({ cloudflareToken, ...kept }) => ({ ...kept, cloudflareTokenSet: true })),
+  }
+  return { api, default: api, publishingApi, imageCdnApi }
 })
 
-import api, { publishingApi } from '../api'
+import api, { imageCdnApi, publishingApi } from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
@@ -98,6 +102,7 @@ describe('SettingsView', () => {
       'Sign-up and terms',
       'Storage folder',
       'Network address',
+      'Image CDN',
       'About this server',
     ])
     expect(setting(wrapper, 'api-tokens').text()).toContain('Browser Extension')
@@ -163,6 +168,23 @@ describe('SettingsView', () => {
     expect(wrapper.get('.settings-nav').text()).not.toContain('Public booru')
     expect(wrapper.find('[data-setting="booru-enabled"]').exists()).toBe(false)
     expect(publishingApi.getBooru).not.toHaveBeenCalled()
+  })
+
+  it('says how long links outlive sharing, and sends the Cloudflare token only when one is typed', async () => {
+    const wrapper = await mountSettings()
+    expect(setting(wrapper, 'cdn-enabled').text()).toContain('links given out before still work for up to 3 days')
+    const token = wrapper.get('#cdn-token')
+    expect(token.element.value).toBe('')
+
+    await setting(wrapper, 'cdn-link-hours').get('input').setValue(12)
+    await button(wrapper, 'Save image CDN').trigger('click')
+    await flushPromises()
+    expect(imageCdnApi.save.mock.calls[0][0]).toEqual({ enabled: true, address: 'https://pics.example', linkHours: 12, cloudflareZone: 'z1' })
+    await token.setValue('secret')
+    await button(wrapper, 'Save image CDN').trigger('click')
+    await flushPromises()
+    expect(imageCdnApi.save.mock.calls[1][0].cloudflareToken).toBe('secret')
+    expect(token.element.value).toBe('')
   })
 
   it('does not claim there are no other accounts when they could not be loaded', async () => {

@@ -9,6 +9,7 @@ import { adminApi } from './admin.js'
 import { booruSearchApi } from './booruSearch.js'
 import { serverLibraryApi } from './serverLibrary.js'
 
+export { imageCdnApi } from './imageCdn.js'
 export { publicBooruApi } from './publicBooru.js'
 export { publishingApi } from './publishing.js'
 

@@ -62,6 +62,7 @@
           <SettingsUpdates :runtime="runtime" />
           <SettingsTerms v-if="authStore.isAdmin" />
           <SettingsServer :server="server" />
+          <SettingsImageCdn v-if="authStore.isAdmin" />
           <SettingsAbout :runtime="runtime" :server="server" />
         </template>
       </section>
@@ -95,6 +96,7 @@ import {
   useSettingsModels,
 } from './ai'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
+import SettingsImageCdn from './SettingsImageCdn.vue'
 import SettingsNav from './SettingsNav.vue'
 import SettingsOwnData from './SettingsOwnData.vue'
 import SettingsPublicBooru from './SettingsPublicBooru.vue'
