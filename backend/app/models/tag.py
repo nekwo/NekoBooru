@@ -118,6 +118,10 @@ class TagAlias(Base):
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     alias_name = Column(String(255), nullable=False, index=True)
     target_id = Column(Integer, ForeignKey("tags.id", ondelete="CASCADE"), nullable=False)
+    # The tag that was merged into the target when this was made, as its id and tags.when_made().
+    # Empty when there was none, or a version before these columns made the alias.
+    replaced_tag_id = Column(Integer, nullable=True, index=True)
+    replaced_tag_made = Column(String(40), nullable=True)
 
     target = relationship("Tag", back_populates="aliases")
 

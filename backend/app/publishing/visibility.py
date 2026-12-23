@@ -62,13 +62,17 @@ def _required(owner_id: int, name: str):
 
 def _still_there(owner_id: int, excluded: _Tag):
     """SELECT the very tag that was excluded, or the one it was merged into. Another of the same name is not on its posts."""
-    tag_id, made, name = excluded
+    tag_id, made, _ = excluded
     tag, alias = aliased(Tag), aliased(TagAlias)
     return union_all(
         select(tag.id)
         .where(tag.id == tag_id, when_made(tag).is_not_distinct_from(made), tag.owner_id == owner_id)
         .correlate(None),
-        select(alias.target_id).where(alias.alias_name == name, alias.owner_id == owner_id).correlate(None),
+        select(alias.target_id)
+        .where(
+            alias.replaced_tag_id == tag_id, alias.replaced_tag_made.is_not_distinct_from(made), alias.owner_id == owner_id
+        )
+        .correlate(None),
     )
 
 
@@ -82,4 +86,5 @@ def _excluded(owner_id: int, tags: tuple[_Tag, ...]):
         select(tag.id).where(tag.id.in_(ids), tag.owner_id == owner_id).correlate(None),
         select(tag.id).where(tag.name.in_(names), tag.owner_id == owner_id).correlate(None),
         select(alias.target_id).where(alias.alias_name.in_(names), alias.owner_id == owner_id).correlate(None),
+        select(alias.target_id).where(alias.replaced_tag_id.in_(ids), alias.owner_id == owner_id).correlate(None),
     )

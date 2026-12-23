@@ -86,6 +86,8 @@ def _migrate(conn) -> None:
     # _make_tags_private(), which copies a fixed column list.
     _add_column(conn, "tags", "sankaku_name", "VARCHAR(255)")
     _add_column(conn, "tags", "e621_name", "VARCHAR(255)")
+    _add_column(conn, "tag_aliases", "replaced_tag_id", "INTEGER", index=True)
+    _add_column(conn, "tag_aliases", "replaced_tag_made", "VARCHAR(40)")
 
     # post_tags' primary key is (post_id, tag_id), which cannot answer "which
     # posts carry tag X" - the lookup every tag search, negation and

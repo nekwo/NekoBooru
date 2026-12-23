@@ -99,6 +99,18 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual(self._seen()["total"], 0)
         self._publish(excludedTags=["old", "secret"])
         self.assertEqual(self._seen()["total"], 2)
+        # Nor is a tag its name becomes an alias of.
+        self.ann.delete("/api/tags/secret")
+        self.ann.post("/api/tag-aliases", json={"alias": "secret", "target": "unrelated"})
+        self.assertEqual(self._seen()["total"], 0)
+
+    def test_an_excluded_tag_that_was_renamed_and_then_merged_still_keeps_its_posts_in(self):
+        for tags in (["public"], ["public", "cousins"], ["clan"]):
+            self._added(self.ann, tags=tags)
+        self._publish(excludedTags=["cousins"])
+        renamed = self.ann.put("/api/tags/cousins", json={"name": "uncles"})
+        merged = self.ann.post("/api/tag-aliases", json={"alias": "uncles", "target": "clan"})
+        self.assertEqual((renamed.status_code, merged.status_code, self._seen()["total"]), (200, 200, 1))
 
     def test_closing_a_booru_closes_every_address_at_once(self):
         post = self._added(self.ann, tags=["public"])

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import booru_spelling, normalize_tag, qualified_display_name
 from ..models import Post, PostTag, SyncLog, Tag, TagAlias, TagImplication
-from .lookup import alias_named, tag_named
+from .lookup import alias_named, tag_named, when_made
 
 
 def tag_spelling(tag: Tag) -> str:
@@ -94,14 +94,16 @@ async def alias_tag(
         target, source = source, None
         result.renamed = True
 
+    alias = TagAlias(owner_id=owner_id, alias_name=alias_name, target_id=target.id)
     if source is not None:
+        alias.replaced_tag_id = source.id
+        alias.replaced_tag_made = await db.scalar(select(when_made()).where(Tag.id == source.id))
         result.merged_posts = await merge_tag(db, source, target)
 
     spelling = booru_spelling(sankaku_name) if sankaku_name else inherited
     if spelling and not target.sankaku_name and normalize_tag(spelling) != target.name:
         target.sankaku_name = spelling
 
-    alias = TagAlias(owner_id=owner_id, alias_name=alias_name, target_id=target.id)
     db.add(alias)
     await db.commit()
     await db.refresh(alias, ["target"])
