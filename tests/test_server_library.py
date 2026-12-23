@@ -245,6 +245,40 @@ class ServerLibraryTests(ServerLibraryTestCase):
         kept = self._photo("The old mill")
         self.assertEqual(self.ben.get(self._added(self.ann, kept, library="server")["contentUrl"]).content, kept)
 
+    def test_an_upload_stays_as_it_was_sent_until_there_is_a_post_or_never_will_be(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        self.ann.delete("/api/uploads/left-over")
+
+        def upload(content):
+            return self.ann.post("/api/uploads", files={"content": ("a.jpg", content)}).json()["token"]
+
+        def save(token):
+            answer = self.ann.post("/api/posts", json={"contentToken": token, "autoTag": False, "library": "server"})
+            return answer.status_code, answer.json()
+
+        def files_waiting():
+            from app.core import settings
+
+            return self.ann.get("/api/uploads/left-over").json()["count"], sum(1 for _ in settings.uploads_dir.glob("*.jpg"))
+
+        photo = self._photo("Anns boat")
+        token = upload(photo)
+        for trouble in ("place_file", "make_thumbnail_in_turn"):  # both after its details were taken out
+            with patch(f"app.library.posts.{trouble}", side_effect=OSError("disk full")):
+                self.assertEqual(save(token)[0], 500)
+            self.assertEqual(self.ann.get(f"/api/uploads/{token}/content").content, photo)
+            self.assertEqual(files_waiting(), (1, 1))
+        status, post = save(token)
+        self.assertEqual(status, 200, post)
+        self.assertNotIn(b"Anns boat", self.ben.get(post["contentUrl"]).content)
+        self.assertEqual(files_waiting(), (0, 0))
+
+        self.assertEqual(save(upload(photo))[1]["detail"]["code"], "duplicate_post")
+        self.client.post(f"/api/admin/posts/{post['id']}/remove", json={"block": True})
+        self.assertEqual(save(upload(photo))[1]["detail"]["code"], "file_blocked")
+        self.assertEqual(files_waiting(), (0, 0))
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_videos_an_older_version_cleaned_half_are_cleaned_once(self):
         from sqlalchemy import text

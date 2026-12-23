@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core import get_db, unexpected
+from ...core import DiskFull, get_db, unexpected
 from ...accounts import (
     LIBRARY_PATTERN,
     Refusal,
@@ -150,6 +150,8 @@ async def create_post_from_upload(
         raise
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DiskFull as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except Refusal:
         raise
     except Exception as exc:

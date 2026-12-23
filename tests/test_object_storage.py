@@ -19,10 +19,12 @@ class ObjectStorageTests(support.AutoTagApiTestCase):
         return self.client.post("/api/posts", json={"contentToken": token, "autoTag": False})
 
     def _here(self):
+        """But for uploads that no post was made of: they can be tried again."""
         from app.core import settings
 
         folders = (settings.posts_dir, settings.thumbs_dir, settings.uploads_dir)
-        return [path for folder in folders for path in folder.rglob("*") if path.is_file() and path.suffix != ".owner"]
+        files = [path for folder in folders for path in folder.rglob("*") if path.is_file()]
+        return [path for path in files if path.suffix != ".owner" and not path.with_suffix(".owner").exists()]
 
     def test_a_post_lives_and_goes_in_the_storage(self):
         content = picture((9, 8, 7), (400, 300))

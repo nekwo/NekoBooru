@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
 import uuid
 from collections.abc import Callable
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..core import settings, sha256_and_md5
+from ..core import require_disk_room, settings, sha256_and_md5
 from ..media import (
     MediaFacts,
     StoredFile,
@@ -69,6 +70,15 @@ def inspect_file(path: Path, media: MediaFacts | None = None) -> FileFacts:
         height=media.height,
         duration=media.duration,
     )
+
+
+def link_or_copy(source: Path, target: Path) -> None:
+    """The same file for whoever uses it up. Under a second name it takes no more room, and no time."""
+    try:
+        os.link(source, target)
+    except OSError:  # on another disk, or one that cannot do this
+        require_disk_room(source.stat().st_size)
+        shutil.copy2(source, target)
 
 
 def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:

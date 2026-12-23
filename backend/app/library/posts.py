@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from dataclasses import dataclass, field
+import uuid
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -23,6 +24,7 @@ from ..accounts import (
     require_storage_for,
     rights_of,
 )
+from ..core import settings
 from ..media import checked_in_turn, files_are_here, name_as_sent
 from ..models import Post, User
 from ..tags import process_tags_for_post
@@ -30,7 +32,15 @@ from .blocked_files import refuse_blocked_file
 from .files_to_remove import cross_off, write_down, write_down_upload
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
-from .stored_files import FileFacts, inspect_in_turn, make_thumbnail_in_turn, place_file, remove_metadata, send_ahead
+from .stored_files import (
+    FileFacts,
+    inspect_in_turn,
+    link_or_copy,
+    make_thumbnail_in_turn,
+    place_file,
+    remove_metadata,
+    send_ahead,
+)
 
 
 class DuplicatePost(Exception):
@@ -56,6 +66,7 @@ class DuplicatePost(Exception):
 class NewPost:
     added_by_id: int
     source_file: Path
+    is_a_copy: bool = False  # made for this, and gone afterwards whatever happens; else see create_post()
     library: str | None = None  # "mine", "server", or None when the client did not say
     # A copy of a post goes where that one is; None: as library_for_new_post() decides.
     owner_id: int | None = None
@@ -147,9 +158,43 @@ async def ready_for(db: AsyncSession, to: Destination, source: Path, facts: File
 async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = None) -> CreatedPost:
     """Store the file as a new post and commit it.
 
-    ``source_file`` is used up: whatever happens, it is gone afterwards.
+    ``source_file`` is gone once there is a post of it, or the library refuses it for good. After any other
+    failure it is there as it was sent, so that this can be tried again.
     ``facts`` saves inspecting a file the caller has already inspected.
     """
+    if new.is_a_copy:
+        return await _create_from_copy(db, new, facts)
+    sent = new.source_file
+    # On its way into the library a file is moved, and written anew without its hidden details.
+    # Named like any upload, so that one left by a crash is cleared away with those.
+    copy = settings.uploads_dir / f"{uuid.uuid4()}{sent.suffix.lower()}"
+    try:
+        await asyncio.to_thread(link_or_copy, sent, copy)
+        new = replace(new, source_file=copy, filename=new.filename or sent.name)
+        created = await _create_from_copy(db, new, facts)
+    except Exception as exc:
+        if _is_final(exc):
+            _remove(sent)
+        raise
+    finally:
+        _remove(copy)
+    _remove(sent)
+    return created
+
+
+def _is_final(exc: Exception) -> bool:
+    """Whether trying the same file again would end the same. One an admin deleted may still go into another library."""
+    return (isinstance(exc, DuplicatePost) and exc.post is not None) or (
+        isinstance(exc, Refusal) and exc.detail["code"] == "file_blocked"
+    )
+
+
+def _remove(path: Path) -> None:
+    with contextlib.suppress(OSError):  # being looked at, on Windows; it goes with the abandoned uploads
+        path.unlink(missing_ok=True)
+
+
+async def _create_from_copy(db: AsyncSession, new: NewPost, facts: FileFacts | None) -> CreatedPost:
     try:
         to = await _destination(db, new)
         facts = facts or await inspect_in_turn(new.added_by_id, new.source_file)
@@ -158,8 +203,7 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
         await db.commit()  # frees the connection while the file is worked on
         return await _store_new_post(db, new, to, facts)
     finally:
-        with contextlib.suppress(OSError):
-            new.source_file.unlink(missing_ok=True)
+        _remove(new.source_file)
 
 
 async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts: FileFacts) -> CreatedPost:

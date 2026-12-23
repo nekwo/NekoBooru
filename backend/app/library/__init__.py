@@ -20,7 +20,7 @@ from .posts import CreatedPost, DuplicatePost, NewPost, create_post, destination
 from .reports import count_open_reports
 from .search import NotForVisitors, search_for_visitor
 from .similarity import compute_dhash, image_size
-from .stored_files import inspect_in_turn, remove_with_file
+from .stored_files import inspect_in_turn, link_or_copy, remove_with_file
 from .tidying import keep_tidy
 
 __all__ = [
@@ -46,6 +46,7 @@ __all__ = [
     "inspect_in_turn",
     "keep_clearing",
     "keep_tidy",
+    "link_or_copy",
     "not_blocked",
     "post_by_sha256",
     "remove_with_file",

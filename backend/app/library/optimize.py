@@ -344,6 +344,7 @@ async def _use_output(
                 added_by_id=rights.user_id,
                 owner_id=post.owner_id,
                 source_file=path,
+                is_a_copy=True,
                 filename=f"{Path(post.filename).stem}_{variant}{facts.extension}",
                 original_name=post.original_name,
                 safety=post.safety,

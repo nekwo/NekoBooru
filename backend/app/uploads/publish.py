@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
-import shutil
 import threading
 import uuid
 from dataclasses import replace
@@ -16,10 +14,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..accounts import Refusal
-from ..core import async_session, settings, unexpected
+from ..core import DiskFull, async_session, settings, unexpected
 from ..media import MediaRefused
 from ..models import UploadArtifact, UploadJob
-from ..library import CreatedPost, DuplicatePost, NewPost, create_post, inspect_in_turn
+from ..library import CreatedPost, DuplicatePost, NewPost, create_post, inspect_in_turn, link_or_copy
 from .job_stages import completed_stages, new_stages
 from .job_state import (
     JobCancelled,
@@ -29,7 +27,6 @@ from .job_state import (
     get_job,
     require_job,
     require_library,
-    require_room,
     set_progress,
     snapshot,
     start,
@@ -89,7 +86,10 @@ async def save_file(
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
     copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source.suffix.lower()}"
     try:
-        await asyncio.to_thread(_link_or_copy, source, copied_path)
+        try:
+            await asyncio.to_thread(link_or_copy, source, copied_path)
+        except DiskFull as exc:
+            raise JobError("disk_full", str(exc), retryable=True) from exc
         facts = await inspect_in_turn(new.added_by_id, copied_path)
         if sha256 not in (None, facts.sha256):
             raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
@@ -110,7 +110,7 @@ async def save_file(
             if cancel_event.is_set():
                 raise JobCancelled()
             try:
-                return await create_post(session, replace(new, source_file=copied_path), facts)
+                return await create_post(session, replace(new, source_file=copied_path, is_a_copy=True), facts)
             except DuplicatePost:
                 raise
             except Refusal as exc:
@@ -187,15 +187,6 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await update_job(job_id, status="completed" if terminal else "content_ready", ready_for=None if terminal else "publish", result_post_id=post_id, overall_progress=100, message=f"Media already exists as post #{post_id}", error=None)
     except Exception as exc:
         await fail(job_id, exc)
-
-
-def _link_or_copy(source: Path, target: Path) -> None:
-    """The library uses the file up, and the job keeps its own. Under a second name it takes no more room, and no time."""
-    try:
-        os.link(source, target)
-    except OSError:  # on another disk, or one that cannot do this
-        require_room(source.stat().st_size)
-        shutil.copy2(source, target)
 
 
 def _name_as_sent(job: UploadJob) -> str | None:
