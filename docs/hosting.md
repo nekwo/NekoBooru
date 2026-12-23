@@ -183,7 +183,8 @@ own network through it, `NEKO_API_DOCS` shows the API's documentation to everyon
 
 ## Before you let others in
 
-In Settings, as the admin:
+In Settings, as the admin. "Other people use this server" shows what is only for that; it turns on by
+itself once something of it is in use.
 
 - **Who can make an account:** nobody, people with a code from you, or everyone. It starts with
   nobody.

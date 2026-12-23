@@ -9,6 +9,7 @@ from .booru_access import (
     require_booru_search,
 )
 from .current_user import for_signed_in_user, get_current_admin, get_current_user, SESSION_COOKIE_NAME
+from .hosting import run_for_others
 from .leaving import leaving_accounts, remove_account, start_leaving
 from .lookup_db import in_lookup_session, in_visitor_session, remembered
 from .passwords import hash_password, MIN_PASSWORD_LENGTH
@@ -93,6 +94,7 @@ __all__ = [
     "require_storage_for",
     "rights_now",
     "rights_of",
+    "run_for_others",
     "start_leaving",
     "visible_libraries",
     "visible_owner_ids",

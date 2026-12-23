@@ -19,6 +19,7 @@ from ..auth import (
     sign_out_everywhere,
 )
 from ..current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
+from ..hosting import for_others
 from ..passwords import MIN_PASSWORD_LENGTH
 from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
 from ..publishing_switch import invites_allowed, publishing_allowed
@@ -190,6 +191,7 @@ async def me(request: Request):
             "canBrowseBoorus": may[BROWSE_BOORUS],  # for clients from before "may"
             "mayPublish": publishing_allowed(),
             "mayInvite": invites_allowed(),
+            "forOthers": for_others(db),
             "managed": settings.managed,
         }
 

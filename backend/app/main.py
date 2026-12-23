@@ -14,6 +14,7 @@ from .core import APP_VERSION, get_engine, settings, watched
 # runtimes/python-ai venv reports torch and onnxruntime missing. Idempotent.
 link_ai_runtime()
 
+from .accounts import run_for_others
 from .accounts.routes import (
     account as account_routes,
     admin as admin_routes,
@@ -71,7 +72,7 @@ async def lifespan(app: FastAPI):
     cdn_task = asyncio.create_task(watched("Clearing deleted pictures from the image CDN", keep_clearing()))
     tidy_task = asyncio.create_task(keep_tidy())
     tagging_task = asyncio.create_task(keep_tagging())
-    copies_task = asyncio.create_task(tidy_loop())
+    copies_task = asyncio.create_task(run_for_others(tidy_loop))
     follows_task = asyncio.create_task(check_loop())
     # What is loaded by now stays until the app ends. Leaving it out of later garbage
     # collections saves each full one some 150 ms, during which no request is answered.

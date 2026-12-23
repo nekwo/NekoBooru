@@ -152,6 +152,14 @@ class SettingsManager:
         """Persist how people make accounts, and what a new one starts with."""
         self._store(signUp=values)
 
+    def get_hosting_settings(self) -> dict:
+        """Get whether an admin said that other people use this server ({"forOthers": bool}; empty when unset)."""
+        return self._section("hosting")
+
+    def set_hosting_settings(self, values: dict) -> None:
+        """Persist whether other people use this server."""
+        self._store(hosting=values)
+
     def get_terms(self) -> dict:
         """Get the server's terms ({"enabled": bool, "text": str}; empty when unset)."""
         return self._section("terms")
