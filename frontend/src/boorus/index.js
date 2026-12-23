@@ -15,6 +15,7 @@ export {
   mirrorSourcesInto,
   pageLabel,
   SourcePicker,
+  sourcesInAddress,
   useBooruPostContextStore,
   useRemoteResults,
   useRemoteSourcesStore,

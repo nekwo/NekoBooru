@@ -11,6 +11,7 @@ import {
   idTagFor,
   libraryKey,
   makeKey,
+  siteById,
 } from '../../boorus'
 import { MY_LIBRARY, libraryOf, usePostsStore, useTaggingStore } from '../../posts'
 
@@ -147,9 +148,10 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     },
   )
 
-  // Back/forward onto a URL with other ?sources/?layout/?ratings: follow it.
+  // Another URL with other ?sources/?layout/?ratings, or without: follow it. The name,
+  // because this view is kept while a post is open.
   watch(
-    () => [route.query.sources, route.query.layout, route.query.ratings],
+    () => [route.name, route.query.sources, route.query.layout, route.query.ratings],
     () => {
       if (!started || !enabled.value || route.name !== 'home') return
       const wanted = store.toRouteQuery()
@@ -227,7 +229,19 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     return `${count} booru posts loaded`
   })
 
-  onUnmounted(() => results.dispose())
+  // Only boorus are searched here: said on the page, with the way back to the own posts.
+  const onlyBoorus = computed(() => (!remoteActive.value || libraryShown.value
+    ? '' : store.remoteSites.map((id) => siteById(id)?.label || id).join(', ')))
+
+  function showOwnPosts() {
+    if (store.libraryKept) router.push({ path: '/' })
+    else store.toggle(LIBRARY_SOURCE)
+  }
+
+  onUnmounted(() => {
+    results.dispose()
+    store.leaveAddress()
+  })
 
   // One reactive object for the template and the remote components.
   return reactive({
@@ -235,6 +249,8 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     enabled,
     remoteActive,
     libraryShown,
+    onlyBoorus,
+    showOwnPosts,
     layout,
     sections: results.sections,
     order: results.order,

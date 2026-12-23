@@ -35,7 +35,7 @@ import { useRouter } from 'vue-router'
 import { usePostsStore } from '../posts'
 import { useTagsStore } from '../tags'
 import { api } from '../api'
-import { booruSearchTag, searchTerms } from '../boorus'
+import { booruSearchTag, searchTerms, sourcesInAddress } from '../boorus'
 
 const router = useRouter()
 const tagsStore = useTagsStore()
@@ -169,9 +169,11 @@ function applyAutomaticSearch() {
   openSearch(query)
 }
 
-// Another search stays in the library chosen on the home page.
+// Another search stays in the library chosen on the home page, and from there on the
+// boorus its address names.
 function openSearch(q) {
-  router.push({ path: '/', query: { q, library: postsStore.library || undefined } })
+  const { name, query } = router.currentRoute.value
+  router.push({ path: '/', query: { q, library: postsStore.library || undefined, ...(name === 'home' && sourcesInAddress(query)) } })
 }
 
 function predictedSearchQuery() {

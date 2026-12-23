@@ -53,6 +53,7 @@ beforeEach(async () => {
   boorus = [saved(1, 'Lakes'), saved(2, 'Hills')]
   answers = {
     'GET /auth/status': { hasUsers: true },
+    'GET /posts': { results: [{ ...row(9), safety: 'safe' }], total: 1, page: 1, pages: 1 },
     'GET /boorus': [200, () => ({ boorus })],
     'GET /boorus/1/posts': { posts: [row(5), row(6)], total: 2, page: 1, pages: 1 },
     'GET /boorus/2/posts': refuse(502, 'booru_unreachable'),
@@ -83,6 +84,34 @@ it('only looks at a booru a link names, and adds it with a click', async () => {
   expect([...page().querySelectorAll('.entries h2')].map((one) => one.textContent)).toEqual(['Lakes', 'Hills', 'Woods'])
   expect(page().querySelector('.mine [role="status"] a').getAttribute('href')).toBe('/?sources=nb3')
   expect(router.currentRoute.value.fullPath).toBe('/explore')
+})
+
+it('searches one booru from its shelf, for that view only', async () => {
+  const cards = () => page().querySelectorAll('.remote-card').length
+  await visit('/explore')
+  page().querySelector('.entries a.btn[href="/?sources=nb1"]').click()
+  await vi.waitFor(() => expect(cards()).toBe(2), patient)
+  expect(page().querySelector('.only-boorus').textContent).toContain('You see only posts from Lakes, not your own.')
+
+  // Another search on the page stays there, and a reload opens the same address.
+  const box = page().querySelector('.search-bar input')
+  box.value = 'cat'
+  box.dispatchEvent(new Event('input'))
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/?q=cat&sources=nb1'), patient)
+
+  await visit('/tags')
+  await visit('/')
+  expect(page().querySelector('.only-boorus, .remote-section')).toBeNull()
+  expect(page().querySelector('.result-count').textContent).toBe('1 posts found')
+  expect(localStorage.getItem('nekobooru.remoteSources')).toBeNull()
+
+  // Back shows the booru again; its button leads to the own posts.
+  router.go(-2)
+  await vi.waitFor(() => expect(cards()).toBe(2), patient)
+  button('Show my posts').click()
+  await vi.waitFor(() => expect(page().querySelector('.remote-section')).toBeNull(), patient)
+  expect(router.currentRoute.value.fullPath).toBe('/')
 })
 
 it('passes on an invite link whole, with the code no server was sent in an address', async () => {

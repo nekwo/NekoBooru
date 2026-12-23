@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, shallowRef, watch } from 'vue'
 import { knownSites, knownSourceIds, LIBRARY_SOURCE, SAFETY_ORDER } from '../sites'
 
 // Which sources the home search shows (the library and/or boorus), how
 // remote results are laid out (section 3.8 of docs/booru-search-plan.md),
 // and which ratings each booru may show on top of the global safety filter.
-// Kept in localStorage and mirrored into the URL (?sources=, ?layout=,
-// ?ratings=) with router.replace, so a link reproduces the view and Back does
-// not step through every tick.
+// What is ticked in the picker is kept in localStorage. It is mirrored into the
+// URL (?sources=, ?layout=, ?ratings=) with router.replace, so a link reproduces
+// the view and Back does not step through every tick. An address that says
+// otherwise ("Search it" on a saved booru, a link) counts for its own view only.
 
 export const SOURCES_STORAGE_KEY = 'nekobooru.remoteSources'
 export const LAYOUT_STORAGE_KEY = 'nekobooru.remoteLayout'
@@ -55,11 +56,14 @@ function normalizeRatings(partial) {
   return ratings
 }
 
-function ratingsToParam(ratings) {
+const allOn = (levels) => !levels || SAFETY_ORDER.every((level) => levels[level])
+
+// `kept`: a booru with everything on is named too when what is kept says otherwise.
+function ratingsToParam(ratings, kept) {
   const parts = []
   for (const site of ratedSites()) {
     const levels = ratings[site] || allRatings()
-    if (SAFETY_ORDER.every((level) => levels[level])) continue
+    if (allOn(levels) && allOn(kept[site])) continue
     parts.push(`${site}:${SAFETY_ORDER.filter((level) => levels[level]).map((level) => RATING_LETTERS[level]).join('')}`)
   }
   return parts.length ? parts.join(',') : undefined
@@ -100,6 +104,15 @@ function save(key, value) {
   }
 }
 
+// The part of a home address that is about its sources; {} when it says nothing.
+export function sourcesInAddress(query = {}) {
+  const said = {}
+  for (const key of ['sources', 'layout', 'ratings']) {
+    if (query[key] !== undefined && query[key] !== null) said[key] = [query[key]].flat().join(',')
+  }
+  return said
+}
+
 // The app's router, given by main.js: this store knows only the home route's name.
 let router = null
 
@@ -108,25 +121,38 @@ export function mirrorSourcesInto(appRouter) {
 }
 
 export const useRemoteSourcesStore = defineStore('remoteSources', () => {
-  const sources = ref(loadSources())
-  const layout = ref(loadLayout())
-  const ratings = ref(loadRatings())
+  // What the person ticked in the picker.
+  const kept = reactive({ sources: loadSources(), layout: loadLayout(), ratings: loadRatings() })
+  // What the address of the view on screen says about it, as sourcesInAddress() reads it.
+  const address = shallowRef({})
+
+  const sources = computed(() => {
+    const said = sourcesFromParam(address.value.sources)
+    return said.length ? said : kept.sources
+  })
+  const layout = computed(() => {
+    if (address.value.layout === undefined) return kept.layout
+    return address.value.layout === 'interleaved' ? 'interleaved' : 'grouped'
+  })
+  const ratings = computed(() => (address.value.ratings === undefined ? kept.ratings : ratingsFromParam(address.value.ratings)))
 
   // The account's saved boorus arrived, or one was added or taken away.
   watch(() => ratedSites().join(), () => {
-    sources.value = loadSources()
-    ratings.value = loadRatings()
+    kept.sources = loadSources()
+    kept.ratings = loadRatings()
   }, { flush: 'sync' })
 
   const libraryTicked = computed(() => sources.value.includes(LIBRARY_SOURCE))
+  const libraryKept = computed(() => kept.sources.includes(LIBRARY_SOURCE))
   const remoteSites = computed(() => sources.value.filter((id) => id !== LIBRARY_SOURCE))
 
+  // Left out is what goes without saying: the library alone, grouped, every rating.
   function toRouteQuery() {
-    const onlyLibrary = sources.value.length === 1 && sources.value[0] === LIBRARY_SOURCE
+    const onlyLibrary = (list) => list.length === 1 && list[0] === LIBRARY_SOURCE
     return {
-      sources: onlyLibrary ? undefined : sources.value.join(','),
-      layout: layout.value === 'interleaved' ? 'interleaved' : undefined,
-      ratings: ratingsToParam(ratings.value),
+      sources: onlyLibrary(sources.value) && onlyLibrary(kept.sources) ? undefined : sources.value.join(','),
+      layout: layout.value === 'grouped' && kept.layout === 'grouped' ? undefined : layout.value,
+      ratings: ratingsToParam(ratings.value, kept.ratings),
     }
   }
 
@@ -155,13 +181,11 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
     return Promise.resolve(router.replace({ query })).catch(() => {})
   }
 
-  function commit(nextSources, nextLayout = layout.value, nextRatings = ratings.value) {
-    sources.value = nextSources
-    layout.value = nextLayout
-    ratings.value = nextRatings
-    save(SOURCES_STORAGE_KEY, JSON.stringify(nextSources))
-    save(LAYOUT_STORAGE_KEY, nextLayout)
-    save(RATINGS_STORAGE_KEY, JSON.stringify(nextRatings))
+  // One change made in the picker: to the view on screen, and to what is kept.
+  function change(key, shown, keep, stored = JSON.stringify(keep)) {
+    if (address.value[key] !== undefined) address.value = { ...address.value, [key]: shown }
+    kept[key] = keep
+    save({ sources: SOURCES_STORAGE_KEY, layout: LAYOUT_STORAGE_KEY, ratings: RATINGS_STORAGE_KEY }[key], stored)
     return syncRoute()
   }
 
@@ -177,50 +201,41 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
     const current = siteRatings(site)
     const next = { ...current, [level]: !current[level] }
     if (!SAFETY_ORDER.some((key) => next[key])) return false
-    commit(sources.value, layout.value, { ...ratings.value, [site]: next })
+    const keep = { ...kept.ratings, [site]: next }
+    change('ratings', ratingsToParam({ ...ratings.value, [site]: next }, keep) ?? '', keep)
     return true
   }
 
-  // Tick or untick one source. The last ticked source cannot be unticked.
+  // Tick or untick one source. The last ticked source cannot be unticked. Only this
+  // tick is kept: the others may be there because an address says so.
   function toggle(sourceId) {
     if (!knownSourceIds().includes(sourceId)) return false
     const ticked = sources.value.includes(sourceId)
     if (ticked && sources.value.length === 1) return false
-    const next = ticked
-      ? sources.value.filter((id) => id !== sourceId)
-      : normalizeSources([...sources.value, sourceId])
-    commit(next)
-    return true
-  }
-
-  function setSources(list) {
-    const next = normalizeSources(list)
-    if (!next.length) return false
-    commit(next)
+    const changed = (list) => (ticked ? list.filter((id) => id !== sourceId) : normalizeSources([...list, sourceId]))
+    const shown = changed(sources.value)
+    const keep = changed(kept.sources)
+    change('sources', shown.join(','), keep.length ? keep : shown)
     return true
   }
 
   function setLayout(mode) {
     if (!LAYOUTS.includes(mode)) return false
-    commit(sources.value, mode)
+    change('layout', mode, mode, mode)
     return true
   }
 
-  // Read ?sources=a,b, ?layout=interleaved and ?ratings=. A parameter that is present
-  // wins over storage; an absent one keeps what the store already has (so a
-  // plain "/" keeps the saved ticks), and the URL is then brought in line.
+  // Show what ?sources=a,b, ?layout=interleaved and ?ratings= ask for, and what is kept
+  // where the address says nothing (or names no booru we know). The URL is then
+  // brought in line.
   function fromRoute(query = {}) {
-    let nextSources = sources.value
-    let nextLayout = layout.value
-    if (query.sources !== undefined && query.sources !== null) {
-      const parsed = sourcesFromParam(query.sources)
-      if (parsed.length) nextSources = parsed
-    }
-    if (query.layout !== undefined && query.layout !== null) {
-      nextLayout = String(Array.isArray(query.layout) ? query.layout[0] : query.layout) === 'interleaved' ? 'interleaved' : 'grouped'
-    }
-    const nextRatings = query.ratings !== undefined && query.ratings !== null ? ratingsFromParam(query.ratings) : ratings.value
-    return commit(nextSources, nextLayout, nextRatings)
+    address.value = sourcesInAddress(query)
+    return syncRoute()
+  }
+
+  // The view an address was for is gone.
+  function leaveAddress() {
+    address.value = {}
   }
 
   return {
@@ -230,11 +245,12 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
     siteRatings,
     toggleRating,
     libraryTicked,
+    libraryKept,
     remoteSites,
     toggle,
-    setSources,
     setLayout,
     fromRoute,
+    leaveAddress,
     toRouteQuery,
     syncRoute,
   }

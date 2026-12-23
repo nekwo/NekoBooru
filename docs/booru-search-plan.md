@@ -67,7 +67,8 @@ posts, import them into NekoBooru at original resolution with their tags.
 12. **Already imported** - "in library" badge linking to the local copy. In
     interleaved mode with NekoBooru ticked, the remote duplicate is hidden.
 13. **Persistence** - ticked sources and the grouped/interleaved mode are saved
-    per browser and mirrored in the URL (`?sources=nekobooru,danbooru`).
+    per browser and mirrored in the URL (`?sources=nekobooru,danbooru`). An
+    address that says otherwise counts for its own view and is not saved.
 14. **Filtering** - the rating checkboxes apply to remote results. Booru-side
     account blacklists don't apply (the app isn't logged in to them); a
     per-source tag blacklist is a later idea.
@@ -916,15 +917,17 @@ Pinia store `useRemoteSourcesStore`:
   layout: ref('grouped'),                // 'grouped' | 'interleaved'
   libraryTicked: computed,
   remoteSites: computed,                 // sources without 'nekobooru'
-  toggle(sourceId), setSources(list), setLayout(mode),
-  fromRoute(query),                      // reads ?sources=a,b and ?layout=interleaved; invalid ids dropped
+  libraryKept: computed,                 // whether 'nekobooru' is among the saved ticks
+  toggle(sourceId), setLayout(mode),     // change the view, and that one tick in what is saved
+  fromRoute(query),                      // shows ?sources=a,b and ?layout=interleaved, saves nothing; invalid ids dropped
+  leaveAddress(),                        // back to what is saved
   toRouteQuery(),                        // { sources: 'nekobooru,danbooru' | undefined (when only nekobooru), layout: 'interleaved' | undefined }
 }
 ```
 
 Persistence: `localStorage` keys `nekobooru.remoteSources` (JSON array) and
-`nekobooru.remoteLayout`; URL wins over storage on load; every change writes
-storage and `router.replace({ query: { ...route.query, ...toRouteQuery() } })`
+`nekobooru.remoteLayout`; the URL wins over storage for its own view; every
+change in the picker writes storage and `router.replace({ query: { ...route.query, ...toRouteQuery() } })`
 (replace, not push, so Back does not step through ticks). All `localStorage`
 access in try/catch like `loadBatchDock()` in HomeView.
 

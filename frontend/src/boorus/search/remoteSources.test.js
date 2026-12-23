@@ -40,9 +40,6 @@ describe('useRemoteSourcesStore', () => {
     expect(store.toggle('sankaku')).toBe(false)
     expect(store.sources).toEqual(['sankaku'])
     expect(store.toggle('pixiv')).toBe(false)
-    expect(store.setSources(['bogus'])).toBe(false)
-    expect(store.setSources(['gelbooru', 'gelbooru', 'nekobooru'])).toBe(true)
-    expect(store.sources).toEqual(['nekobooru', 'gelbooru'])
   })
 
   it('writes every change to localStorage and replaces the route query', async () => {
@@ -85,21 +82,25 @@ describe('useRemoteSourcesStore', () => {
     expect(fakeRouter.replace).toHaveBeenCalledWith({ query: { sources: 'nekobooru,e621', layout: 'interleaved' } })
   })
 
-  it('lets the URL win over storage, dropping invalid ids', () => {
+  it('shows what the URL says, dropping invalid ids, and keeps only what is ticked', () => {
     localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(['nekobooru', 'e621']))
     const store = freshStore()
     fakeRouter.currentRoute.value = { name: 'home', query: { sources: 'gelbooru,bogus,danbooru', layout: 'interleaved' } }
     store.fromRoute(fakeRouter.currentRoute.value.query)
     expect(store.sources).toEqual(['danbooru', 'gelbooru'])
     expect(store.layout).toBe('interleaved')
-    expect(JSON.parse(localStorage.getItem(SOURCES_STORAGE_KEY))).toEqual(['danbooru', 'gelbooru'])
     // The URL already matches apart from order; it is normalised once.
     expect(fakeRouter.replace).toHaveBeenCalledWith({ query: { sources: 'danbooru,gelbooru', layout: 'interleaved' } })
 
-    store.fromRoute({ sources: 'bogus' })
-    expect(store.sources).toEqual(['danbooru', 'gelbooru'])
+    expect(store.toggle('sankaku')).toBe(true)
+    expect(store.sources).toEqual(['danbooru', 'sankaku', 'gelbooru'])
+    expect(JSON.parse(localStorage.getItem(SOURCES_STORAGE_KEY))).toEqual(['nekobooru', 'e621', 'sankaku'])
+    expect(localStorage.getItem(LAYOUT_STORAGE_KEY)).toBeNull()
+
     store.fromRoute({ sources: ['sankaku', 'nekobooru'], layout: 'grouped' })
     expect(store.sources).toEqual(['nekobooru', 'sankaku'])
+    store.fromRoute({ sources: 'bogus' })
+    expect(store.sources).toEqual(['nekobooru', 'e621', 'sankaku'])
     expect(store.layout).toBe('grouped')
   })
 
@@ -149,7 +150,7 @@ describe('useRemoteSourcesStore', () => {
     expect(store.toRouteQuery().ratings).toBe('danbooru:s,e621:sq')
   })
 
-  it('round-trips the ratings through the URL and keeps them across a reload', async () => {
+  it('round-trips the ratings through the URL, which counts for its view only', async () => {
     const store = freshStore({ ratings: 'e621:sq,danbooru:s,bogus:x' })
     await store.fromRoute({ ratings: 'e621:sq,danbooru:s,bogus:x' })
     expect(store.siteRatings('e621')).toEqual({ safe: true, sketchy: true, unsafe: false })
@@ -157,15 +158,15 @@ describe('useRemoteSourcesStore', () => {
     expect(store.siteRatings('sankaku')).toEqual({ safe: true, sketchy: true, unsafe: true })
     expect(fakeRouter.currentRoute.value.query.ratings).toBe('danbooru:s,e621:sq')
 
-    // A plain "/" keeps the saved ratings, and the URL gets them back.
+    // Only what is switched here is kept: a plain "/" shows it again, in the URL too.
+    store.toggleRating('danbooru', 'sketchy')
+    expect(fakeRouter.currentRoute.value.query.ratings).toBe('danbooru:sq,e621:sq')
     const reloaded = freshStore({})
     await reloaded.fromRoute({})
-    expect(reloaded.siteRatings('e621').unsafe).toBe(false)
-    expect(fakeRouter.currentRoute.value.query.ratings).toBe('danbooru:s,e621:sq')
+    expect(reloaded.siteRatings('e621').unsafe).toBe(true)
+    expect(fakeRouter.currentRoute.value.query.ratings).toBe('danbooru:sq')
 
     // Turning everything back on drops the parameter.
-    reloaded.toggleRating('e621', 'unsafe')
-    reloaded.toggleRating('danbooru', 'sketchy')
     await reloaded.toggleRating('danbooru', 'unsafe')
     expect(fakeRouter.currentRoute.value.query).not.toHaveProperty('ratings')
   })

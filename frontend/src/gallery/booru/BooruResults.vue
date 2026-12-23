@@ -1,5 +1,10 @@
 <template>
   <div class="booru-results" :class="`layout-${booru.layout}`">
+    <p v-if="booru.onlyBoorus" class="only-boorus">
+      <span>You see only posts from <strong>{{ booru.onlyBoorus }}</strong>, not your own.</span>
+      <button type="button" class="btn btn-secondary btn-sm" @click="booru.showOwnPosts">Show my posts</button>
+    </p>
+
     <template v-if="booru.layout === 'grouped'">
       <section v-if="booru.libraryShown" class="library-section" aria-label="NekoBooru results">
         <header class="library-section-header">
@@ -207,6 +212,19 @@ async function stepFeed(page) {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.only-boorus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  color: var(--text-secondary);
+}
+
+.only-boorus span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .library-section {
