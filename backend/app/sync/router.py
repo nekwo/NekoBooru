@@ -11,9 +11,11 @@ own devices, so genuine conflicts are rare).
 Multi-user scope (v1): both endpoints only ever see/touch the calling
 user's own library - their own posts/pools/notes/comments/favorites/tags.
 A library shared with this user by someone else is deliberately NOT synced
-here - sharing is a web-UI-only view for now. The one exception is a new file:
-it may go into the server library, and must while everyone there shares. Its
-result says ``library: "server"`` then, and it does not come back with a pull.
+here - sharing is a web-UI-only view for now. The one exception is what this
+user added to the server library, where a new file may go, and must while
+everyone there shares: its result says ``library: "server"`` then. A client that
+asks with ``additions=true`` gets those posts too, and says ``library: "server"``
+to change one. Older ones do neither, and work as before.
 """
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -36,6 +38,7 @@ class PushRequest(BaseModel):
 async def get_changes(
     since: int = Query(0, ge=0, description="Last cursor the client has applied"),
     limit: int = Query(500, ge=1, le=2000),
+    additions: bool = Query(False, description="Also what this user added to the server library, and that one's name"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -44,9 +47,10 @@ async def get_changes(
     Multiple log rows for the same entity within the window are collapsed to the
     latest state. Call repeatedly while ``hasMore`` is true.
 
-    Only this user's own library is returned - see the module docstring.
+    Only this user's own library is returned, and what they added to the
+    server library if asked for - see the module docstring.
     """
-    return await changes_since(db, current_user.id, since, limit)
+    return await changes_since(db, current_user.id, since, limit, with_additions=additions)
 
 
 @router.post("/push")
@@ -57,7 +61,8 @@ async def push_changes(
 
     The returned ``cursor`` is the change-log head *after* applying this batch,
     so the client can advance past its own writes and avoid re-pulling them.
-    Every change is applied to (or created in) this user's own library only.
+    Every change is applied to (or created in) this user's own library only,
+    or with ``library: "server"`` to what they added to the server library.
     """
     # Read before applying: see apply_changes.
     owner_id = current_user.id

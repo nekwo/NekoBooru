@@ -1,4 +1,5 @@
-"""Applying the changes a client made while offline to an account's own library."""
+"""Applying the changes a client made while offline to an account's own library, and to what it added to the
+server library."""
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
@@ -7,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal, Rights, rights_now
+from ..accounts import NotAllowed, Refusal, Rights, find_server_library, rights_now
 from ..core import unexpected
 from ..library import (
     DuplicatePost,
@@ -22,6 +23,7 @@ from ..library import (
 from ..media import MediaRefused, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
+from .pull import added_post
 
 
 class PushChange(BaseModel):
@@ -31,7 +33,7 @@ class PushChange(BaseModel):
     clientId: Optional[str] = None  # client-local id, echoed back in the result
     sha256: Optional[str] = None
     contentToken: Optional[str] = None  # from a prior POST /api/uploads
-    library: Optional[Literal["mine", "server"]] = None  # where a new post goes
+    library: Optional[Literal["mine", "server"]] = None  # where a new post goes, or where the post is
     tagAfterwards: bool = False  # have the AI tag a new post once it is saved
     tags: Optional[list[str]] = None
     safety: Optional[str] = None
@@ -78,8 +80,19 @@ def _gone(ch: PushChange) -> dict:
             "status": "error", "code": "post_gone", "message": "This post is not in the library any more."}
 
 
+async def _post_to_change(db: AsyncSession, ch: PushChange, owner_id: int) -> Optional[Post]:
+    """The post a change is about: this account's own or, if it says so, the one it added to the server library."""
+    if not ch.sha256:
+        return None
+    if ch.library != "server":
+        return await post_by_sha256(db, ch.sha256, owner_id)
+    server = await find_server_library(db)
+    post = await added_post(db, ch.sha256, owner_id, server.owner_id if server else None)
+    return post if post is not None and post.deleted_at is None else None
+
+
 def _library_name(post: Post, user_id: int) -> str:
-    """Where a pushed file went: only what is in one's own library comes back with the next pull."""
+    """Where a pushed file went: what is in the other one comes back only with a pull that asks for it."""
     return "mine" if post.owner_id == user_id else "server"
 
 
@@ -88,8 +101,9 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # Delete (soft) by sha.
     if ch.op == "delete":
-        post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
+        post = await _post_to_change(db, ch, owner_id)
         if post and post.deleted_at is None:
+            _refuse_unless_changeable(await rights_now(db, owner_id), post)
             post.deleted_at, post.deleted_by_id = datetime.utcnow(), owner_id
             clear_from_cdn(db, post.sha256)
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
@@ -101,12 +115,19 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             return await _add_post(db, ch, owner_id, path)
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
-    post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
+    post = await _post_to_change(db, ch, owner_id)
     if post is None or post.file_removed_at is not None:  # deleted for good
         return _gone(ch)
-    status = await _merge_post_metadata(db, post, ch, incoming_dt, await rights_now(db, owner_id))
+    rights = await rights_now(db, owner_id)
+    _refuse_unless_changeable(rights, post)
+    status = await _merge_post_metadata(db, post, ch, incoming_dt, rights)
     return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
             "serverId": post.id, "status": status}
+
+
+def _refuse_unless_changeable(rights: Rights, post: Post) -> None:
+    if not rights.may_change(post):
+        raise NotAllowed("You cannot change posts in the server library any more.")
 
 
 async def _add_post(db: AsyncSession, ch: PushChange, owner_id: int, path: Path | None) -> dict:
@@ -165,18 +186,18 @@ async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
 
 
 async def _apply_favorite(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
-    post_id = await _resolve_post_id(db, ch.sha256, owner_id)
-    if post_id is None:
+    post = await _post_to_change(db, ch, owner_id)
+    if post is None or post.file_removed_at is not None:
         return _gone(ch)
     fav = (
-        await db.execute(select(Favorite).where(Favorite.post_id == post_id, Favorite.user_id == owner_id))
+        await db.execute(select(Favorite).where(Favorite.post_id == post.id, Favorite.user_id == owner_id))
     ).scalars().first()
     if ch.op == "delete":
         if fav:
             await db.delete(fav)
         return {"type": "favorite", "sha256": ch.sha256, "status": "unfavorited"}
     if not fav:
-        db.add(Favorite(post_id=post_id, user_id=owner_id))
+        db.add(Favorite(post_id=post.id, user_id=owner_id))
     return {"type": "favorite", "sha256": ch.sha256, "status": "favorited"}
 
 
