@@ -1,9 +1,13 @@
 """Heavy work is shared out between accounts, and whoever waits too long is told."""
 import asyncio
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -138,6 +142,24 @@ class FairTurnTests(support.AutoTagApiTestCase):
             until(other, short, status="completed", skipped=1)
         in_order = [post["sha256"] for post in (mine[0], theirs, *mine[1:])]
         self.assertEqual(converting, in_order)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_a_gif_copy_waits_its_turn(self):
+        from app.core import FairSlots
+
+        with tempfile.TemporaryDirectory() as folder:
+            video = Path(folder) / "clip.mp4"
+            source = ["-f", "lavfi", "-i", "testsrc=size=64x48:duration=1", "-pix_fmt", "yuv420p"]
+            subprocess.run(["ffmpeg", "-v", "error", *source, str(video)], check=True, timeout=60)
+            upload = self.client.post("/api/uploads", files={"content": ("clip.mp4", video.read_bytes())}).json()
+        post = self.client.post("/api/posts", json={"contentToken": upload["token"], "autoTag": False}).json()
+        gif = f"/api/media/posts/{post['sha256'][:2]}/{post['sha256']}.mp4?format=gif"
+        slots = FairSlots(1)
+        with patch("app.library.stored_files.transcode_slots", slots), patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.2):
+            with self.client.portal.wrap_async_context_manager(slots.turn(None)):
+                told = self.client.get(gif)
+                self.assertEqual((told.status_code, told.json()["detail"]["code"]), (503, "server_busy"))
+            self.assertEqual(self.client.get(gif).status_code, 200)
 
 
 if __name__ == "__main__":

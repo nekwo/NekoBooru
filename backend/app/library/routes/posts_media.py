@@ -60,7 +60,9 @@ async def serve_post_media(
     transcoded from the video. The conversion is cached so repeat requests are
     cheap. The stored file is never modified.
     """
-    post = await for_signed_in_user(request, lambda db, user: _media_post(filename, user, db, Post.extension == filename[64:]))
+    post, user_id = await for_signed_in_user(
+        request, lambda db, user: (_media_post(filename, user, db, Post.extension == filename[64:]), user.id)
+    )
     if f"{subdir}/{filename}" != post.content_path:
         raise HTTPException(status_code=404, detail="File not found")
     stored = original(post.sha256, post.extension)
@@ -70,7 +72,7 @@ async def serve_post_media(
     # On-demand video -> GIF conversion (cached by sha/filename).
     if format == "gif" and ext in VIDEO_EXTENSIONS:
         try:
-            gif = await gif_copy(stored, post.sha256)
+            gif = await gif_copy(stored, post.sha256, user_id)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail="File not found") from exc
         if gif is None:

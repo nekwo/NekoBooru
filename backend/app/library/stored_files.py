@@ -21,16 +21,13 @@ from ..media import (
     files_are_here,
     original,
     thumbnail,
+    transcode_slots,
     write_without_metadata,
 )
 from ..models import Post
 from .similarity import phash_for_media
 
 logger = logging.getLogger(__name__)
-
-# One conversion at a time: FFmpeg uses every core, and two requests for the
-# same post would otherwise both make its GIF.
-_gif_lock = asyncio.Lock()
 
 
 @dataclass(frozen=True)
@@ -131,12 +128,15 @@ def _same_content(stored: StoredFile, path: Path) -> bool:
         return there.read_bytes() == path.read_bytes()
 
 
-async def gif_copy(video: StoredFile, sha256: str) -> Path | None:
-    """The stored video as an animated GIF, made once and kept; None if the conversion failed."""
+async def gif_copy(video: StoredFile, sha256: str, user_id: int) -> Path | None:
+    """The stored video as an animated GIF, made once and kept; None if the conversion failed.
+
+    Raises ServerBusy when it is not this user's turn in time.
+    """
     gif = _gif_path(sha256)
     if gif.exists():
         return gif
-    async with _gif_lock:
+    async with transcode_slots.turn_for_request(user_id):
         if gif.exists():  # made while this waited
             return gif
         # Under another name until it is complete.
