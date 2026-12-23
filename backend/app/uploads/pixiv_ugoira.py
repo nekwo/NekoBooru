@@ -4,10 +4,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 import zipfile
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 
 import httpx
 
-from ..core import public_client, settings
+from ..core import FairSlots, public_client, settings
 from ..media import (
     check_ffmpeg_available,
     convert_ugoira_zip_to_mp4,
@@ -21,10 +23,12 @@ from .remote_files import ImportFailed, save_response
 from .waiting import accept
 
 
-async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> dict:
+async def import_pixiv_ugoira(
+    url: str, frames: list[dict], owner_id: int, turn: Callable[[FairSlots], AbstractAsyncContextManager[None]]
+) -> dict:
     """Download a trusted Pixiv frame ZIP, and return an upload token of ``owner_id``'s for the MP4.
 
-    Takes a turn for the download and, when that has ended, one for the conversion.
+    Takes a ``turn`` for the download and, when that has ended, one for the conversion.
     """
     try:
         url = validate_pixiv_ugoira_url(url)
@@ -41,7 +45,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
     registered = False
     try:
         timeout = httpx.Timeout(120.0, connect=20.0)
-        async with network_slots.turn_for_request(owner_id), public_client(timeout) as client:
+        async with turn(network_slots), public_client(timeout) as client:
             async with client.stream("GET", url, headers={
                 "User-Agent": BROWSER_USER_AGENT,
                 "Accept": "application/zip,application/octet-stream,*/*",
@@ -53,7 +57,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
                     response, archive_path, limit=512 * 1024 * 1024, too_large="Pixiv animation archive is too large"
                 )
 
-        async with transcode_slots.turn_for_request(owner_id):
+        async with turn(transcode_slots):
             await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
         await accept(owner_id, token, output_path)
         registered = True

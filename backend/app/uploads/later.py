@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 
-from ..core import unexpected
+from ..core import settings, unexpected
 
 # CDNs give up after 100 seconds, some proxies after 30.
 _ANSWER_WITHIN_SECONDS = 20
@@ -33,6 +33,14 @@ class _Import:
 
 
 _imports: dict[str, _Import] = {}
+
+
+def refuse_too_many_imports(owner_id: int) -> None:
+    """Raise when as many imports of this account go on or wait their turn as it may have unfinished uploads."""
+    unfinished = sum(one.owner_id == owner_id and one.ended is None for one in _imports.values())
+    if unfinished >= settings.max_unfinished_upload_jobs:
+        message = f"{unfinished} downloads of yours are waiting or under way already. Wait until some of them are done."
+        raise HTTPException(status_code=429, detail={"code": "too_many_jobs", "message": message})
 
 
 async def now_or_later(owner_id: int, importing: Coroutine[None, None, dict]) -> tuple[str | None, dict | None]:

@@ -63,6 +63,59 @@ class FairTurnTests(support.AutoTagApiTestCase):
             self.assertEqual(fetch(self.client, "missing").status_code, 400)
             self.assertEqual(fetch(self.client, "second").status_code, 200)
 
+    def test_an_import_that_is_asked_for_later_waits_as_long_as_it_takes(self):
+        from app.core import FairSlots
+
+        go_on, asked = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        async def site(request):
+            asked.append(request.url.path[1:-4])
+            if not request.url.path.startswith("/quick"):
+                await asyncio.to_thread(go_on.wait, 20)
+            return httpx.Response(200, content=picture(), headers={"content-type": "image/png"})
+
+        def fetch(client, name, **later):
+            return client.post("/api/uploads/from-url", json={"url": f"https://a.test/{name}.png", **later})
+
+        def later(client, name):
+            answer = fetch(client, name, mayAnswerLater=True)
+            self.assertEqual(answer.status_code, 202, answer.text)
+            return client, f"/api/uploads/imports/{answer.json()['import']['id']}"
+
+        def outcome(client, where):
+            for _ in range(200):
+                now = client.get(where).json()
+                if now["done"]:
+                    return now
+                time.sleep(0.02)
+            self.fail("It never ended")
+
+        other = self._other_account("patient")
+        other_id = other.get("/api/auth/me").json()["id"]
+        with patch("app.uploads.routes.imports.network_slots", FairSlots(3, each=1)), \
+                patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.2), \
+                patch("app.uploads.later._ANSWER_WITHIN_SECONDS", 0.3), \
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
+            mine = [later(self.client, name) for name in ("one", "two", "three")]
+            self.assertEqual(asked, ["one", "two"])  # more than its share of an idle server, but not all of it
+            self.assertEqual(fetch(other, "quick").status_code, 200)
+            told = fetch(self.client, "at_once")
+            self.assertEqual((told.status_code, told.json()["detail"]["code"]), (503, "server_busy"))
+            self.assertEqual(self.client.get(mine[2][1]).json(), {"done": False})
+
+            theirs = [later(other, name) for name in ("four", "five")]
+            self.client.patch(f"/api/auth/users/{other_id}", json={"may": {"downloadLinks": False}})
+            with patch("app.core.settings.max_unfinished_upload_jobs", 3):
+                told = fetch(self.client, "too_many", mayAnswerLater=True)
+            self.assertEqual((told.status_code, told.json()["detail"]["code"]), (429, "too_many_jobs"))
+            go_on.set()
+            for each in (*mine, theirs[0]):
+                self.assertIn("token", outcome(*each).get("answer", {}))
+            refused = outcome(*theirs[1])["refusal"]
+            self.assertEqual((refused["status"], refused["detail"]["code"]), (403, "not_allowed"))
+        self.assertEqual(sorted(asked), ["four", "one", "quick", "three", "two"])
+
     def test_a_pixiv_animation_waits_its_turn_to_be_converted(self):
         from app.core import FairSlots, settings
 
@@ -74,13 +127,15 @@ class FairTurnTests(support.AutoTagApiTestCase):
             go_on.wait(10)
             destination.write_bytes(MP4_START)
 
-        def fetch(client):
+        def fetch(client, **later):
             frames = [{"file": "000000.jpg", "delay": 60}]
-            return client.post("/api/uploads/from-pixiv-ugoira", json={"url": "https://i.pximg.net/a.zip", "frames": frames})
+            body = {"url": "https://i.pximg.net/a.zip", "frames": frames, **later}
+            return client.post("/api/uploads/from-pixiv-ugoira", json=body)
 
         other = self._other_account("animator")
         with patch("app.uploads.pixiv_ugoira.transcode_slots", FairSlots(2, each=1)), \
                 patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.3), \
+                patch("app.uploads.later._ANSWER_WITHIN_SECONDS", 0.1), \
                 patch("app.uploads.pixiv_ugoira.check_ffmpeg_available", return_value=True), \
                 patch("app.uploads.pixiv_ugoira.convert_ugoira_zip_to_mp4", side_effect=convert), \
                 patch("app.core.public_fetch._test_transport", httpx.MockTransport(lambda _: httpx.Response(200, content=b"zip"))), \
@@ -89,12 +144,17 @@ class FairTurnTests(support.AutoTagApiTestCase):
             while not converting:
                 time.sleep(0.01)
             theirs = pool.submit(fetch, other)
+            waits = f"/api/uploads/imports/{fetch(self.client, mayAnswerLater=True).json()['import']['id']}"
             told = fetch(self.client)
             self.assertEqual((told.status_code, told.json()["detail"]["code"]), (503, "server_busy"))
+            self.assertEqual(self.client.get(waits).json(), {"done": False})
             go_on.set()
             self.assertEqual((first.result().status_code, theirs.result().status_code), (200, 200))
+            while not (waited := self.client.get(waits).json())["done"]:
+                time.sleep(0.01)
+            self.assertIn("token", waited["answer"])
         self.assertEqual(self.client.get(f"/api/uploads/{first.result().json()['token']}/content").content, MP4_START)
-        self.assertEqual(len(converting), 2)
+        self.assertEqual(len(converting), 3)
         self.assertEqual(list(settings.uploads_dir.glob("*.ugoira.zip")), [])
 
     def test_one_account_cannot_have_all_pictures_decoded_at_once(self):
