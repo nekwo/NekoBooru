@@ -8,5 +8,3 @@ pointer (`- [ ] **what** · area · evidence · status`); claim with
 Where a row and its evidence disagree, the evidence wins.
 
 ## Open
-- [ ] **Each release's APK is signed with a key made anew in CI, so by the workflow it cannot be installed over the last one: people must uninstall, which loses changes not yet synced; target: one kept signing key (owner: a repository secret)** · android · `.github/workflows/release.yml` "Generate the debug-style signing key" · **TAKEN 2026-12-23 orchestrator**
-- [ ] **`test_url_upload` hung once on a busy Windows PC: its ThreadingHTTPServer waited for ever in `Thread.start`, so the `shutdown` clean-up never returned; target: a hang ends as a failure** · tests · `tests/test_url_upload.py`, seen once, not in two reruns · **TAKEN 2026-12-23 orchestrator**

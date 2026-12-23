@@ -240,7 +240,8 @@ docker compose exec -T nekobooru python /app/packaging/container/backup.py
 
 The app makes such copies itself before an upgrade and before every tagging job that changes
 posts; without room for the copy the job does not start. It keeps the ten newest you made, the
-ten newest from before jobs and three from before upgrades, on the same disk: they help against
+ten newest from before jobs with the newest of each of the last seven days that have one, and three from
+before upgrades, on the same disk: they help against
 a mistake, not against a lost disk.
 
 **2. Pictures and settings, and the copy, to another machine.** Files in `posts` never change, so
