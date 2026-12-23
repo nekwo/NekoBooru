@@ -19,8 +19,8 @@ below it.
 | 1 | `shared` | helpers several features need, and the common stylesheet | one object per file, see below | nothing |
 | 2 | `capture` | what is under the pointer in a page: the last right-click, X's media, a video frame, pasting a file, and popups placed next to the click | `NekoBooruCapture` | shared |
 | 3 | `reverse-search` | sending an image to SauceNAO, IQDB, TinEye, Google Lens and trace.moe, and reading trace.moe's results | `NekoBooruReverseSearch` | shared, capture |
-| 4 | `boorus` | the boorus saved on the account: the list, and searching them from the menu | `NekoBooruBoorus` | shared |
-| 5 | `site-import` | one-click imports from Pixiv, Danbooru, Gelbooru, Safebooru and Sankaku | `NekoBooruSiteImport` | shared, capture |
+| 4 | `boorus` | the boorus saved on the account: the list, searching them from the menu, and opening the instance's page to add one | `NekoBooruBoorus` | shared |
+| 5 | `site-import` | one-click imports from Pixiv, Danbooru, Gelbooru, Safebooru, Sankaku and other NekoBoorus | `NekoBooruSiteImport` | shared, capture, boorus |
 | 6 | `upload` | the upload popup and the menu items that open it | `NekoBooruUpload` | shared, capture |
 | 7 | `picker` | the "insert media" popup and its menu item | `NekoBooruPicker` | shared, capture |
 | 8 | `options` | the settings page | none | shared |
@@ -28,10 +28,10 @@ below it.
 
 ```mermaid
 flowchart TD
-  background --> picker & upload & site-import & reverse-search & boorus
+  background --> picker & upload & site-import & reverse-search
   picker & upload & site-import & reverse-search --> capture
-  capture --> shared
-  boorus --> shared
+  site-import --> boorus
+  capture & boorus --> shared
   options --> shared
 ```
 
@@ -78,6 +78,8 @@ page. Each page loads its own stylesheet after it.
 - **`capture` is below `reverse-search`.** A reverse search starts from the last
   right-click and may need a video frame out of the page.
 - **Opening a popup is in `capture`.** The window goes next to the last right-click.
+- **The buttons on another NekoBooru's page are in `site-import`**, "Add this booru"
+  included: it is one content script, and the one button only passes the click to `boorus`.
 - **`saucenao-links` is in `site-import`.** It repairs SauceNAO's Sankaku links with the
   Sankaku rules that live there.
 - **The trace.moe files are in `reverse-search`**, download button included: they read

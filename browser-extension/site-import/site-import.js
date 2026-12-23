@@ -27,6 +27,7 @@ const SITE_LABELS = {
   danbooru_search: 'Danbooru',
   sankaku: 'Sankaku',
 }
+const siteLabelOf = (job) => job.siteLabel || SITE_LABELS[job.kind] || 'The site'
 const BATCH_KINDS = new Set(['danbooru_search', 'gelbooru_search'])
 // A search page imports one post after another, never in parallel, with
 // rules.DOWNLOAD_GAP_MS between downloads.
@@ -48,9 +49,8 @@ async function init() {
     if (!job) throw new Error('This import job expired. Click the site button again.')
     await ensureBackend()
     libraryPicker = await NekoBooruLibraryPicker.mount(els.libraryPlace, instanceUrl)
-    const resolved = job.kind === 'gelbooru'
-      ? await resolveGelbooru(job)
-      : (job.kind === 'gelbooru_search' ? await resolveGelbooruSearch(job) : job)
+    const resolve = { gelbooru: resolveGelbooru, gelbooru_search: resolveGelbooruSearch, nekobooru: resolveNekobooru }[job.kind]
+    const resolved = resolve ? await resolve(job) : job
     // Safebooru's API has no tag categories: Danbooru's fill in what the page left general.
     if (resolved.kind === 'safebooru') setStatus('Looking up tag categories…', 'working')
     await globalThis.NekoBooruDanbooruCategories?.applyDanbooruCategories(resolved)
@@ -119,6 +119,34 @@ async function resolveGelbooruSearch(job) {
   }
 }
 
+// A booru saved on the account is asked by our own server, like any search on it.
+// Otherwise its public API answers, as it did the page the button was on.
+async function resolveNekobooru(job) {
+  setStatus('Looking up the post…', 'working')
+  const booru = (await NekoBooruBoorus.saved()).boorus.find(({ address }) => address === job.address)
+  if (booru) {
+    try {
+      const post = await askServer(`/api/boorus/${booru.id}/posts/${job.postId}`)
+      const fromBooru = { booruId: booru.id, postId: Number(job.postId) }
+      return { ...job, media: [{ ...NekoBooruSiteImportNekobooru.nekobooruMedia(job, post), fromBooru }] }
+    } catch (error) {
+      // 404: taken off the list a moment ago, or gone, which its own answer tells.
+      if (error.status !== 404) throw error
+    }
+  }
+  const { origin, name } = NekoBooruBoorus.publicBooruAt(job.address)
+  const response = await fetch(`${origin}/api/public/v1/boorus/${name}/posts/${job.postId}`, { credentials: 'omit', cache: 'no-store' })
+    .catch(() => { throw new Error(`${job.siteLabel} could not be reached.`) })
+  if (!response.ok) {
+    throw new Error(response.status === 404
+      ? 'This post is not public any more.'
+      : `${job.siteLabel} did not answer (HTTP ${response.status}). Try again in a moment.`)
+  }
+  const post = await response.json().catch(() => null)
+  const url = NekoBooruSiteImportNekobooru.nekobooruFileUrl(job, post)
+  return { ...job, media: [{ ...NekoBooruSiteImportNekobooru.nekobooruMedia(job, post), url }] }
+}
+
 // Sankaku spells qualified characters and series in full -
 // honoka_(dead_or_alive) - where Danbooru, Gelbooru, and Safebooru write
 // honoka_(doa). Take Danbooru's spelling so one character stays one tag.
@@ -167,7 +195,7 @@ async function importAll(job) {
   if (!allMedia.length) throw new Error('The source returned no original-resolution files.')
   els.title.textContent = job.title || 'Site import'
   const batch = BATCH_KINDS.has(job.kind)
-  const siteLabel = SITE_LABELS[job.kind] || 'Gelbooru'
+  const siteLabel = siteLabelOf(job)
   const unavailable = Array.isArray(job.unavailable) ? job.unavailable : []
   const aiNote = libraryPicker.may('useAi') ? 'AI tagging enabled' : 'AI disabled'
   els.detail.textContent = job.kind === 'pixiv'
@@ -177,7 +205,7 @@ async function importAll(job) {
     : batch
       ? `${allMedia.length} original ${siteLabel} file${allMedia.length === 1 ? '' : 's'} · one at a time · posts already in NekoBooru are not downloaded again · AI disabled`
         + (unavailable.length ? ` · ${unavailable.length} withheld by ${siteLabel}` : '')
-      : `Original ${SITE_LABELS[job.kind] || 'Gelbooru'} file · source tags included · AI disabled`
+      : `Original ${siteLabel} file · source tags included · AI disabled`
   renderItems(allMedia, job.kind === 'pixiv')
 
   const media = job.kind === 'pixiv' ? await choosePixivMedia(allMedia) : allMedia
@@ -233,9 +261,9 @@ async function importAll(job) {
     els.progressBar.style.width = `${Math.round(((index + 1) / media.length) * 100)}%`
   }
 
-  if (results.length && job.groupTag) {
-    const query = encodeURIComponent(job.groupTag || '')
-    els.openGroup.href = `${instanceUrl}/?q=${query}`
+  if (results.length) {
+    // A post of another NekoBooru carries no tag that names it.
+    els.openGroup.href = job.groupTag ? `${instanceUrl}/?q=${encodeURIComponent(job.groupTag)}` : `${instanceUrl}/post/${results[0].id}`
     els.openGroup.classList.remove('hidden')
   }
   if (failed) {
@@ -299,7 +327,7 @@ async function importWithBackoff(job, item, rowIndex) {
     } catch (error) {
       const delay = rules.throttleDelayMs(error, attempt)
       if (delay === null) throw error
-      const text = rules.slowDownText(rules.throttledBy(error, SITE_LABELS[job.kind] || 'The site'), delay)
+      const text = rules.slowDownText(rules.throttledBy(error, siteLabelOf(job)), delay)
       setItem(rowIndex, 'working', text)
       setStatus(text, 'working')
       await sleep(delay)
@@ -338,8 +366,9 @@ function choosePixivMedia(media) {
 }
 
 async function importOne(job, item, onProgress = () => {}) {
-  if (!/^https:\/\//i.test(item.url || '')) throw new Error('Missing original file URL.')
-  const token = item.type === 'ugoira' ? '' : await downloadInExtension(item.url, onProgress)
+  // Another NekoBooru may be on http in a home network; whether that is asked is the server's to say.
+  if (!item.fromBooru && !(job.kind === 'nekobooru' ? /^https?:\/\//i : /^https:\/\//i).test(item.url || '')) throw new Error('Missing original file URL.')
+  const token = item.type === 'ugoira' || item.fromBooru ? '' : await downloadInExtension(item.url, onProgress)
   const upload = token ? { token } : await downloadOnBackend(job, item, onProgress)
   onProgress('Saving post…')
   const library = libraryPicker.library()
@@ -463,6 +492,7 @@ async function readOwnDocumentAsDataUrl() {
 }
 
 async function downloadOnBackend(job, item, onProgress) {
+  if (item.fromBooru) return askServer('/api/uploads/from-booru', { method: 'POST', json: item.fromBooru })
   const uploadPath = item.type === 'ugoira' ? 'from-pixiv-ugoira' : 'from-url'
   const progressId = item.type === 'ugoira' ? '' : crypto.randomUUID()
   const uploadPayload = item.type === 'ugoira'

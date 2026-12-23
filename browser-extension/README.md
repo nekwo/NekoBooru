@@ -6,7 +6,7 @@ Brave, and other Chromium browsers (and Firefox, see notes below).
 
 ## How it works
 
-The extension adds three right-click menu items:
+The extension adds these right-click menu items:
 
 ### Download to NekoBooru (web → your instance)
 
@@ -17,7 +17,8 @@ The extension adds three right-click menu items:
    (`POST /api/uploads/from-url`) and then creates the post
    (`POST /api/posts`). If the server can't fetch the URL directly (hotlink
    protection, login-gated images, etc.) it falls back to downloading the bytes
-   in your browser and uploading them.
+   in your browser and uploading them, in pieces when the file is larger than
+   16 MB, which go on where they stopped when the connection is lost.
 
 #### Downloading from trace.moe
 
@@ -68,6 +69,24 @@ import stays silent.
 3. Click a result to pull it out: **images are copied to your clipboard** so you
    can paste them straight into the composer; **GIFs and videos download**
    instead (the clipboard can't hold them) so you can attach the file.
+
+### Search on a booru (selected text → the boorus on your account)
+
+Select a tag on any page, right-click and choose **Search on a booru for “…”** to
+search it on one of the boorus saved on your account. Your instance opens in a new tab
+and does the asking. The list is your account's: it comes from the instance, is asked
+again after a few minutes, and goes away when you log out. Accounts that may not browse
+boorus do not see it.
+
+### On another NekoBooru's public page
+
+A public booru (`https://<host>/b/<name>`) gets two buttons in its bottom-right corner:
+
+- **Add this booru** opens your own instance with a preview of it. Nothing is added
+  until you say so there.
+- **Import this post**, while a post is open, saves the original with its tags and
+  rating. The post's own source link is kept; without one, its address on that booru
+  becomes the source.
 
 ### NekoBooru reverse image search
 
@@ -246,6 +265,7 @@ Each feature has its own folder. Which may use which, and how to add a script:
 | `options/` | Settings page (instance URL, login, defaults). |
 | `capture/` | Content scripts on every page: right-click tracking and frame capture (`track-cursor.js`), pasting media into the page (`track-cursor-paste.js`), X's post buttons (`track-cursor-x.js`) and X's own media responses (`x-media-capture.js`, kept by `x-media-cache.js`). |
 | `reverse-search/` | Reverse image search, and trace.moe: the result player's NekoBooru button, reading its file name, and finding the series tag. |
+| `boorus/` | The boorus saved on your account: the list, the "Search on a booru" menu, and reading a public booru's address. |
 | `site-import/` | One-click imports: the buttons on each site, the import page, and the jobs between them. `saucenao-links.js` rewrites SauceNAO's dead old-format Sankaku links (`/post/show/<id>`) to `/posts/similar?id=<id>`. |
 | `shared/` | What several features need: signing in to the instance, booru tags, X and media URLs, file names, notifications, the common stylesheet. `booru-import-rules.js` and `html-entities.js` are also used by the web app. |
 | `native-host/` | Optional native messaging helper for starting the local app. |

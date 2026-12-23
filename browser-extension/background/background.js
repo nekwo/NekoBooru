@@ -25,6 +25,7 @@ importScripts(
   '/site-import/site-import-sankaku.js',
   '/site-import/site-import-controls.js',
   '/site-import/site-import-core.js',
+  '/site-import/site-import-nekobooru.js',
   '/site-import/worker.js',
   '/upload/worker.js',
   '/picker/worker.js',
@@ -48,6 +49,8 @@ const NOTES = {
 const REQUESTS = {
   'nekobooru-open-upload': openUpload,
   'nekobooru-open-site-import': (msg, sender) => NekoBooruSiteImport.openImport(msg.job, sender.tab),
+  'nekobooru-booru-page-buttons': (msg, sender) => NekoBooruBoorus.pageButtons(sender.tab),
+  'nekobooru-add-booru': (msg, sender) => NekoBooruBoorus.openAdd(sender.tab),
   'nekobooru-open-reverse-search': (msg, sender) => NekoBooruReverseSearch.openFromPage(msg, sender.tab),
   'nekobooru-booru-tags': async (msg) => ({
     ok: true, result: await NekoBooruBooruLookup.collectBooruTags(msg.pageUrl, msg.tabId),

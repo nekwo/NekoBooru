@@ -98,6 +98,7 @@ function sanitizeSiteImportJob(raw, senderUrl) {
     }
     return NekoBooruSiteImport.sanitizeSankakuImportJob(job, sender.href)
   }
+  if (job.kind === 'nekobooru') return NekoBooruSiteImportNekobooru.nekobooruImportJob(job, sender.href)
   throw new Error('Unsupported site import request.')
 }
 
@@ -107,7 +108,7 @@ const SITE_IMPORT_WINDOWS_KEY = 'nekobooruSiteImportWindows'
 const openingSiteImports = new Set()
 
 function siteImportPostKey(job) {
-  return `${job?.kind || ''}:${job?.postId || job?.artworkId || ''}`
+  return `${job?.kind || ''}:${job?.address || ''}:${job?.postId || job?.artworkId || ''}`
 }
 
 // Session storage survives the service worker sleeping, and is cleared with

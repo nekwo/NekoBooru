@@ -60,6 +60,9 @@ function fakeBackend(routes) {
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
     if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
     if (pathname === '/api/uploads/from-url' || pathname === '/api/uploads/from-pixiv-ugoira') return routes.fromUrl(body)
+    if (pathname === '/api/boorus') return ok({ boorus: routes.boorus || [] })
+    if (pathname === '/api/boorus/4/posts/31') return ok(routes.post)
+    if (pathname === '/api/uploads/from-booru') return ok({ token: 'relayed' })
     if (pathname === '/api/posts/tagging') return routes.tagging(searchParams.get('ids'))
     if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
     if (pathname.startsWith('/api/uploads/pieces') && routes.pieces) return routes.pieces(method, pathname, searchParams, body)
@@ -105,6 +108,7 @@ async function runImport(job, routes, { fetch, tabs, scripting, stored = {} } = 
     chrome: {
       storage: {
         sync: { get: async () => ({ instanceUrl: INSTANCE }) },
+        session: { get: async () => ({}), set: async () => {} },
         local: {
           get: async (key) => ({ [key]: key === 'job-1' ? job : stored[key] }),
           set: async (values) => { Object.assign(stored, values) },
@@ -448,6 +452,63 @@ test("somebody else's post in the server library is left as it is", async () => 
   })
   assert.equal(requests.some((request) => request.method === 'PUT'), false)
   assert.equal(rows[0].texts.at(-1), 'Already in the server library · left as it is · post #50')
+})
+
+// A post of another NekoBooru as its public API gives it; `extra` is what it may lie about.
+const published = (extra = {}) => ({
+  id: 31,
+  rating: 'sketchy',
+  tags: [{ name: 'miyu_blue_archive', displayName: 'miyu (blue archive)', category: 'character' }],
+  source: null,
+  fileUrl: '/api/public/v1/boorus/cats/media/posts/ab.png',
+  ...extra,
+})
+const { nekobooruImportJob } = require('./site-import-nekobooru.js')
+const CATS_POST = 'https://cats.test/b/cats?post=31'
+const catsJob = () => nekobooruImportJob({ postId: '31' }, CATS_POST)
+
+test("another NekoBooru's post comes by our server when the booru is saved there", async () => {
+  const { requests, rows } = await runImport(catsJob(), {
+    boorus: [{ id: 4, title: 'Cats', address: 'https://cats.test/b/cats', state: 'ok' }],
+    post: published(),
+    createPost: () => ok({ id: 100 }),
+  }, { fetch: async () => { throw new Error('the booru is not asked from here') } })
+  assert.deepEqual(requests.find((request) => request.path === '/api/uploads/from-booru').body, { booruId: 4, postId: 31 })
+  assert.deepEqual(creates(requests)[0], {
+    contentToken: 'relayed',
+    safety: 'sketchy',
+    tags: ['miyu_blue_archive'],
+    tagCategories: { miyu_blue_archive: 'character' },
+    tagDisplayNames: { miyu_blue_archive: 'miyu (blue archive)' },
+    source: CATS_POST,
+    autoTag: false,
+    autoTagProfile: 'gelbooru_import',
+  })
+  assert.equal(rows[0].state, 'done')
+})
+
+test("another NekoBooru's post comes from its public address when the booru is not saved", async () => {
+  const asked = []
+  const fetch = async (url, options) => {
+    asked.push([url, options.credentials])
+    return new Response(JSON.stringify(published({ rating: 'fine' })))
+  }
+  const { requests } = await runImport(catsJob(), {
+    fromUrl: () => ok({ token: 'tok' }), createPost: () => ok({ id: 100 }),
+  }, { fetch })
+  assert.deepEqual(asked, [['https://cats.test/api/public/v1/boorus/cats/posts/31', 'omit']])
+  assert.equal(requests.find((request) => request.path === '/api/uploads/from-url').body.url, `https://cats.test${published().fileUrl}`)
+  assert.equal(creates(requests)[0].safety, 'unsafe')
+})
+
+test('security: a booru cannot name a file of another server, nor a page a post it does not show', async () => {
+  for (const fileUrl of ['http://127.0.0.1:8772/api/public/x.png', '//evil.test/api/public/x.png', '/api/posts', '/api/public/../admin/users', 'javascript:1']) {
+    const { requests, status } = await runImport(catsJob(), {}, { fetch: async () => new Response(JSON.stringify(published({ fileUrl }))) })
+    assert.match(status, /did not name a file of its own/, fileUrl)
+    assert.equal(requests.some((request) => request.path.startsWith('/api/uploads')), false)
+  }
+  assert.throws(() => nekobooruImportJob({ postId: '32' }, CATS_POST), /Open a post/)
+  assert.throws(() => nekobooruImportJob({ postId: '31' }, 'https://cats.test/other?post=31'), /Open a post/)
 })
 
 ;(async () => {

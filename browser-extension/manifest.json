@@ -27,6 +27,11 @@
       "run_at": "document_idle"
     },
     {
+      "matches": ["*://*/b/*"],
+      "js": ["boorus/public-booru.js", "site-import/nekobooru-buttons.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["*://trace.moe/*"],
       "js": ["shared/media-urls.js", "reverse-search/trace-moe-core.js", "reverse-search/trace-moe-buttons.js"],
       "run_at": "document_idle"
