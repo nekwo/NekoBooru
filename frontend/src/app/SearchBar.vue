@@ -200,13 +200,14 @@ function openSearch(q) {
 }
 
 function predictedSearchQuery() {
-  const top = suggestions.value[0]
-  if (!top?.name) return ''
+  const top = sameTag(typedTag()) || suggestions.value[0]
   const words = searchTerms(searchQuery.value, { typing: true })
   const lastWord = words[words.length - 1] || ''
   const plainWord = lastWord.startsWith('-') ? lastWord.slice(1) : lastWord
   if (!plainWord) return ''
-  if (plainWord.includes(':') && top.name !== plainWord) return ''
+  if (plainWord.includes(':') && top?.name !== plainWord) return ''
+  // No tag like it: then the results are to say so, not to stay those of the letters before.
+  if (!top) return words.join(' ')
   words[words.length - 1] = lastWord.startsWith('-') ? `-${spelling(top)}` : spelling(top)
   return words.join(' ').trim()
 }

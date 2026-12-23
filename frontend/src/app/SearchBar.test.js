@@ -131,6 +131,15 @@ describe('SearchBar', () => {
     expect(push.mock.lastCall[0].query.q).toBe('landscape')
   })
 
+  it('searches while typing for a tag that no suggestion fits, too', async () => {
+    localStorage.setItem('nekobooru.searchPredictionEnabled', 'true')
+    autocomplete.mockImplementation(async (word) => (word === 'lan' ? [{ name: 'lantern', usageCount: 2 }] : []))
+    await type('lan')
+    expect(push.mock.lastCall[0].query.q).toBe('lantern')
+    await type('landscape')
+    expect(push.mock.lastCall[0].query.q).toBe('landscape')
+  })
+
   it('strips only a leading minus for the lookup and keeps it when a tag is picked', async () => {
     await type('k-on')
     expect(autocomplete.mock.calls.at(-1)[0]).toBe('k-on')
