@@ -19,6 +19,9 @@ transformers>=5.20,<6.0; python_version < "3.11"
 # llama-cpp-python publishes CUDA wheels through cu125; these run on newer
 # NVIDIA drivers/cards even when PyTorch itself uses cu128.
 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu125
+# 2.11 is the last torch with CUDA 12.8 wheels, and newer CUDA 13 ones do not bring the CUDA 12
+# files that onnxruntime-gpu 1.26 takes from it. Its open hole, CVE-2025-3000 (fixed in 2.13), is
+# in compiling hostile code with torch.jit.script, which NekoBooru never calls.
 torch==2.11.0+cu128; platform_system == "Windows"
 torchvision==0.26.0+cu128; platform_system == "Windows"
 torchaudio==2.11.0+cu128; platform_system == "Windows"

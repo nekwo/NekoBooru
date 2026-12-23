@@ -29,6 +29,8 @@ transformers>=5.20,<6.0; python_version < "3.11"
 # CUDA 12.6 wheels still ship Pascal (sm_61) kernels; cu128/cu129 do not.
 --extra-index-url https://download.pytorch.org/whl/cu126
 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu125
+# Newer cu126 wheels exist, but were not tried on a Pascal card. The open hole of 2.11,
+# CVE-2025-3000, is in torch.jit.script, which NekoBooru never calls.
 torch==2.11.0+cu126
 torchvision==0.26.0+cu126
 torchaudio==2.11.0+cu126
