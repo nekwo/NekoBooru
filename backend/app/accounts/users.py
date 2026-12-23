@@ -10,6 +10,7 @@ from ..models import (
     BooruFollow,
     BooruGrant,
     Favorite,
+    HiddenBooru,
     Pool,
     Post,
     PublishedBooru,
@@ -42,6 +43,7 @@ OWNER_COLUMNS = (
     BooruGrant.owner_id,
     BooruFollow.owner_id,
     SavedBooru.owner_id,
+    HiddenBooru.owner_id,
 )
 
 

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ...accounts import in_lookup_session, publishing_allowed
+from ...boorus import boorus_added_by
 from ...core import AttemptLimit, async_session, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
@@ -134,6 +135,13 @@ async def suggest_tags(name: str, q: str = Query("", max_length=200)):
     """The tags a half-typed name may mean, with how many published posts have each."""
     async with _open_booru(name) as (db, booru):
         return {"tags": await suggestions(db, booru, q)}
+
+
+@router.get("/boorus/{name}/neighbours", dependencies=_searches)
+async def list_neighbours(name: str):
+    """The boorus its owner added, if they show them; none otherwise."""
+    async with _open_booru(name) as (db, booru):
+        return {"boorus": await db.run_sync(boorus_added_by, booru.owner_id) if booru.show_added else []}
 
 
 @router.get("/boorus/{name}/media/{kind}/{file}", dependencies=[Depends(_limit_pictures)])

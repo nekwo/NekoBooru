@@ -44,3 +44,14 @@ class SavedBooru(Base):
             "addedAt": self.added_at.isoformat(),
             "state": self.state,
         }
+
+
+class HiddenBooru(Base):
+    """A booru that is not to be suggested to an account, or by an admin's word to nobody here."""
+
+    __tablename__ = "hidden_boorus"
+    __table_args__ = (UniqueConstraint("owner_id", "address", name="uq_hidden_boorus_owner_address"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)  # null: for everybody
+    address = Column(String(400), nullable=False)

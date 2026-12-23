@@ -59,7 +59,7 @@ def about_booru(answer: dict) -> dict:
 def posts_page(answer: dict, media: str) -> dict:
     """``media``: where our own server relays this booru's files."""
     return {
-        "posts": [post for raw in _rows(answer, "posts", MOST_POSTS) if (post := one_post(raw, media))],
+        "posts": [post for raw in rows_of(answer, "posts", MOST_POSTS) if (post := one_post(raw, media))],
         "total": _count(answer.get("total")) or 0,
         "page": _count(answer.get("page")) or 1,
         "pages": min(_count(answer.get("pages")) or 0, MOST_PAGES),
@@ -86,7 +86,7 @@ def one_post(raw: object, media: str) -> dict | None:
         "height": _count(raw.get("height")),
         "duration": _seconds(raw.get("duration")),
         "rating": raw["rating"] if raw.get("rating") in RATINGS else "unsafe",
-        "tags": [tag for each in _rows(raw, "tags", _MOST_TAGS) if (tag := _tag(each))],
+        "tags": [tag for each in rows_of(raw, "tags", _MOST_TAGS) if (tag := _tag(each))],
         "createdAt": _date(raw.get("createdAt")),
         "source": source if _matches(_WEB_ADDRESS, source) and source.isprintable() else None,
         "fileUrl": f"{media}/posts/{sha256}{extension}",
@@ -98,7 +98,7 @@ def one_post(raw: object, media: str) -> dict | None:
 def suggested_tags(answer: dict) -> list[dict]:
     return [
         {**tag, "count": _count(raw.get("count")) or 0}
-        for raw in _rows(answer, "tags", 50) if (tag := _tag(raw))
+        for raw in rows_of(answer, "tags", 50) if (tag := _tag(raw))
     ]
 
 
@@ -115,7 +115,7 @@ def _tag(raw: object) -> dict | None:
     }
 
 
-def _rows(answer: dict, key: str, most: int) -> list:
+def rows_of(answer: dict, key: str, most: int) -> list:
     rows = answer.get(key)
     return rows[:most] if isinstance(rows, list) else []
 

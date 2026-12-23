@@ -10,7 +10,7 @@ from .favorite import Favorite
 from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
 from .published_booru import PublishedBooru
-from .saved_booru import SavedBooru
+from .saved_booru import HiddenBooru, SavedBooru
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
 from .booru_follow import BooruFollow, BooruNewPost
@@ -38,6 +38,7 @@ __all__ = [
     "Comment",
     "DirectoryEntry",
     "Favorite",
+    "HiddenBooru",
     "LibraryShare",
     "Note",
     "Pool",

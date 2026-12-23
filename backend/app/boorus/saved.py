@@ -232,12 +232,12 @@ async def posts_of(saved: Saved, query: str, page: int, limit: int, sort: str, o
         "sort": sort if sort in _SORTS else "date",
         "order": "asc" if order == "asc" else "desc",
     }
-    return await _answer(saved, "/posts", asked, lambda answer: posts_page(answer, saved.media))
+    return await answer_of(saved, "/posts", asked, lambda answer: posts_page(answer, saved.media))
 
 
 async def post_of(saved: Saved, post_id: int) -> dict:
     try:
-        post = await _answer(saved, f"/posts/{post_id}", {}, lambda answer: one_post(answer, saved.media) or {}, one=True)
+        post = await answer_of(saved, f"/posts/{post_id}", {}, lambda answer: one_post(answer, saved.media) or {}, one=True)
     except BooruGone as exc:
         raise Refusal(404, "post_gone", "This post is no longer there.") from exc
     if post.get("id") != post_id:
@@ -246,7 +246,7 @@ async def post_of(saved: Saved, post_id: int) -> dict:
 
 
 async def tags_of(saved: Saved, typed: str) -> dict:
-    return await _answer(saved, "/tags", {"q": typed}, lambda answer: {"tags": suggested_tags(answer)})
+    return await answer_of(saved, "/tags", {"q": typed}, lambda answer: {"tags": suggested_tags(answer)})
 
 
 @asynccontextmanager
@@ -261,7 +261,7 @@ async def original_of(user: User, booru_id: int, post_id: int) -> AsyncIterator[
         await response.aclose()
 
 
-async def _answer(saved: Saved, path: str, asked: dict, clean, *, one: bool = False) -> dict:
+async def answer_of(saved: Saved, path: str, asked: dict, clean, *, one: bool = False) -> dict:
     """``one``: that there is nothing says nothing about the booru itself."""
     key = (saved.id, path, *asked.values())
     kept = _kept.get(key)

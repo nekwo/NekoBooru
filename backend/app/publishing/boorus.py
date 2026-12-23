@@ -38,6 +38,7 @@ class BooruForm(BaseModel):
     keepMetadata: bool = False
     showSources: bool = False
     listed: bool = False
+    showAdded: bool = False
     searchEngines: bool = False
     enabled: bool = False
 
@@ -112,6 +113,7 @@ async def fill_in(db: AsyncSession, booru: PublishedBooru, form: BooruForm) -> N
     booru.keep_metadata = form.keepMetadata
     booru.show_sources = form.showSources
     booru.listed = form.listed
+    booru.show_added = form.showAdded
     booru.search_engines = form.searchEngines
     booru.enabled = form.enabled
 
@@ -175,6 +177,7 @@ async def _as_settings(db: AsyncSession, booru: PublishedBooru, library: Publish
         "keepMetadata": booru.keep_metadata,
         "showSources": booru.show_sources,
         "listed": booru.listed,
+        "showAdded": booru.show_added,
         "searchEngines": booru.search_engines,
         "enabled": _is_on(booru, library),
         "address": f"/b/{booru.name}",

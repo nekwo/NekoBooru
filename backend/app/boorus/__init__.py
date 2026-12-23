@@ -1,7 +1,7 @@
 """Every call to an outside booru."""
 from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
-from .finding import ask_about, ask_for_key, listed_boorus, send_application
+from .finding import ask_about, ask_for_key, boorus_added_by, listed_boorus, send_application
 from .following import check_loop
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
@@ -36,6 +36,7 @@ __all__ = [
     "ask_about",
     "ask_for_key",
     "booru_suggest_enabled",
+    "boorus_added_by",
     "check_loop",
     "close_media_client",
     "close_other_servers",

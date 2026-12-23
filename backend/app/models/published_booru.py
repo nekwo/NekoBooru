@@ -34,5 +34,6 @@ class PublishedBooru(Base):
     keep_metadata = Column(Boolean, nullable=False, default=False)
     show_sources = Column(Boolean, nullable=False, default=False)
     listed = Column(Boolean, nullable=False, default=False)  # among the boorus of this server
+    show_added = Column(Boolean, nullable=False, default=False)  # tells which boorus its owner added
     search_engines = Column(Boolean, nullable=False, default=False)  # may have it
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
