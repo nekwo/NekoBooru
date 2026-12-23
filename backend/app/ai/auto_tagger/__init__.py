@@ -49,7 +49,7 @@ from .local_models import (
     start_model_download,
 )
 from .taggers import vocabulary_tags
-from .remote_worker import remote_worker_status, result_to_json
+from .remote_worker import remote_worker_status, result_to_json, wait_for_own_worker
 from .loading import (
     current_model_load_job,
     delete_model_cache,
@@ -104,5 +104,6 @@ __all__ = [
     "unload_model",
     "validate_options",
     "vocabulary_tags",
+    "wait_for_own_worker",
     "worker_status",
 ]

@@ -15,6 +15,7 @@ from .auto_tagger import (
     model_statuses,
     options_for_request,
     promote_safety,
+    wait_for_own_worker,
 )
 from .jobs import end_jobs_of
 from .post_tagging import apply_post, preview_post, tag_media_async
@@ -50,4 +51,5 @@ __all__ = [
     "tagging_states",
     "update_post_analysis_description",
     "vocabulary_names",
+    "wait_for_own_worker",
 ]

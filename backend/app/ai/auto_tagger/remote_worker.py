@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -10,6 +12,17 @@ from .core import AutoTagOptions, AutoTagResult
 from .options import tagger_worker_token
 
 logger = logging.getLogger(__package__)
+
+# The address of a worker the app starts itself, and whether that is over.
+_own_worker: tuple[str, threading.Event] = ("", threading.Event())
+
+
+def wait_for_own_worker(url: str) -> Callable[[], None]:
+    """Have files for the worker at this address wait until it answers. Call what is returned then, or when it cannot."""
+    global _own_worker
+    over = threading.Event()
+    _own_worker = url, over
+    return over.set
 
 
 def remote_worker_status(opts: AutoTagOptions) -> dict:
@@ -24,6 +37,9 @@ def remote_worker_status(opts: AutoTagOptions) -> dict:
     }
     if not (opts.remoteEnabled and opts.remoteUrl):
         return info
+    address, over = _own_worker
+    if opts.remoteUrl == address and not over.is_set():
+        return {**info, "error": "worker_starting"}
     import httpx  # base dependency
 
     try:
@@ -59,6 +75,9 @@ def tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
     worker returns a soft error so the caller (e.g. upload) still succeeds."""
     import httpx  # base dependency
 
+    address, over = _own_worker
+    if opts.remoteUrl == address:
+        over.wait(opts.remoteTimeoutSeconds)
     url = f"{opts.remoteUrl.rstrip('/')}/api/auto-tags/infer"
     # The worker must run models locally; never let it bounce the request onward.
     payload = asdict(opts)

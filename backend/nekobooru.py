@@ -39,6 +39,7 @@ from app.ai_runtime_link import link_ai_runtime
 
 link_ai_runtime()
 
+from app.ai import wait_for_own_worker
 from app.core import settings
 from app.main import app
 from app.runtime_paths import runtime_paths
@@ -53,8 +54,11 @@ everything_loaded()
 
 _INSTANCE_LOCK_FILE = None
 _AI_WORKER_PROCESS = None
+_AI_WORKER_STARTS_WITHIN_SECONDS = 120
 _WINDOWS_SHUTDOWN_EVENT = None
 _WINDOWS_SHUTDOWN_EVENT_NAME = r"Local\NekoBooruShutdown"
+
+logger = logging.getLogger("nekobooru")
 
 
 def configure_packaged_logging() -> Path:
@@ -167,22 +171,41 @@ def release_packaged_instance_lock():
         _INSTANCE_LOCK_FILE = None
 
 
-def start_packaged_ai_worker() -> None:
-    """Start the managed local AI worker for packaged local-AI installs."""
-    global _AI_WORKER_PROCESS
+def start_packaged_ai_worker(server: uvicorn.Server) -> None:
+    """Have the managed local AI worker of packaged local-AI installs started once the server answers.
+
+    Nobody waits for it but who wants something tagged. It opens the same database, which the server upgrades first.
+    """
     if not runtime_paths.packaged or os.environ.get("NEKO_AI_WORKER"):
         return
     installer = _settings_section("installer")
     if installer.get("aiProfile") not in {"cpu", "gpu-cu128", "gpu-cu126-legacy"}:
         return
     worker_port = int(settings.port) + 1
-    if _health_ok(worker_port):
-        return
     worker_python = runtime_paths.ai_venv_dir / "Scripts" / "python.exe" if os.name == "nt" else runtime_paths.ai_venv_dir / "bin" / "python"
     worker_script = runtime_paths.app_dir / "worker-backend" / "run_prod.py"
     if not worker_python.exists() or not worker_script.exists():
         return
+    over = wait_for_own_worker(f"http://127.0.0.1:{worker_port}")
 
+    def start() -> None:
+        try:
+            while not server.started:
+                time.sleep(0.05)
+            if not _health_ok(worker_port) and not server.should_exit:
+                _run_ai_worker(worker_python, worker_script, worker_port)
+        except OSError as exc:
+            logger.error("Could not start the local AI worker: %s", exc)
+        finally:
+            over()
+
+    atexit.register(stop_packaged_ai_worker)
+    threading.Thread(target=start, name="NekoBooruAiWorkerStart", daemon=True).start()
+
+
+def _run_ai_worker(worker_python: Path, worker_script: Path, worker_port: int) -> None:
+    """Start it, and return when it answers or has ended."""
+    global _AI_WORKER_PROCESS
     runtime_paths.logs_dir.mkdir(parents=True, exist_ok=True)
     out_log = open(runtime_paths.logs_dir / "local-ai-worker.out.log", "a", encoding="utf-8")
     err_log = open(runtime_paths.logs_dir / "local-ai-worker.err.log", "a", encoding="utf-8")
@@ -214,9 +237,9 @@ def start_packaged_ai_worker() -> None:
             ]
         )
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    dll_reset = _temporarily_reset_windows_dll_directory()
     try:
-        dll_reset = _temporarily_reset_windows_dll_directory()
-        _AI_WORKER_PROCESS = subprocess.Popen(
+        process = _AI_WORKER_PROCESS = subprocess.Popen(
             [str(worker_python), str(worker_script)],
             cwd=str(worker_script.parent),
             env=env,
@@ -224,16 +247,16 @@ def start_packaged_ai_worker() -> None:
             stderr=err_log,
             creationflags=creationflags,
         )
-        atexit.register(stop_packaged_ai_worker)
-        for _ in range(20):
-            if _health_ok(worker_port):
-                break
-            time.sleep(0.25)
-    except OSError as exc:
-        print(f"Could not start local AI worker: {exc}")
     finally:
-        if os.name == "nt":
-            _restore_windows_dll_directory(dll_reset)
+        _restore_windows_dll_directory(dll_reset)
+        out_log.close()
+        err_log.close()
+    deadline = time.monotonic() + _AI_WORKER_STARTS_WITHIN_SECONDS
+    while not _health_ok(worker_port):
+        if process.poll() is not None or time.monotonic() > deadline:
+            logger.error("The local AI worker does not answer. Its reason may be in %s", err_log.name)
+            return
+        time.sleep(0.25)
 
 
 def _worker_base_env() -> dict[str, str]:
@@ -425,7 +448,6 @@ def main():
         return 0
 
     log_path = configure_packaged_logging()
-    start_packaged_ai_worker()
 
     print(f"\n{'='*50}")
     print(f"  {settings.app_name}")
@@ -467,6 +489,7 @@ def main():
 
     register_restart_handler(_start_next, stop_for_restart)
     start_windows_shutdown_event_listener(lambda: setattr(server, "should_exit", True))
+    start_packaged_ai_worker(server)
     try:
         server.run()
     finally:

@@ -207,6 +207,8 @@ def nothing_can_run(opts: AutoTagOptions) -> str | None:
         return None if not models or ready & set(enabled) else "The AI worker has none of the enabled models ready."
     if remote["error"] == "worker_error_404":
         return None  # a worker from before it could be asked
+    if remote["error"] == "worker_starting":
+        return "The AI worker is still starting."
     return "The AI worker refuses this server's token." if remote["error"] == "worker_error_401" else "The AI worker does not answer."
 
 

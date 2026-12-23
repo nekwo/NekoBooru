@@ -344,6 +344,34 @@ class AutoTagResultTests(unittest.TestCase):
             with patch("httpx.post", **answered):
                 self.assertEqual(tag_media(Path(__file__), opts).error, expected)
 
+    def test_a_file_for_the_worker_the_app_still_starts_waits_for_it(self):
+        from threading import Timer
+
+        import httpx
+
+        from app.ai import wait_for_own_worker
+        from app.ai.auto_tagger import AutoTagOptions, AutoTagResult, result_to_json, tag_media
+
+        answers = []
+
+        def post(*_args, **_kwargs):
+            if not answers:
+                raise httpx.ConnectError("refused")
+            return httpx.Response(200, text=answers[0])
+
+        over = wait_for_own_worker("http://127.0.0.1:8774")
+        self.addCleanup(over)
+
+        def started():
+            answers.append(result_to_json(AutoTagResult(tags=["cat"], enabled=True)))
+            over()
+
+        Timer(0.2, started).start()
+        opts = AutoTagOptions(enabled=True, remoteEnabled=True, remoteUrl="http://127.0.0.1:8774")
+        with patch("httpx.post", post), patch("app.ai.auto_tagger.remote_worker.tagger_worker_token", return_value=None):
+            result = tag_media(Path(__file__), opts)
+        self.assertEqual((result.tags, result.error), (["cat"], None))
+
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.boorus.copyrights import candidate_names
 
