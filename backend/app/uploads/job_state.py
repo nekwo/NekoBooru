@@ -371,13 +371,18 @@ def _remove_partial_files(job_id: str) -> None:
 async def fail(job_id: str, exc: Exception) -> JobError | None:
     """End the job; returns what its owner is told, None when it was cancelled."""
     _remove_partial_files(job_id)
+    job = await get_job(job_id)
+    stages = json.loads(job.stages_json or "[]") if job else []
+    for stage in stages:
+        if stage["state"] == "running":
+            stage["state"] = "stopped"  # how far it came stays as it was
     if isinstance(exc, JobCancelled):
-        await update_job(job_id, status="cancelled", ready_for=None, overall_progress=100, message="Cancelled", error=None)
+        await update_job(job_id, status="cancelled", ready_for=None, message="Cancelled", stages=stages, error=None)
         return None
     if isinstance(exc, Refusal):
         exc = JobError(exc.detail["code"], str(exc), retryable=True)
     error = exc if isinstance(exc, JobError) else JobError("processing_failed", _what_to_tell(exc), retryable=True)
-    await update_job(job_id, status="failed", ready_for=None, overall_progress=100, message=error.message, error=error.to_dict())
+    await update_job(job_id, status="failed", ready_for=None, message=error.message, stages=stages, error=error.to_dict())
     return error
 
 

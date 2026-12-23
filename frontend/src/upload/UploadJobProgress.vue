@@ -1,7 +1,7 @@
 <template>
   <div v-if="job" class="job-progress" :class="[job.status, { compact }]">
     <div class="progress-summary">
-      <strong>{{ job.message }}</strong>
+      <strong>{{ job.status === 'failed' ? 'This did not work' : job.message }}</strong>
       <span>{{ job.overallProgress }}%</span>
     </div>
     <div
@@ -86,17 +86,21 @@ function formatDuration(value) {
 .job-progress.compact { margin-top: .65rem; padding: .7rem; }
 .progress-summary, .job-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .overall-track, .stage-track { height: 9px; overflow: hidden; background: var(--bg-tertiary); border-radius: 999px; }
+.overall-track { margin-top: .4rem; }
 .overall-fill, .stage-track div { height: 100%; background: var(--accent); transition: width .2s ease; }
 .stage-list { display: grid; gap: .45rem; margin-top: .75rem; }
 .stage { display: grid; grid-template-columns: 12px minmax(140px, 1fr) minmax(100px, 2fr); align-items: center; gap: .6rem; }
 .stage-label { display: grid; }
-.stage small { color: var(--text-muted); text-transform: capitalize; }
+.stage small { color: var(--text-muted); }
+.stage small::first-letter { text-transform: uppercase; }
 .stage-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); }
 .stage.running .stage-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .stage.running .stage-track div { animation: progress-pulse 1.2s ease-in-out infinite; }
 .stage.completed .stage-dot { background: var(--success); }
+.stage.stopped .stage-dot { background: var(--coral); }
+.job-progress.failed .overall-fill, .stage.stopped .stage-track div { background: var(--coral); }
 .metrics { margin-top: .5rem; color: var(--text-secondary); font-size: .84rem; }
-.job-error { display: grid; padding: .75rem; margin-top: .75rem; border-radius: .5rem; background: var(--coral-soft); color: var(--coral); }
+.job-error { display: grid; gap: .35rem; overflow-wrap: anywhere; padding: .75rem; margin-top: .75rem; border-radius: .5rem; background: var(--coral-soft); color: var(--coral); }
 .job-error a { color: inherit; font-weight: 700; }
 .job-actions { justify-content: flex-end; margin-top: .75rem; }
 @keyframes progress-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
