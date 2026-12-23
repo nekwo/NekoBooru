@@ -9,7 +9,7 @@ from .errors_told import unexpected
 from .hashing import calculate_md5, calculate_sha256, sha256_and_md5
 from .managed import refuse_when_managed
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
-from .public_fetch import public_client
+from .public_fetch import public_client, read_whole
 from .public_proxy import public_proxy_url
 from .server_key import NoServerKey, is_signed_by, public_key, sign
 from .settings_store import SettingsManager
@@ -61,6 +61,7 @@ __all__ = [
     "public_key",
     "public_proxy_url",
     "qualified_display_name",
+    "read_whole",
     "record_failure",
     "recorded_failures",
     "refuse_private",

@@ -6,6 +6,7 @@ checked too, because a name may resolve to something else the second time.
 from __future__ import annotations
 
 import asyncio
+import zlib
 
 import httpcore
 import httpx
@@ -72,3 +73,31 @@ def public_client(
     return httpx.AsyncClient(
         transport=_test_transport or _PublicTransport(connections), follow_redirects=follow_redirects, timeout=timeout
     )
+
+
+async def read_whole(response: httpx.Response, most_bytes: int) -> bytes:
+    """The body of an answer that is still open, unpacked. Never more of it is held than a little past the limit.
+
+    To be asked for with ``Accept-Encoding: gzip``. Raises httpx.DecodingError when it is too large, or packed in another way.
+    """
+    body = b""
+    async for chunk in response.stream:
+        body += chunk
+        if len(body) > most_bytes:
+            raise httpx.DecodingError("the answer is too large")
+    encoding = response.headers.get("content-encoding", "identity").lower()
+    if encoding == "gzip":
+        return _unpacked(body, most_bytes)
+    if encoding != "identity":
+        raise httpx.DecodingError(f"packed as {encoding[:20]}")
+    return body
+
+
+def _unpacked(packed: bytes, most_bytes: int) -> bytes:
+    try:
+        body = zlib.decompressobj(31).decompress(packed, most_bytes + 1)
+    except zlib.error as exc:
+        raise httpx.DecodingError("damaged") from exc
+    if len(body) > most_bytes:
+        raise httpx.DecodingError("the answer is too large")
+    return body

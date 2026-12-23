@@ -12,13 +12,12 @@ import json
 import logging
 import math
 import re
-import zlib
 from dataclasses import dataclass, field
 
 import httpx
 
 from ..accounts import Refusal
-from ..core import APP_VERSION, public_client, settings
+from ..core import APP_VERSION, public_client, read_whole, settings
 from .outbound import cool_down, retry_after, seconds_left
 
 logger = logging.getLogger(__name__)
@@ -215,30 +214,9 @@ async def _exchange(
 ) -> tuple[int, httpx.Headers, bytes]:
     response = await _send(place, path, params, send, {"Accept-Encoding": "gzip"}, _SECONDS)
     try:
-        body = b""
-        async for chunk in response.aiter_raw():
-            body += chunk
-            if len(body) > _MOST_BYTES:
-                raise httpx.DecodingError("the answer is too large")
-        encoding = response.headers.get("content-encoding", "identity").lower()
-        if encoding == "gzip":
-            body = _unpacked(body)
-        elif encoding != "identity":
-            raise httpx.DecodingError(f"packed as {encoding[:20]}")
-        return response.status_code, response.headers, body
+        return response.status_code, response.headers, await read_whole(response, _MOST_BYTES)
     finally:
         await response.aclose()
-
-
-def _unpacked(packed: bytes) -> bytes:
-    """Never more than a little past the limit, however much is packed into it."""
-    try:
-        body = zlib.decompressobj(31).decompress(packed, _MOST_BYTES + 1)
-    except zlib.error as exc:
-        raise httpx.DecodingError("damaged") from exc
-    if len(body) > _MOST_BYTES:
-        raise httpx.DecodingError("the answer is too large")
-    return body
 
 
 async def _send(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import html as html_module
+import json
 import re
 import uuid
 from pathlib import Path
@@ -11,7 +12,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..core import public_client, settings
+from ..core import public_client, read_whole, settings
 from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
@@ -19,19 +20,35 @@ from .remote_files import ImportFailed, file_name, media_extension, parse_web_ur
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
 
+# A post with all its answers is far smaller.
+_MOST_BYTES = 5 * 1024**2
+_SECONDS = 15
+
+
+async def _ask(client: httpx.AsyncClient, method: str, url: str, **sent) -> tuple[int, object]:
+    """The status and the JSON of an answer, None for one that is no success. Whoever answers may be anybody."""
+
+    async def exchange() -> tuple[int, object]:
+        async with client.stream(method, url, headers={"Accept-Encoding": "gzip"}, timeout=_SECONDS, **sent) as answer:
+            if answer.status_code != 200:
+                return answer.status_code, None
+            return 200, json.loads(await read_whole(answer, _MOST_BYTES))
+
+    return await asyncio.wait_for(exchange(), _SECONDS)
+
 
 async def _detect_fediverse_platform(host: str, client: httpx.AsyncClient) -> str:
     """Return 'misskey', 'pleroma', or 'mastodon' based on NodeInfo."""
     try:
-        resp = await client.get(f"https://{host}/.well-known/nodeinfo", timeout=10)
-        if resp.status_code == 200:
-            for link in resp.json().get("links", []):
+        status, info = await _ask(client, "GET", f"https://{host}/.well-known/nodeinfo")
+        if status == 200:
+            for link in info.get("links", []):
                 href = link.get("href")
                 if not href:
                     continue
-                ni = await client.get(href, timeout=10)
-                if ni.status_code == 200:
-                    name = ni.json().get("software", {}).get("name", "").lower()
+                status, node = await _ask(client, "GET", href)
+                if status == 200:
+                    name = node.get("software", {}).get("name", "").lower()
                     if name in MISSKEY_FORKS:
                         return "misskey"
                     if name in PLEROMA_FORKS:
@@ -48,15 +65,10 @@ async def _fetch_misskey_attachments(host: str, path: str, client: httpx.AsyncCl
         raise ImportFailed(status_code=400, detail="Could not extract note ID from Misskey URL")
     note_id = m.group(1)
 
-    resp = await client.post(
-        f"https://{host}/api/notes/show",
-        json={"noteId": note_id},
-        timeout=15,
-    )
-    if resp.status_code != 200:
-        raise ImportFailed(status_code=400, detail=f"Failed to fetch Misskey note: HTTP {resp.status_code}")
+    status, note = await _ask(client, "POST", f"https://{host}/api/notes/show", json={"noteId": note_id})
+    if status != 200:
+        raise ImportFailed(status_code=400, detail=f"Failed to fetch Misskey note: HTTP {status}")
 
-    note = resp.json()
     files = note.get("files", [])
 
     attachments = []
@@ -79,11 +91,10 @@ async def _fetch_pleroma_attachments(host: str, path: str, client: httpx.AsyncCl
     """Return (attachments, tags, title) for a Pleroma/Mastodon status."""
     status_id = path.rstrip("/").split("/")[-1]
 
-    resp = await client.get(f"https://{host}/api/v1/statuses/{status_id}", timeout=15)
-    if resp.status_code != 200:
-        raise ImportFailed(status_code=400, detail=f"Failed to fetch status: HTTP {resp.status_code}")
+    http_status, status = await _ask(client, "GET", f"https://{host}/api/v1/statuses/{status_id}")
+    if http_status != 200:
+        raise ImportFailed(status_code=400, detail=f"Failed to fetch status: HTTP {http_status}")
 
-    status = resp.json()
     media_attachments = status.get("media_attachments", [])
 
     attachments = []
@@ -134,7 +145,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
         except ImportFailed:
             raise
         except Exception as e:
-            raise ImportFailed(status_code=400, detail=f"Failed to fetch post: {str(e)}")
+            raise ImportFailed(status_code=400, detail=f"Failed to fetch post: {str(e) or type(e).__name__}")
 
         if not attachments:
             raise ImportFailed(status_code=404, detail="No media attachments found in this post")

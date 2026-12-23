@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import http.server
 import io
 import os
@@ -298,6 +299,54 @@ class UrlUploadTests(unittest.TestCase):
                         clip(name)
                         self.assertEqual(asked, [])
                         asked.clear()
+
+    def test_a_page_too_large_for_memory_is_not_read(self):
+        import httpx
+
+        page = b"<html><title>x</title>" + b" " * 300_000
+        packed = gzip.compress(page)
+
+        class Hostile(_ImageHandler):
+            def do_GET(self):  # noqa: N802 - http.server naming
+                moved, unsized = self.path == "/moved", self.path in ("/unsized", "/moved")
+                body = packed if self.path == "/packed" else page
+                self.send_response(302 if moved else 200)
+                self.send_header("Content-Type", "text/html")
+                if moved:
+                    self.send_header("Location", "/small")
+                if not unsized:
+                    self.send_header("Content-Length", str(len(body)))
+                if self.path == "/packed":
+                    self.send_header("Content-Encoding", "gzip")
+                self.end_headers()
+                if self.command == "GET":
+                    self.wfile.write(body)
+
+            do_HEAD = do_GET  # noqa: N815 - http.server naming
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hostile)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with mock.patch("app.uploads.ytdlp_answers.MOST_PAGE_BYTES", 100_000):
+            for name in ("sized", "unsized", "packed", "moved"):
+                with self.subTest(name):
+                    url = f"http://127.0.0.1:{server.server_address[1]}/{name}"
+                    answer = self.client.post("/api/uploads/from-ytdlp", json={"url": url})
+                    self.assertEqual(answer.status_code, 500, answer.text)
+                    self.assertIn("answer is larger than", answer.text)
+
+        def instance(_request):
+            return httpx.Response(200, content=iter_bytes(packed), headers={"content-encoding": "gzip"})
+
+        async def iter_bytes(content):
+            yield content
+
+        with mock.patch("app.uploads.fediverse_import._MOST_BYTES", 100_000), \
+                mock.patch("app.core.public_fetch._test_transport", httpx.MockTransport(instance)):
+            answer = self.client.post("/api/uploads/from-fediverse", json={"url": "https://social.test/@neko/1"})
+        self.assertEqual(answer.status_code, 400, answer.text)
+        self.assertIn("the answer is too large", answer.text)
 
     def test_a_file_over_the_limit_is_refused_and_not_kept(self):
         import httpx

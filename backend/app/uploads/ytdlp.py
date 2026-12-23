@@ -6,19 +6,23 @@ import os
 
 from ..core import PrivateAddressError, check_public_url, proxy_hosts, public_proxy_url, refuse_private, settings
 from ..media import SINGLE_FILE_ONLY, limit_memory
+from .ytdlp_answers import limit_answers
 
 # How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
 TOOL_SECONDS = 6 * 3600
+# How yt-dlp may connect: only this handler, over these, opens its connections through the check below.
+_HANDLER, _SCHEMES = "Urllib", ("http:", "https:", "data:")
 _PROXY_VARIABLES = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
 
 
 @functools.cache
 def _ytdlp_class():
     import yt_dlp
-    from yt_dlp.downloader import external
+    from yt_dlp.downloader import external, fragment
     from yt_dlp.networking import _urllib
     from yt_dlp.networking.exceptions import RequestError
     from yt_dlp.postprocessor import ffmpeg as postprocessor
+    from yt_dlp.utils import sanitize_url
 
     connect = _urllib.create_connection
 
@@ -33,6 +37,7 @@ def _ytdlp_class():
         return sock
 
     _urllib.create_connection = create_connection
+    limit_answers(_urllib, fragment)
 
     class PublicPopen(external.Popen):
         """FFmpeg opens addresses itself, redirects and playlist entries too, so it gets a proxy that checks them."""
@@ -72,12 +77,14 @@ def _ytdlp_class():
 
     class PublicYoutubeDL(yt_dlp.YoutubeDL):
         def build_request_director(self, handlers, preferences=None):
-            # The requests library opens its own connections, past the check above.
-            return super().build_request_director([rh for rh in handlers if rh.RH_KEY != "Requests"], preferences)
+            return super().build_request_director([rh for rh in handlers if rh.RH_KEY == _HANDLER], preferences)
 
         def urlopen(self, req):
+            url = sanitize_url(req if isinstance(req, str) else getattr(req, "url", None) or req.full_url)
+            if not url.lower().startswith(_SCHEMES):
+                raise RequestError(f"Addresses that begin with {url.partition(':')[0][:20]}: are not fetched")
             try:
-                check_public_url(req if isinstance(req, str) else getattr(req, "url", None) or req.full_url)
+                check_public_url(url)
             except PrivateAddressError as exc:
                 raise RequestError(str(exc)) from exc
             return super().urlopen(req)
