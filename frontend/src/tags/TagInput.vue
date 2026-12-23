@@ -48,6 +48,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { createTagLookup } from './tagLookup.js'
 import { useTagsStore } from './tags.js'
 
 const props = defineProps({
@@ -69,8 +70,7 @@ const suggestions = ref([])
 const selectedIndex = ref(-1)
 const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
 let debounceTimer = null
-// Bumped per lookup, so a slow answer for an older query cannot replace a newer one.
-let autocompleteSeq = 0
+const lookup = createTagLookup(tagsStore.autocomplete)
 
 function processTagString(str) {
   // Split by comma, clean up each tag
@@ -94,7 +94,14 @@ function addCurrentTag() {
 
   emit('update:modelValue', currentTags)
   inputValue.value = ''
+  closeSuggestions()
+}
+
+function closeSuggestions() {
+  clearTimeout(debounceTimer)
+  lookup.cancel()
   suggestions.value = []
+  selectedIndex.value = -1
 }
 
 function onInput() {
@@ -119,24 +126,18 @@ function onInput() {
 
   // Autocomplete
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(async () => {
+  lookup.cancel()
+  selectedIndex.value = -1
+  debounceTimer = setTimeout(() => {
     const query = inputValue.value.trim()
-    const seq = ++autocompleteSeq
     if (!query) {
-      suggestions.value = []
-      selectedIndex.value = -1
+      closeSuggestions()
       return
     }
-    // Local tags answer in a few ms; the booru top-up can take seconds, so show
-    // the local ones first and add the booru ones when (and if) they arrive.
-    const local = await tagsStore.autocomplete(query, { ...autocompleteOptions(), includeRemote: false })
-    if (seq !== autocompleteSeq) return
-    suggestions.value = local
-    selectedIndex.value = -1
-    if (local.length >= 10) return
-    const merged = await tagsStore.autocomplete(query, autocompleteOptions())
-    // The server keeps local rows first, so the highlighted row stays put.
-    if (seq === autocompleteSeq && merged.length > local.length) suggestions.value = merged
+    lookup.look(query, autocompleteOptions(), (found, { first }) => {
+      suggestions.value = found
+      if (first) selectedIndex.value = -1
+    })
     // With remote suggestions on, this query can reach a public booru, so it
     // waits for a pause in typing rather than firing on every keystroke.
   }, 300)
@@ -161,8 +162,7 @@ function selectSuggestion(tag) {
     emit('update:modelValue', [...props.modelValue, tag.name])
   }
   inputValue.value = ''
-  suggestions.value = []
-  selectedIndex.value = -1
+  closeSuggestions()
 }
 
 function onEnter() {
@@ -175,10 +175,7 @@ function onEnter() {
 
 function onBlur() {
   // Delay to allow click on suggestion to register
-  setTimeout(() => {
-    suggestions.value = []
-    selectedIndex.value = -1
-  }, 150)
+  setTimeout(closeSuggestions, 150)
   addCurrentTag()
 }
 

@@ -477,6 +477,38 @@ describe('PostView', () => {
     api.getPostNeighbors.mockImplementation(async () => ({ prev: null, next: 8 }))
   })
 
+  // A tag the library lacks is looked up at the boorus, which may take seconds.
+  it.each([
+    ['Text', '.raw-tag-editor textarea', '.raw-tag-suggestions li', (field) => field.setValue('landsc'), ['landscape']],
+    ['Pills', '.tag-input input', '.suggestions li', (field) => field.trigger('keydown', { key: 'Enter' }), []],
+  ])('drops a late answer about letters that are gone from Edit Tags (%s)', async (mode, box, rows, goOn, shown) => {
+    const { api } = await import('../api')
+    let answerLate
+    api.autocomplete.mockImplementation((word, { includeRemote }) => {
+      if (!includeRemote) return Promise.resolve([])
+      if (word === 'land') return new Promise((resolve) => { answerLate = resolve })
+      return Promise.resolve([{ name: 'landscape', usageCount: 0 }])
+    })
+    const pause = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      await flushPromises()
+    }
+    try {
+      const wrapper = await mountPost()
+      await wrapper.get('.edit-tags-btn').trigger('click')
+      await wrapper.findAll('.segmented-control button').find((b) => b.text() === mode).trigger('click')
+      await wrapper.get(box).setValue('land')
+      await pause()
+      await goOn(wrapper.get(box))
+      await pause()
+      answerLate([{ name: 'landmine', usageCount: 0 }])
+      await flushPromises()
+      expect(wrapper.findAll(rows).map((row) => row.get('.tag-name').text())).toEqual(shown)
+    } finally {
+      api.autocomplete.mockImplementation(async () => [{ name: 'new_tag', usageCount: 3, categoryColor: '#fff' }])
+    }
+  })
+
   it('edits tags in the raw editor with autocomplete and saves them', async () => {
     const { api } = await import('../api')
     const wrapper = await mountPost()

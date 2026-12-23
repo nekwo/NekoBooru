@@ -2,7 +2,7 @@
 // autocomplete, and saving.
 import { ref } from 'vue'
 import api from '../api'
-import { tagChanges, useTagsStore } from '../tags'
+import { createTagLookup, tagChanges, useTagsStore } from '../tags'
 
 export function usePostPageTagEditor({ post, loadPost }) {
   const tagsStore = useTagsStore()
@@ -14,6 +14,7 @@ export function usePostPageTagEditor({ post, loadPost }) {
   const rawTagSuggestions = ref([])
   const rawTagSelectedIndex = ref(-1)
   const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
+  const rawTagLookup = createTagLookup(tagsStore.autocomplete)
   let rawTagDebounceTimer = null
   let openedTags = []
 
@@ -95,14 +96,17 @@ export function usePostPageTagEditor({ post, loadPost }) {
 
   function onRawTagInput() {
     clearTimeout(rawTagDebounceTimer)
-    rawTagDebounceTimer = setTimeout(async () => {
+    rawTagLookup.cancel()
+    rawTagDebounceTimer = setTimeout(() => {
       const { token } = rawTagTokenAtCursor()
       if (!token || token.includes(':')) {
         hideRawTagSuggestions()
         return
       }
-      rawTagSuggestions.value = await tagsStore.autocomplete(token, tagAutocompleteOptions())
-      rawTagSelectedIndex.value = rawTagSuggestions.value.length ? 0 : -1
+      rawTagLookup.look(token, tagAutocompleteOptions(), (found, { first }) => {
+        rawTagSuggestions.value = found
+        if (first || rawTagSelectedIndex.value < 0) rawTagSelectedIndex.value = found.length ? 0 : -1
+      })
     }, 150)
   }
 
@@ -132,7 +136,8 @@ export function usePostPageTagEditor({ post, loadPost }) {
   }
 
   function onRawTagEnter(event) {
-    if (!rawTagSuggestions.value.length) return
+    // Suggested for the letters before: Enter then only ends the line.
+    if (!rawTagSuggestions.value.length || !rawTagLookup.isFor(rawTagTokenAtCursor().token)) return hideRawTagSuggestions()
     event.preventDefault()
     const index = rawTagSelectedIndex.value >= 0 ? rawTagSelectedIndex.value : 0
     selectRawTagSuggestion(rawTagSuggestions.value[index])
@@ -151,6 +156,8 @@ export function usePostPageTagEditor({ post, loadPost }) {
   }
 
   function hideRawTagSuggestions() {
+    clearTimeout(rawTagDebounceTimer)
+    rawTagLookup.cancel()
     rawTagSuggestions.value = []
     rawTagSelectedIndex.value = -1
   }
