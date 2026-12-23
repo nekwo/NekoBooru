@@ -1,0 +1,51 @@
+# The versions the container image is built with, so that two builds of one version of
+# NekoBooru are the same. Other installs do not use this. Newer ones, when the report of
+# known holes asks for them or yt-dlp stops working (packaging/container/try-image.sh tries them):
+#
+#   docker build --build-arg PACKAGES=newest --tag nekobooru:newest .
+#   docker run --rm --entrypoint pip nekobooru:newest freeze
+aiofiles==25.1.0
+aiosqlite==0.22.1
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+brotli==1.2.1
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cryptography==51.0.1
+deno==2.9.10
+fastapi==0.168.4
+greenlet==3.5.6
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.29.0
+idna==3.22
+mutagen==1.48.1
+opentelemetry-api==1.46.2
+pillow==13.0.0
+pycparser==3.12
+pycryptodomex==3.24.2
+pydantic-settings==2.16.4
+pydantic==2.14.4
+pydantic_core==2.50.5
+pystray==0.19.5
+python-dotenv==1.2.4
+python-multipart==0.0.37
+python-xlib==0.33
+PyYAML==6.0.5
+requests==2.34.2
+six==1.17.0
+SQLAlchemy==2.1.10
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.1
+uvicorn==0.58.0
+uvloop==0.24.0
+watchfiles==1.3.0
+websockets==17.4
+yt-dlp-ejs==0.9.0
+yt-dlp==2026.12.12

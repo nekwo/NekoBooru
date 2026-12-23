@@ -18,10 +18,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend
-COPY backend/requirements*.txt ./
+COPY backend/requirements*.txt backend/requirements.lock ./
+# "newest" takes the newest versions in place of those in requirements.lock.
+ARG PACKAGES=locked
 # yt-dlp runs YouTube's own JavaScript to get at a video: Deno does that, without access to files
 # or the network, and yt-dlp takes it by itself.
-RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt "yt-dlp[default,deno]"
+RUN [ "$PACKAGES" = newest ] || export PIP_CONSTRAINT=requirements.lock; \
+    pip install --no-cache-dir --only-binary=:all: -r requirements.txt "yt-dlp[default,deno]"
 
 COPY backend/ ./
 COPY frontend/dist/ /app/frontend/dist/

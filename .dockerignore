@@ -3,6 +3,7 @@
 !backend/app
 !backend/run_prod.py
 !backend/requirements*.txt
+!backend/requirements.lock
 !frontend/dist
 !packaging/container
 **/__pycache__
