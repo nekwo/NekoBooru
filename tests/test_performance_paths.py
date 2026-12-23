@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from needed_tools import needs_numpy
+
 
 class PerformancePathTests(unittest.TestCase):
     @classmethod
@@ -16,6 +18,7 @@ class PerformancePathTests(unittest.TestCase):
         if backend_path not in sys.path:
             sys.path.insert(0, backend_path)
 
+    @needs_numpy
     def test_vocabulary_handles_more_scores_than_tags(self):
         from app.ai.auto_tagger.taggers.onnx_inputs import _TagVocabulary
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import auto_tag_support as support
+from needed_tools import needs_huggingface_hub, needs_numpy
 
 
 class AutoTagRuntimeTests(unittest.TestCase):
@@ -42,6 +43,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         nothing = tag_media(Path("sample.png"), AutoTagOptions(enabled=True, wdEnabled=False))
         self.assertEqual(nothing.error, "no_models_enabled")
 
+    @needs_huggingface_hub
     def test_download_requests_queue_onto_a_running_job(self):
         import threading
         from app.ai import auto_tagger
@@ -208,6 +210,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             auto_tagger.loading._load_job = None
             auto_tagger.loading._load_queue.clear()
 
+    @needs_numpy
     def test_cl_tagger_splits_categories_and_enforces_threshold_floor(self):
         import tempfile
         from PIL import Image
@@ -261,6 +264,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(result.safety, "unsafe")
         self.assertEqual(result.evidence["kind"], "cl")
 
+    @needs_numpy
     def test_haruka_tagger_splits_categories_and_reads_rating(self):
         import json
         import tempfile
@@ -358,6 +362,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(tag_to_category["explicit"], "rating")
         self.assertEqual(tag_to_category["worst quality"], "quality")
 
+    @needs_numpy
     def test_pixai_keeps_character_threshold_conservative(self):
         import tempfile
         from PIL import Image

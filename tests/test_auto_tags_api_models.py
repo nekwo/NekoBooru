@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 import auto_tag_support as support
+from needed_tools import needs_huggingface_hub
 
 
 class AutoTagModelApiTests(support.AutoTagApiTestCase):
@@ -582,6 +583,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         finally:
             clear_restart_handler()
 
+    @needs_huggingface_hub
     def test_delete_model_cache_removes_snapshot_models(self):
         from app.ai import auto_tagger
         from app.ai.auto_tagger import delete_model_cache, model_cache_status

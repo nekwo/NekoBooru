@@ -18,4 +18,7 @@ def _needs(there, name: str):
 
 
 needs_ffmpeg = _needs(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg")
+# Of the AI packages, which the base install lacks, these two small ones.
+needs_huggingface_hub = _needs(importlib.util.find_spec("huggingface_hub"), "The huggingface_hub package")
+needs_numpy = _needs(importlib.util.find_spec("numpy"), "The numpy package")
 needs_cryptography = _needs(importlib.util.find_spec("cryptography"), "The cryptography package")
