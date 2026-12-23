@@ -12,7 +12,7 @@ Organize your personal media collection with tags, pools, favorites, and more.
 - **Browser extension**: right-click any image/video on the web and "Download to NekoBooru" (see [`browser-extension/`](browser-extension/README.md))
 - Automatic thumbnail generation
 - Duplicate detection via SHA256 hashing
-- File size limit: 100MB
+- Up to 4 GB for each file (`NEKO_MAX_DIRECT_UPLOAD_SIZE`). Large ones go up in pieces, and go on after a lost connection or a reload
 
 ### Tagging System
 - Multi-category tags (General, Artist, Character, Copyright, Meta)
