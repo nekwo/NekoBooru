@@ -8,6 +8,7 @@ it found, and a file that was not read ahead is read as always.
 """
 from __future__ import annotations
 
+import gc
 import importlib.machinery
 import importlib.util
 import os
@@ -43,12 +44,14 @@ class _Loader(importlib.machinery.SourceFileLoader):
 
 def quick_load():
     """Call before the program's imports, and what it returns after them."""
+    gc.disable()  # everything loaded stays, so looking for garbage is wasted
     # A packaged app has its modules in one file.
     stop_reading = None if is_frozen() else _start_reading()
 
     def loaded() -> None:
         if stop_reading:
             stop_reading()
+        gc.enable()
 
     return loaded
 
