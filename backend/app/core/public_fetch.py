@@ -37,15 +37,18 @@ class _PublicBackend(httpcore.AsyncNetworkBackend):
 class _PublicTransport(httpx.AsyncBaseTransport):
     """httpx calls this once per hop, so a redirect is checked like the first address."""
 
-    def __init__(self):
+    def __init__(self, connections: int):
+        self._connections = connections
         self._transports: dict[str | None, httpx.AsyncHTTPTransport] = {}
 
     def _transport(self, proxy: str | None) -> httpx.AsyncHTTPTransport:
         if proxy not in self._transports:
-            transport = httpx.AsyncHTTPTransport(proxy=proxy)
+            transport = httpx.AsyncHTTPTransport(proxy=proxy, limits=httpx.Limits(max_connections=self._connections))
             if proxy is None:
                 transport._pool = httpcore.AsyncConnectionPool(
-                    ssl_context=httpx.create_ssl_context(), network_backend=_PublicBackend()
+                    ssl_context=httpx.create_ssl_context(),
+                    max_connections=self._connections,
+                    network_backend=_PublicBackend(),
                 )
             self._transports[proxy] = transport
         return self._transports[proxy]
@@ -63,7 +66,9 @@ class _PublicTransport(httpx.AsyncBaseTransport):
             await transport.aclose()
 
 
-def public_client(timeout: float | httpx.Timeout) -> httpx.AsyncClient:
+def public_client(
+    timeout: float | httpx.Timeout, *, follow_redirects: bool = True, connections: int = 10
+) -> httpx.AsyncClient:
     return httpx.AsyncClient(
-        transport=_test_transport or _PublicTransport(), follow_redirects=True, timeout=timeout
+        transport=_test_transport or _PublicTransport(connections), follow_redirects=follow_redirects, timeout=timeout
     )

@@ -5,8 +5,16 @@ from fastapi import HTTPException
 
 
 class Refusal(HTTPException):
-    def __init__(self, status_code: int, code: str, message: str):
-        super().__init__(status_code=status_code, detail={"code": code, "message": message})
+    def __init__(self, status_code: int, code: str, message: str, *, retry_after: int | None = None):
+        detail = {"code": code, "message": message}
+        if retry_after is None:
+            super().__init__(status_code=status_code, detail=detail)
+        else:
+            super().__init__(
+                status_code=status_code,
+                detail={**detail, "retryAfter": retry_after},
+                headers={"Retry-After": str(retry_after)},
+            )
 
     def __str__(self) -> str:
         """The sentence alone, for jobs and sync, which keep it as text."""

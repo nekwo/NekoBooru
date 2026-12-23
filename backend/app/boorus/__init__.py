@@ -4,6 +4,8 @@ from .exact_matches import find_exact_online_matches
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
 from .hosts import is_booru_address
+from .other_answers import may_be_a_link, one_line
+from .other_servers import BOORU_NAME, close_other_servers
 from .outbound import gelbooru_credentials
 from .suggest import booru_suggest_enabled, suggest_tags
 from .tag_names import (
@@ -16,8 +18,10 @@ from .tag_names import (
 )
 
 __all__ = [
+    "BOORU_NAME",
     "booru_suggest_enabled",
     "close_media_client",
+    "close_other_servers",
     "copyrights_for_characters",
     "danbooru_names",
     "delete_gelbooru_credentials",
@@ -28,6 +32,8 @@ __all__ = [
     "lookup_e621_name",
     "lookup_sankaku_name",
     "MAX_NAME_LOOKUPS",
+    "may_be_a_link",
+    "one_line",
     "save_gelbooru_credentials",
     "SourceThrottled",
     "suggest_tags",

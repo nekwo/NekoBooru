@@ -44,7 +44,7 @@ def check_media(path: Path) -> MediaFacts:
     named = normalize_upload_extension(path.suffix)
     named = ".jpg" if named == ".jpeg" else named
     with open(path, "rb") as file:
-        extension = _real_extension(file.read(4096))
+        extension = real_extension(file.read(4096))
     if extension is None or extension not in settings.allowed_extensions:
         raise MediaRefused("This file is not a picture or video that can be stored: JPEG, PNG, GIF, WebP, WebM or MP4.")
     if extension != named and not (extension in _PICTURE_FORMATS and named in _PICTURE_FORMATS):
@@ -94,7 +94,8 @@ def _too_many_pixels() -> str:
     return f"This file is larger than the limit of {settings.max_media_pixels / 1_000_000:g} megapixels."
 
 
-def _real_extension(head: bytes) -> str | None:
+def real_extension(head: bytes) -> str | None:
+    """The kind of file that begins with these bytes; None for one no library may hold."""
     if head.startswith(b"\xff\xd8\xff"):
         return ".jpg"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):

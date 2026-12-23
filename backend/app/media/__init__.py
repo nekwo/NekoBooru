@@ -33,7 +33,7 @@ from .tools import (
     subprocess_options,
 )
 from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
-from .upload_check import MediaRefused, check_media, check_video
+from .upload_check import MediaRefused, check_media, check_video, real_extension
 
 __all__ = [
     "CDN_PATH",
@@ -71,6 +71,7 @@ __all__ = [
     "prefer_unshimmed_media_tools",
     "preview_command",
     "preview_decodes",
+    "real_extension",
     "remove_abandoned_uploads",
     "remove_upload_token",
     "remove_uploads_of",

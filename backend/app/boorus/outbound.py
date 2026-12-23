@@ -72,19 +72,24 @@ if not any(isinstance(item, _HttpxCredentialFilter) for item in _httpx_logger.fi
 
 
 def cooling_down(board: str) -> bool:
-    until = _cooldowns.get(board)
-    if until is None:
-        return False
-    if time.monotonic() >= until:
+    return seconds_left(board) > 0
+
+
+def seconds_left(board: str) -> float:
+    """How long the board is still to be left alone; 0 when it may be asked."""
+    left = _cooldowns.get(board, 0.0) - time.monotonic()
+    if left <= 0:
         _cooldowns.pop(board, None)
-        return False
-    return True
+    return max(0.0, left)
 
 
-def cool_down(board: str, seconds: float | None) -> None:
+def cool_down(board: str, seconds: float | None, why: str = "is rate limiting requests") -> None:
     seconds = max(1.0, min(float(seconds or DEFAULT_COOLDOWN_SECONDS), MAX_COOLDOWN_SECONDS))
-    _cooldowns[board] = max(_cooldowns.get(board, 0.0), time.monotonic() + seconds)
-    logger.warning("%s is rate limiting requests; backing off for %.0fs", board, seconds)
+    now = time.monotonic()
+    for over in [name for name, until in _cooldowns.items() if until <= now]:
+        del _cooldowns[over]
+    _cooldowns[board] = max(_cooldowns.get(board, 0.0), now + seconds)
+    logger.warning("%s %s; backing off for %.0fs", board, why, seconds)
 
 
 def retry_after(value: str | None) -> float | None:

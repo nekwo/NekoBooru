@@ -1,7 +1,6 @@
 """The boorus of this server: what each owner has chosen, and which of them are open."""
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,13 +18,10 @@ from ..accounts import (
     publishing_allowed,
     record_admin_action,
 )
+from ..boorus import BOORU_NAME, may_be_a_link, one_line
 from ..core import normalize_tag
 from ..models import PublishedBooru, ServerLibraryChoice, Tag, TagAlias, User
 from ..tags import when_made
-
-_NAME = re.compile(r"[a-z0-9-]{3,40}")
-_SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
-_CONTACT_SCHEMES = ("http:", "https:", "mailto:")
 
 
 class BooruForm(BaseModel):
@@ -70,7 +66,7 @@ async def booru_settings(db: AsyncSession, library: Published) -> dict | None:
 
 
 async def save_booru(db: AsyncSession, user: User, library: Published, form: BooruForm) -> dict:
-    if not _NAME.fullmatch(form.name):
+    if not BOORU_NAME.fullmatch(form.name):
         raise Refusal(422, "bad_name", "The name can have 3 to 40 characters: a to z, 0 to 9 and -.")
     booru = await _booru_of(db, library.owner_id) or PublishedBooru(owner_id=library.owner_id)
     was_open = _is_on(booru, library)
@@ -105,7 +101,7 @@ async def remove_booru(db: AsyncSession, user: User, library: Published) -> None
 async def fill_in(db: AsyncSession, booru: PublishedBooru, form: BooruForm) -> None:
     """Write the form into a booru, which need not be in the database, with the tags as its library calls them."""
     booru.name = form.name
-    booru.title = _one_line(form.title)
+    booru.title = one_line(form.title)
     booru.description = form.description.strip()
     booru.contact = _contact(form.contact)
     booru.ratings = sorted(set(form.ratings))
@@ -122,7 +118,7 @@ async def fill_in(db: AsyncSession, booru: PublishedBooru, form: BooruForm) -> N
 
 def read_open_booru(db: DbSession, name: str) -> PublishedBooru | None:
     """The booru a visitor asks for by name; None for one that is unknown, not published or switched off."""
-    if not _NAME.fullmatch(name) or not publishing_allowed():
+    if not BOORU_NAME.fullmatch(name) or not publishing_allowed():
         return None
     return db.scalar(select(PublishedBooru).where(PublishedBooru.name == name, _open()))
 
@@ -211,13 +207,9 @@ async def _tags_named(db: AsyncSession, owner_id: int, spellings: list[str]) -> 
     return list(dict.fromkeys(found.get(name, (None, None, name)) for name in names))
 
 
-def _one_line(text: str) -> str:
-    return " ".join("".join(char if char.isprintable() else " " for char in text).split())
-
-
 def _contact(text: str) -> str:
     """An address or whatever else tells how to reach the owner. It is shown as a link, so no script may hide in it."""
-    contact = _one_line(text)
-    if _SCHEME.match(contact) and not contact.lower().startswith(_CONTACT_SCHEMES):
+    contact = one_line(text)
+    if not may_be_a_link(contact):
         raise Refusal(422, "bad_contact", "The contact can be a web address, an e-mail address or plain text.")
     return contact
