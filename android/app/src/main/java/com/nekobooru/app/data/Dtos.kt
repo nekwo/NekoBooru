@@ -85,7 +85,8 @@ data class HealthDto(
 data class TokenLoginRequestDto(
     val username: String,
     val password: String,
-    val label: String = "Android",
+    /** No default: one is left out of the request, and the server puts its own. */
+    val label: String,
 )
 
 /** Mirrors User.to_dict() plus the one-time raw token minted by that endpoint. */

@@ -114,6 +114,7 @@ class SignInTest {
         library.enqueueFavorite("a".repeat(64), true)
         signIn.decline(signIn.ask(home.address, "ben", "password"))
         home.waitFor("DELETE /api/auth/token ben")
+        assertEquals(listOf("Android", "Android"), home.labels) // in the list of the account's tokens
         assertEquals(emptyList<String>(), home.asked("ann"))
 
         // Logged in elsewhere: the token before ends where it was given, and only there.
@@ -141,6 +142,7 @@ class SignInTest {
     private inner class Server(private val key: String?) {
         private val server = MockWebServer()
         private val requests = CopyOnWriteArrayList<String>()
+        val labels = CopyOnWriteArrayList<String?>()
         val address: String
 
         init {
@@ -152,7 +154,9 @@ class SignInTest {
                     return when (request.path!!.substringBefore("?")) {
                         "/api/public/v1/server" -> if (key == null) MockResponse().setResponseCode(404) else json("""{"publicKey":"$key"}""")
                         "/api/auth/token-login" -> {
-                            val name = if ("ann" in request.body.readUtf8()) "ann" else "ben"
+                            val body = request.body.readUtf8()
+                            val name = if ("ann" in body) "ann" else "ben"
+                            labels += Regex(""""label":"([^"]*)"""").find(body)?.groupValues?.get(1)
                             json("""{"id":${if (name == "ann") 1 else 2},"username":"$name","token":"$name"}""")
                         }
                         "/api/auth/me" -> json("""{"id":$id,"username":"$who"}""")
