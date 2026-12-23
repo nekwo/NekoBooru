@@ -148,6 +148,28 @@ stripped); the extension uses its own `manifest.json` version. You can also run
 the workflow manually from the **Actions** tab (optionally passing a version) to
 build the artifacts without publishing a release.
 
+### The phone app's signing key
+
+Android installs a new version over the old one only if both were signed with the same key. The
+workflow takes that key from two repository secrets, `ANDROID_SIGNING_KEY` and
+`ANDROID_SIGNING_PASSWORD`. Without them, as in a fork, each run makes a key of its own and says in
+its output that this APK cannot be installed over another release.
+
+Whoever publishes releases makes the key once, in a folder outside the repository (PowerShell; it
+needs a JDK or Android Studio), and runs the two `gh secret set` commands that it prints at the end:
+
+```powershell
+./android/make-signing-key.ps1 "$HOME/nekobooru-signing-key"
+```
+
+Keep that folder, and a copy of it somewhere else. GitHub does not give a secret back, and if the key
+is lost everybody has to uninstall the app once more.
+
+**People who have an APK that was signed with another key**, which is every release before the first one
+with this key, must uninstall it once: first sync, because changes that were not sent yet are lost, then
+uninstall, then install the new one. An APK you build yourself is signed with your computer's own debug
+key, so it does not go over a release either.
+
 ## Distribution Package Contents
 
 ### Windows Package

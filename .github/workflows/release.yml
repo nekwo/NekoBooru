@@ -63,8 +63,10 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # Android: release APK, signed with the same debug-style key the app builds
-  # with locally (see android/app/build.gradle.kts).
+  # Android: release APK, signed with the key in the secrets ANDROID_SIGNING_KEY
+  # and ANDROID_SIGNING_PASSWORD (README-BUILD.md, "The phone app's signing key").
+  # Without them it keeps the key made here for this one build. Never let this
+  # workflow run for pull requests: their code would run beside the key.
   # ---------------------------------------------------------------------------
   android:
     runs-on: ubuntu-latest
@@ -85,7 +87,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.10.2'
-      - name: Generate the debug-style signing key
+      - name: Make a key for this build only
         run: |
           mkdir -p ~/.android
           keytool -genkey -v -keystore ~/.android/debug.keystore \
@@ -99,6 +101,30 @@ jobs:
         run: |
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/nekobooru-android-$VERSION.apk"
+      # After the build, so that Gradle and its plugins never see the key.
+      - name: Sign the APK with the kept key
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          apk="dist/nekobooru-android-$VERSION.apk"
+          if [ -z "$KEY" ] && [ -z "$PASSWORD" ]; then
+            echo "::warning title=This APK cannot be installed over another release::It is signed with a key made for this build only, because the repository has no secrets ANDROID_SIGNING_KEY and ANDROID_SIGNING_PASSWORD. Whoever has the app must sync and uninstall it first. See README-BUILD.md."
+            exit 0
+          fi
+          if [ -z "$KEY" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Only one of the secrets ANDROID_SIGNING_KEY and ANDROID_SIGNING_PASSWORD is set."
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/signing-key.p12"
+          trap 'rm -f "$keystore"' EXIT
+          umask 077
+          # Without the line ends that a shell may have added.
+          printf '%s' "$KEY" | tr -d '\r\n' | base64 --decode > "$keystore"
+          PASSWORD="$(printf '%s' "$PASSWORD" | tr -d '\r\n')"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner" # as pinned in android/app/build.gradle.kts
+          "$apksigner" sign --ks "$keystore" --ks-pass env:PASSWORD "$apk"
+          "$apksigner" verify --print-certs "$apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android

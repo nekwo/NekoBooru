@@ -47,6 +47,9 @@ Or invoke Gradle directly (set `JAVA_HOME` to a JDK 17+ first):
 ./gradlew connectedDebugAndroidTest     # tests of the database and the sync, on an emulator; removes the app from it afterwards
 ```
 
+These are signed with your computer's own debug key, so they cannot be installed over a published release;
+that has a key of its own ([README-BUILD.md](../README-BUILD.md#the-phone-apps-signing-key)).
+
 The APKs land at `app/build/outputs/apk/release/app-release.apk` and `app/build/outputs/apk/debug/app-debug.apk`.
 `local.properties` (gitignored) holds the SDK path (`sdk.dir=...`); Android Studio
 creates it automatically on first open, and the build scripts fall back to it.

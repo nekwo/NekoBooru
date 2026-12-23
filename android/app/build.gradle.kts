@@ -27,7 +27,7 @@ android {
     signingConfigs {
         // Sign the release build with the standard debug keystore so it is
         // directly installable for personal use without managing a keystore.
-        // Swap in a real keystore here before any public distribution.
+        // Published ones are signed again with the kept key, by release.yml.
         getByName("debug") {
             storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
             storePassword = "android"
