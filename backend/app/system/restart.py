@@ -39,6 +39,7 @@ _restart_lock = threading.Lock()
 _launcher: tuple[Callable[[list[str]], subprocess.Popen], Callable[[], None]] | None = None
 _restarting = False
 _exit_when_stopped = False
+_prepare: Callable[[], None] | None = None
 _on_stopping: Callable[[], object] | None = None
 _open_requests: set[_OpenRequest] = set()
 
@@ -122,10 +123,18 @@ def _stop_when_ready(following: subprocess.Popen, ready: Path, stop: Callable[[]
     stop()
 
 
+def prepare_next_copy_with(work: Callable[[], None]) -> None:
+    """What the next copy does before it lets the previous one stop. When it raises, the previous one goes on."""
+    global _prepare
+    _prepare = work
+
+
 def wait_for_previous_copy(argv: list[str]) -> None:
     """In the next copy, once everything is loaded: let the previous one stop, and wait until it has."""
     if argv[:1] != [SUCCESSOR_ARG]:
         return
+    if _prepare is not None:
+        _prepare()
     ready = Path(argv[2])
     ready.touch()
     try:

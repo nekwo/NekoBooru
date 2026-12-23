@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from functools import lru_cache
 
 from sqlalchemy import create_engine
 
@@ -17,11 +18,12 @@ _DEFINITIONS = "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL 
 async def schema_change_pending() -> bool:
     """Whether create_schema() would change a database that has tables already."""
     async with get_engine().connect() as conn:
-        definitions = [tuple(row) for row in await conn.exec_driver_sql(f"{_DEFINITIONS} ORDER BY rowid")]
+        definitions = tuple(map(tuple, await conn.exec_driver_sql(f"{_DEFINITIONS} ORDER BY rowid")))
     return bool(definitions) and await asyncio.to_thread(_upgrade_changes, definitions)
 
 
-def _upgrade_changes(definitions: list[tuple[str, str, str]]) -> bool:
+@lru_cache(maxsize=1)
+def _upgrade_changes(definitions: tuple[tuple[str, str, str], ...]) -> bool:
     """Try the upgrade on an empty database in memory that has the same tables."""
     # Tables before what belongs to them, and first the virtual ones, which make some themselves.
     in_order = sorted(definitions, key=lambda row: (row[0] != "table", "VIRTUAL TABLE" not in row[2].upper()))

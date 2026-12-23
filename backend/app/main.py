@@ -48,13 +48,14 @@ from .system import (
     WatchOpenRequests,
     database_answers,
     exit_if_restarting,
+    prepare_next_copy_with,
     restart_pending,
     stop_early_for_restart,
     update_ytdlp_if_due,
 )
 from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
 from .web import AnswerHeaders, CompressJson, LimitBody, RefuseOtherSites, RequireOriginSecret, install_frontend
-from .startup import init_db
+from .startup import init_db, prepare_ahead
 
 # Configure logging
 logging.basicConfig(
@@ -63,6 +64,8 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+prepare_next_copy_with(prepare_ahead)
 
 
 @asynccontextmanager

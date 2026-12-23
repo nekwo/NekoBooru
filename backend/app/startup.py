@@ -1,11 +1,32 @@
 """Preparing the database before the app, or a script, uses it."""
 from __future__ import annotations
 
-from sqlalchemy import select
+import asyncio
+import gc
 
-from .core import async_session, backup_before_upgrade
+from sqlalchemy import select
+from sqlalchemy.orm import configure_mappers
+
+from .core import async_session, backup_before_upgrade, get_engine, settings
 from .models import User, create_schema, ensure_default_categories, schema_change_pending
 from .sync import backfill_sync_log_if_empty, register_sync_listeners
+
+
+def prepare_ahead() -> None:
+    """What the start takes time for and can be done while the previous copy still answers. It changes nothing."""
+    configure_mappers()
+    if settings.database_path.exists():  # else asking would make an empty one
+        asyncio.run(_look_ahead())
+    # The app's own collection at its start then has little left to look at.
+    gc.collect()
+    gc.freeze()
+
+
+async def _look_ahead() -> None:
+    try:
+        await schema_change_pending()  # init_db() gets the same answer at once
+    finally:
+        await get_engine().dispose()  # its connections belong to this event loop
 
 
 async def init_db() -> None:
