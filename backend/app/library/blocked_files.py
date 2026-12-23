@@ -1,7 +1,7 @@
 """The files an admin does not want on this server, in any library."""
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, or_, select, union_all
+from sqlalchemy import ColumnElement, exists, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, record_admin_action
@@ -19,12 +19,12 @@ async def refuse_blocked_file(db: AsyncSession, *hashes: str | None) -> None:
 
 def not_blocked() -> ColumnElement[bool]:
     """The rule of refuse_blocked_file() as a condition on posts: a copy in another library may be there still."""
-    # One SELECT each, so that every hash is found through its own index.
-    return Post.id.not_in(union_all(*(
-        select(Post.id).correlate(None).where(of_post.in_(select(blocked).where(blocked.is_not(None))))
+    # Asked of each post by itself: every picture a visitor's page shows is one post, and must not read them all.
+    return not_(exists().where(or_(*(
+        blocked == of_post
         for of_post in (Post.sha256, Post.original_sha256)
         for blocked in (BlockedFile.sha256, BlockedFile.original_sha256)
-    )))
+    ))).correlate(Post))
 
 
 async def block_file(
