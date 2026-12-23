@@ -99,15 +99,37 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
                 patch("app.ai.jobs._model_unready", return_value=None):
-            with patch("app.ai.jobs.create_backup", side_effect=OSError("disk full")):
+            with patch("app.ai.jobs.backup_before_job", side_effect=OSError("disk full")):
                 self.assertEqual(self._start_job([post["id"]]).status_code, 409)
-            with patch("app.ai.jobs.create_backup", slow_backup), ThreadPoolExecutor(2) as pool:
+            with patch("app.ai.jobs.backup_before_job", slow_backup), ThreadPoolExecutor(2) as pool:
                 started = list(pool.map(self._start_job, [[post["id"]]] * 2))
             for response in started:
                 if response.status_code == 200:
                     self._wait_for_job(response.json()["id"])
 
         self.assertEqual(sorted(response.status_code for response in started), [200, 409])
+
+    def test_jobs_never_push_out_a_backup_made_by_hand(self):
+        from app.core import create_backup
+
+        self._enable_auto_tags()
+        post = self._upload_image_post()
+        by_hand = self.client.portal.call(create_backup, "by-hand")
+
+        def copies_after(jobs):
+            for _ in range(jobs):
+                response = self._start_job([post["id"]])
+                self.assertEqual(response.status_code, 200, response.text)
+                self._wait_for_job(response.json()["id"])
+            return set(by_hand.parent.glob("nekobooru-pre-autotag-*.db"))
+
+        with patch("app.ai.post_tagging.tag_media", return_value=self._fake_result()), \
+                patch("app.ai.jobs._model_unready", return_value=None):
+            first = copies_after(1)
+            self.assertEqual(copies_after(2), first)  # within the hour none makes another
+            with patch("app.core.backup._JOB_COPY_LASTS", 0):
+                self.assertEqual(len(copies_after(12)), 10)
+        self.assertTrue(by_hand.exists())
 
     def test_accounts_take_turns_and_only_see_and_stop_their_own_job(self):
         import threading

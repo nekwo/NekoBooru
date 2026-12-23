@@ -205,9 +205,9 @@ docker compose exec -T nekobooru python /app/packaging/container/backup.py
 # /data/backups/nekobooru-by-hand-20261222-184228-832347.db
 ```
 
-The app makes such copies itself before an upgrade and before a tagging job. It keeps the ten
-newest, and three from before upgrades, on the same disk: they help against a mistake, not
-against a lost disk.
+The app makes such copies itself before an upgrade and before a tagging job, for jobs at most one
+an hour. It keeps the ten newest you made, the ten newest from before jobs and three from before
+upgrades, on the same disk: they help against a mistake, not against a lost disk.
 
 **2. Pictures and settings, and the copy, to another machine.** Files in `posts` never change, so
 only new ones are sent. As a script that root's crontab runs every night:

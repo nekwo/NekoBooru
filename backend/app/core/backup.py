@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -12,11 +13,14 @@ from .database import get_engine
 
 logger = logging.getLogger(__name__)
 
-# How many auto-tag backups to keep before pruning the oldest.
-BACKUP_KEEP = 10
-# Copies made before an upgrade are counted apart, so that tagging jobs do not push them out.
 _UPGRADE_LABEL = "before-upgrade"
-_UPGRADE_KEEP = 3
+# What a copy was made for, by how its name begins. Each kind keeps its own newest, so that one
+# never pushes out another: any account that may tag has copies made.
+_KINDS = {_UPGRADE_LABEL: "upgrade", "pre-autotag": "job", "pre-apply-job": "job"}
+_KEEP = {"upgrade": 3, "job": 10, "by hand": 10}
+# A job goes without a copy of its own while the last job's is this young, in seconds.
+_JOB_COPY_LASTS = 3600
+_last_job_copy: tuple[Path, float] | None = None  # only one known to be whole: made since the start
 
 
 def backups_dir() -> Path:
@@ -47,8 +51,16 @@ async def create_backup(label: str = "auto", *, prune: bool = True) -> Path:
             raise
     logger.info("Created database backup: %s", dest)
     if prune:
-        _prune_old_backups()
+        _prune_old_backups(_kind(dest))
     return dest
+
+
+async def backup_before_job(label: str) -> None:
+    """Copy the database before a job changes many posts, unless another job did so just before."""
+    global _last_job_copy
+    if _last_job_copy and _last_job_copy[0].exists() and time.monotonic() - _last_job_copy[1] < _JOB_COPY_LASTS:
+        return
+    _last_job_copy = (await create_backup(label), time.monotonic())
 
 
 async def backup_before_upgrade() -> Path:
@@ -65,20 +77,21 @@ async def backup_before_upgrade() -> Path:
             f"{getattr(exc, 'orig', None) or exc}. The database was not changed. The copy needs up to {size:.0f} MB "
             f"in {settings.data_dir / 'backups'}. Make room there or fix the problem, then start again."
         ) from exc
-    _prune_old_backups(_UPGRADE_KEEP, upgrades=True)
+    _prune_old_backups("upgrade")
     return copy
 
 
-def _prune_old_backups(keep: int = BACKUP_KEEP, *, upgrades: bool = False) -> None:
+def _kind(copy: Path) -> str:
+    return next((kind for label, kind in _KINDS.items() if copy.name.startswith(f"nekobooru-{label}-")), "by hand")
+
+
+def _prune_old_backups(kind: str) -> None:
     files = sorted(
-        (
-            path for path in backups_dir().glob("nekobooru-*.db")
-            if path.name.startswith(f"nekobooru-{_UPGRADE_LABEL}-") == upgrades
-        ),
+        (path for path in backups_dir().glob("nekobooru-*.db") if _kind(path) == kind),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
-    for old in files[keep:]:
+    for old in files[_KEEP[kind]:]:
         try:
             old.unlink()
         except OSError as exc:  # noqa: BLE001

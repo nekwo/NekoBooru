@@ -11,7 +11,7 @@ from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
 from ..accounts import USE_AI, may_still, rights_of
-from ..core import async_session, create_backup
+from ..core import async_session, backup_before_job
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag, User
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
@@ -255,7 +255,7 @@ async def _prepare_job(
         # (e.g. auto-tagging the whole library) can be restored.
         if not dry_run and candidates:
             try:
-                await create_backup(label=f"pre-autotag-{mode}")
+                await backup_before_job(f"pre-autotag-{mode}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-auto-tag backup: {exc}")
         job = AutoTagJob(
@@ -521,7 +521,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
         # back up first so the bulk change can be rolled back if needed.
         if suggestions:
             try:
-                await create_backup(label=f"pre-apply-job-{job_id}")
+                await backup_before_job(f"pre-apply-job-{job_id}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-apply backup: {exc}")
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
