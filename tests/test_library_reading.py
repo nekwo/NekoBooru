@@ -61,6 +61,8 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         for shared_with in ([], ["test-admin"]):
             self._sign_in("guest")
             self.client.put("/api/auth/shares", json={"granteeUsernames": shared_with})
+            self._accept_share("test-admin", "guest")
+            self._sign_in("guest")
             seen_by_guest = self.client.get(path).json()
             self.assertIn("guests_secret", [tag["name"] for tag in seen_by_guest["topTags"]])
             self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
@@ -72,6 +74,13 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
                 self.assertEqual(seen_by_admin[key], seen_by_guest[key], key)
         self._sign_in("guest")
         self.client.put("/api/auth/shares", json={"granteeUsernames": []})
+
+    def _accept_share(self, name, owner) -> dict:
+        """Sign in as who was offered the library and accept it; returns their shares."""
+        self._sign_in(name)
+        answered = self.client.put("/api/auth/shares/declined", json={"username": owner, "declined": False})
+        self.assertEqual(answered.status_code, 200, answered.text)
+        return answered.json()
 
     def _status(self, method, path, body=None):
         return self.client.request(method, path, json=body).status_code
@@ -119,12 +128,16 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             ("DELETE", f"/api/pools/{pool['id']}/posts/{post['id']}", None),
             ("DELETE", f"/api/pools/{pool['id']}", None),
         ]
-        for shared, read_status in ((False, 404), (True, 200)):
+        for offered, shared, read_status in ((False, False, 404), (True, False, 404), (True, True, 200)):
             self._sign_in("test-admin")
-            self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"] if shared else []})
+            self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"] if offered else []})
             self._sign_in("guest")
+            if shared:
+                self._accept_share("guest", "test-admin")
+            listed = [found["id"] for found in self.client.get("/api/posts").json()["results"]]
+            self.assertEqual(post["id"] in listed, shared)
             for path in reads:
-                with self.subTest(shared=shared, path=path):
+                with self.subTest(offered=offered, shared=shared, path=path):
                     self.assertEqual(self._status("GET", path), read_status)
             suggested = self.client.get("/api/tags/autocomplete", params={"q": "owners_own"}).json()
             self.assertEqual([tag["name"] for tag in suggested], ["owners_own_word"] if shared else [])
@@ -149,8 +162,13 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         pool = self.client.post("/api/pools", json={"name": "whose"}).json()
         self.client.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [theirs["id"]]})
         self.assertEqual((theirs["sharedBy"], theirs["canEdit"]), (None, True))
-        self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]})
+        offered = self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]}).json()
+        self.assertEqual((offered["sharedByMe"], offered["waitingForOthers"]), (["guest"], ["guest"]))
         self._sign_in("guest")
+        shares = self.client.get("/api/auth/shares").json()
+        self.assertEqual((shares["offeredToMe"], shares["sharedWithMe"]), (["test-admin"], []))
+        shares = self._accept_share("guest", "test-admin")
+        self.assertEqual((shares["offeredToMe"], shares["sharedWithMe"]), ([], ["test-admin"]))
         own = self._upload_image_post(tags=["whose_guests"])
         whose = {own["id"]: (None, True), theirs["id"]: ("test-admin", False)}
 
@@ -209,8 +227,10 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         for names in ([], ["guest"]):
             shares = self.client.put("/api/auth/shares", json={"granteeUsernames": names}).json()
             self.assertEqual((shares["sharedByMe"], shares["declinedByOthers"]), (names, ["guest"]))
+            self.assertEqual(shares["waitingForOthers"], [])
         self._sign_in("guest")
         self.assertEqual((get("/api/auth/me")["sharedWithMe"], listed(limit=500).keys() & whose.keys()), ([], {own["id"]}))
+        self.assertEqual(get("/api/auth/shares")["offeredToMe"], [])
         self.assertEqual(self.client.get(f"/api/posts/{theirs['id']}").status_code, 404)
         self.assertEqual(decline(False).json()["sharedWithMe"], ["test-admin"])
         self.assertEqual(listed(limit=500).keys() & whose.keys(), set(whose))
@@ -225,7 +245,17 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
     def test_a_tag_name_in_two_libraries_means_your_own(self):
         self.client.post("/api/tags", json={"name": "in_both", "category": "artist"})
         self.client.put("/api/auth/shares", json={"granteeUsernames": ["guest"]})
+        # As from a version in which a share was seen at once: after the upgrade it still is.
+        import sqlite3
+
+        from app.core import settings
+        from app.models import create_schema
+
+        with contextlib.closing(sqlite3.connect(settings.database_path)) as database:
+            database.execute("ALTER TABLE library_shares DROP COLUMN accepted")
+        self.client.portal.call(create_schema)
         self._sign_in("guest")
+        self.assertEqual(self.client.get("/api/auth/me").json()["sharedWithMe"], ["test-admin"])
         self.client.post("/api/tags", json={"name": "in_both", "category": "character"})
         seen = self.client.get("/api/tags/in_both").json()["category"]
         self._sign_in("test-admin")

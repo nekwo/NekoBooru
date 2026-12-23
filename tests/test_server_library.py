@@ -366,6 +366,7 @@ class ServerLibraryTests(ServerLibraryTestCase):
         ).json()["token"]
         ids.append(self.ann.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()["id"])
         self.ann.put("/api/auth/shares", json={"granteeUsernames": ["ben"]})
+        self.ben.put("/api/auth/shares/declined", json={"username": "ann", "declined": False})
         self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
 
         def names(person):
@@ -628,6 +629,7 @@ class ServerLibraryTests(ServerLibraryTestCase):
         shared, private = self._added(dora, content, library="server", tags=["doras_word"]), self._added(dora)
         theirs = self._added(self.gallery)
         dora.put("/api/auth/shares", json={"granteeUsernames": ["ann"]})
+        self.ann.put("/api/auth/shares/declined", json={"username": "dora", "declined": False})
         for person, post in ((dora, theirs), (self.ann, private)):
             self.assertEqual(person.post(f"/api/posts/{post['id']}/report", json={"reason": "Look"}).status_code, 200)
 

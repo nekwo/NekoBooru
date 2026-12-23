@@ -17,6 +17,9 @@ class ModerationTests(ServerLibraryTestCase):
 
     def _share(self, person, *names):
         person.put("/api/auth/shares", json={"granteeUsernames": list(names)})
+        owner = person.get("/api/auth/me").json()["username"]
+        for name in names:
+            self.people[name.removeprefix("test-")].put("/api/auth/shares/declined", json={"username": owner, "declined": False})
         self.addCleanup(person.put, "/api/auth/shares", json={"granteeUsernames": []})
 
     def _files_of(self, *posts):

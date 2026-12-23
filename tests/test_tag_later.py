@@ -92,6 +92,7 @@ class TagLaterTests(ServerLibraryTestCase):
             post = self._save(self.ann, tags=["mine"])
             until_tagged(self.ann, post, states=("failed",))
             self.ann.put("/api/auth/shares", json={"granteeUsernames": ["ben"]})
+            self.ben.put("/api/auth/shares/declined", json={"username": "ann", "declined": False})
             self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
             (told,) = self.ann.get(f"/api/posts/tagging?ids={post['id']}").json()["posts"].values()
             self.assertEqual(told, {"state": "failed", "message": "the worker is offline"})
@@ -177,6 +178,7 @@ class TagLaterTests(ServerLibraryTestCase):
         self.may_go.set()
         post = self._added(self.ann, library="mine", tags=["mine"])
         self.ann.put("/api/auth/shares", json={"granteeUsernames": ["ben"]})
+        self.ben.put("/api/auth/shares/declined", json={"username": "ann", "declined": False})
         self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
 
         def ask(person):

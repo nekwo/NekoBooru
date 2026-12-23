@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_, delete, or_, select, union_all
+from sqlalchemy import ColumnElement, and_, delete, or_, select, union_all, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
@@ -157,13 +157,21 @@ def visible_to(owner_id: ColumnElement[int], user: User) -> ColumnElement[bool]:
 
 def _sharing_with(user: User, *columns):
     """SELECT these columns of the accounts whose library this user may see besides their own."""
-    declined = select(DeclinedShare.owner_id).where(DeclinedShare.grantee_id == user.id)
-    named = select(LibraryShare.owner_id).where(
-        LibraryShare.grantee_id == user.id, LibraryShare.owner_id.not_in(declined)
-    )
     with_everybody = select(ServerLibraryChoice.owner_id)
     return select(*columns).where(
-        User.id.in_(union_all(named, with_everybody)), User.id != user.id, User.is_active.is_(True)
+        User.id.in_(union_all(_shares_to(user, accepted=True), with_everybody)),
+        User.id != user.id,
+        User.is_active.is_(True),
+    )
+
+
+def _shares_to(user: User, *, accepted: bool):
+    """SELECT whose shares this user accepted, or has not answered. A no counts whatever the share says."""
+    declined = select(DeclinedShare.owner_id).where(DeclinedShare.grantee_id == user.id)
+    return select(LibraryShare.owner_id).where(
+        LibraryShare.grantee_id == user.id,
+        LibraryShare.accepted.is_(accepted),
+        LibraryShare.owner_id.not_in(declined),
     )
 
 
@@ -177,34 +185,45 @@ def shared_with_me(db: DbSession, user: User) -> list[str]:
 
 
 def read_shares(db: DbSession, user: User) -> dict:
-    """This user's shares in both directions, by name, and which of them were declined."""
+    """This user's shares in both directions, by name, and how they were answered."""
 
     def names(whose, *conditions) -> list[str]:
         return list(db.scalars(select(User.username).join(whose.class_, whose == User.id).where(*conditions)))
 
+    declined_by_others = names(DeclinedShare.grantee_id, DeclinedShare.owner_id == user.id)
+    not_answered = names(LibraryShare.grantee_id, LibraryShare.owner_id == user.id, LibraryShare.accepted.is_(False))
+    seen = shared_with_me(db, user)
+    offered = db.scalars(
+        select(User.username).where(User.id.in_(_shares_to(user, accepted=False)), User.is_active.is_(True))
+    )
     return {
         "sharedByMe": names(LibraryShare.grantee_id, LibraryShare.owner_id == user.id),
-        "declinedByOthers": names(DeclinedShare.grantee_id, DeclinedShare.owner_id == user.id),
-        "sharedWithMe": shared_with_me(db, user),
+        "waitingForOthers": [name for name in not_answered if name not in declined_by_others],
+        "declinedByOthers": declined_by_others,
+        "sharedWithMe": seen,
+        # The server library's owner may offer it too, which would change nothing now.
+        "offeredToMe": [name for name in offered if name not in seen],
         "declinedByMe": names(DeclinedShare.owner_id, DeclinedShare.grantee_id == user.id),
     }
 
 
 async def decline_share(db: AsyncSession, user: User, owner_name: str, declined: bool) -> None:
-    """Stop seeing this account's library though it is shared with the user, or see it again."""
+    """Answer a share: see this account's library from now on, or not, also when it is shared once more."""
     owner_id = await db.scalar(select(User.id).where(User.username == owner_name))
     this = {"owner_id": owner_id, "grantee_id": user.id}
     if not declined:
         await db.execute(delete(DeclinedShare).filter_by(**this))
+        await db.execute(update(LibraryShare).filter_by(**this).values(accepted=True))
     elif await db.scalar(select(LibraryShare.id).filter_by(**this)) is None:
         raise Refusal(404, "not_shared", "This library is not shared with you.")
     else:
         await db.execute(insert(DeclinedShare).values(**this).on_conflict_do_nothing())
+        await db.execute(update(LibraryShare).filter_by(**this).values(accepted=False))
     await db.commit()
 
 
 async def share_library_with(db: AsyncSession, owner: User, usernames: set[str]) -> None:
-    """Share the owner's library with exactly these accounts."""
+    """Offer the owner's library to exactly these accounts; who accepted it already goes on seeing it."""
     result = await db.execute(select(User).where(User.username.in_(usernames)))
     grantees = result.scalars().all()
     missing = usernames - {user.username for user in grantees}

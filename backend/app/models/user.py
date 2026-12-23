@@ -85,6 +85,7 @@ class LibraryShare(Base):
 
     Owner-managed and off by default - sharing only exists once the owner
     creates a row here, never implicitly (e.g. admins get no free access).
+    It is an offer that shows nothing until the grantee accepts it.
     """
 
     __tablename__ = "library_shares"
@@ -93,6 +94,7 @@ class LibraryShare(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     grantee_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    accepted = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

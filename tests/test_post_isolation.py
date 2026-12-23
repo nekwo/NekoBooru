@@ -180,6 +180,7 @@ class PostIsolationTests(unittest.TestCase):
         self._logout()
 
         self._login("bob", "bobpassword1")
+        self.client.put("/api/auth/shares/declined", json={"username": "alice", "declined": False})
         post = self.alice_post
         direct = self.client.get(f"/api/posts/{post['id']}")
         self.assertEqual(direct.status_code, 200, direct.text)
@@ -219,6 +220,7 @@ class PostIsolationTests(unittest.TestCase):
             self.client.put("/api/auth/shares", json={"granteeUsernames": shared_with})
             self._logout()
             self._login("bob", "bobpassword1")
+            self.client.put("/api/auth/shares/declined", json={"username": "alice", "declined": False})
             self.assertEqual(ask_again(), expected)
             self._logout()
 
@@ -426,6 +428,7 @@ class PostIsolationTests(unittest.TestCase):
             mine = self._upload_image_post(color=(77, 0, 0))
             self._logout()
         self._login("bob", "bobpassword1")
+        self.client.put("/api/auth/shares/declined", json={"username": "alice", "declined": False})
         groups = self.client.get("/api/posts/duplicates").json()["groups"]
         self.assertTrue(groups)  # flat pictures all look alike
         for group in groups:

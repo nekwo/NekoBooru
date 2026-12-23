@@ -64,6 +64,7 @@ def _migrate(conn) -> None:
     _add_column(conn, "posts", "thumb_version", "INTEGER DEFAULT 0")
     _give_uuids(conn)
     _hash_session_ids(conn)
+    _keep_present_shares(conn)
 
     # Multi-user: ownership columns. Nullable at the DB level - NULL means
     # "not yet claimed" and is only possible on a pre-existing install before
@@ -190,6 +191,13 @@ def _hash_session_ids(conn) -> None:
     for (session_id,) in conn.exec_driver_sql("SELECT id FROM sessions WHERE length(id) <> 64").fetchall():
         hashed = hashlib.sha256(session_id.encode()).hexdigest()
         conn.exec_driver_sql("UPDATE sessions SET id = ? WHERE id = ?", (hashed, session_id))
+
+
+def _keep_present_shares(conn) -> None:
+    """Shares from before they had to be accepted were seen at once, and stay so."""
+    if not _column_exists(conn, "library_shares", "accepted"):
+        _add_column(conn, "library_shares", "accepted", "BOOLEAN NOT NULL DEFAULT 0")
+        conn.exec_driver_sql("UPDATE library_shares SET accepted = 1")
 
 
 def _make_tags_private(conn) -> None:

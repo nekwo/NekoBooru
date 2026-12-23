@@ -71,6 +71,7 @@ class LeavingTests(support.AutoTagApiTestCase):
         theirs, user_id = self._account("leaver")
         mine = self._add(self.client, SHARED, tags=["kept"])
         self.client.put("/api/auth/shares", json={"granteeUsernames": ["leaver"]})
+        theirs.put("/api/auth/shares/declined", json={"username": "test-admin", "declined": False})
         kept = self._files() - before
 
         same = self._add(theirs, SHARED, tags=["going"])
@@ -82,6 +83,7 @@ class LeavingTests(support.AutoTagApiTestCase):
         theirs.post(f"/api/pools/{pool['id']}/posts", json={"postIds": [same["id"], mine["id"]]})
         theirs.post(f"/api/posts/{mine['id']}/favorite")
         theirs.put("/api/auth/shares", json={"granteeUsernames": ["test-admin"]})
+        self.client.put("/api/auth/shares/declined", json={"username": "leaver", "declined": False})
         token = theirs.post("/api/auth/tokens", json={}).json()["token"]
         self._upload(theirs, THIRD)
         self.assertEqual(theirs.post("/api/uploads/pieces", json={"name": "a.png", "size": 9}).status_code, 200)
@@ -113,6 +115,7 @@ class LeavingTests(support.AutoTagApiTestCase):
         theirs, _ = self._account("packer")
         self._add(self.client, (5, 5, 5), tags=["not_theirs"])
         self.client.put("/api/auth/shares", json={"granteeUsernames": ["packer"]})
+        theirs.put("/api/auth/shares/declined", json={"username": "test-admin", "declined": False})
         post = self._add(
             theirs, OWN, tags=["someone"], tagCategories={"someone": "character"},
             safety="sketchy", source="https://a.test/1",

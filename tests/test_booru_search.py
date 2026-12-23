@@ -424,6 +424,7 @@ class BooruSearchTests(unittest.TestCase):
 
         shared = self.member.put("/api/auth/shares", json={"granteeUsernames": ["admin"]})
         self.assertEqual(shared.status_code, 200, shared.text)
+        self.admin.put("/api/auth/shares/declined", json={"username": MEMBER["username"], "declined": False})
         try:
             found = self.admin.post("/api/booru-search/in-library", json={"keys": keys}).json()["found"]
             self.assertEqual(found["e621:5"], {"postId": self.posts["b_e621"], "shared": True})
@@ -468,6 +469,7 @@ class BooruSearchTests(unittest.TestCase):
         lookup = {"keys": ["gelbooru:77", "gelbooru:81", "danbooru:1"], "md5s": {"gelbooru:77": "d" * 32, "gelbooru:81": "9" * 32}}
         shared = self.admin.put("/api/auth/shares", json={"granteeUsernames": [MEMBER["username"]]})
         self.assertEqual(shared.status_code, 200, shared.text)
+        self.member.put("/api/auth/shares/declined", json={"username": "admin", "declined": False})
         try:
             found = self.member.post("/api/booru-search/in-library", json=lookup).json()["found"]
             self.assertEqual(found["gelbooru:77"], {"postId": self.posts["b_danbooru"], "shared": False})

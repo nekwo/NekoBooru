@@ -274,6 +274,7 @@ class PublicApiTests(PublishingTestCase):
 
         self._publish()
         self.ann.put("/api/auth/shares", json={"granteeUsernames": ["test-admin"]})
+        self.client.put("/api/auth/shares/declined", json={"username": "ann", "declined": False})
         self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
         for block in (False, True):
             photo = self._photo("The shed")

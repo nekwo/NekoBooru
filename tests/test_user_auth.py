@@ -360,7 +360,7 @@ class AuthApiTests(unittest.TestCase):
         self.client.post("/api/auth/logout")
 
         self.client.post("/api/auth/login", json={"username": "bob", "password": "hunter2222"})
-        bob_shares = self.client.get("/api/auth/shares")
+        bob_shares = self.client.put("/api/auth/shares/declined", json={"username": "admin", "declined": False})
         self.assertEqual(bob_shares.json()["sharedWithMe"], ["admin"])
         self.client.post("/api/auth/logout")
 

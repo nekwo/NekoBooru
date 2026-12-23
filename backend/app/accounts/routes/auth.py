@@ -327,7 +327,7 @@ async def set_share_declined(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """For whom a library is shared with: not to see it, or to see it after all."""
+    """For whom a library is shared with: to see it (``declined`` false), which it takes at first, or not to."""
     await decline_share(db, current_user, payload.username, payload.declined)
     return await db.run_sync(read_shares, current_user)
 
