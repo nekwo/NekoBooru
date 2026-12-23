@@ -287,6 +287,26 @@ class DirectoryTests(OtherServersTestCase):
         self.assertEqual({request.url.host for request in self.asked}, {"testserver"})
 
 
+    def test_a_server_that_moves_on_and_on_is_followed_once_for_each_question(self):
+        sign, key = self._key()
+
+        def answer(request):
+            number = int(request.url.host.partition(".")[0].removeprefix("cats"))
+            if request.url.path.endswith("/posts"):
+                return httpx.Response(302, headers={"Location": f"https://cats{number + 1}.example{request.url.path}"})
+            message = json.dumps({
+                "purpose": "nekobooru: this server has another address now", "to": request.url.params.get("to"),
+                "from": f"https://cats{number - 1}.example", "address": f"https://cats{number}.example",
+                "at": datetime.now(timezone.utc).isoformat(),
+            })
+            return httpx.Response(200, json={"message": message, "signature": sign(message), "publicKey": key})
+
+        with self._ask_there(answer):
+            booru = self._save(address="https://cats0.example/b/cats")
+            self.assertEqual(self._code(self.ben.get(f"/api/boorus/{booru['id']}/posts")), (502, "booru_moved"))
+        (saved,) = self.ben.get("/api/boorus").json()["boorus"]
+        self.assertEqual(saved["address"], "https://cats1.example/b/cats")
+
     def test_a_stranger_cannot_have_this_server_ask_around_without_end(self):
         key = self._key()
         with self._there(key[1]):

@@ -305,7 +305,9 @@ async def answer_of(
                 f"The address of this booru leads to {line(exc.origin, 200)} now. If it moved there, add it again from its new address"
                 f"{', with a new invite' if saved.place.token else ''}.",
             ) from exc
-        return await answer_of(replace(saved, place=replace(saved.place, origin=moved_to)), path, asked, clean, one=one)
+        # Without the key: one move for one question, or a server with a thousand names could lead on through all of them.
+        there = replace(saved, place=replace(saved.place, origin=moved_to), public_key=None)
+        return await answer_of(there, path, asked, clean, one=one)
     except BooruUnreachable:
         await note_state(saved, "unreachable")
         raise
