@@ -13,4 +13,4 @@ Where a row and its evidence disagree, the evidence wins.
 - [ ] **A third slow download of one account is refused after 30 s though the server is idle, also with `mayAnswerLater`; target: it waits its turn, and idle slots may be used** · imports · `uploads/routes/imports.py`, `uploads/job_state.py` · **TAKEN 2026-12-23 S4-library**
 - [ ] **A small upload is deleted when saving it fails for a passing reason, though the answer says to try again; target: delete it on success or a final refusal only** · uploads · `library/posts.py` `create_post` · **TAKEN 2026-12-23 S4-library**
 - [ ] **A file an admin deleted can be added again once the deletion is cleaned up after 30 days; target: the mark that stays counts too** · server library · `library/posts.py`, `library/deleted_posts.py` · **TAKEN 2026-12-23 S4-library**
-- [ ] **"All uploads complete" shows when uploads failed; target: say how many failed** · upload page · `upload/useUploadQueue.js` · UNCLAIMED
+- [ ] **"All uploads complete" shows when uploads failed; target: say how many failed** · upload page · `upload/useUploadQueue.js` · **TAKEN 2026-12-23 S3-clients**
