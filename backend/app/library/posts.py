@@ -229,7 +229,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
         tagged = await tag_media_async(new.source_file, opts)
         tags, categories = merge_with_existing(tags, tagged, opts)
         display_names = dict(tagged.display_names)
-        safety = promote_safety(safety, tagged.safety, opts)
+        safety = promote_safety(safety, tagged.safety, opts, tagged.unsafe_seen)
         # Nothing but an error (e.g. the remote worker is offline): the post is
         # still created, and the caller is told it was not tagged.
         if tagged.error and not tagged.all_tags:

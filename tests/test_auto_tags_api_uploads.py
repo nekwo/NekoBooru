@@ -271,6 +271,17 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertEqual(tag.status_code, 200, tag.text)
         self.assertEqual(tag.json()["category"], "character")
 
+    def test_an_upload_rated_unsafe_stays_so_when_only_some_models_disagree(self):
+        self._enable_auto_tags()
+        result = self._fake_result()
+        for unsafe_seen, expected in ((True, "unsafe"), (False, "sketchy")):
+            result.safety, result.unsafe_seen = "sketchy", unsafe_seen
+            token = self._upload_image_token()
+            with patch("app.ai.post_tagging.tag_media", return_value=result):
+                preview = self.client.post(f"/api/uploads/{token}/auto-tags/preview", json={"safety": "unsafe"}).json()
+                post = self.client.post("/api/posts", json={"contentToken": token, "safety": "unsafe", "autoTag": True}).json()
+            self.assertEqual((preview["suggestedSafety"], post["safety"]), (expected, expected))
+
     def test_a_reviewed_suggestion_can_say_what_to_add_and_remove_instead_of_every_tag(self):
         for alias, target in (("removed_alias", "removed"), ("added_alias", "added")):
             self._upload_image_post(tags=[target])

@@ -54,7 +54,7 @@ async def preview_tags(temp_path: Path, tags: list[str], safety: str, settings: 
         "postId": None,
         "existingTags": tags,
         "suggestedTags": merged_tags,
-        "suggestedSafety": promote_safety(safety or "safe", result.safety, opts),
+        "suggestedSafety": promote_safety(safety or "safe", result.safety, opts, result.unsafe_seen),
         "categories": categories,
         "displayNames": result.display_names,
         "evidence": result.evidence,
