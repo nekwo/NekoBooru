@@ -36,7 +36,7 @@
             <em v-if="tag.remote" class="tag-category">{{ tag.category }}</em>
           </span>
           <span v-if="tag.remote" class="tag-count remote" :title="`Not in your library. ${tag.remoteCount} posts on ${tag.source}.`">
-            {{ tag.source }} {{ formatRemoteCount(tag.remoteCount) }}
+            {{ booruCount(tag) }}
           </span>
           <span v-else class="tag-count">{{ tag.usageCount }}</span>
         </li>
@@ -48,7 +48,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { createTagLookup } from './tagLookup.js'
+import { booruCount, createTagLookup } from './tagLookup.js'
 import { useTagsStore } from './tags.js'
 
 const props = defineProps({
@@ -199,15 +199,6 @@ function autocompleteOptions() {
     // The server only acts on this when booru suggestions are switched on.
     includeRemote: true,
   }
-}
-
-// The board's post count, not yours - abbreviated so it cannot be mistaken for
-// a local usage count sitting in the same column.
-function formatRemoteCount(count) {
-  const value = Number(count) || 0
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
-  return String(value)
 }
 </script>
 

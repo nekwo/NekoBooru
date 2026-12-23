@@ -32,3 +32,11 @@ export function createTagLookup(autocomplete) {
 
   return { look, cancel, isFor: (word) => answered === word }
 }
+
+// The booru's post count, abbreviated so it cannot pass for a count of the library's posts.
+export function booruCount(tag) {
+  const value = Number(tag.remoteCount) || 0
+  if (value >= 1000000) return `${tag.source} ${(value / 1000000).toFixed(1)}M`
+  if (value >= 1000) return `${tag.source} ${(value / 1000).toFixed(1)}k`
+  return `${tag.source} ${value}`
+}

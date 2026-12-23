@@ -36,7 +36,7 @@
           class="tag-count remote"
           :title="`Not in your library. ${tag.remoteCount} posts on ${tag.source}.`"
         >
-          {{ tag.source }} {{ formatCount(tag.remoteCount) }}
+          {{ booruCount(tag) }}
         </span>
         <span v-else class="tag-count">{{ tag.usageCount }}</span>
       </li>
@@ -48,6 +48,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import api from '../api'
 import { booruSearchTag } from '../boorus'
+import { booruCount } from './tagLookup.js'
 
 // One tag name with autocomplete from this library and, always, from the
 // public boorus - for fields like "Alias of..." whose job is finding the
@@ -160,14 +161,6 @@ function clear() {
   selectedIndex.value = -1
   window.removeEventListener('scroll', clear, true)
   window.removeEventListener('resize', clear)
-}
-
-// The board's post count, abbreviated so it cannot pass for a local count.
-function formatCount(count) {
-  const value = Number(count) || 0
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
-  return String(value)
 }
 
 function focus() {
