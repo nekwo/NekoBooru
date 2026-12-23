@@ -15,6 +15,7 @@ from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
 from .ytdlp import cookie_file, public_youtube_dl
+from .ytdlp_size import SizeLimit
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,9 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
     # Generate unique token
     token = str(uuid.uuid4())
     one_shot_cookies: Path | None = None
+    most = settings.max_direct_upload_size
+    limit = SizeLimit(most, ImportFailed(413, f"The video is larger than the limit of {most // 1024**2} MB"))
+    accepted = False
 
     try:
         # Configure yt-dlp options
@@ -83,7 +87,8 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             'extract_flat': False,
             'noplaylist': True,  # Only download single video, not playlists
             'merge_output_format': 'mp4',  # Prefer mp4 output
-            'progress_hooks': [lambda _progress: require_room()],
+            'progress_hooks': [lambda _progress: require_room(), limit.on_progress],
+            **limit.options,
         }
 
         # Prefer one-shot cookies supplied by the browser extension for locked
@@ -119,6 +124,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
                 info = ydl.extract_info(url, download=False)
                 if info is None:
                     raise ValueError("Could not extract video info")
+                limit.check_announced(info)
 
                 # Download the video
                 ydl.download([url])
@@ -143,17 +149,18 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
 
         if not downloaded_file:
             raise ImportFailed(status_code=500, detail="Download completed but file not found")
+        limit.check(downloaded_file.stat().st_size)
 
         # Rename to correct extension if needed
         actual_ext = downloaded_file.suffix.lower()
         if actual_ext not in settings.allowed_extensions:
-            downloaded_file.unlink(missing_ok=True)
             raise ImportFailed(
                 status_code=400,
                 detail=f"Downloaded format {actual_ext} not supported. Allowed: {settings.allowed_extensions}"
             )
 
         downloaded_file = await checked_in_turn(owner_id, downloaded_file, accept_upload, token, downloaded_file, owner_id)
+        accepted = True
         actual_ext = downloaded_file.suffix
 
         # Generate filename from title
@@ -179,13 +186,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             detail="yt-dlp is not installed. Run: pip install yt-dlp"
         )
     except Exception as e:
-        # Clean up any partial download
-        for ext in ['mp4', 'webm', 'mkv', 'mov', 'avi', 'part', 'ytdl']:
-            potential_path = settings.uploads_dir / f"{token}.{ext}"
-            if potential_path.exists():
-                potential_path.unlink()
-
-        error_msg = without_server_paths(str(e))  # what the site said, but also where the cookies are
+        error_msg = without_server_paths(str(e))  # what the site said, but also where its files are
         logger.warning("yt-dlp failed for host=%s path=%s error=%s", urlparse(url).netloc, urlparse(url).path, error_msg)
         if "Unsupported URL" in error_msg:
             raise ImportFailed(
@@ -210,3 +211,14 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
     finally:
         if one_shot_cookies and one_shot_cookies.exists():
             one_shot_cookies.unlink(missing_ok=True)
+        if not accepted:
+            await asyncio.to_thread(_remove_what_came, token)
+
+
+def _remove_what_came(token: str) -> None:
+    """Also the parts of a stream and the picture and sound before they are joined."""
+    for path in settings.uploads_dir.glob(f"{token}.*"):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:  # still open, on Windows: it goes with the abandoned uploads
+            logger.warning("Could not remove %s yet", path.name)

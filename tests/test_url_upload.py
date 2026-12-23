@@ -386,6 +386,38 @@ class UrlUploadTests(unittest.TestCase):
         kept = {path.name.split(".")[0] for path in set(settings.uploads_dir.iterdir()) - before}
         self.assertEqual(kept, {small.json()["token"]})
 
+    def test_a_video_over_the_limit_is_refused_by_ytdlp_and_not_kept(self):
+        from app.core import settings
+
+        class Site(_ImageHandler):
+            def do_HEAD(self):  # noqa: N802 - http.server naming
+                self.send_error(404)  # or the file is fetched without yt-dlp
+
+            def do_GET(self):  # noqa: N802 - http.server naming
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                if self.path == "/sized.mp4":
+                    self.send_header("Content-Length", str(50 * 65_536))
+                self.end_headers()
+                try:
+                    for _ in range(50):
+                        self.wfile.write(MP4_START.ljust(65_536, b"x"))
+                except OSError:
+                    pass  # broken off
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        before = set(settings.uploads_dir.iterdir())
+        with mock.patch("app.core.settings.max_direct_upload_size", 300_000), read_as_a_video():
+            for name in ("sized.mp4", "unsized.mp4"):
+                with self.subTest(name):
+                    url = f"http://127.0.0.1:{server.server_address[1]}/{name}"
+                    answer = self.client.post("/api/uploads/from-ytdlp", json={"url": url})
+                    self.assertEqual(answer.status_code, 413, answer.text)
+        self.assertEqual(set(settings.uploads_dir.iterdir()), before)
+
     def test_the_same_file_cannot_download_twice_at_once(self):
         slow_url = self.image_url.replace("/picture.png", "/slow.png")
         first = {}

@@ -10,6 +10,7 @@ from ..accounts import without_server_paths
 from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError, require_room
 from .ytdlp import cookie_file, public_youtube_dl
+from .ytdlp_size import SizeLimit
 
 
 def download_section(
@@ -32,6 +33,7 @@ def download_section(
         if old.is_file():
             old.unlink(missing_ok=True)
 
+    limit = SizeLimit(max_bytes, JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit."))
     last_emit = 0.0
     # Video and audio arrive as separate files, each counting from zero; sum them.
     per_file: dict[str, tuple[int, int]] = {}
@@ -42,6 +44,7 @@ def download_section(
         if cancel.is_set():
             raise JobCancelled()
         require_room()
+        limit.on_progress(data)
         name = str(data.get("tmpfilename") or data.get("filename") or "")
         if data.get("status") in {"downloading", "finished"}:
             got = int(data.get("downloaded_bytes") or 0)
@@ -76,6 +79,7 @@ def download_section(
         "socket_timeout": 30,
         "retries": 2,
         "concurrent_fragment_downloads": 4,
+        **limit.options,
     }
     if not whole:
         opts["force_keyframes_at_cuts"] = True
@@ -117,9 +121,11 @@ def download_section(
             "This source does not support bounded range sampling.",
             remediation="Download a short source manually and upload it as a local file.",
         )
-    if result.stat().st_size > max_bytes:
+    try:
+        limit.check(result.stat().st_size)
+    except JobError:
         result.unlink(missing_ok=True)
-        raise JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit.")
+        raise
     return result
 
 
