@@ -86,7 +86,8 @@ class AttemptLimit:
         return self._failures(key, monotonic())
 
     def _failures(self, key: Hashable, now: float) -> float:
-        return max(0.0, self._clean_at.get(hash(key), now) - now) / self._forget_every
+        # Rounded: the time counts from some moment on, and its last digits made the tenth of ten one too many.
+        return round(max(0.0, self._clean_at.get(hash(key), now) - now) / self._forget_every, 6)
 
 
 class Attempt:
