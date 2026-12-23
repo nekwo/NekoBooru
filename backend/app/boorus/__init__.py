@@ -2,7 +2,6 @@
 from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
 from .finding import ask_about, ask_for_key, boorus_added_by, find_boorus, listed_boorus, send_application
-from .following import check_loop
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
 from .hosts import is_booru_address
@@ -17,6 +16,7 @@ from .other_servers import (
     read_server_address,
 )
 from .outbound import gelbooru_credentials
+from .regular_looks import check_loop
 from .saved import original_of
 from .suggest import booru_suggest_enabled, suggest_tags
 from .tag_names import (

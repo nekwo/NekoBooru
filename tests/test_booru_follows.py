@@ -24,13 +24,13 @@ class BooruFollowTests(OtherServersTestCase):
             return found
 
     def _hour_passes(self):
-        from app.boorus import following, saved
+        from app.boorus import regular_looks, saved
 
         self._database("UPDATE booru_follows SET next_check_at = datetime(next_check_at, '-70 minutes')")
         saved._kept.clear()
         self.asked.clear()
-        with patch.object(following, "_BETWEEN", 0):
-            self.client.portal.call(following.check_due)
+        with patch.object(regular_looks, "_BETWEEN", 0):
+            self.client.portal.call(regular_looks.check_due)
         return [request.url.params["q"] for request in self.asked]
 
     def _follow(self, query="", person=None):

@@ -6,28 +6,25 @@ those not seen yet. An older post that its owner publishes later is not noticed.
 """
 from __future__ import annotations
 
-import asyncio
 import random
-from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, booru_search_enabled, in_lookup_session
-from ..core import async_session, record_failure, watched
+from ..core import async_session
 from ..models import BooruFollow, BooruNewPost, SavedBooru, User
 from .saved import Saved, as_asked, posts_of, read_saved
 
 _MOST_FOLLOWS = 50  # of one account
-_LOOK_EVERY = 60
 _CHECK_AFTER = 60 * 60
 _LONGEST_WAIT = 24 * 60 * 60
 _PAGE = 50
 _MOST_NEW = 200  # kept of one search
-_SERVERS_AT_ONCE = 4
-_BETWEEN = 1  # seconds, for one server
 
 
 async def follows_of(db: AsyncSession, user: User) -> list[dict]:
@@ -94,40 +91,18 @@ async def mark_seen(db: AsyncSession, user: User, follow_id: int | None) -> None
     await db.commit()
 
 
-async def check_loop() -> None:
-    """Runs as long as the app does."""
-    while True:
-        try:
-            await check_due()
-        except Exception as exc:  # noqa: BLE001 - tried again the next time
-            record_failure("Looking for new posts in followed searches", exc)
-        await asyncio.sleep(_LOOK_EVERY)
-
-
-async def check_due() -> None:
-    """Ask every search whose turn it is, those on one server one after the other."""
+async def checks_due(db: AsyncSession) -> list[tuple[str, Callable[[], Awaitable[None]]]]:
+    """For regular_looks.py: every search whose turn it is, as its server and what asks it."""
     if not booru_search_enabled():
-        return
-    async with async_session() as db:
-        due = await db.execute(
-            select(BooruFollow.id, BooruFollow.q, SavedBooru)
-            .join(SavedBooru, SavedBooru.id == BooruFollow.booru_id)
-            .join(User, User.id == BooruFollow.owner_id)
-            .where(BooruFollow.next_check_at <= datetime.utcnow(), User.is_active.is_(True), User.can_browse_boorus.is_(True))
-            .order_by(BooruFollow.next_check_at)
-        )
-        by_server: dict[str, list[tuple[int, str, Saved]]] = defaultdict(list)
-        for follow_id, query, booru in due.tuples():
-            by_server[booru.origin].append((follow_id, query, as_asked(booru)))
-    servers = asyncio.Semaphore(_SERVERS_AT_ONCE)
-
-    async def ask_all(searches: list[tuple[int, str, Saved]]) -> None:
-        async with servers:
-            for follow_id, query, saved in searches:
-                await watched("Looking for new posts in a followed search", _check(follow_id, query, saved))
-                await asyncio.sleep(_BETWEEN)
-
-    await asyncio.gather(*map(ask_all, by_server.values()))
+        return []
+    due = await db.execute(
+        select(BooruFollow.id, BooruFollow.q, SavedBooru)
+        .join(SavedBooru, SavedBooru.id == BooruFollow.booru_id)
+        .join(User, User.id == BooruFollow.owner_id)
+        .where(BooruFollow.next_check_at <= datetime.utcnow(), User.is_active.is_(True), User.can_browse_boorus.is_(True))
+        .order_by(BooruFollow.next_check_at)
+    )
+    return [(booru.origin, partial(_check, follow_id, query, as_asked(booru))) for follow_id, query, booru in due.tuples()]
 
 
 async def _check(follow_id: int, query: str, saved: Saved) -> None:
