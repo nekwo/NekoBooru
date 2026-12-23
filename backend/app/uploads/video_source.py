@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import math
 import re
-import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 from ..accounts import without_server_paths
+from ..core import public_client
 from .job_state import JobError
+from .media_sites import BROWSER_USER_AGENT
 from .ytdlp import public_youtube_dl, with_cookies
 
 
@@ -26,7 +27,6 @@ PROVIDER_EXTRACTORS = {
     "odysee": {"lbry"},
     "reddit": {"reddit"},
 }
-_BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
 def provider_for_url(raw_url: str) -> str:
@@ -51,17 +51,17 @@ def uploader_tag(provider: str, handle: str | None) -> str | None:
     return f"{provider}_user_{name}" if name else None
 
 
-def _resolve_reddit_link(url: str) -> str:
-    # yt-dlp only knows /comments/ permalinks; share links (/r/x/s/<id>) and
-    # v.redd.it ids redirect to one, so follow the redirect first.
+async def resolve_reddit_link(url: str) -> str:
+    """yt-dlp only knows /comments/ permalinks; share links (/r/x/s/<id>) and v.redd.it ids redirect to one."""
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     if host.endswith("reddit.com") and "/comments/" in parsed.path:
         return url
-    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": _BROWSER_UA})
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            resolved = response.geturl()
+        async with public_client(20) as client:
+            response = await client.head(url, headers={"User-Agent": BROWSER_USER_AGENT})
+            response.raise_for_status()
+            resolved = str(response.url)
     except Exception as exc:
         raise JobError("probe_failed", f"Could not resolve this Reddit link: {exc}", retryable=True) from exc
     if provider_for_url(resolved) != "reddit" or "/comments/" not in urlparse(resolved).path:
@@ -74,8 +74,6 @@ def probe_source(url: str, expected_provider: str, cookies: str | None = None) -
         import yt_dlp  # noqa: F401
     except ImportError as exc:
         raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
-    if expected_provider == "reddit":
-        url = _resolve_reddit_link(url)
     opts = {
         "quiet": True,
         "no_warnings": True,

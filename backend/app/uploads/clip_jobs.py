@@ -49,7 +49,7 @@ from .job_state import (
     update_job,
 )
 from .video_download import cached_source, download_section, keep_source_cache
-from .video_source import probe_source, provider_for_url
+from .video_source import probe_source, provider_for_url, resolve_reddit_link
 from .ytdlp import saved_cookies
 
 logger = logging.getLogger(__name__)
@@ -125,7 +125,8 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
         await set_progress(job_id, "probe", "metadata", 25, "Reading source metadata")
         async with slot(network_slots, job, cancel):
             await require_tick(job)
-            metadata = await asyncio.to_thread(probe_source, job.source_url or "", provider, await saved_cookies(job.owner_id))
+            source_url = await resolve_reddit_link(job.source_url) if provider == "reddit" else job.source_url
+            metadata = await asyncio.to_thread(probe_source, source_url, provider, await saved_cookies(job.owner_id))
         whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
         if whole_video:
             metadata["wholeVideo"] = True

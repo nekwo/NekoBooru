@@ -1,3 +1,4 @@
+import asyncio
 import errno
 import io
 import os
@@ -9,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from PIL import Image
 
 from media_files import MP4_START, picture, read_as_a_video
@@ -165,7 +167,7 @@ class UploadJobApiTests(unittest.TestCase):
 
     def test_reddit_links_are_a_clip_provider(self):
         from app.uploads.job_state import JobError
-        from app.uploads.video_source import _resolve_reddit_link, provider_for_url
+        from app.uploads.video_source import provider_for_url, resolve_reddit_link
 
         for url in [
             "https://www.reddit.com/r/videos/s/X3ukEB4k55",
@@ -176,23 +178,19 @@ class UploadJobApiTests(unittest.TestCase):
                 self.assertEqual(provider_for_url(url), "reddit")
 
         permalink = "https://www.reddit.com/r/videos/comments/abc123/title/"
-        self.assertEqual(_resolve_reddit_link(permalink), permalink)
 
-        class Redirected:
-            def __init__(self, url):
-                self.url = url
-            def __enter__(self):
-                return self
-            def __exit__(self, *exc):
-                return False
-            def geturl(self):
-                return self.url
+        def resolve(url, leads_to):
+            def site(request):
+                there = str(request.url) == leads_to
+                return httpx.Response(200) if there else httpx.Response(302, headers={"location": leads_to})
 
-        with patch("app.uploads.video_source.urllib.request.urlopen", return_value=Redirected(permalink)):
-            self.assertEqual(_resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55"), permalink)
-        with patch("app.uploads.video_source.urllib.request.urlopen", return_value=Redirected("https://example.com/x")), \
-             self.assertRaises(JobError) as caught:
-            _resolve_reddit_link("https://www.reddit.com/r/videos/s/X3ukEB4k55")
+            with patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
+                return asyncio.run(resolve_reddit_link(url))
+
+        for url in (permalink, "https://www.reddit.com/r/videos/s/X3ukEB4k55"):
+            self.assertEqual(resolve(url, permalink), permalink)
+        with self.assertRaises(JobError) as caught:
+            resolve("https://www.reddit.com/r/videos/s/X3ukEB4k55", "https://example.com/x")
         self.assertEqual(caught.exception.code, "unsupported_provider")
 
     def test_original_profile_keeps_source_size_and_frame_rate(self):

@@ -222,6 +222,40 @@ class UrlUploadTests(unittest.TestCase):
             ffmpeg.run_ffmpeg(str(folder / "private.ts"), str(folder / "joined.mp4"), ["-c", "copy"])
             self.assertEqual(len(ffmpeg.get_metadata_object(str(folder / "joined.mp4"))["streams"]), 1)
 
+    def test_a_reddit_link_does_not_lead_into_the_servers_network(self):
+        import socket
+
+        asked = []
+
+        class Inside(_ImageHandler):
+            def do_HEAD(self):  # noqa: N802 - http.server naming
+                asked.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+
+            do_GET = do_HEAD  # noqa: N815 - http.server naming
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Inside)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        resolve = socket.getaddrinfo
+
+        def answered_by_an_attacker(host, *args, **kwargs):
+            return resolve("127.0.0.1" if host in ("x.reddit.com", b"x.reddit.com") else host, *args, **kwargs)
+
+        link = f"http://x.reddit.com:{server.server_address[1]}/r/videos/s/x"
+        with mock.patch("app.core.settings.allow_private_fetch", False), mock.patch("socket.getaddrinfo", answered_by_an_attacker), \
+                mock.patch("app.uploads.clip_jobs.check_ffmpeg_available", return_value=True), \
+                mock.patch("app.uploads.clip_jobs.shutil.which", return_value="ffprobe"):
+            job = self.client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": link}).json()
+            deadline = time.monotonic() + 30
+            while job["status"] != "failed" and time.monotonic() < deadline:
+                time.sleep(0.02)
+                job = self.client.get(f"/api/upload-jobs/{job['id']}").json()
+        self.assertEqual(asked, [])
+        self.assertIn("not a public address", job["error"]["message"])
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
         from app.core import public_addresses
