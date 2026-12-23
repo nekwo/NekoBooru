@@ -680,11 +680,12 @@ class UploadJobApiTests(unittest.TestCase):
         import httpx
         from app.core import FairSlots
 
-        first_may_go = threading.Event()
+        first_has_the_slot, first_may_go = threading.Event(), threading.Event()
 
         async def site(_request):
             import asyncio
 
+            first_has_the_slot.set()
             await asyncio.to_thread(first_may_go.wait, 10)
             return httpx.Response(200, content=picture((9, 1, 1)), headers={"content-type": "image/png"})
 
@@ -693,13 +694,16 @@ class UploadJobApiTests(unittest.TestCase):
 
         with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
                 patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
-            first, second, third = add("first"), add("second"), add("third")
-            for _ in range(100):
-                job = self.client.get(f"/api/upload-jobs/{third}").json()
-                if "Waiting" in job["message"]:
-                    break
-                time.sleep(0.02)
-            self.assertIn("Waiting for its turn", job["message"])
+            first = add("first")
+            self.assertTrue(first_has_the_slot.wait(10))
+            second, third = add("second"), add("third")
+            for waiting in (second, third):
+                for _ in range(100):
+                    job = self.client.get(f"/api/upload-jobs/{waiting}").json()
+                    if "Waiting" in job["message"]:
+                        break
+                    time.sleep(0.02)
+                self.assertIn("Waiting for its turn", job["message"])
             self.assertEqual(self.client.post(f"/api/upload-jobs/{second}/cancel").json()["status"], "cancelled")
             first_may_go.set()
             self.assertEqual(self._wait_for(first, {"content_ready", "failed"})["status"], "content_ready")
