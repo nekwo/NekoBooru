@@ -1,6 +1,5 @@
 """Heavy work is shared out between accounts, and whoever waits too long is told."""
 import asyncio
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -14,6 +13,7 @@ import httpx
 
 import auto_tag_support as support
 from media_files import MP4_START, picture, read_as_a_video
+from needed_tools import needs_ffmpeg
 
 
 class FairTurnTests(support.AutoTagApiTestCase):
@@ -236,7 +236,7 @@ class FairTurnTests(support.AutoTagApiTestCase):
         in_order = [post["sha256"] for post in (mine[0], theirs, *mine[1:])]
         self.assertEqual(converting, in_order)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_gif_copy_waits_its_turn(self):
         from app.core import FairSlots
 

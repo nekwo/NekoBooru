@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import auto_tag_support as support
 from media_files import MP4_START, picture, read_as_a_video
+from needed_tools import needs_ffmpeg
 
 PAGE = b"<!DOCTYPE html><html><script>alert(document.cookie)</script></html>"
 
@@ -136,7 +137,7 @@ class UploadCheckTests(support.AutoTagApiTestCase):
                 self.assertEqual(refused.status_code, 400, refused.text)
                 self.assertIn(reason, refused.json()["detail"])
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_real_videos_are_still_taken(self):
         with tempfile.TemporaryDirectory() as raw:
             for name, codec in (("a.mp4", "libx264"), ("a.webm", "libvpx")):
@@ -151,7 +152,7 @@ class UploadCheckTests(support.AutoTagApiTestCase):
                 self.assertEqual((post["width"], post["extension"]), (64, path.suffix))
                 self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 200)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_the_picture_that_was_checked_is_the_one_that_is_decoded(self):
         from PIL import Image
 

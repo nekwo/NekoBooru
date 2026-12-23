@@ -1,18 +1,18 @@
 """A server's list of boorus: applying to be on it, what is not believed, and who decides."""
-import importlib.util
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from needed_tools import needs_cryptography
 from other_servers_support import CATS, OtherServersTestCase
 from publishing_support import API
 
 HERE = "https://testserver"
 
 
-@unittest.skipUnless(importlib.util.find_spec("cryptography"), "The cryptography package is not installed")
+@needs_cryptography
 class DirectoryTests(OtherServersTestCase):
     """This server applies to itself. As cats.example it is another one, with the same key unless a test says otherwise."""
 

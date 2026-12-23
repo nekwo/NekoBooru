@@ -14,6 +14,7 @@ import httpx
 from PIL import Image
 
 from media_files import MP4_START, picture, read_as_a_video
+from needed_tools import needs_ffmpeg
 
 
 class UploadJobApiTests(unittest.TestCase):
@@ -454,7 +455,7 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 202, response.text)
             return self._wait_for(response.json()["id"], {"content_ready", "failed"})
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_server_shutdown_stops_a_running_clip_download(self):
         import subprocess
         import threading

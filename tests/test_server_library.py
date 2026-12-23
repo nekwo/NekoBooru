@@ -16,6 +16,7 @@ from zipfile import ZipFile
 from PIL import Image
 
 from media_files import picture
+from needed_tools import needs_ffmpeg
 from server_library_support import ServerLibraryTestCase
 
 
@@ -279,7 +280,7 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual(save(upload(photo))[1]["detail"]["code"], "file_blocked")
         self.assertEqual(files_waiting(), (0, 0))
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_videos_an_older_version_cleaned_half_are_cleaned_once(self):
         from sqlalchemy import text
 

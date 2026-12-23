@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
+from needed_tools import needs_ffmpeg
 
 
 @contextmanager
@@ -94,7 +95,7 @@ class PostFileTests(support.AutoTagApiTestCase):
                 answers.append(self.client.get(f"/api/posts/optimize-jobs/{job['id']}").status_code)
         self.assertEqual({*answers}, {200, 404})
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_playlist_named_as_a_video_opens_no_other_file(self):
         with tempfile.TemporaryDirectory() as raw:
             subprocess.run(
@@ -119,7 +120,7 @@ class PostFileTests(support.AutoTagApiTestCase):
                 subprocess.run(["ffmpeg", "-v", "error", *args], check=True, timeout=60, cwd=raw)
             return (Path(raw) / "phone.mp4").read_bytes()
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_rotated_video_has_its_upright_size(self):
         from PIL import Image
 
@@ -189,7 +190,7 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual((smaller["width"], smaller["height"]), (50, 100))
         self._assert_shown_upright(smaller["contentUrl"])
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_turned_posts_of_an_older_version_are_corrected_once(self):
         from PIL import Image
         from sqlalchemy import text

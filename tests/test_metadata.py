@@ -1,6 +1,5 @@
 """Taking out of a file what it says about itself, and nothing else."""
 import io
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from PIL import Image, ImageCms, PngImagePlugin
+
+from needed_tools import needs_ffmpeg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
@@ -94,7 +95,7 @@ class MetadataTests(unittest.TestCase):
                 self.assertTrue(create_thumbnail(source, thumb, source.suffix))
                 self.assertNotIn(PLACE.encode(), thumb.read_bytes())
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_video_plays_the_same_and_says_nothing(self):
         from app.media import get_video_info
 

@@ -1,5 +1,4 @@
 """FFmpeg on a file somebody uploaded: for so long, with so much memory, and no more."""
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
+from needed_tools import needs_ffmpeg
 
 
 class ToolLimitTests(unittest.TestCase):
@@ -39,7 +39,7 @@ class ToolLimitTests(unittest.TestCase):
         self.assertIn(b"MemoryError", stopped.stderr)
 
     @unittest.skipUnless(sys.platform in ("win32", "linux"), "no memory limit on this system")
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_the_taggers_hold_ffmpeg_to_the_same_limit(self):
         from app.ai.auto_tagger.taggers import extract_video_frames_at_timestamps
         from app.core import settings

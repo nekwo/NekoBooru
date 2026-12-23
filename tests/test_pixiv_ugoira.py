@@ -1,5 +1,4 @@
 import sys
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -7,6 +6,8 @@ import zipfile
 from pathlib import Path
 
 from PIL import Image
+
+from needed_tools import needs_ffmpeg
 
 
 class PixivUgoiraTests(unittest.TestCase):
@@ -44,7 +45,7 @@ class PixivUgoiraTests(unittest.TestCase):
                     root / "animation.mp4",
                 )
 
-    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_real_conversion_produces_playable_mp4(self):
         from app.media import convert_ugoira_zip_to_mp4
 

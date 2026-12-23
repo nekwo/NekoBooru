@@ -1,7 +1,6 @@
 """yt-dlp in a process of its own: what it is given, what it may use, and that nothing of it stays."""
 import http.server
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +12,7 @@ from unittest.mock import patch
 
 import auto_tag_support as support
 from media_files import MP4_START, read_as_a_video
+from needed_tools import needs_ffmpeg
 
 COOKIES = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tauth_token\tsecret-login\n"
 
@@ -115,7 +115,7 @@ class YtdlpProcessTests(support.AutoTagApiTestCase):
         self.assertEqual(answer.status_code, 500, answer.text)
         self.assertEqual(answer.json()["detail"], "yt-dlp is not installed. Run: pip install yt-dlp")
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_cancelling_a_clip_also_stops_the_ffmpeg_that_ytdlp_started(self):
         from app.uploads.job_state import JobCancelled
         from app.uploads.video_download import download_section

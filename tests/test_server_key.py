@@ -1,12 +1,12 @@
 """The key a server signs with: what it proves, and that its private half is told to nobody."""
-import importlib.util
 import unittest
 from pathlib import Path
 
+from needed_tools import needs_cryptography
 from publishing_support import PublishingTestCase
 
 
-@unittest.skipUnless(importlib.util.find_spec("cryptography"), "The cryptography package is not installed")
+@needs_cryptography
 class ServerKeyTests(PublishingTestCase):
     def test_a_signature_holds_for_one_message_and_the_key_everybody_can_read(self):
         from app.core import is_signed_by, settings, sign

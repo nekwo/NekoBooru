@@ -1,7 +1,6 @@
 """What somebody without an account gets of a published booru, and what they never do."""
 import io
 import json
-import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -14,6 +13,7 @@ from PIL import Image
 
 from fake_s3 import FakeS3
 from media_files import picture
+from needed_tools import needs_ffmpeg
 from publishing_support import API, PublishingTestCase
 
 
@@ -304,7 +304,7 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual((answer.status_code, answer.json()["detail"]["code"]), (503, "file_unavailable"))
         self.assertIn("retry-after", answer.headers)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_video_plays_from_the_middle_and_can_be_kept_for_a_short_while(self):
         with tempfile.TemporaryDirectory() as folder:
             made = Path(folder) / "a.mp4"

@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from media_files import MP4_START, picture, read_as_a_video
+from needed_tools import needs_ffmpeg
 
 
 class _ImageHandler(http.server.BaseHTTPRequestHandler):
@@ -215,7 +216,7 @@ class UrlUploadTests(unittest.TestCase):
 
         return public_youtube_dl(options, SINGLE_FILE_ONLY)
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_playlist_sent_as_a_video_cannot_name_files_on_the_server(self):
         with tempfile.TemporaryDirectory() as raw, self._youtube_dl({"quiet": True}) as ydl:
             from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor, FFmpegPostProcessorError
@@ -267,7 +268,7 @@ class UrlUploadTests(unittest.TestCase):
         self.assertEqual(asked, [])
         self.assertIn("not a public address", job["error"]["message"])
 
-    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    @needs_ffmpeg
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
         from app import public_addresses
 
