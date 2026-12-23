@@ -87,7 +87,6 @@ describe('useUploadQueue', () => {
 
     tagging.tagged = { id: 9, tags: ['cat'] }
     expect(upload.tags).toEqual(['cat'])
-    tagging.forgetEverything()
   })
 
   it('sends a file that is too large for a job without one', async () => {

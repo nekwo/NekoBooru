@@ -1,9 +1,9 @@
 // Posts that were saved before the AI looked at them: how far it is with each, and
 // the post again once it has its tags. Nothing else on the page is loaded anew.
 import { defineStore } from 'pinia'
-import { reactive, shallowRef } from 'vue'
+import { reactive, shallowRef, watch } from 'vue'
 import api from '../api'
-import { mayDo } from '../account'
+import { mayDo, useAuthStore } from '../account'
 import { serverTime } from '../ui'
 import { mayEdit } from './mayEdit.js'
 import { usePostsStore } from './posts.js'
@@ -106,15 +106,16 @@ export const useTaggingStore = defineStore('tagging', () => {
     schedule()
   }
 
-  // Someone else may sign in next.
-  function forgetEverything() {
+  // What one account saved is nothing for the next.
+  const auth = useAuthStore()
+  watch(() => auth.user?.id, () => {
     clearTimeout(timer)
     timer = null
     wanted.clear()
     asked.clear()
     for (const id of Object.keys(states)) delete states[id]
     tagged.value = null
-  }
+  })
 
-  return { states, tagged, follow, look, lookAt, tryAgain, forgetEverything }
+  return { states, tagged, follow, look, lookAt, tryAgain }
 })
