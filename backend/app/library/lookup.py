@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import ColumnElement, func, select, union_all
+from sqlalchemy import ColumnElement, Select, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
@@ -125,13 +125,11 @@ def tag_details_of(db: Session, ids: Sequence[int]) -> dict[int, list[dict]]:
     its entry shared: do not change one in place. Ordered by tag_id per post,
     the same order the selectinload returned.
     """
-    rows = db.execute(
-        select(PostTag.c.post_id, PostTag.c.tag_id)
-        .where(PostTag.c.post_id.in_(among(ids)))
-        .order_by(PostTag.c.post_id, PostTag.c.tag_id)
-    )
-    links = rows.all()
-    tags = db.execute(
+    links = sorted(_in_one_row(
+        db, select(PostTag.c.post_id, PostTag.c.tag_id).where(PostTag.c.post_id.in_(among(ids)))
+    ))
+    tags = _in_one_row(
+        db,
         select(
             Tag.id, Tag.name, Tag.display_name, Tag.sankaku_name, Tag.e621_name, Tag.usage_count,
             TagCategory.name, TagCategory.color,
@@ -139,9 +137,19 @@ def tag_details_of(db: Session, ids: Sequence[int]) -> dict[int, list[dict]]:
         .outerjoin(TagCategory, TagCategory.id == Tag.category_id)
         .where(Tag.id.in_(among({tag_id for _, tag_id in links})))
     )
-    entries = {tag_id: tag_detail_dict(*columns) for tag_id, *columns in tags.all()}
+    entries = {tag_id: tag_detail_dict(*columns) for tag_id, *columns in tags}
     details: dict[int, list[dict]] = {post_id: [] for post_id in ids}
     for post_id, tag_id in links:
         if tag_id in entries:  # not deleted since the links were read
             details[post_id].append(entries[tag_id])
     return details
+
+
+def _in_one_row(db: Session, rows: Select) -> list[list]:
+    """What ``rows`` selects, numbers and text only.
+
+    The driver lets the other threads go first after every single row. On a busy server
+    a page of posts, with its thousand rows of tags, waited for them a thousand times.
+    """
+    as_one = func.json_group_array(func.json_array(*rows.selected_columns))
+    return json.loads(db.scalar(rows.with_only_columns(as_one, maintain_column_froms=True)))
