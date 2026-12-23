@@ -192,26 +192,22 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
 
   function onSafetyChange() {
     saveSafetyFilter(safetyFilter.value)
-    page.value = 1
-    fetchPosts()
+    showFirstPage(route.query.limit)
   }
 
   function onPerPageChange() {
     perPage.value = normalizePerPage(perPage.value)
     savePerPage(perPage.value)
-    page.value = 1
-    const query = {
-      ...route.query,
-      page: undefined,
-      limit: libraryLimit.value === DEFAULT_PER_PAGE ? undefined : perPage.value,
-    }
-    const routeWillChange =
-      String(route.query.page || '') !== String(query.page || '') ||
-      String(route.query.limit || '') !== String(query.limit || '')
-
     requestScrollToTop()
-    router.push({ query })
-    if (!routeWillChange) fetchPosts()
+    showFirstPage(libraryLimit.value === DEFAULT_PER_PAGE ? undefined : perPage.value)
+  }
+
+  // Other posts are asked for: from page 1, in the address as well, whose change asks the server.
+  function showFirstPage(limit) {
+    page.value = 1
+    const query = { ...route.query, page: undefined, limit }
+    if (queryChanged(query, route.query)) router.push({ query })
+    else fetchPosts()
   }
 
   function onPageChange(newPage) {

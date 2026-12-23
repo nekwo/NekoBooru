@@ -143,6 +143,28 @@ describe('HomeView library search', () => {
     expect(wrapper.findAll('.post-card')).toHaveLength(3)
   })
 
+  it('starts at page 1 again when a rating is unticked, in the address too', async () => {
+    const wrapper = await mountHome()
+    const answered = async () => {
+      waiting.at(-1)({ ok: true, json: async () => ({ results: POSTS, total: 100, pages: 3 }) })
+      await flushPromises()
+    }
+    await answered()
+    const next = () => wrapper.findAll('.pagination button').at(-1).trigger('click')
+    await next()
+    await flushPromises()
+    await answered()
+    await wrapper.get('.safety-checkbox.unsafe input').setValue(false)
+    await flushPromises()
+    await answered()
+    expect(fetch.mock.lastCall[0]).toContain('page=1&')
+    expect(fetch.mock.lastCall[0]).toContain('hide=unsafe')
+    expect(router.currentRoute.value.query.page).toBeUndefined()
+    await next()
+    await flushPromises()
+    expect(fetch.mock.lastCall[0]).toContain('page=2&')
+  })
+
   it('keeps the newer search when the one before it fails late', async () => {
     const wrapper = await mountHome()
     await search(wrapper, 'asc')
