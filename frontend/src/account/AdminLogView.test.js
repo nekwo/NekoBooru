@@ -22,6 +22,7 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
         { id: 6, admin: 'neko', action: 'image_cdn_set', about: 'off', at },
         { id: 5, admin: 'neko', action: 'publishing_on', about: '', at },
         { id: 4, admin: 'neko', action: 'server_booru_published', about: 'lakes', at },
+        { id: 3, admin: 'neko', action: 'ai_settings_changed', about: 'enabled', at },
         { id: 2, admin: 'neko', action: 'moon_painted', about: 'blue', at },
       ], more: true }))
   const wrapper = mount(AdminLogView)
@@ -35,6 +36,7 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
     'neko turned off the image CDN',
     'neko allowed accounts to publish posts',
     'neko opened the server library’s public booru “lakes” to everyone',
+    'neko changed the AI settings: enabled',
     'neko moon_painted: blue',
   ])
 
