@@ -90,8 +90,8 @@ class UploadJobApiTests(unittest.TestCase):
         }
 
     def _wait_for(self, job_id, expected):
-        body = None
-        for _ in range(100):
+        body, deadline = None, time.monotonic() + 30
+        while time.monotonic() < deadline:
             response = self.client.get(f"/api/upload-jobs/{job_id}")
             self.assertEqual(response.status_code, 200, response.text)
             body = response.json()
