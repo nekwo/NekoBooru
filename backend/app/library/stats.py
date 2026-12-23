@@ -106,16 +106,27 @@ async def dashboard(db: AsyncSession, user: User, reader: User) -> dict:
         await db.execute(select(month.label("m"), func.count(Post.id)).where(*live).group_by("m").order_by("m"))
     ).all()
 
-    # Top tags by live usage within the libraries whose tags are named (excludes deleted posts).
-    live_posts = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id.in_(named)).subquery()
+    # Top tags within the libraries whose tags are named, without the uses on deleted posts. All uses are
+    # counted from an index and those few taken off: joining every tag of every live post takes seconds.
+    uses = func.count(PostTag.c.post_id).label("uses")
+    of_named = PostTag.c.tag_id.in_(select(Tag.id).where(Tag.owner_id.in_(named)))
+    used = select(PostTag.c.tag_id, uses).where(of_named).group_by(PostTag.c.tag_id).cte("used")
+    deleted = (
+        select(PostTag.c.tag_id, uses)
+        .join(Post, Post.id == PostTag.c.post_id)
+        .where(Post.deleted_at.is_not(None), Post.owner_id.in_(named))
+        .group_by(PostTag.c.tag_id)
+        .cte("deleted")
+    )
+    live_uses = used.c.uses - func.coalesce(deleted.c.uses, 0)
     top_rows = (
         await db.execute(
-            select(Tag.name, TagCategory.color, func.count(PostTag.c.post_id).label("n"))
-            .join(PostTag, PostTag.c.tag_id == Tag.id)
-            .join(live_posts, live_posts.c.id == PostTag.c.post_id)
+            select(Tag.name, TagCategory.color, live_uses)
+            .join(used, used.c.tag_id == Tag.id)
+            .outerjoin(deleted, deleted.c.tag_id == Tag.id)
             .outerjoin(TagCategory, TagCategory.id == Tag.category_id)
-            .group_by(Tag.id)
-            .order_by(func.count(PostTag.c.post_id).desc())
+            .where(live_uses > 0)
+            .order_by(live_uses.desc())
             .limit(25)
         )
     ).all()
