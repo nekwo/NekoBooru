@@ -118,6 +118,19 @@ describe('SearchBar', () => {
     expect(push.mock.lastCall[0].query.q).toBe('hatsune_miku_(append)')
   })
 
+  it('suggests tags the library lacks while boorus are searched', async () => {
+    const LANDSCAPE = { name: 'landscape', usageCount: 0, remote: true, remoteCount: 10744, source: 'danbooru' }
+    autocomplete.mockImplementation(async (word, { includeRemote }) => (includeRemote ? [LANDSCAPE] : []))
+    await type('landsc')
+    expect(wrapper.find('.suggestions').exists()).toBe(false)
+
+    searchBoorus()
+    await type('landsca')
+    expect(wrapper.get('.suggestions li').text()).toContain('danbooru 10.7k')
+    await wrapper.get('.suggestions li').trigger('click')
+    expect(push.mock.lastCall[0].query.q).toBe('landscape')
+  })
+
   it('strips only a leading minus for the lookup and keeps it when a tag is picked', async () => {
     await type('k-on')
     expect(autocomplete.mock.calls.at(-1)[0]).toBe('k-on')

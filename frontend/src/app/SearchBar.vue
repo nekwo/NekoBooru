@@ -23,7 +23,8 @@
         :style="{ borderLeftColor: tag.categoryColor }"
       >
         <span class="tag-name">{{ spelling(tag) }}</span>
-        <span class="tag-count">{{ tag.usageCount }}</span>
+        <span v-if="tag.remote" class="tag-count remote" :title="`Not in your library. ${tag.remoteCount} posts on ${tag.source}.`">{{ booruCount(tag) }}</span>
+        <span v-else class="tag-count">{{ tag.usageCount }}</span>
       </li>
     </ul>
   </div>
@@ -34,7 +35,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../account'
 import { usePostsStore } from '../posts'
-import { createTagLookup, useTagsStore } from '../tags'
+import { booruCount, createTagLookup, useTagsStore } from '../tags'
 import { api } from '../api'
 import { booruSearchTag, searchTerms, sourcesInAddress, useRemoteSourcesStore } from '../boorus'
 
@@ -112,10 +113,10 @@ function onInput() {
       closeSuggestions()
       return
     }
-    lookup.look(tag, autocompleteOptions(), (found) => {
+    lookup.look(tag, autocompleteOptions(), (found, { first, done }) => {
       suggestions.value = found
-      selectedIndex.value = -1
-      applyAutomaticSearch()
+      if (first) selectedIndex.value = -1
+      if (done || found.length) applyAutomaticSearch()
     })
   }, 150)
 }
@@ -131,6 +132,9 @@ function autocompleteOptions() {
   return {
     nameParts: localStorage.getItem(NAME_PART_AUTOCOMPLETE_KEY) === 'true',
     library: postsStore.library,
+    // Worth a suggestion only where it is searched for. The server acts on it
+    // when booru suggestions are switched on.
+    includeRemote: boorusSearched.value,
   }
 }
 
@@ -276,6 +280,12 @@ watch(
 .tag-count {
   color: var(--text-secondary);
   font-size: 0.875rem;
+}
+
+.tag-count.remote {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {
