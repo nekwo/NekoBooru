@@ -38,5 +38,14 @@ export function useSettingsLayout(groups) {
     localStorage.setItem(SECTIONS_KEY, JSON.stringify(openSections.value))
   }
 
-  return { activeGroupId, activeGroup, selectGroup, isSectionOpen, toggleSection }
+  // For a link to one section; an id that is not here changes nothing. True when it is.
+  function showSection(id) {
+    const group = groups.find(({ sections }) => sections.some((section) => section.id === id))
+    if (!group) return false
+    selectGroup(group.id)
+    if (!isSectionOpen(id)) toggleSection(id)
+    return true
+  }
+
+  return { activeGroupId, activeGroup, selectGroup, isSectionOpen, toggleSection, showSection }
 }

@@ -1,6 +1,8 @@
 <template>
   <CollapsibleSection
     v-if="allowed"
+    :id="`section-${id}`"
+    class="settings-part"
     v-show="search.isSectionShown(section)"
     :title="section.title"
     :open="search.searching.value || layout.isSectionOpen(id)"
@@ -40,6 +42,11 @@ const allowed = computed(() => isOffered(section, authStore))
 </script>
 
 <style scoped>
+/* Below the header, for a link that leads here. */
+.settings-part {
+  scroll-margin-top: calc(60px + 1rem);
+}
+
 .section-scope {
   flex: none;
   padding: 0.15rem 0.6rem;

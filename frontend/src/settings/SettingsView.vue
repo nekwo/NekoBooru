@@ -11,7 +11,7 @@
       @select="openGroup"
     />
 
-    <div class="settings-content">
+    <div ref="content" class="settings-content">
       <SettingsStatus :status="loadStatus" />
 
       <div v-if="searching && !results.shown.size" class="search-empty">
@@ -79,7 +79,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, provide } from 'vue'
+import { computed, onMounted, provide, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import api from '../api'
 import SettingsAbout from './SettingsAbout.vue'
@@ -115,6 +115,7 @@ import {
   groupsFor,
   settingsLayoutKey,
   settingsSearchKey,
+  useSectionLink,
   useSettingsLayout,
   useSettingsSearch,
 } from './parts'
@@ -136,7 +137,7 @@ const { isAdmin, managed } = storeToRefs(authStore)
 const groups = groupsFor(authStore)
 const layout = useSettingsLayout(groups)
 provide(settingsLayoutKey, layout)
-const { activeGroupId, selectGroup } = layout
+const { activeGroupId, selectGroup, showSection } = layout
 
 const prefs = useSettingsPreferences()
 const server = useSettingsServer()
@@ -185,6 +186,9 @@ function openGroup(id) {
   query.value = ''
   selectGroup(id)
 }
+
+const content = ref(null)
+useSectionLink({ showSection, found: () => { query.value = '' }, content })
 
 onMounted(async () => {
   loadSearchPredictionSetting()

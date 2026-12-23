@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getMe: null,
 }))
 
+vi.mock('vue-router', async (original) => ({ ...await original(), useRoute: () => ({ hash: '' }) }))
 vi.mock('../api', () => {
   const pending = new Map()
   const api = new Proxy({}, {

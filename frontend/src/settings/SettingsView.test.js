@@ -59,7 +59,8 @@ import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
 const push = vi.fn()
-vi.mock('vue-router', async (original) => ({ ...await original(), useRouter: () => ({ push }) }))
+const route = vi.hoisted(() => ({ hash: '' }))
+vi.mock('vue-router', async (original) => ({ ...await original(), useRouter: () => ({ push }), useRoute: () => route }))
 
 async function mountSettings({ isAdmin = true, ...rest } = {}) {
   const pinia = createPinia()
@@ -80,6 +81,21 @@ describe('SettingsView', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('opens the section a link names', async () => {
+    route.hash = '#booru-list'
+    const shown = []
+    Element.prototype.scrollIntoView = function () { shown.push(this.id) }
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const wrapper = await mountSettings()
+    route.hash = ''
+    expect(shown).toEqual(['section-booru-list'])
+    expect(setting(wrapper, 'booru-list-entries').isVisible()).toBe(true)
+    expect(setting(wrapper, 'signed-in').isVisible()).toBe(false)
+    wrapper.unmount()
+    delete Element.prototype.scrollIntoView
+    vi.unstubAllGlobals()
   })
 
   it('shows every section with its loaded content, one group at a time', async () => {
