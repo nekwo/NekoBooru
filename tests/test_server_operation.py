@@ -1,5 +1,6 @@
 import asyncio
 import sqlite3
+import subprocess
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -31,12 +32,18 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertIs(self.client.get("/api/auth/me").json()["managed"], False)
         moved = Path(self.tmp.name) / "moved"
         SettingsManager(settings.config_file).set_ytdlp_settings({"updatePolicy": "startup_latest"})
-        started = []
+        started, really_start = [], subprocess.Popen
+
+        def start(command, *more, **options):
+            if command[0] == "ps":  # looks for a forgotten FFmpeg when the server stops
+                return really_start(command, *more, **options)
+            started.append(command)
+
         register_restart_handler(lambda arguments: started.append("restart"), lambda: None)
         self.addCleanup(clear_restart_handler)
         with (
             patch.object(settings, "managed", True),
-            patch("subprocess.Popen", side_effect=lambda *command, **_: started.append(command)),
+            patch("subprocess.Popen", side_effect=start),
             patch("app.system.app_updates.urlopen", side_effect=lambda *_, **__: started.append("asked GitHub")),
             patch("app.system.ytdlp_updates.STARTUP_UPDATE_DELAY_SECONDS", 0),
         ):
