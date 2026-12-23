@@ -39,14 +39,13 @@ function parseMeta(body) {
  * string is a `hash` meta, as in the library search. `or` is `~tag`, or a tag
  * joined by the library's `a OR b` keyword; the keyword itself is dropped.
  *
- * Every term an OR joins, filters included, carries the same `group` number.
- * As in the library, a negated term stands alone on either side of an OR, and
- * `sort:` filters nothing, so OR reaches past it.
+ * Every term an OR joins, filters and negated ones included, carries the same
+ * `group` number. As in the library, `sort:` filters nothing, so OR reaches past it.
  */
 export function parseQuery(q) {
   const parts = String(q ?? '').split(/\s+/).filter(Boolean)
   const tokens = []
-  let last = null // the term an OR would join, null after a negated one
+  let last = null // the term an OR would join
   let joining = false
   let groups = 0
   for (let i = 0; i < parts.length; i += 1) {
@@ -69,13 +68,12 @@ export function parseQuery(q) {
     }
     tokens.push(token)
     if (token.key === 'sort') continue
-    const negated = token.kind === 'neg' || token.negated
-    if (joining && !negated) {
+    if (joining) {
       if (!last.group) last.group = groups += 1
       token.group = last.group
       for (const member of [last, token]) if (member.kind === 'tag') member.kind = 'or'
     }
-    last = negated ? null : token
+    last = token
     joining = false
   }
   return tokens

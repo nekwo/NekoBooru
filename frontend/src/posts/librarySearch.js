@@ -60,13 +60,10 @@ export function pageNumber(value) {
   return parseInt(value) || 1
 }
 
-// What was typed, minus the unchecked ratings.
-export function queryWithSafety(query, { safe, sketchy, unsafe }) {
-  const exclusions = []
-  if (!safe) exclusions.push('-safety:safe')
-  if (!sketchy) exclusions.push('-safety:sketchy')
-  if (!unsafe) exclusions.push('-safety:unsafe')
-  return [query, ...exclusions].filter(Boolean).join(' ')
+// The unticked ratings as the server takes them: apart from the search, so that they
+// hold whatever was typed.
+export function hiddenRatings(ticked) {
+  return ['safe', 'sketchy', 'unsafe'].filter((rating) => !ticked[rating]).join(',')
 }
 
 // Whose posts are searched: '' for everyone's you may see, or one of these. The
@@ -78,9 +75,10 @@ export function normalizeLibrary(value) {
   return typeof value === 'string' && (value === MY_LIBRARY || /^user:./.test(value)) ? value : ''
 }
 
-export function libraryPageUrl({ query, page, limit, sort, order, library }) {
+// `hide`: hiddenRatings(), left out when there are none.
+export function libraryPageUrl({ query, page, limit, sort, order, hide, library }) {
   const url = `/api/posts?q=${encodeURIComponent(query)}&page=${page}&limit=${limit}&sort=${sort}&order=${order}`
-  return library ? `${url}&library=${encodeURIComponent(library)}` : url
+  return `${url}${hide ? `&hide=${hide}` : ''}${library ? `&library=${encodeURIComponent(library)}` : ''}`
 }
 
 export function postUrl(id) {
@@ -90,10 +88,11 @@ export function postUrl(id) {
 // The page the grid asks for first when it opens on this address.
 export function openingPageUrl(routeQuery) {
   return libraryPageUrl({
-    query: queryWithSafety(routeQuery.q || '', loadSafetyFilter()),
+    query: routeQuery.q || '',
     page: routeQuery.page ? pageNumber(routeQuery.page) : 1,
     limit: libraryPerPage(routeQuery.limit ? normalizePerPage(routeQuery.limit) : loadPerPage()),
     ...DEFAULT_SORT,
+    hide: hiddenRatings(loadSafetyFilter()),
     library: normalizeLibrary(routeQuery.library),
   })
 }

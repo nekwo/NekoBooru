@@ -87,7 +87,9 @@ describe('PostView', () => {
   })
 
   it('renders the media, info, semantic description, tags, actions and tools', async () => {
-    const wrapper = await mountPost()
+    const { api } = await import('../api')
+    const wrapper = await mountPost({ gridSearch: { search: { query: 'cat', hide: 'unsafe' } } })
+    expect(api.getPostNeighbors).toHaveBeenLastCalledWith('7', { q: 'cat', sort: 'date', order: 'desc', hide: 'unsafe' })
     expect(wrapper.find('.media-container').exists()).toBe(true)
     expect(wrapper.find('.nav-next').exists()).toBe(true)
     expect(wrapper.find('.nav-prev').exists()).toBe(false)

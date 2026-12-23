@@ -44,7 +44,7 @@ beforeAll(async () => {
   localStorage.setItem('nekobooru.remoteSources', JSON.stringify(['nekobooru', 'nb7']))
   localStorage.setItem('nekobooru.remoteRatings', JSON.stringify({ nb7: { sketchy: false } }))
   document.body.innerHTML = '<div id="app"></div>'
-  window.history.replaceState(null, '', '/?q=miyu fav:me')
+  window.history.replaceState(null, '', '/?q=miyu fav:me OR')
   await import('../main.js')
   router = (await import('./index.js')).router
   await vi.waitFor(() => expect(page().querySelectorAll('.remote-card')).toHaveLength(2), patient)

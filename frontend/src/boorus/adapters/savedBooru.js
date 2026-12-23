@@ -69,7 +69,8 @@ export function normalizeSavedPost(site, row) {
   }
 }
 
-// The search without what only works at home, and with the unticked ratings left out.
+// The search without what only works at home, and with the unticked ratings left out: in
+// its text, which a server of any version understands. An OR at the end would join them.
 export function translateForSaved(query, { safety = {} } = {}) {
   const tokens = parseQuery(query)
   const kept = []
@@ -83,6 +84,7 @@ export function translateForSaved(query, { safety = {} } = {}) {
     if (together.some(({ key }) => NOT_FOR_VISITORS.has(key))) ignored.push(...together.map(({ raw }) => raw))
     else kept.push(together.map(({ raw }) => raw).join(' OR '))
   }
+  if (kept.at(-1)?.toUpperCase() === 'OR') kept.pop()
   const hidden = SAFETY_ORDER.filter((level) => safety[level] === false).map((level) => `-safety:${level}`)
   return { q: [...kept, ...hidden].join(' '), ignored, note: null, nothingLeft: Boolean(ignored.length && !kept.length) }
 }

@@ -10,6 +10,7 @@ export { startEarlyRequest, takeEarlyAnswer } from './earlyRequest.js'
 export {
   DEFAULT_PER_PAGE,
   DEFAULT_SORT,
+  hiddenRatings,
   libraryOf,
   libraryPageUrl,
   libraryPerPage,
@@ -22,7 +23,6 @@ export {
   PER_PAGE_DEFAULT,
   PER_PAGE_OPTIONS,
   postUrl,
-  queryWithSafety,
   savePerPage,
   saveSafetyFilter,
 } from './librarySearch.js'

@@ -115,10 +115,11 @@ describe('translateQuery: terms', () => {
       ['cat OR pool:3 solo', 'e621', ['solo'], ['cat', 'pool:3']],
       // Ratings alone fold into the rating term, on every site.
       ['rating:safe OR rating:sketchy', 'gelbooru', ['-rating:explicit'], []],
-      // As in the library: a negated term stands alone, and sort: joins nothing.
-      ['cat OR -dog', 'gelbooru', ['cat', '-dog'], []],
-      ['-dog OR cat', 'e621', ['cat', '-dog'], []],
-      ['-rating:safe OR cat', 'gelbooru', ['cat', '-rating:general'], []],
+      ['-rating:safe OR rating:safe', 'gelbooru', [], []],
+      // "Not a dog, or a cat" is nothing a site can be asked; sort: joins nothing.
+      ['cat OR -dog solo', 'gelbooru', ['solo'], ['cat', '-dog']],
+      ['-dog OR cat solo', 'e621', ['solo'], ['-dog', 'cat']],
+      ['-rating:safe OR cat', 'gelbooru', [], ['-rating:safe', 'cat']],
       ['cat OR sort:date dog', 'e621', ['~cat', '~dog'], ['sort:date']],
     ]
     for (const [q, site, expected, ignored] of cases) {

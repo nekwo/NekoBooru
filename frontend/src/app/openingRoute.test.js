@@ -34,7 +34,7 @@ describe('opening the app on the home grid', () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => answer('early') }))
     const wrapper = await open('/?q=cat+ears&page=2&limit=60&library=user:alice')
     expect(wrapper.get('.post-card img').attributes('src')).toBe('/thumb/early.webp')
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/posts?q=cat%20ears%20-safety%3Aunsafe&page=2&limit=60&sort=date&order=desc&library=user%3Aalice'])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/posts?q=cat%20ears&page=2&limit=60&sort=date&order=desc&hide=unsafe&library=user%3Aalice'])
   })
 
   it('asks again when the early request was refused', async () => {

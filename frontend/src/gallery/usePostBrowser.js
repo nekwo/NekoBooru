@@ -6,13 +6,13 @@ import {
   DEFAULT_SORT,
   PER_PAGE_DEFAULT,
   PER_PAGE_OPTIONS,
+  hiddenRatings,
   libraryPageUrl,
   libraryPerPage,
   loadPerPage,
   loadSafetyFilter,
   normalizePerPage,
   pageNumber,
-  queryWithSafety,
   savePerPage,
   saveSafetyFilter,
   takeEarlyAnswer,
@@ -85,12 +85,14 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
   let postsAbort = null
 
   function currentSearch() {
+    const hide = hiddenRatings(safetyFilter.value)
     return {
-      query: queryWithSafety(postsStore.query, safetyFilter.value),
+      query: postsStore.query,
       page: page.value,
       limit: libraryLimit.value,
       sort: sortBy.value,
       order: sortOrder.value,
+      ...(hide && { hide }),
       ...(postsStore.library && { library: postsStore.library }),
     }
   }

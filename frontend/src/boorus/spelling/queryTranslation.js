@@ -121,6 +121,7 @@ function hashTerm(token) {
 // One member of an OR group in the site's words, without the `~`; null when
 // the site cannot say it inside an OR.
 function orMember(site, token) {
+  if (token.kind === 'neg' || token.negated) return null // No site has a "~" for "not this".
   // e621 reads `~cat*` as a tag with that very name.
   if (token.kind === 'or') return site === 'e621' && token.value.includes('*') ? null : [token.value]
   if (token.key === 'safety' || token.key === 'rating') {
@@ -147,8 +148,10 @@ function orGroupTerms(site, members) {
 // The safeties an OR group of ratings alone allows, which every site can say
 // through its rating terms; null for any other group.
 function orGroupSafeties(site, members) {
-  const named = members.map((token) => (
-    (token.key === 'safety' || token.key === 'rating') && !token.op ? safetiesFor(site, token.value) : null))
+  const named = members.map((token) => {
+    const safeties = (token.key === 'safety' || token.key === 'rating') && !token.op ? safetiesFor(site, token.value) : null
+    return safeties && token.negated ? new Set(SAFETY_ORDER.filter((safety) => !safeties.has(safety))) : safeties
+  })
   return named.includes(null) ? null : new Set(named.flatMap((safeties) => [...safeties]))
 }
 
@@ -159,8 +162,7 @@ function orGroupSafeties(site, members) {
  * `nothingLeft`: the site can use no part of what was asked for, so it would answer with unrelated posts.
  *
  * `options` = { safety: { safe, sketchy, unsafe }, sort: 'date'|'id'|'size', order: 'asc'|'desc' };
- * missing safety keys count as ticked. `q` must not carry the -safety:
- * exclusions the home view adds for the library request.
+ * missing safety keys count as ticked.
  */
 export function translateQuery(site, q, options = {}) {
   if (!SITE_META[site]) throw new Error(`Unknown booru site: ${site}`)

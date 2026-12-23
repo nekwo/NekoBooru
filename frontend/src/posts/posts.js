@@ -13,14 +13,15 @@ export const usePostsStore = defineStore('posts', () => {
   const library = ref('')
 
   // Effective browse context (the exact query/sort/order/library the grid last
-  // fetched, including safety exclusions) so the post view can navigate prev/next
+  // fetched, unticked ratings included) so the post view can navigate prev/next
   // through the same filtered, sorted set the user is looking at.
-  const browseContext = ref({ query: '', sort: 'date', order: 'desc', library: '' })
+  const browseContext = ref({ query: '', sort: 'date', order: 'desc', hide: '', library: '' })
   function setBrowseContext(ctx) {
     browseContext.value = {
       query: ctx.query || '',
       sort: ctx.sort || 'date',
       order: ctx.order || 'desc',
+      hide: ctx.hide || '',
       library: ctx.library || '',
     }
   }
