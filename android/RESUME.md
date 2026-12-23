@@ -121,7 +121,7 @@ untouched.
 - `data/Dtos.kt` — `PostDto` mirrors Post.to_dict.
 - `data/SyncDtos.kt` — `SyncChangesResponse`, `SyncChange`, `PushChangeDto`, `PushResponseDto`, `UploadTokenDto`, `PoolSyncDto`.
 - `data/NekoBooruApi.kt` — Retrofit interface (+ streaming `download(@Url)`) + `ApiFactory` (Json public; `absoluteUrl()` resolves relative media URLs).
-- `data/AppSettings.kt` — SharedPreferences; `serverUrl` (default `http://10.0.2.2:8000`), `retention`, `lastSyncedAt`.
+- `data/AppSettings.kt` — SharedPreferences; `serverUrl` (default `http://10.0.2.2:8772`), `retention`, `lastSyncedAt`.
 - `data/db/Entities.kt` — `PostEntity` (PK sha256; `dirty`/`deleted`/`localMediaPath` + retention `localOriginalPath`/`lastAccessedAt`), `PoolEntity` (PK uuid; CSV members), `SyncStateEntity` (cursor), `PendingChangeEntity` (outbox; pool payload fields).
 - `data/db/Daos.kt` — `PostDao`, `PoolDao`, `SyncStateDao`, `OutboxDao`.
 - `data/db/NekoDatabase.kt` — Room DB and its migrations (see "Changing the database" below).
@@ -241,9 +241,9 @@ shared image lands in Add.
 
 ## End-to-end runtime check (do this once)
 
-1. Backend: `backend/start-dev.bat` (or `cd backend && python run.py`).
+1. Backend: `start-dev.bat` (or `cd backend && python run.py`).
 2. Android Studio → open `android/` → Run on an emulator.
-3. **Settings** (gear icon) → set Server URL `http://10.0.2.2:8000` → back → **Sync** →
+3. **Settings** (gear icon) → set Server URL `http://10.0.2.2:8772` → back → **Sync** →
    gallery matches the site.
 4. **Airplane mode**: add+tag a new image (shows with upload badge), edit one post's
    tags, delete another. Re-enable Wi-Fi → **Sync** → confirm on the web UI: new upload

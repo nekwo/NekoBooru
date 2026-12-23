@@ -106,7 +106,7 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit().putString(KEY_ACCOUNT_USERNAME, value).apply()
 
     companion object {
-        const val DEFAULT_SERVER_URL = "http://10.0.2.2:8000"
+        const val DEFAULT_SERVER_URL = "http://10.0.2.2:8772"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_OFFLINE = "offline_policy"
         private const val KEY_EXPORT_TREE = "export_tree_uri"

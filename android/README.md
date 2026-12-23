@@ -53,8 +53,8 @@ creates it automatically on first open, and the build scripts fall back to it.
 
 ## Pointing the app at your server
 Open **Settings** (gear icon, top-right of the gallery) and set the **Server URL**:
-- **Emulator** → `http://10.0.2.2:8000` (the emulator's alias for your dev machine; this is the default).
-- **Physical phone on home Wi-Fi** → `http://<your-server-LAN-IP>:8000` (e.g. `http://192.168.0.2:8000`).
+- **Emulator** → `http://10.0.2.2:8772` (the emulator's alias for your dev machine; this is the default).
+- **Physical phone on home Wi-Fi** → `http://<your-server-LAN-IP>:8772` (e.g. `http://192.168.0.2:8772`).
 
 Then log in under **Account** there. Plain HTTP is allowed (`usesCleartextTraffic`) for a server in
 your home network; one that others can reach needs HTTPS (see [docs/hosting.md](../docs/hosting.md)).

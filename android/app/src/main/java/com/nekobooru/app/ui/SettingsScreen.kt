@@ -73,7 +73,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 value = state.serverUrl,
                 onValueChange = vm::onServerUrlChange,
                 label = { Text("Server URL") },
-                placeholder = { Text("http://192.168.0.2:8000") },
+                placeholder = { Text("http://192.168.0.2:8772") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

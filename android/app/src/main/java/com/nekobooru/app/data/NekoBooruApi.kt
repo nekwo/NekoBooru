@@ -108,7 +108,7 @@ interface NekoBooruApi {
     suspend fun tokenLogin(@Body body: TokenLoginRequestDto): TokenLoginResponseDto
 }
 
-/** Builds a [NekoBooruApi] bound to a given server base URL (e.g. http://10.0.2.2:8000/). */
+/** Builds a [NekoBooruApi] bound to a given server base URL (e.g. http://10.0.2.2:8772/). */
 object ApiFactory {
     val json = Json {
         ignoreUnknownKeys = true
@@ -153,7 +153,7 @@ object ApiFactory {
 
     /**
      * Normalize a user-entered server URL: trim, default the scheme to http://
-     * (so `192.168.0.2:8000` works), and ensure a single trailing slash (Retrofit
+     * (so `192.168.0.2:8772` works), and ensure a single trailing slash (Retrofit
      * requires it on the base URL).
      */
     fun normalizeBaseUrl(raw: String): String {
