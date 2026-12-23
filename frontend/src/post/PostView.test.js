@@ -396,6 +396,20 @@ describe('PostView', () => {
     expect(opened.mock.calls.map(([url]) => url)).toEqual([own, `${own}?format=gif`])
   })
 
+  it('says why a video was not made into a GIF', async () => {
+    const { api } = await import('../api')
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, extension: '.mp4', contentUrl: '/media/1.mp4', thumbUrl: '/thumbs/1.jpg' }))
+    const detail = { code: 'server_busy', message: 'The server is busy with other downloads.', retryAfter: 15 }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 503 }))
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    const wrapper = await mountPost()
+    await vi.waitFor(() => expect(wrapper.find('[title="Download as GIF"]').exists()).toBe(true))
+    await wrapper.get('[title="Download as GIF"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('.media-viewer [role="alert"]').text()).toBe(detail.message))
+    expect(opened).not.toHaveBeenCalled()
+  })
+
   it('says when the comments could not be loaded, and tries again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { api } = await import('../api')

@@ -54,6 +54,8 @@
       <span>×</span>
     </button>
 
+    <p v-if="gifProblem" class="gif-problem" role="alert">{{ gifProblem }}</p>
+
     <div class="controls" :class="{ visible: controlsVisible }" v-if="!error && !loading">
       <button @click="zoomOut" title="Zoom out">-</button>
       <span class="zoom-level">{{ Math.round(scale * 100) }}%</span>
@@ -139,6 +141,8 @@ const mediaSize = ref({ width: 0, height: 0 })
 const loading = ref(true)
 const error = ref(false)
 const convertingGif = ref(false)
+// Why the server made no GIF, in its words.
+const gifProblem = ref('')
 // True while the view is "fit to screen", so a resized frame refits instead of
 // leaving the media at the old size. Any manual zoom or pan clears it.
 const autoFit = ref(true)
@@ -409,10 +413,15 @@ async function downloadAsGif() {
   // Ask the server to transcode the video to an animated GIF and download it.
   if (convertingGif.value) return
   convertingGif.value = true
+  gifProblem.value = ''
   const gifUrl = `${readableSrc.value}${readableSrc.value.includes('?') ? '&' : '?'}format=gif`
   try {
     const response = await fetch(gifUrl)
-    if (!response.ok) throw new Error('conversion failed')
+    if (!response.ok) {
+      const { detail } = await response.json().catch(() => ({}))
+      gifProblem.value = detail?.message || 'This video could not be made into a GIF.'
+      return
+    }
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -423,7 +432,7 @@ async function downloadAsGif() {
     document.body.removeChild(a)
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
-    // Fallback: open the converted media directly so the user can save it
+    // No answer, or one a script may not have: a page of its own can still save it.
     window.open(gifUrl, '_blank')
   } finally {
     convertingGif.value = false
@@ -456,6 +465,7 @@ watch(() => props.src, () => {
   // without the zoom-in, the fit on load replaces the transform instead.
   if (props.animateLoad) resetZoom()
   else autoFit.value = true
+  gifProblem.value = ''
   showThumb()
 })
 
@@ -622,6 +632,20 @@ defineExpose({
   font-size: 0.875rem;
   min-width: 3rem;
   text-align: center;
+}
+
+.gif-problem {
+  position: absolute;
+  bottom: 4.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 1rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  color: var(--text-primary);
 }
 
 .loading-state,
