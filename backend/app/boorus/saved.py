@@ -181,7 +181,7 @@ async def preview_booru(user: User, text: str) -> dict:
         server = await _say(ask(Place(address.origin), "/server"))
         if server.get("software") != "NekoBooru":
             raise BooruUnreachable("What answers at this address is not a NekoBooru.")
-        about, posts = about_booru({}), []
+        about, posts = {**about_booru({}), "posts": None, "adult": False}, []
     else:
         about = about_booru(await _say(ask(address.place)))
         posts = posts_page(await _say(ask(address.place, "/posts", {"limit": _SAMPLES})), "")["posts"][:_SAMPLES]

@@ -49,7 +49,7 @@ class InviteTests(OtherServersTestCase):
         self.assertEqual((invite["label"], invite["redeemedAt"]), ("Ben", None))
 
         shown = self.ben.post("/api/boorus/preview", json={"address": link}).json()
-        self.assertEqual((shown["private"], shown["samples"]), (True, []))
+        self.assertEqual((shown["private"], shown["posts"], shown["samples"]), (True, None, []))
         saved = self._save(address=link)  # looking first did not use it up
         self.assertEqual((saved["private"], saved["adult"], saved["title"]), (True, True, "Library of ann"))
         booru = f"/api/boorus/{saved['id']}"
