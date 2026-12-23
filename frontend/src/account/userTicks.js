@@ -20,6 +20,7 @@ export const USER_TICKS = [
   },
   {
     key: 'addToServerLibrary',
+    hosting: true, // Only there while other people use the server.
     title: 'Add to the server library',
     text: 'Upload into the library that every account sees, and change what they added there.',
     with: 'server library',

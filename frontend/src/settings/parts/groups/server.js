@@ -2,12 +2,29 @@
 export const server = {
   id: 'server',
   title: 'Server',
-  hint: 'Updates, terms, storage, network',
-  memberHint: 'Version and terms',
-  managedHint: 'Terms, version, folders',
+  hint: 'Other people, updates, storage, network',
+  memberHint: 'About this server',
+  managedHint: 'Other people, version, folders',
   sections: [
     {
+      id: 'hosting',
+      title: 'Who uses this server',
+      scope: 'server',
+      saves: 'now',
+      adminOnly: true,
+      settings: [
+        {
+          id: 'for-others',
+          title: 'Other people use this server',
+          description: 'Brings what you need for that: sign-up and terms, reports and blocked files, storage limits, a server library, and public boorus with invites and a list. Off, all of it is hidden.',
+          more: 'Without it you can still search other boorus and add accounts by hand. It turns on by itself once any of this is in use, a second account included, and can be turned off when none of it is.',
+          words: 'host hosting public register registration quota moderation publish shared family friends accounts guests simple hide',
+        },
+      ],
+    },
+    {
       id: 'server-library',
+      hosting: true,
       title: 'Server library',
       scope: 'server',
       saves: 'button',
@@ -100,6 +117,7 @@ export const server = {
     },
     {
       id: 'terms',
+      hosting: true,
       title: 'Sign-up and terms',
       scope: 'server',
       saves: 'button',
@@ -247,6 +265,7 @@ export const server = {
         },
         {
           id: 'terms-read',
+          hosting: true,
           title: 'Terms',
           description: 'What this server’s admin asks of everyone who has an account.',
           words: 'terms of use rules conditions legal agreement policy',

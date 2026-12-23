@@ -61,10 +61,11 @@
           <SettingsAiProfiles :ai-models="aiModels" />
         </template>
         <template v-else-if="group.id === 'server'">
-          <SettingsServerLibrary v-if="authStore.isAdmin" />
+          <SettingsHosting v-if="authStore.isAdmin" />
+          <SettingsServerLibrary v-if="authStore.isAdmin && authStore.forOthers" />
           <SettingsDeletedPosts v-if="authStore.isAdmin" />
           <SettingsUpdates :runtime="runtime" />
-          <SettingsTerms v-if="authStore.isAdmin" />
+          <SettingsTerms v-if="authStore.isAdmin && authStore.forOthers" />
           <SettingsServer :server="server" />
           <SettingsImageCdn v-if="authStore.isAdmin" />
           <SettingsAbout :runtime="runtime" :server="server" />
@@ -102,6 +103,7 @@ import {
 import SettingsBooruList from './SettingsBooruList.vue'
 import SettingsDeletedPosts from './SettingsDeletedPosts.vue'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
+import SettingsHosting from './SettingsHosting.vue'
 import SettingsImageCdn from './SettingsImageCdn.vue'
 import SettingsInvites from './SettingsInvites.vue'
 import SettingsNav from './SettingsNav.vue'
@@ -136,7 +138,7 @@ import { useLeaveGuard } from '../ui'
 const authStore = useAuthStore()
 const { isAdmin, managed } = storeToRefs(authStore)
 
-const groups = groupsFor(authStore)
+const groups = computed(() => groupsFor(authStore))
 const layout = useSettingsLayout(groups)
 provide(settingsLayoutKey, layout)
 const { activeGroupId, selectGroup, showSection } = layout

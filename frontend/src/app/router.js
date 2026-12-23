@@ -21,7 +21,7 @@ const routes = [
     path: '/terms',
     name: 'terms',
     component: () => import('../account/TermsView.vue'),
-    meta: { public: true },
+    meta: { public: true, hosting: true },
   },
   {
     // Somebody's public booru: nothing is asked about who looks at it.
@@ -44,8 +44,8 @@ const routes = [
     meta: { requiresAdmin: true },
     children: [
       { path: 'users', name: 'admin-users', component: () => import('../account/AdminUsersView.vue') },
-      { path: 'reports', name: 'admin-reports', component: () => import('../account/AdminReportsView.vue') },
-      { path: 'blocked', name: 'admin-blocked', component: () => import('../account/AdminBlockedView.vue') },
+      { path: 'reports', name: 'admin-reports', component: () => import('../account/AdminReportsView.vue'), meta: { hosting: true } },
+      { path: 'blocked', name: 'admin-blocked', component: () => import('../account/AdminBlockedView.vue'), meta: { hosting: true } },
       { path: 'log', name: 'admin-log', component: () => import('../account/AdminLogView.vue') },
     ],
   },
@@ -119,6 +119,11 @@ router.beforeEach(async (to) => {
   // reload racing that init by resolving it here too if it somehow hasn't.
   if (!authStore.resolved) {
     await authStore.init()
+  }
+
+  // Only for a server that other people use; an old address leads somewhere that is there.
+  if (to.meta.hosting && authStore.isAuthenticated && !authStore.forOthers) {
+    return { name: to.meta.requiresAdmin && authStore.isAdmin ? 'admin-users' : 'home' }
   }
 
   if (to.meta.public) {

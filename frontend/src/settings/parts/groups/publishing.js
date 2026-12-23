@@ -107,6 +107,7 @@ export const publishing = {
   sections: [
     {
       id: 'publishing',
+      hosting: true,
       title: 'Publishing on this server',
       scope: 'server',
       saves: 'now',
@@ -136,6 +137,7 @@ export const publishing = {
     },
     {
       id: 'my-booru',
+      hosting: true,
       title: 'My public booru',
       scope: 'account',
       saves: 'button',
@@ -144,6 +146,7 @@ export const publishing = {
     },
     {
       id: 'mine-invites',
+      hosting: true,
       title: 'Invites to my library',
       scope: 'account',
       saves: 'now',
@@ -152,6 +155,7 @@ export const publishing = {
     },
     {
       id: 'server-booru',
+      hosting: true,
       title: 'Public booru of the server library',
       scope: 'server',
       saves: 'button',
@@ -161,6 +165,7 @@ export const publishing = {
     },
     {
       id: 'server-invites',
+      hosting: true,
       title: 'Invites to the server library',
       scope: 'server',
       saves: 'now',
@@ -171,6 +176,7 @@ export const publishing = {
     },
     {
       id: 'booru-list',
+      hosting: true,
       title: 'This server’s list of boorus',
       scope: 'server',
       saves: 'now',

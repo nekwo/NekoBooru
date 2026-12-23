@@ -26,9 +26,9 @@ beforeEach(() => {
 
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
 
-async function open() {
+async function open(user = {}) {
   const pinia = createPinia()
-  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin: true }
+  useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin: true, ...user }
   const wrapper = mount(AdminUsersView, { global: { plugins: [pinia] } })
   await flushPromises()
   return wrapper
@@ -153,4 +153,15 @@ it('makes a sign-up code, shows it once, and withdraws it', async () => {
   await flushPromises()
   expect(api.deleteSignUpCode).toHaveBeenCalledWith(5)
   expect(wrapper.find('.codes').exists()).toBe(false)
+})
+
+it('leaves only adding accounts by hand while nobody else uses the server', async () => {
+  const may = { browseBoorus: true, downloadLinks: true, useAi: true, addToServerLibrary: false }
+  api.getUsers.mockResolvedValue([{ id: 2, username: 'alice', isActive: true, may, storageLimit: null, storageUsed: 3 }])
+  const wrapper = await open({ forOthers: false })
+  await openAlice(wrapper)
+  expect(button(wrapper, 'Add user')).toBeTruthy()
+  expect(wrapper.text()).toContain('Use AI')
+  for (const hosting of ['Who can make an account', 'Storage limit', 'server library']) expect(wrapper.text()).not.toContain(hosting)
+  expect(api.getSignUp).not.toHaveBeenCalled()
 })

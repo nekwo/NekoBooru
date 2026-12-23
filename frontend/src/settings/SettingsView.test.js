@@ -15,6 +15,7 @@ vi.mock('../api', () => {
     getStorage: vi.fn(async () => ({ used: 1536, limit: null })),
     getLeftOverUploads: vi.fn(async () => ({ count: 0, bytes: 0 })),
     exportLibraryUrl: '/api/account/export',
+    getHosting: vi.fn(async () => ({ forOthers: true, inUse: [] })),
     getDeletedPosts: vi.fn(async () => ({ days: null })),
     getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
     getUsers: vi.fn(async () => [{ id: 1, username: 'neko' }, { id: 2, username: 'gallery' }, { id: 3, username: 'gone', isActive: false }]),
@@ -156,6 +157,7 @@ describe('SettingsView', () => {
       'Descriptions and context (Qwen)',
       'Where AI runs',
       'Models for each tagging style',
+      'Who uses this server',
       'Server library',
       'Deleted posts',
       'Updates and restart',
@@ -422,6 +424,38 @@ describe('SettingsView', () => {
       await wrapper.get('#settings-search').setValue(words)
       expect(shownSettings(wrapper), words).toEqual([])
     }
+  })
+
+  it('hides what is only for hosting other people until that is turned on', async () => {
+    localStorage.setItem('nekobooru.settingsGroup', 'publishing')
+    const me = { username: 'neko', isAdmin: true, mayPublish: true, mayInvite: true }
+    api.getHosting.mockResolvedValueOnce({ forOthers: false, inUse: [] })
+    api.setHosting = vi.fn(async (forOthers) => ({ forOthers, inUse: ['serverLibrary', 'terms'] }))
+    api.getMe.mockResolvedValueOnce({ ...me, forOthers: true })
+    api.getServerLibrary.mockClear()
+    const wrapper = await mountSettings({ ...me, forOthers: false })
+    const groups = () => wrapper.findAll('.nav-title').map((title) => title.text())
+    expect(groups()).toEqual(['Account', 'Search and tags', 'Uploads', 'AI tagging', 'Server'])
+    expect(setting(wrapper, 'signed-in').isVisible()).toBe(true) // the remembered group is not there
+    expect(sectionTitles(wrapper)).not.toContain('Sign-up and terms')
+    expect(wrapper.find('[data-setting="terms-read"]').exists()).toBe(false)
+    expect(api.getServerLibrary).not.toHaveBeenCalled()
+    await wrapper.get('#settings-search').setValue('terms')
+    expect(shownSettings(wrapper)).toEqual(['for-others'])
+
+    const row = setting(wrapper, 'for-others')
+    await row.get('input').setValue(true)
+    await flushPromises()
+    expect(api.setHosting).toHaveBeenCalledWith(true)
+    expect(groups()).toContain('Public booru')
+    expect(sectionTitles(wrapper)).toContain('Sign-up and terms')
+    expect(row.text()).toContain('In use now: a server library, terms of use.')
+
+    api.setHosting.mockRejectedValueOnce(new Error('Turn these off first: a server library, terms.'))
+    await row.get('input').setValue(false)
+    await flushPromises()
+    expect(row.text()).toContain('Turn these off first: a server library, terms.')
+    expect(row.get('input').element.checked).toBe(true)
   })
 
   it('does not find admin-only settings for a regular account', async () => {

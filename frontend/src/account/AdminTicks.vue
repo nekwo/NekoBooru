@@ -10,6 +10,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { useAuthStore } from './auth.js'
 import { USER_TICKS } from './userTicks.js'
 
 const props = defineProps({
@@ -22,7 +23,8 @@ const props = defineProps({
   save: { type: Function, required: true },
 })
 
-const ticks = computed(() => USER_TICKS.map((tick) => {
+const authStore = useAuthStore()
+const ticks = computed(() => USER_TICKS.filter((tick) => authStore.forOthers || !tick.hosting).map((tick) => {
   const always = tick.adminsAlways === true && props.isAdmin
   return { ...tick, always, on: always || props.may[tick.key] === true }
 }))

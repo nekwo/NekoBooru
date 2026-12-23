@@ -3,8 +3,8 @@
     <h1>Admin</h1>
     <nav class="admin-nav" aria-label="Admin pages">
       <router-link to="/admin/users">Users</router-link>
-      <router-link to="/admin/reports">Reports<span v-if="notices.openReports" class="count">{{ notices.openReports }}</span></router-link>
-      <router-link to="/admin/blocked">Blocked files</router-link>
+      <router-link v-if="authStore.forOthers" to="/admin/reports">Reports<span v-if="notices.openReports" class="count">{{ notices.openReports }}</span></router-link>
+      <router-link v-if="authStore.forOthers" to="/admin/blocked">Blocked files</router-link>
       <router-link to="/admin/log">What admins did</router-link>
     </nav>
     <router-view />
@@ -13,7 +13,9 @@
 
 <script setup>
 import { useAdminNoticesStore } from './adminNotices.js'
+import { useAuthStore } from './auth.js'
 
+const authStore = useAuthStore()
 const notices = useAdminNoticesStore()
 </script>
 

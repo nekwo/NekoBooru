@@ -14,6 +14,7 @@
 //              on the page and not through search
 //   publishing on a section that is there only while the server lets accounts publish
 //   inviting   the same for accounts that may invite people
+//   hosting    on a section or a setting that is there only while other people use the server
 //   onManaged  'gone' on a section or a setting that a server run by a container
 //              refuses, 'only' on one that is there on such a server alone
 //   frozen     on a setting that is built but not offered to anyone until somebody needs it
@@ -56,6 +57,7 @@ for (const group of SETTINGS_GROUPS) {
         adminOnly: section.adminOnly === true || setting.adminOnly === true,
         publishing: section.publishing,
         inviting: section.inviting,
+        hosting: section.hosting === true || setting.hosting === true,
         onManaged: section.onManaged || setting.onManaged,
       })
     }
@@ -65,8 +67,8 @@ for (const group of SETTINGS_GROUPS) {
 export const allSettings = [...settings.values()]
 
 // Whether a section or setting is there at all, for this account on this server.
-export function isOffered({ frozen, adminOnly, publishing, inviting, onManaged }, { isAdmin, managed, user }) {
-  if (frozen) return false
+export function isOffered({ frozen, hosting, adminOnly, publishing, inviting, onManaged }, { isAdmin, managed, forOthers, user }) {
+  if (frozen || (hosting && !forOthers)) return false
   if (adminOnly && !isAdmin) return false
   if (publishing && user?.mayPublish !== true) return false
   if (inviting && user?.mayInvite !== true) return false

@@ -1,8 +1,10 @@
 // Everyone who has an account here, and what an admin does with them.
 import { ref } from 'vue'
 import { api } from '../api'
+import { useAuthStore } from './auth.js'
 
 export function useAdminUsers() {
+  const auth = useAuthStore()
   const users = ref([])
   // loading, ready or failed
   const state = ref('loading')
@@ -29,7 +31,8 @@ export function useAdminUsers() {
 
   async function create(user) {
     await api.createUser(user)
-    await load()
+    // With a second account the server counts as used by other people.
+    await Promise.all([load(), auth.askAgain()])
   }
 
   async function remove(user) {

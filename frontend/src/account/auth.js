@@ -27,6 +27,9 @@ export const useAuthStore = defineStore('auth', () => {
   // change its program or its folders is refused, and not offered.
   const managed = computed(() => user.value?.managed === true)
 
+  // Whether what is only for hosting other people is there at all. An older server does not say, and has it.
+  const forOthers = computed(() => user.value?.forOthers !== false)
+
   // An admin looks after the server library's tags and pools, too; to the account
   // it belongs to they are simply its own.
   const managesServerLibrary = computed(() => {
@@ -129,6 +132,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     canBrowseBoorus,
     managed,
+    forOthers,
     managesServerLibrary,
     fetchStatus,
     fetchMe,

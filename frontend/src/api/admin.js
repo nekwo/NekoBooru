@@ -31,6 +31,10 @@ export const adminApi = {
   async setDeletedPosts(days) { return request('/admin/deleted-posts', send('PUT', { days })) },
   async previewDeletedPosts(days) { return request(`/admin/deleted-posts/preview?days=${days}`) },
 
+  // Whether other people use this server: { forOthers, inUse: [keys of IN_WORDS in SettingsHosting.vue] }. Off is refused while something is.
+  async getHosting() { return request('/admin/hosting') },
+  async setHosting(forOthers) { return request('/admin/hosting', send('PUT', { forOthers })) },
+
   // Who can make an account themselves, what every new account starts with, and the codes. A code is told once, when it is made.
   async getSignUp() { return request('/admin/sign-up') },
   async updateSignUp(changes) { return request('/admin/sign-up', send('PUT', changes)) },

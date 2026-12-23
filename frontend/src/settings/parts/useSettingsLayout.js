@@ -17,15 +17,15 @@ function readSections() {
   }
 }
 
+// `groups`: a ref; one that goes away while it is on screen gives way to the first.
 export function useSettingsLayout(groups) {
-  const savedGroup = localStorage.getItem(GROUP_KEY)
-  const activeGroupId = ref(groups.some((group) => group.id === savedGroup) ? savedGroup : groups[0].id)
+  const chosenGroupId = ref(localStorage.getItem(GROUP_KEY))
+  const activeGroup = computed(() => groups.value.find((group) => group.id === chosenGroupId.value) || groups.value[0])
+  const activeGroupId = computed(() => activeGroup.value.id)
   const openSections = ref(readSections())
 
-  const activeGroup = computed(() => groups.find((group) => group.id === activeGroupId.value))
-
   function selectGroup(id) {
-    activeGroupId.value = id
+    chosenGroupId.value = id
     localStorage.setItem(GROUP_KEY, id)
   }
 
@@ -40,12 +40,12 @@ export function useSettingsLayout(groups) {
 
   // For a link to one section; an id that is not here changes nothing. True when it is.
   function showSection(id) {
-    const group = groups.find(({ sections }) => sections.some((section) => section.id === id))
+    const group = groups.value.find(({ sections }) => sections.some((section) => section.id === id))
     if (!group) return false
     selectGroup(group.id)
     if (!isSectionOpen(id)) toggleSection(id)
     return true
   }
 
-  return { activeGroupId, activeGroup, selectGroup, isSectionOpen, toggleSection, showSection }
+  return { activeGroupId, selectGroup, isSectionOpen, toggleSection, showSection }
 }

@@ -5,7 +5,7 @@
       <button type="button" class="btn" @click="adding = true">Add user</button>
     </div>
 
-    <AdminSignUp />
+    <AdminSignUp v-if="authStore.forOthers" />
 
     <p v-if="state === 'loading'" class="note" role="status">Loading…</p>
     <div v-else-if="state === 'failed'" class="row">
@@ -42,6 +42,7 @@ import { useAdminUsers } from './useAdminUsers.js'
 // Up to this many are found by looking.
 const FEW = 8
 
+const authStore = useAuthStore()
 const accounts = useAdminUsers()
 const { users, state, load, tryAgain } = accounts
 
@@ -51,7 +52,7 @@ const shown = computed(() => users.value.filter((user) => user.username.toLowerC
 
 onMounted(() => {
   load()
-  useAuthStore().fetchStatus().catch(() => {}) // The server refuses a short password by itself.
+  authStore.fetchStatus().catch(() => {}) // The server refuses a short password by itself.
 })
 </script>
 

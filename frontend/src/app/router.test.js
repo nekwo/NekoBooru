@@ -39,3 +39,17 @@ it('signing out leaves none of the account\'s posts, searches or saved boorus fo
   expect(posts.query).toBe('')
   expect(knownSites().map(({ id }) => id)).not.toContain('nb7')
 })
+
+it('leads from an old address of a hosting page to one that is there while nobody else uses the server', async () => {
+  setActivePinia(createPinia())
+  const auth = useAuthStore()
+  auth.user = { id: 1, username: 'neko', isAdmin: true, forOthers: false }
+  auth.resolved = true
+  for (const [address, there] of [['/admin/reports', '/admin/users'], ['/admin/blocked', '/admin/users'], ['/terms', '/']]) {
+    await router.push(address)
+    expect(router.currentRoute.value.path, address).toBe(there)
+  }
+  auth.user = { ...auth.user, forOthers: true }
+  await router.push('/admin/reports')
+  expect(router.currentRoute.value.path).toBe('/admin/reports')
+})

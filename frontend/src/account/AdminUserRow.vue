@@ -20,7 +20,7 @@
       <p class="note since-inside">Account since {{ formatDate(user.createdAt) }}</p>
       <!-- An older server knows neither of the two. -->
       <AdminTicks v-if="user.may" :title="`${user.username} may`" :may="user.may" :is-admin="user.isAdmin === true" :saving="saving" :save="save" />
-      <AdminStorageLimit v-if="user.storageUsed != null" :id="user.id" :limit="user.storageLimit" :saving="saving" :save="save">
+      <AdminStorageLimit v-if="authStore.forOthers && user.storageUsed != null" :id="user.id" :limit="user.storageLimit" :saving="saving" :save="save">
         {{ formatBytes(user.storageUsed) }} used, what they added to the server library included. Leave it empty for no limit.
         A limit below what is used deletes nothing: they just cannot add more.
       </AdminStorageLimit>
