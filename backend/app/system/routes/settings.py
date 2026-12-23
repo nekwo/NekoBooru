@@ -207,9 +207,13 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
 
     # Save to config directory
     cookies_file = settings.ytdlp_cookies_file
+    new = cookies_file.with_name(f"{cookies_file.name}.new")
     try:
-        with open(cookies_file, 'wb') as f:
-            f.write(content)
+        # Whoever can read it is signed in at those sites: it is for this program's account alone.
+        new.unlink(missing_ok=True)
+        new.touch(mode=0o600)
+        new.write_bytes(content)
+        new.replace(cookies_file)
     except Exception as e:
         raise HTTPException(
             status_code=500,

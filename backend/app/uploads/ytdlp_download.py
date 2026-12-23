@@ -92,6 +92,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             if len(cookies) > 1024 * 1024:
                 raise ImportFailed(status_code=400, detail="Cookie payload is too large")
             one_shot_cookies = settings.uploads_dir / f"{token}.cookies.txt"
+            one_shot_cookies.touch(mode=0o600)
             one_shot_cookies.write_text(cookies, encoding="utf-8")
             ydl_opts['cookiefile'] = str(one_shot_cookies)
         else:

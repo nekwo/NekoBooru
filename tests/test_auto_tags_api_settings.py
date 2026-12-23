@@ -209,6 +209,20 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         get_upload_path(token).unlink(missing_ok=True)
         remove_upload_token(token)
 
+    def test_saved_cookies_are_for_the_servers_own_account_alone(self):
+        from app.core import settings
+
+        cookies = settings.ytdlp_cookies_file
+        self.addCleanup(cookies.unlink, missing_ok=True)
+        cookies.parent.mkdir(parents=True, exist_ok=True)
+        cookies.write_bytes(b"older")
+        cookies.chmod(0o644)
+        sent = {"file": ("cookies.txt", b"# Netscape HTTP Cookie File\n")}
+        self.assertEqual(self.client.post("/api/settings/ytdlp-cookies", files=sent).status_code, 200)
+        self.assertEqual(cookies.read_bytes(), sent["file"][1])
+        if os.name == "posix":  # Windows keeps no such mode
+            self.assertEqual(cookies.stat().st_mode & 0o777, 0o600)
+
     def test_huggingface_token_lifecycle_does_not_echo_secret(self):
         with patch.dict(os.environ, {"HF_TOKEN": "", "HUGGINGFACE_HUB_TOKEN": ""}):
             response = self.client.delete("/api/auto-tags/huggingface-token")
