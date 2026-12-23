@@ -23,11 +23,15 @@ _PAUSE_SECONDS = 0.05  # between files, for whoever else waits to write
 
 
 async def erase_post(db: AsyncSession, post: Post) -> None:
-    """Delete the post with everything on it. The caller commits, and then looks after the file."""
+    """Delete the post with everything on it, and write down that its file may have to go.
+
+    The caller commits, and then calls remove_unused_file(): the file need not wait for the hourly work.
+    """
     await replace_tags_for_post(db, post, [])  # so that the tags' counts stay right
     db.expire(post, ["tags"])
     await db.delete(post)
     await db.flush()
+    await write_down(db, [(post.sha256, post.extension)])
 
 
 async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> bool:

@@ -26,7 +26,7 @@ from ..media import files_are_here, name_as_sent
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .blocked_files import refuse_blocked_file
-from .files_to_remove import cross_off, write_down_upload
+from .files_to_remove import cross_off, write_down, write_down_upload
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
 from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata, send_ahead
@@ -233,8 +233,7 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
     old_sha256, old_extension, old_size = post.sha256, post.extension, post.file_size
 
     async def write_rows(phash: str | None) -> None:
-        record_file(post, facts, phash)
-        await db.flush()
+        await record_file(db, post, facts, phash)
         if facts.file_size > old_size:  # a smaller file is welcome over the limit too
             await require_storage_for(db, post)
 
@@ -242,8 +241,9 @@ async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: F
     await remove_unused_file(db, old_sha256, old_extension)
 
 
-def record_file(post: Post, facts: FileFacts, phash: str | None) -> None:
-    """Write down that this is the post's file now."""
+async def record_file(db: AsyncSession, post: Post, facts: FileFacts, phash: str | None) -> None:
+    """Make this the post's file, and write down that the one it had may have to go."""
+    old = post.sha256, post.extension
     if facts.extension != post.extension.lower():
         post.filename = f"{Path(post.filename).stem}{facts.extension}"
         post.extension = facts.extension
@@ -256,6 +256,8 @@ def record_file(post: Post, facts: FileFacts, phash: str | None) -> None:
     post.duration = facts.duration
     post.phash = phash
     post.updated_at = datetime.utcnow()
+    await db.flush()  # first, so that it is told when another post has the file
+    await write_down(db, [old])
 
 
 async def store_file(
@@ -271,14 +273,15 @@ async def store_file(
 
     The rows go first. SQLite has one writer at a time, so from then until the
     commit no other request can store or remove this file, and a file that some
-    library already has is left as it is.
+    library already has is left as it is. The file is written down before all that,
+    so that it goes one day when the app is killed in the middle.
     """
     thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
-    placing, freed = False, []
+    written_down, freed = False, []
     try:
+        await write_down_upload(facts.sha256, facts.extension)
+        written_down = True
         if not files_are_here():
-            await write_down_upload(facts.sha256, facts.extension)
-            placing = True
             await asyncio.to_thread(send_ahead, source, thumb, facts)
         # A deleted post, a mark, or both.
         while in_the_way := await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id):
@@ -288,13 +291,12 @@ async def store_file(
             await erase_post(db, in_the_way)
         await write_rows(phash)
         await refuse_blocked_file(db, facts.sha256, facts.original_sha256)  # blocked since the first check
-        placing = True
         await asyncio.to_thread(place_file, source, thumb, facts)
         await cross_off(db, facts.sha256, facts.extension)
         await db.commit()
     except BaseException as exc:
         await db.rollback()
-        if placing:
+        if written_down:
             await remove_unused_file(db, facts.sha256, facts.extension)
         if isinstance(exc, IntegrityError) and "posts.sha256" in str(exc):
             # Someone added the same file since the caller's check.

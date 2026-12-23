@@ -127,6 +127,16 @@ class ObjectStorageTests(support.AutoTagApiTestCase):
         self._tidy(days_later=2)
         self.assertEqual(set(self.storage.objects), before)
 
+        # In the data folder, where the file is stored last.
+        with patch("app.core.settings.s3_endpoint", ""):
+            with patch("app.library.posts.cross_off", side_effect=RuntimeError("killed")), \
+                    patch("app.library.posts.remove_unused_file", nothing):
+                self.assertEqual(self._create(content).status_code, 500)
+            self._tidy()
+            self.assertEqual(len(self._here()), 2)
+            self._tidy(days_later=2)
+            self.assertEqual(self._here(), [])
+
         # The database is put back to before the post was made. Whoever did it may want its file.
         with closing(sqlite3.connect(settings.database_path)) as database, closing(sqlite3.connect(older)) as copy:
             copy.backup(database)

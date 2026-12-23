@@ -72,8 +72,7 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
             for entry in (await db.scalars(pooled)).all():
                 await db.delete(entry)  # a pool holds posts of its own library only
             post.owner_id, post.added_by_id = to.owner_id, user_id
-            record_file(post, facts, phash)
-            await db.flush()
+            await record_file(db, post, facts, phash)
             # As in create_post(): what holds from here on is what counts.
             if await destination_of(db, user_id, "server") != to:
                 raise Refusal(403, "server_library_closed", "The server library was changed meanwhile.")

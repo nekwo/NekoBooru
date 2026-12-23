@@ -90,7 +90,7 @@ class DeletedPostsTests(ServerLibraryTestCase):
     def test_a_file_whose_removal_was_cut_off_goes_an_hour_later(self):
         from app.library.tidying import tidy
 
-        async def killed(_files):
+        async def killed(*_files):
             pass
 
         post = self._added(self.ann)
@@ -100,6 +100,26 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.assertEqual(self._files(post), [True, True])
         self.client.portal.call(tidy)
         self.assertEqual(self._files(post), [False, False])
+
+        self._allow(self.ann)
+        self._choose("gallery", removeMetadata=True)
+        taken_down, moved = self._added(self.client), self._added(self.ann, self._photo("Paris"), library="mine")
+        smaller = self._added(self.ann, picture(next(self.colors), (300, 300)), library="mine")
+        with patch("app.library.take_down.remove_unused_file", killed), \
+                patch("app.library.moving.remove_unused_file", killed), \
+                patch("app.library.posts.remove_unused_file", killed):
+            for person, path, body in (
+                (self.client, f"/api/admin/posts/{taken_down['id']}/remove", {}),
+                (self.ann, "/api/posts/to-server-library", {"postIds": [moved["id"]]}),
+                (self.ann, "/api/posts/bulk-optimize", {"postIds": [smaller["id"]], "imageMaxDimension": 100}),
+            ):
+                self.assertEqual(person.post(path, json=body).status_code, 200, path)
+        left = (taken_down, moved, smaller)
+        self.assertEqual([self._files(post) for post in left], [[True, True]] * 3)
+        self.client.portal.call(tidy)
+        self.assertEqual([self._files(post) for post in left], [[False, False]] * 3)
+        for post in (moved, smaller):
+            self.assertEqual(self._files(self.ann.get(f"/api/posts/{post['id']}").json()), [True, True])
 
     def test_a_deleted_post_counts_until_its_owner_removes_it_for_good(self):
         def storage(person):
