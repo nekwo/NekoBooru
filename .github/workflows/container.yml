@@ -31,3 +31,5 @@ jobs:
         run: docker build --tag nekobooru:try .
       - name: Run and use it
         run: packaging/container/try-image.sh nekobooru:try
+      - name: Say which Python packages are in it
+        run: docker run --rm --entrypoint pip nekobooru:try freeze
