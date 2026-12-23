@@ -1,6 +1,10 @@
 package com.nekobooru.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * How much of the library to mirror offline (full original files). Thumbnails
@@ -75,6 +79,16 @@ class AppSettings(context: Context) {
     var lastSyncedAt: Long
         get() = prefs.getLong(KEY_LAST_SYNCED, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNCED, value).apply()
+
+    /** [lastSyncedAt], now and after every sync, whichever screen or job it was. */
+    fun observeLastSyncedAt(): Flow<Long> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_LAST_SYNCED) trySend(lastSyncedAt)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(lastSyncedAt)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     /**
      * Bearer token for this account, obtained by logging in against the server

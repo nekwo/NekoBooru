@@ -53,12 +53,16 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             offlinePolicy = settings.offlinePolicy,
             themeMode = settings.themeMode,
             storageLabel = storageLabel(),
-            lastSyncedAt = settings.lastSyncedAt,
         )
     )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
-    init { refreshCachedCount() }
+    init {
+        refreshCachedCount()
+        viewModelScope.launch {
+            settings.observeLastSyncedAt().collect { _state.value = _state.value.copy(lastSyncedAt = it) }
+        }
+    }
 
     /** Set (or clear, with null) the user storage folder; mirror into it next pass. */
     fun onStorageFolderChange(treeUri: String?) {
@@ -180,7 +184,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             val result = SyncManager.sync(getApplication())
             _state.value = _state.value.copy(
                 syncing = false,
-                lastSyncedAt = settings.lastSyncedAt,
                 message = result.fold({ "Synced" }, { it.message ?: "Sync failed" }),
             )
             refreshCachedCount()
@@ -191,7 +194,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshCachedCount() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(cachedOriginals = postDao.cachedOriginalCount())
+            val count = postDao.cachedOriginalCount() // first: what the state is meanwhile must not be lost
+            _state.value = _state.value.copy(cachedOriginals = count)
         }
     }
 }

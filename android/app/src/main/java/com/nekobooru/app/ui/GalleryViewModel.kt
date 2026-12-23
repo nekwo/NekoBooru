@@ -36,7 +36,6 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private val safety = MutableStateFlow(settings.visibleSafety)
     private val loading = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
-    private val lastSynced = MutableStateFlow(settings.lastSyncedAt)
 
     private val filters = combine(query, safety) { q, s -> q to s }
 
@@ -47,7 +46,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     // UI is backed by Room, so the gallery works offline and updates live.
     val state: StateFlow<GalleryUiState> = combine(
-        filters, loading, error, lastSynced, library,
+        filters, loading, error, settings.observeLastSyncedAt(), library,
     ) { (q, saf), isLoading, err, synced, (posts, pools, problems) ->
         GalleryUiState(
             query = q,
@@ -105,9 +104,6 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         settings.visibleSafety = next
     }
 
-    /** Re-read the persisted last-synced time (e.g. after returning from Settings). */
-    fun refreshStatus() { lastSynced.value = settings.lastSyncedAt }
-
     /** Push queued offline changes, pull updates, and refresh the cache. */
     fun sync() {
         loading.value = true
@@ -115,7 +111,6 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             SyncManager.sync(getApplication())
                 .onFailure { error.value = it.message ?: "Failed to reach server" }
-            lastSynced.value = settings.lastSyncedAt
             loading.value = false
             // Mirror originals offline in the background per the policy.
             SyncScheduler.requestOneShot(getApplication())

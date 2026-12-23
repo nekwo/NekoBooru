@@ -1,13 +1,16 @@
 package com.nekobooru.app.data
 
+import android.app.Application
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.PostEntity
 import com.nekobooru.app.data.db.SyncStateEntity
+import com.nekobooru.app.ui.GalleryViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -155,6 +158,20 @@ class SyncTest {
         outcomes += """{"done":true,"refusal":{"status":400,"detail":"There is no picture at this address."}}"""
         val refused = runCatching { links.submitUrlPost("https://example.com/cat.png", emptyList(), "safe") }
         assertEquals("There is no picture at this address.", refused.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun theGalleryTellsOfASyncFromAnotherScreen() = runBlocking<Unit> {
+        val settings = AppSettings(context)
+        val gallery = GalleryViewModel(context.applicationContext as Application)
+        try {
+            settings.lastSyncedAt = 1
+            withTimeout(10_000) { gallery.state.first { it.lastSyncedAt == 1L } }
+            settings.lastSyncedAt = 2 // as SyncManager.sync() does
+            withTimeout(10_000) { gallery.state.first { it.lastSyncedAt == 2L } }
+        } finally {
+            settings.lastSyncedAt = 0
+        }
     }
 
     private fun change(sha256: String, more: String) =
