@@ -210,13 +210,13 @@ class PublicApiTests(PublishingTestCase):
 
         self._publish(enabled=False)
         self.client.portal.call(tidy_copies)
-        self.assertEqual([path for path in (settings.cache_dir / "published").rglob("*") if path.is_file()], [])
+        self.assertEqual([path for path in settings.cache_dir.glob("published*/**/*") if path.is_file()], [])
 
     def test_the_copy_for_visitors_goes_when_an_admin_removes_or_blocks_the_post(self):
         from app.core import settings
 
         def copies(post):
-            return list((settings.cache_dir / "published").rglob(f"{post['sha256']}.*"))
+            return list(settings.cache_dir.glob(f"published*/**/{post['sha256']}.*"))
 
         self._publish()
         self.ann.put("/api/auth/shares", json={"granteeUsernames": ["test-admin"]})

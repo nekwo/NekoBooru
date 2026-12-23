@@ -25,7 +25,7 @@ def get_video_info(file_path: Path) -> dict:
                 "ffprobe",
                 "-v", "error",
                 "-show_entries",
-                "stream=codec_type,codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,field_order,channels:stream_side_data=rotation",
+                "stream=codec_type,codec_name,profile,width,height,pix_fmt,color_transfer,avg_frame_rate,bit_rate,field_order,channels:stream_side_data=rotation:stream_disposition=attached_pic",
                 "-show_entries", "format=duration,bit_rate",
                 "-of", "json",
                 *media_input(file_path),
@@ -36,7 +36,9 @@ def get_video_info(file_path: Path) -> dict:
         if result.returncode == 0:
             payload = json.loads(result.stdout or "{}")
             streams = payload.get("streams") or []
-            stream = next((item for item in streams if item.get("codec_type") == "video"), {})
+            pictures = [item for item in streams if item.get("codec_type") == "video"]
+            # A cover comes first in some files, and is not what plays.
+            stream = min(pictures, key=lambda item: (item.get("disposition") or {}).get("attached_pic", 0), default={})
             audio_stream = next((item for item in streams if item.get("codec_type") == "audio"), {})
             format_info = payload.get("format") or {}
             frame_rate_raw = str(stream.get("avg_frame_rate") or "0/0")
@@ -60,6 +62,7 @@ def get_video_info(file_path: Path) -> dict:
                 ),
                 "profile": str(stream.get("profile") or "") or None,
                 "pixelFormat": str(stream.get("pix_fmt") or "").lower() or None,
+                "colorTransfer": str(stream.get("color_transfer") or "").lower() or None,
                 "fieldOrder": str(stream.get("field_order") or "").lower() or None,
                 "frameRate": frame_rate,
                 "rotation": next((int(item["rotation"]) for item in stream.get("side_data_list") or [] if item.get("rotation")), 0),
@@ -78,6 +81,7 @@ def get_video_info(file_path: Path) -> dict:
         "bitrateKbps": None,
         "profile": None,
         "pixelFormat": None,
+        "colorTransfer": None,
         "fieldOrder": None,
         "frameRate": None,
         "audioCodec": None,

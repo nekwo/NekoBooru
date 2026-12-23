@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import shutil
 import time
 import uuid
 from collections.abc import Sequence
@@ -36,6 +37,9 @@ from .invites import read_shared_libraries
 from .visibility import visible_posts
 
 logger = logging.getLogger(__name__)
+
+# Counts up when more is taken out than before: older copies are not sent any more, nor kept.
+_MADE_AS = 2
 
 # Together the copies never take much more room than this. The ones asked for least recently go first.
 _MOST_BYTES = 10 * 1024**3
@@ -72,7 +76,7 @@ async def file_answer(post: Post, keep_metadata: bool, request: Request, cache_c
         except FileNotFoundError:
             return None
     as_stored = keep_metadata or _mark(copy).exists()
-    headers = {"etag": f'"{post.sha256}{"" if as_stored else "-bare"}"', "cache-control": cache_control}
+    headers = {"etag": f'"{post.sha256}{"" if as_stored else f"-bare-{_MADE_AS}"}"', "cache-control": cache_control}
     if has_copy(request.headers.get("if-none-match"), headers["etag"]):
         return Response(status_code=304, headers=headers)
     if as_stored:
@@ -102,6 +106,7 @@ async def tidy_loop() -> None:
 
 
 async def tidy_copies() -> None:
+    await asyncio.to_thread(_remove_older)
     copies = await asyncio.to_thread(_kept_copies)
     if copies:
         async with async_session() as db:
@@ -110,7 +115,13 @@ async def tidy_copies() -> None:
 
 
 def _folder() -> Path:
-    return settings.cache_dir / "published"
+    return settings.cache_dir / f"published-{_MADE_AS}"
+
+
+def _remove_older() -> None:
+    for folder in settings.cache_dir.glob("published*"):
+        if folder != _folder():
+            shutil.rmtree(folder, ignore_errors=True)  # what is being sent, on Windows, goes the next time
 
 
 def _copy_path(post: Post) -> Path:

@@ -79,6 +79,21 @@ class MetadataTests(unittest.TestCase):
                 self.assertNotIn(PLACE.encode(), cleaned.read_bytes())
                 self.assertEqual(as_shown(cleaned), as_shown(source))
 
+    def test_a_thumbnail_says_nothing(self):
+        from app.media import create_thumbnail
+
+        text = PngImagePlugin.PngInfo()
+        text.add_text("comment", PLACE)
+        for name, content in {
+            "photo.jpg": saved("JPEG", *noise(), comment=PLACE.encode()),
+            "photo.png": saved("PNG", *noise(), pnginfo=text),
+        }.items():
+            with self.subTest(name=name):
+                source, thumb = self.folder / name, self.folder / "thumb.jpg"
+                source.write_bytes(content)
+                self.assertTrue(create_thumbnail(source, thumb, source.suffix))
+                self.assertNotIn(PLACE.encode(), thumb.read_bytes())
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_video_plays_the_same_and_says_nothing(self):
         from app.media import get_video_info
@@ -90,12 +105,18 @@ class MetadataTests(unittest.TestCase):
         chapters.write_text(
             f";FFMETADATA1\nlocation={PLACE}\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle={PLACE}\n"
         )
-        for name, codec in (("clip.mp4", "libx264"), ("clip.webm", "libvpx")):
+        spoken = self.folder / "spoken.srt"
+        spoken.write_text(f"1\n00:00:00,000 --> 00:00:00,900\n{PLACE}\n")
+        note = f"h264_metadata=sei_user_data=086f3693b7b34f2c965321492feee5b8+{PLACE}"
+        for name, codec, subtitles, notes in (
+            ("clip.mp4", "libx264", "mov_text", ("-bsf:v", note)),
+            ("clip.webm", "libvpx", "webvtt", ()),
+        ):
             with self.subTest(name=name):
                 flat, source = self.folder / f"flat-{name}", self.folder / name
                 ffmpeg("-f", "lavfi", "-i", "testsrc=size=96x64:rate=10:duration=1", "-i", chapters, "-map_metadata", "1",
                        "-metadata:s:v", f"title={PLACE}", "-c:v", codec, "-pix_fmt", "yuv420p", flat)
-                ffmpeg("-display_rotation", "90", "-i", flat, "-c", "copy", source)
+                ffmpeg("-display_rotation", "90", "-i", flat, "-i", spoken, "-c", "copy", "-c:s", subtitles, *notes, source)
                 self.assertIn(PLACE.encode(), source.read_bytes())
                 cleaned = self._cleaned(source)
                 self.assertNotIn(PLACE.encode(), cleaned.read_bytes())

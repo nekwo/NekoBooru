@@ -18,6 +18,7 @@ from PIL import Image
 
 from .file_types import VIDEO_EXTENSIONS
 from .orientation import exif_orientation
+from .probe import get_video_info
 from .tool_run import encode_seconds, run_media_tool
 from .tools import media_input
 from .upload_check import MediaRefused
@@ -179,14 +180,33 @@ def _webp(data: mmap.mmap, orientation: int) -> Iterator[_Piece]:
 _PICTURES = {".jpg": _jpeg, ".png": _png, ".gif": _gif, ".webp": _webp}
 
 
-def _write_video(source: Path, target: Path) -> None:
-    """Copy the picture, sound and subtitles into a new file.
+# Brightness as on every usual screen. For any other, notes in the picture may say how to show it.
+_USUAL_BRIGHTNESS = {"bt709", "smpte170m", "bt470bg", "iec61966-2-1"}
 
-    Other tracks go: cameras write where they were into one.
+
+def _without_notes(source: Path) -> list[str]:
+    """How FFmpeg leaves out the notes (SEI) between the pictures of H.264 and H.265, in which any text can stand.
+
+    Not for an H.265 video that is HDR or does not say, and not for other codecs: theirs stay. So does what
+    stands once in the header of an H.265 file, which FFmpeg copies whole: usually how it was encoded.
+    """
+    info = get_video_info(source)
+    if info["codec"] is None:
+        raise MediaRefused("What this video says about itself could not be removed: FFmpeg cannot read it.")
+    kinds = "6" if info["codec"] == "h264" else "39|40" if info["codec"] == "hevc" else None
+    if kinds is None or info["codec"] == "hevc" and info["colorTransfer"] not in _USUAL_BRIGHTNESS:
+        return []
+    return ["-bsf:v", f"filter_units=remove_types={kinds}"]
+
+
+def _write_video(source: Path, target: Path) -> None:
+    """Copy the picture and the sound into a new file.
+
+    Other tracks go: drones write where they were into the subtitles, and cameras into a track of their own.
     """
     command = [
         "ffmpeg", "-y", "-v", "error", *media_input(source),
-        "-map", "0:V", "-map", "0:a?", "-map", "0:s?", "-c", "copy",
+        "-map", "0:V:0", "-map", "0:a?", "-c", "copy", *_without_notes(source),
         "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
         "-fflags", "+bitexact", "-movflags", "+faststart", str(target),
     ]

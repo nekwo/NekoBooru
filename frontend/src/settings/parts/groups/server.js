@@ -31,7 +31,7 @@ export const server = {
           id: 'remove-metadata',
           title: 'Remove hidden details from files',
           description: 'Takes out what a camera or program wrote into a file added to the server library.',
-          more: 'A phone photo often holds the place and time it was taken, which every account could read. The picture itself stays as it is, and files in private libraries are not changed.',
+          more: 'A phone photo often holds the place and time it was taken, which every account could read. The picture itself stays as it is, but the subtitles of a video go too. Files in private libraries are not changed.',
           words: 'exif metadata gps location place privacy xmp iptc camera photo strip',
         },
       ],

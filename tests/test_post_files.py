@@ -230,6 +230,29 @@ class PostFileTests(support.AutoTagApiTestCase):
         asyncio.run(run_backfill())
         self.assertEqual([post["width"] for post in now()], [400, 96])
 
+    def test_a_thumbnail_of_an_older_version_loses_the_text_of_its_picture(self):
+        from PIL import Image
+        from sqlalchemy import text
+
+        from app.core import async_session, settings
+        from app.library import run_backfill
+
+        post = self._create(self._turned_photo(green=30), "phone.jpg").json()
+        thumb = settings.thumbs_dir / post["thumbUrl"].removeprefix("/api/media/thumbs/")
+        made = thumb.read_bytes()
+        thumb.write_bytes(made[:2] + b"\xff\xfe\x00\x0cour street" + made[2:])
+
+        async def not_repaired():
+            async with async_session() as session:
+                await session.execute(text("PRAGMA user_version = 3"))
+                await session.commit()
+
+        asyncio.run(not_repaired())
+        asyncio.run(run_backfill())
+        after = self.client.get(f"/api/posts/{post['id']}").json()
+        self.assertNotEqual(after["thumbUrl"], post["thumbUrl"])  # or caches would keep the old one
+        self.assertEqual(self.client.get(after["thumbUrl"]).content, made)
+
     def test_a_grey_picture_with_transparency_gets_a_thumbnail(self):
         from PIL import Image
 

@@ -39,8 +39,8 @@ function booruSettings(prefix, whose) {
     {
       id: `${prefix}-metadata`,
       title: 'Leave hidden details in the files',
-      description: 'Off, what a camera or program wrote into a file is taken out before a visitor gets it. A phone photo often holds the place it was taken.',
-      words: 'exif metadata gps location place camera privacy',
+      description: 'Off, what a camera or program wrote into a file is taken out before a visitor gets it, and so are the subtitles of a video. A phone photo often holds the place it was taken.',
+      words: 'exif metadata gps location place camera privacy subtitles',
     },
     {
       id: `${prefix}-sources`,

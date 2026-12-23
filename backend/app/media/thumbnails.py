@@ -27,7 +27,7 @@ def create_image_thumbnail(source: Path, dest: Path) -> bool:
                 img = _much_smaller(img, lambda part: part.convert("RGB"))
             # Calculate thumbnail size preserving aspect ratio
             img.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
-            upright(img).save(dest, "JPEG", quality=settings.thumb_quality)
+            _save(upright(img), dest)
         return True
     except Exception:
         return False
@@ -41,10 +41,15 @@ def create_gif_thumbnail(source: Path, dest: Path) -> bool:
             img.seek(0)
             bg = _much_smaller(img, _on_white)
             bg.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
-            bg.save(dest, "JPEG", quality=settings.thumb_quality)
+            _save(bg, dest)
         return True
     except Exception:
         return False
+
+
+def _save(thumb: Image.Image, dest: Path) -> None:
+    thumb.info.clear()  # or the comment of the picture is written into it
+    thumb.save(dest, "JPEG", quality=settings.thumb_quality)
 
 
 def _on_white(frame: Image.Image) -> Image.Image:
