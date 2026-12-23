@@ -120,7 +120,7 @@ if [ "${#ai_args[@]}" -gt 0 ] && [ -x "$AI_INSTALLER" ]; then
   log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/nekobooru/logs"
   mkdir -p "$log_dir"
   selected_python="$(select_python)"
-  "$AI_INSTALLER" "--venv=$AI_VENV" "--python=$selected_python" "--receipt=$AI_VENV/.nekobooru-ai-runtime.json" "${ai_args[@]}" >"$log_dir/install-ai.log" 2>&1 || {
+  "$AI_INSTALLER" "--venv=$AI_VENV" "--python=$selected_python" "--receipt=$AI_VENV/nekobooru-ai-runtime.json" "${ai_args[@]}" >"$log_dir/install-ai.log" 2>&1 || {
     notify "AI runtime install failed" "See $log_dir/install-ai.log"
   }
 fi

@@ -53,8 +53,11 @@ PY="$("$PY" -c "import sys; print(sys.executable)" 2>/dev/null || echo "$PY")"
   || { echo "Python 3.10+ is required for the AI runtime. Selected: $PY" >&2; exit 1; }
 
 if [ -z "$RECEIPT" ]; then
-  RECEIPT="$VENV/.nekobooru-ai-runtime.json"
+  RECEIPT="$VENV/nekobooru-ai-runtime.json"
 fi
+# Its name up to December 2026.
+OLD_RECEIPT="$(dirname "$RECEIPT")/.nekobooru-ai-runtime.json"
+[ -f "$RECEIPT" ] || [ ! -f "$OLD_RECEIPT" ] || mv "$OLD_RECEIPT" "$RECEIPT"
 
 receipt_value() {
   local key="$1"
@@ -82,23 +85,36 @@ write_receipt() {
   local req="$4"
   mkdir -p "$(dirname "$RECEIPT")"
   "$VPY" - "$RECEIPT" "$PY" "$VPY" "$target" "$variant" "$class" "$req" <<'PY'
+import hashlib
 import json
 import sys
-from datetime import datetime, timezone
+import time
 from pathlib import Path
 
 path = Path(sys.argv[1])
+# What the requirements files ask for, as the app's _requirements_version() has it.
+asked = hashlib.sha256()
+for name in ("requirements-tagger-cpu.txt", "requirements-tagger-legacy.txt", "requirements-tagger.txt"):
+    for line in (Path("backend") / name).read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.strip().startswith("#"):
+            asked.update(f"{line.strip()}\n".encode("utf-8"))
 data = {
+    # These the app reads; install-ai.ps1 and the Settings page write them too.
+    "profile": {"cpu": "cpu", "legacy": "gpu-cu126-legacy"}.get(sys.argv[4], "gpu-cu128"),
+    "verified": True,
+    "requirements": asked.hexdigest(),
+    "installedAt": time.time(),
+    "python": sys.argv[3],
+    "installedBy": "install-ai.sh",
     "kind": "nekobooru-ai-runtime",
-    "schema": 1,
+    "schema": 2,
     "pythonExecutable": sys.argv[2],
     "venvPython": sys.argv[3],
     "pythonVersion": sys.version.split()[0],
     "target": sys.argv[4],
     "torchVariant": sys.argv[5],
     "torchClass": sys.argv[6],
-    "requirements": sys.argv[7],
-    "installedAt": datetime.now(timezone.utc).isoformat(),
+    "requirementsFile": sys.argv[7],
 }
 path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 PY

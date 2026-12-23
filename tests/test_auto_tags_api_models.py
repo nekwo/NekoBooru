@@ -186,6 +186,24 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(install()["id"], "already-installed")
         self.assertFalse(outdated())
 
+    def test_the_receipt_an_older_linux_installer_wrote_is_read(self):
+        from app.ai import runtime_installer
+
+        folder = runtime_installer.ai_venv_python().parents[1]
+        folder.mkdir(parents=True, exist_ok=True)
+        older = folder / ".nekobooru-ai-runtime.json"
+        self.addCleanup(older.unlink, missing_ok=True)
+        self.addCleanup((folder / "nekobooru-ai-runtime.json").unlink, missing_ok=True)
+        older.write_text(json.dumps({
+            "kind": "nekobooru-ai-runtime", "target": "legacy", "requirements": "backend/requirements-tagger-legacy.txt",
+        }), encoding="utf-8")
+        answer = self.client.get("/api/runtime/ai/profiles").json()
+        self.assertEqual((answer["installed"]["profile"], answer["outdated"]), ("gpu-cu126-legacy", True))
+
+        runtime_installer._write_receipt("cpu", {"verified": True, "requirements": runtime_installer._requirements_version()})
+        answer = self.client.get("/api/runtime/ai/profiles").json()
+        self.assertEqual((answer["installed"]["profile"], answer["outdated"]), ("cpu", False))
+
     def test_the_nvidia_packages_are_not_tried_with_a_python_too_old_for_them(self):
         import subprocess
 

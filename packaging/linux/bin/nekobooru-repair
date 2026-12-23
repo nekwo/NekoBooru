@@ -54,7 +54,7 @@ write_core_receipt
 
 if [ "${1:-}" = "--ai" ] && [ -x "$APP_DIR/install-ai.sh" ]; then
   echo "Repairing selected AI runtime..."
-  "$APP_DIR/install-ai.sh" --force "--venv=$AI_VENV" "--python=${NEKO_AI_PYTHON:-$SELECTED_PYTHON}" "--receipt=$AI_VENV/.nekobooru-ai-runtime.json" "${@:2}" >"$LOG_DIR/repair-ai.log" 2>&1
+  "$APP_DIR/install-ai.sh" --force "--venv=$AI_VENV" "--python=${NEKO_AI_PYTHON:-$SELECTED_PYTHON}" "--receipt=$AI_VENV/nekobooru-ai-runtime.json" "${@:2}" >"$LOG_DIR/repair-ai.log" 2>&1
 fi
 
 if [ -x "$APP_DIR/browser-extension/native-host/install-native-host.sh" ]; then

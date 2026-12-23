@@ -63,6 +63,9 @@ DEFAULT_PROFILES = {
 }
 
 
+# What the install-ai scripts call the profiles.
+_PROFILE_OF_TARGET = {"cpu": "cpu", "standard": "gpu-cu128", "legacy": "gpu-cu126-legacy"}
+
 _job: dict[str, Any] | None = None
 _job_lock = threading.Lock()
 _process: subprocess.Popen | None = None
@@ -121,9 +124,14 @@ def profiles() -> dict:
 def installed_receipt() -> dict | None:
     path = _receipt_path()
     if not path.exists():
+        path = path.with_name(f".{path.name}")  # as install-ai.sh called it, up to December 2026
+    if not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        if "profile" not in receipt and receipt.get("target") in _PROFILE_OF_TARGET:
+            receipt.update(profile=_PROFILE_OF_TARGET[receipt["target"]], verified=True)
+        return receipt
     except Exception as exc:  # noqa: BLE001
         return {"error": str(exc)}
 
@@ -373,7 +381,7 @@ def _is_current(receipt: dict) -> bool:
 
 
 def _requirements_version() -> str:
-    """Changes with what the requirements files ask for, their comments aside. install-ai.ps1 works it out the same way."""
+    """Changes with what the requirements files ask for, their comments aside. The install-ai scripts work it out the same way."""
     digest = hashlib.sha256()
     for name in sorted({row["requirements"] for row in DEFAULT_PROFILES.values() if row["requirements"]}):
         for line in (_repo_root() / name).read_text(encoding="utf-8").splitlines():

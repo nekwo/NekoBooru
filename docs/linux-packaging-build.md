@@ -99,7 +99,7 @@ The core launcher selects `NEKO_CORE_PYTHON`, then `NEKO_PYTHON`, then `python3`
 The AI installer selects `NEKO_AI_PYTHON`, then `NEKO_PYTHON`, then `python3` from PATH. It installs into the AI venv and writes:
 
 ```text
-~/.local/share/nekobooru/runtimes/python-ai/.nekobooru-ai-runtime.json
+~/.local/share/nekobooru/runtimes/python-ai/nekobooru-ai-runtime.json
 ```
 
 The AI receipt records the selected Python executable, venv Python, target profile, requirements file, and installed torch variant. If the selected Python changes later, the AI venv is rebuilt so CPU/CUDA PyTorch wheels stay linked to the intended interpreter.
