@@ -27,7 +27,7 @@ async function pasteMediaIntoTab(msg) {
   if (!tabId || !msg.url) throw new Error('Missing target tab or media URL.')
   // The URL is the instance's own media route, which requires the
   // logged-in user like the rest of the API - a plain fetch() here 401s.
-  const response = await NekoAuth.authFetch(msg.url)
+  const response = await NekoAuth.authFetch(await ownMediaUrl(msg.url))
   if (!response.ok) throw new Error(`Could not fetch media (HTTP ${response.status}).`)
   const blob = await response.blob()
   const type = response.headers.get('content-type') || ''
@@ -39,6 +39,16 @@ async function pasteMediaIntoTab(msg) {
     dataUrl: await NekoBooruMediaFiles.blobToDataUrl(blob),
     size: blob.size,
   })
+}
+
+// The account's token goes nowhere but to the media of the saved instance.
+async function ownMediaUrl(address) {
+  const { instanceUrl } = await chrome.storage.sync.get('instanceUrl')
+  try {
+    const url = new URL(address).href
+    if (url.startsWith(new URL(`${instanceUrl.replace(/\/+$/, '')}/api/media/`).href)) return url
+  } catch { /* one of the two is no address */ }
+  throw new Error('This is not a file of your NekoBooru.')
 }
 
 function mediaMimeFromFilename(filename = '') {

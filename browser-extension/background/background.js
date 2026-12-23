@@ -45,13 +45,16 @@ const NOTES = {
   'nekobooru-x-media-cache': (msg) => NekoBooruCapture.cacheXMedia(msg.entries),
 }
 
-// These are answered with what the function returns, or with its error.
+// These are answered with what the function returns, or with its error. The first may come
+// from a website's tab too, where the page itself might speak in place of our script.
 const REQUESTS = {
   'nekobooru-open-upload': openUpload,
   'nekobooru-open-site-import': (msg, sender) => NekoBooruSiteImport.openImport(msg.job, sender.tab),
   'nekobooru-booru-page-buttons': (msg, sender) => NekoBooruBoorus.pageButtons(sender.tab),
   'nekobooru-add-booru': (msg, sender) => NekoBooruBoorus.openAdd(sender.tab),
   'nekobooru-open-reverse-search': (msg, sender) => NekoBooruReverseSearch.openFromPage(msg, sender.tab),
+}
+const REQUESTS_OF_OUR_PAGES = {
   'nekobooru-booru-tags': async (msg) => ({
     ok: true, result: await NekoBooruBooruLookup.collectBooruTags(msg.pageUrl, msg.tabId),
   }),
@@ -68,8 +71,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     NOTES[msg.type](msg, sender)
     return
   }
-  if (!Object.hasOwn(REQUESTS, msg?.type)) return
-  REQUESTS[msg.type](msg, sender).then(
+  const requests = sender.url?.startsWith(chrome.runtime.getURL('')) ? { ...REQUESTS, ...REQUESTS_OF_OUR_PAGES } : REQUESTS
+  if (!Object.hasOwn(requests, msg?.type)) return
+  requests[msg.type](msg, sender).then(
     sendResponse,
     (error) => sendResponse({ ok: false, error: String(error?.message || error) }),
   )
