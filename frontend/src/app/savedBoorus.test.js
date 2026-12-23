@@ -53,7 +53,7 @@ beforeAll(async () => {
 it('is searched under its own title, with the ticks this browser kept', async () => {
   expect(page().querySelector('.remote-section h2').textContent).toBe('Lakes')
   const { search } = asked.find(({ call }) => call === 'GET /api/boorus/7/posts')
-  expect(Object.fromEntries(search)).toEqual({ q: 'miyu -safety:sketchy', page: '1', limit: '42', sort: 'date', order: 'desc' })
+  expect(Object.fromEntries(search)).toEqual({ q: 'miyu OR', hide: 'sketchy', page: '1', limit: '42', sort: 'date', order: 'desc' })
   expect(page().querySelector('.section-notes').textContent).toContain('Ignored here: fav:me')
   // Known by its file, not by a tag.
   await vi.waitFor(() => expect(page().querySelectorAll('.library-badge')).toHaveLength(1), patient)

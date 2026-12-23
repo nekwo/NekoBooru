@@ -69,8 +69,7 @@ export function normalizeSavedPost(site, row) {
   }
 }
 
-// The search without what only works at home, and with the unticked ratings left out: in
-// its text, which a server of any version understands. An OR at the end would join them.
+// The search without what only works at home, and the unticked ratings beside it.
 export function translateForSaved(query, { safety = {} } = {}) {
   const tokens = parseQuery(query)
   const kept = []
@@ -84,9 +83,8 @@ export function translateForSaved(query, { safety = {} } = {}) {
     if (together.some(({ key }) => NOT_FOR_VISITORS.has(key))) ignored.push(...together.map(({ raw }) => raw))
     else kept.push(together.map(({ raw }) => raw).join(' OR '))
   }
-  if (kept.at(-1)?.toUpperCase() === 'OR') kept.pop()
-  const hidden = SAFETY_ORDER.filter((level) => safety[level] === false).map((level) => `-safety:${level}`)
-  return { q: [...kept, ...hidden].join(' '), ignored, note: null, nothingLeft: Boolean(ignored.length && !kept.length) }
+  const hide = SAFETY_ORDER.filter((level) => safety[level] === false).join(',')
+  return { q: kept.join(' '), hide, ignored, note: null, nothingLeft: Boolean(ignored.length && !kept.length) }
 }
 
 // Our server's refusals (section "Saved boorus" of docs/hosting-program-plan.md) as
@@ -117,13 +115,13 @@ export function createSavedBooruAdapter(site) {
     normalize: (row) => normalizeSavedPost(site, row),
 
     async search({ query = '', options = {}, cursor = null, signal, api, limit } = {}) {
-      const { q, ignored, note } = translateForSaved(query, options)
+      const { q, hide, ignored, note } = translateForSaved(query, options)
       const page = cursor?.page || 1
       const perPage = effectiveLimit(site, limit)
       let answer
       try {
         answer = await api.searchSavedBooru(booruId(), {
-          q, page, limit: perPage, sort: options.sort || 'date', order: options.order || 'desc',
+          q, hide, page, limit: perPage, sort: options.sort || 'date', order: options.order || 'desc',
         }, signal)
       } catch (error) {
         throw savedBooruError(site, error)
