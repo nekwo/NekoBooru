@@ -33,7 +33,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePostsStore } from '../posts'
-import { useTagsStore } from '../tags'
+import { createTagLookup, useTagsStore } from '../tags'
 import { api } from '../api'
 import { booruSearchTag, searchTerms, sourcesInAddress } from '../boorus'
 
@@ -62,7 +62,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  clearTimeout(debounceTimer)
+  closeSuggestions()
   window.removeEventListener('nekobooru:semantic-search-setting', onSemanticSearchSettingChanged)
 })
 
@@ -79,8 +79,7 @@ function onSemanticSearchSettingChanged(event) {
   semanticSearchEnabled.value = event.detail?.enabled === true
 }
 
-// Bumped per lookup, so a slow answer for an older word cannot replace a newer one.
-let autocompleteSeq = 0
+const lookup = createTagLookup(tagsStore.autocomplete)
 
 // The booru spelling, brackets and all: the library finds thomas_(aoakumasan)
 // as well as its stored thomas_aoakumasan, but a booru only knows the former.
@@ -94,22 +93,34 @@ function typedTerms() {
   return !terms.length || /\s$/.test(searchQuery.value) ? [...terms, ''] : terms
 }
 
+// The tag being typed; '' when there is none.
+function typedTag() {
+  return typedTerms().at(-1).replace(/^-/, '')
+}
+
 function onInput() {
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(async () => {
-    const lastWord = typedTerms().at(-1)
-    const seq = ++autocompleteSeq
-    if (lastWord && lastWord !== '-') {
-      const found = await tagsStore.autocomplete(lastWord.replace(/^-/, ''), autocompleteOptions())
-      if (seq !== autocompleteSeq) return
+  lookup.cancel()
+  selectedIndex.value = -1
+  debounceTimer = setTimeout(() => {
+    const tag = typedTag()
+    if (!tag) {
+      closeSuggestions()
+      return
+    }
+    lookup.look(tag, autocompleteOptions(), (found) => {
       suggestions.value = found
       selectedIndex.value = -1
       applyAutomaticSearch()
-    } else {
-      suggestions.value = []
-      selectedIndex.value = -1
-    }
+    })
   }, 150)
+}
+
+function closeSuggestions() {
+  clearTimeout(debounceTimer)
+  lookup.cancel()
+  suggestions.value = []
+  selectedIndex.value = -1
 }
 
 function autocompleteOptions() {
@@ -123,8 +134,6 @@ function selectTag(tag) {
   const words = typedTerms()
   words[words.length - 1] = (words.at(-1).startsWith('-') ? '-' : '') + spelling(tag)
   searchQuery.value = words.join(' ') + ' '
-  suggestions.value = []
-  selectedIndex.value = -1
   // Auto-search once a suggestion is chosen (click or arrow+enter)
   search()
 }
@@ -149,16 +158,14 @@ function onArrowUp() {
 }
 
 function onEnter() {
-  if (suggestions.value.length > 0) {
-    const index = selectedIndex.value >= 0 ? selectedIndex.value : semanticSearchEnabled.value ? -1 : 0
-    if (index >= 0) {
-      selectTag(suggestions.value[index])
-      return
-    }
-    search()
-  } else {
-    search()
-  }
+  const chosen = suggestions.value[selectedIndex.value] || completion()
+  if (chosen) selectTag(chosen)
+  else search()
+}
+
+// The suggestion that Enter takes without one being chosen: never one for the letters before.
+function completion() {
+  return semanticSearchEnabled.value || !lookup.isFor(typedTag()) ? null : suggestions.value[0]
 }
 
 function applyAutomaticSearch() {
@@ -189,7 +196,7 @@ function predictedSearchQuery() {
 }
 
 function search() {
-  suggestions.value = []
+  closeSuggestions()
   openSearch(searchTerms(searchQuery.value).join(' '))
 }
 

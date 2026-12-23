@@ -83,6 +83,17 @@ describe('SearchBar', () => {
     expect(push).toHaveBeenCalledWith({ path: '/', query: { q: 'solo thomas_(aoakumasan)' } })
   })
 
+  it('searches what was typed when Enter comes before its suggestions', async () => {
+    autocomplete.mockResolvedValue([{ name: 'lantern', usageCount: 2 }])
+    await type('lan')
+    await wrapper.get('input').setValue('landscape')
+    await wrapper.get('input').trigger('keydown', { key: 'Enter' })
+    expect(push).toHaveBeenLastCalledWith({ path: '/', query: { q: 'landscape' } })
+
+    await vi.advanceTimersByTimeAsync(200)
+    expect(wrapper.find('.suggestions').exists()).toBe(false)
+  })
+
   it('strips only a leading minus for the lookup and keeps it when a tag is picked', async () => {
     await type('k-on')
     expect(autocomplete.mock.calls.at(-1)[0]).toBe('k-on')
