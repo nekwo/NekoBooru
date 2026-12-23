@@ -239,6 +239,18 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in retried], ["hoshino_ai"])
         self.assertEqual(fetch.await_count, 2)
 
+    def test_one_silent_board_does_not_make_a_tag_unknown(self):
+        """Danbooru fails and Gelbooru has never heard of it: the next try asks again."""
+        from unittest.mock import AsyncMock, patch
+
+        from app.boorus import suggest
+
+        danbooru = [{"value": "hoshino_ai", "category": 4, "post_count": 10}]
+        with patch.object(suggest, "get_json", AsyncMock(side_effect=[None, [], danbooru, []])):
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")), [])
+            retried = asyncio.run(suggest.suggest_tags("hoshino"))
+        self.assertEqual([row["name"] for row in retried], ["hoshino_ai"])
+
     def test_the_budget_stops_a_burst_of_distinct_queries(self):
         from unittest.mock import AsyncMock, patch
 

@@ -259,19 +259,19 @@ async def _fetch_suggestions(term: str, *, limit: int, timeout: float) -> list[d
     Gelbooru only tops the list up when Danbooru came back short, so the common
     case costs one request rather than two.
 
-    Returns ``None`` when no board actually answered, which the caller must not
-    confuse with an answered "no matches": caching a timeout as an empty result
-    would suppress the term for the whole TTL.
+    Returns ``None`` when nothing was found and a board did not answer, which the
+    caller must not confuse with "no matches": caching that as an empty result
+    would suppress the term for the whole TTL, although the other board knows it.
     """
     collected: list[dict] = []
     seen: set[str] = set()
-    answered = False
+    unanswered = False
 
     def absorb(payload) -> list[dict]:
-        nonlocal answered
+        nonlocal unanswered
         if payload is None:
+            unanswered = True
             return []
-        answered = True
         return payload
 
     def collect(rows: list[dict]) -> None:
@@ -306,4 +306,4 @@ async def _fetch_suggestions(term: str, *, limit: int, timeout: float) -> list[d
         logger.debug("tag suggestions failed for %s: %s", term, exc)
         return None
 
-    return collected if answered else None
+    return collected if collected or not unanswered else None
