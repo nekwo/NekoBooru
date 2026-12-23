@@ -52,6 +52,9 @@ spec:
           env:
             - name: NEKO_SETUP_CODE
               valueFrom: { secretKeyRef: { name: nekobooru, key: setup-code } }
+            # Whoever comes from here is believed when it says for whom it asks. This range is every pod
+            # of many clusters: left like this, any pod can name an address of its own for each attempt
+            # to sign in, and so get around the limit on those, and stand in the log as somebody else.
             - name: NEKO_TRUSTED_PROXIES
               value: 10.244.0.0/16 # CHANGE to the addresses your ingress has
             - name: NEKO_HTTPS_ONLY
