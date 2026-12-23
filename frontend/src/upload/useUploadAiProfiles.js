@@ -62,8 +62,11 @@ export function useUploadAiProfiles() {
 
   async function ensureUploadToken(upload) {
     if (upload.token) return upload.token
-    upload.aiStatus = 'Uploading temporary file for AI preview...'
-    const result = await api.uploadFile(upload.file)
+    const uploading = 'Uploading temporary file for AI preview...'
+    upload.aiStatus = uploading
+    const result = await api.uploadFile(upload.file, {
+      onProgress: (sent, total) => { upload.aiStatus = `${uploading} ${Math.floor((sent / total) * 100)}%` },
+    })
     upload.token = result.token
     return upload.token
   }

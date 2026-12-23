@@ -8,7 +8,7 @@
         </button>
         <button
           class="btn"
-          @click="uploadAll"
+          @click="uploadAll()"
           :disabled="uploading || pendingUploads === 0"
         >
           {{ uploading ? 'Uploading...' : `Upload All (${pendingUploads})` }}
@@ -78,7 +78,7 @@
             compact
             actions
             @cancel="cancelQueueJob(upload)"
-            @retry="retryQueueJob(upload)"
+            @retry="fromHere(upload) ? tryAgain(upload) : retryQueueJob(upload)"
             @remove="removeQueueJob(upload)"
           />
         </div>
@@ -95,6 +95,9 @@
           <div v-else-if="upload.error" class="status error">
             <span class="error-icon">&#10007;</span>
             {{ upload.error }}
+            <button v-if="fromHere(upload) && !upload.job?.canRetry" type="button" class="btn btn-secondary btn-sm" :disabled="uploading" @click="tryAgain(upload)">
+              Try again
+            </button>
           </div>
           <button
             v-else
@@ -134,12 +137,16 @@ const {
   isVideoUpload,
   cancelQueueJob,
   retryQueueJob,
+  tryAgain,
   removeQueueJob,
   removeUpload,
   clearAll,
   uploadAll,
 } = props.queue
 const { aiEnabled, aiProfiles, previewUploadAiTags } = props.ai
+
+// Others hold what the server has already fetched, and only the name of a file.
+const fromHere = ({ file }) => file instanceof File
 </script>
 
 <style scoped>

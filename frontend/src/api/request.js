@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-function secondsToMs(value) {
+export function secondsToMs(value) {
   const text = String(value ?? '').trim()
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null
   return Math.round(Number(text) * 1000)
@@ -58,6 +58,21 @@ export function errorText(detail) {
     : detail
 }
 
+/** What to throw for an answer that is not 2xx. Tells the app when it is about who is signed in. */
+export function refused(endpoint, { status, detail, retryAfterMs }) {
+  // What this account may do is not what the page thinks: whoever shows it
+  // (posts/uploadLibrary.js) asks again.
+  if (rightsChanged(detail)) window.dispatchEvent(new CustomEvent('neko:rights-changed'))
+  // Let a single listener (see main.js) clear auth state and redirect to
+  // /login, instead of every call site checking response.status itself.
+  // The auth endpoints handle their own 401s (wrong password, expired
+  // bootstrap window) inline, so they opt out of the global redirect.
+  if (status === 401 && !endpoint.startsWith('/auth/')) {
+    window.dispatchEvent(new CustomEvent('neko:unauthorized'))
+  }
+  return new ApiError(errorText(detail) || `HTTP ${status}`, { kind: 'http', status, detail, retryAfterMs })
+}
+
 export async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`
   const config = {
@@ -86,23 +101,7 @@ export async function request(endpoint, options = {}) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: 'Request failed' }))
     const detail = body?.detail ?? null
-    const message = errorText(detail)
-    // What this account may do is not what the page thinks: whoever shows it
-    // (posts/uploadLibrary.js) asks again.
-    if (rightsChanged(detail)) window.dispatchEvent(new CustomEvent('neko:rights-changed'))
-    // Let a single listener (see main.js) clear auth state and redirect to
-    // /login, instead of every call site checking response.status itself.
-    // The auth endpoints handle their own 401s (wrong password, expired
-    // bootstrap window) inline, so they opt out of the global redirect.
-    if (response.status === 401 && !endpoint.startsWith('/auth/')) {
-      window.dispatchEvent(new CustomEvent('neko:unauthorized'))
-    }
-    throw new ApiError(message || `HTTP ${response.status}`, {
-      kind: 'http',
-      status: response.status,
-      detail,
-      retryAfterMs: retryAfterMsFrom(response, detail),
-    })
+    throw refused(endpoint, { status: response.status, detail, retryAfterMs: retryAfterMsFrom(response, detail) })
   }
 
   try {

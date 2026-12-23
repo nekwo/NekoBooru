@@ -399,7 +399,11 @@ export function useImportQueue({
       }
       if (file) {
         setStatus(item, 'downloading', 'Uploading original to NekoBooru…')
-        return api.uploadFile(file)
+        return api.uploadFile(file, {
+          onWaiting: (waits) => setStatus(item, 'downloading', waits
+            ? 'The connection to NekoBooru is gone · goes on once it is back…'
+            : 'Uploading original to NekoBooru…'),
+        })
       }
     }
     if (typeof adapter?.fetchToServer === 'function') return adapter.fetchToServer(fresh, { api })

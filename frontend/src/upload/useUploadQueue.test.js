@@ -7,6 +7,7 @@ vi.mock('../api', () => {
   const ready = { id: 'job', revision: 1, artifacts: [{ id: 'art', role: 'source' }] }
   const api = {
     createPost: vi.fn(async () => ({ id: 9 })),
+    deleteUploadJob: vi.fn(async () => null),
     createUploadJob: vi.fn(async () => ready),
     uploadJobContent: vi.fn(async () => ready),
     publishUploadJob: vi.fn(async () => ready),
@@ -69,5 +70,27 @@ describe('useUploadQueue', () => {
       tagCategories: { tokai_teio_peak_joy_umamusume: 'character' },
       tagDisplayNames: { tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' },
     })
+  })
+
+  it('shows how far a file is, gives it up when asked, and sends it when tried again', async () => {
+    const queue = useUploadQueue({ autoTagUploads: ref(false) })
+    queue.addFiles([new File(['x'.repeat(200)], 'a.webm', { type: '' })])
+    const [upload] = queue.uploads.value
+    api.uploadJobContent.mockImplementationOnce((id, file, { onProgress, onWaiting, signal }) => new Promise((_, reject) => {
+      onProgress(100)
+      onWaiting(true)
+      signal.addEventListener('abort', () => reject(new Error('The upload was cancelled.')))
+    }))
+    const all = queue.uploadAll()
+    await vi.waitFor(() => expect(upload.job?.message).toContain('goes on by itself'))
+    expect(upload.job).toMatchObject({ overallProgress: 50, canCancel: true, metrics: { downloadedBytes: 100, totalBytes: 200 } })
+    await queue.cancelQueueJob(upload)
+    await all
+    expect(upload.error).toBe('The upload was cancelled.')
+    expect(api.deleteUploadJob).toHaveBeenCalledWith('job')
+    expect(api.publishUploadJob).not.toHaveBeenCalled()
+
+    await queue.tryAgain(upload)
+    expect(upload).toMatchObject({ completed: true, error: null, postId: 9 })
   })
 })

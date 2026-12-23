@@ -73,7 +73,58 @@ export function useUploadQueue({ autoTagUploads }) {
       job: null,
       artifactId: null,
       postId: null,
+      // While its file goes up: gives that up.
+      stop: null,
     })
+  }
+
+  // The job as the page shows it while the file goes up, which only the browser can tell.
+  function showSending(upload, { sent = 0, waiting = false }) {
+    const { size } = upload.file
+    const percent = size ? Math.min(99, Math.round((sent / size) * 100)) : 1
+    const message = waiting ? 'The connection is gone. The upload goes on by itself once it is back.' : 'Uploading local file'
+    upload.job = {
+      ...upload.job,
+      status: 'uploading',
+      message,
+      canCancel: true,
+      overallProgress: 10 + Math.round(percent * .8),
+      metrics: { downloadedBytes: sent, totalBytes: size || null },
+      stages: (upload.job.stages || []).map((stage) => {
+        if (stage.id === 'transfer') return { ...stage, state: 'running', progress: percent, detail: message }
+        return stage.id === 'validate' ? { ...stage, state: 'completed', progress: 100 } : stage
+      }),
+    }
+  }
+
+  async function sendFile(upload) {
+    upload.job = await api.createUploadJob({
+      kind: 'local',
+      filename: upload.file.name,
+      size: upload.file.size,
+      mimeType: upload.file.type,
+    }, crypto.randomUUID())
+    const { id } = upload.job
+    const stop = new AbortController()
+    upload.stop = () => stop.abort()
+    let sent = 0
+    try {
+      upload.job = await api.uploadJobContent(id, upload.file, {
+        signal: stop.signal,
+        onProgress: (bytes) => {
+          sent = bytes
+          showSending(upload, { sent })
+        },
+        onWaiting: (waiting) => showSending(upload, { sent, waiting }),
+      })
+    } catch (error) {
+      // Trying again makes another job.
+      upload.job = null
+      api.deleteUploadJob(id).catch(() => {})
+      throw error
+    } finally {
+      upload.stop = null
+    }
   }
 
   async function waitForReady(upload, jobId) {
@@ -103,7 +154,16 @@ export function useUploadQueue({ autoTagUploads }) {
   }
 
   async function cancelQueueJob(upload) {
-    if (upload.job?.id) upload.job = await api.cancelUploadJob(upload.job.id)
+    if (upload.stop) upload.stop()
+    else if (upload.job?.id) upload.job = await api.cancelUploadJob(upload.job.id)
+  }
+
+  // A file of this computer from the start; what the server has of a large one is not sent twice.
+  async function tryAgain(upload) {
+    if (uploading.value) return
+    if (upload.job?.id) api.deleteUploadJob(upload.job.id).catch(() => {})
+    Object.assign(upload, { error: null, job: null, artifactId: null, token: null })
+    await uploadAll([upload])
   }
 
   async function retryQueueJob(upload) {
@@ -190,10 +250,10 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
-  async function uploadAll() {
+  async function uploadAll(chosen = uploads.value) {
     uploading.value = true
 
-    const pending = uploads.value.filter(u => !u.completed && !u.error)
+    const pending = chosen.filter(u => !u.completed && !u.error)
     uploadProgress.total = pending.length
     uploadProgress.current = 0
     uploadProgress.done = false
@@ -222,25 +282,7 @@ export function useUploadQueue({ autoTagUploads }) {
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
         } else if (!upload.token) {
-          upload.job = await api.createUploadJob({
-            kind: 'local',
-            filename: upload.file.name,
-            size: upload.file.size,
-            mimeType: upload.file.type,
-          }, crypto.randomUUID())
-          upload.job = await api.uploadJobContent(upload.job.id, upload.file, (loaded, total) => {
-            const percent = total ? Math.min(99, Math.round(loaded / total * 100)) : 1
-            upload.job = {
-              ...upload.job,
-              status: 'uploading',
-              message: 'Uploading local file',
-              overallProgress: 10 + Math.round(percent * .8),
-              metrics: { downloadedBytes: loaded, totalBytes: total || null },
-              stages: (upload.job.stages || []).map(stage => stage.id === 'transfer'
-                ? { ...stage, state: 'running', progress: percent, detail: 'Uploading local file' }
-                : stage.id === 'validate' ? { ...stage, state: 'completed', progress: 100 } : stage),
-            }
-          })
+          await sendFile(upload)
           const artifact = upload.job.artifacts.find(item => item.role === 'source')
           if (!artifact) throw new Error('Local upload completed without an artifact.')
           upload.artifactId = artifact.id
@@ -325,6 +367,7 @@ export function useUploadQueue({ autoTagUploads }) {
     waitForPublished,
     cancelQueueJob,
     retryQueueJob,
+    tryAgain,
     removeQueueJob,
     addFiles,
     removeUpload,

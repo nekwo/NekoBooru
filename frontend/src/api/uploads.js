@@ -1,9 +1,15 @@
-import { API_BASE, BACKEND_LABEL, errorText, request } from './request.js'
+import { ONE_PIECE, sendInPieces } from './pieces.js'
+import { API_BASE, request } from './request.js'
+import { sendBytes } from './sendBytes.js'
+
+const finishPieces = (id) => request(`/uploads/pieces/${encodeURIComponent(id)}/finish`, { method: 'POST' })
 
 // Uploads, upload jobs, post creation and server-side URL fetches.
 export const uploadsApi = {
   // Uploads
-  async uploadFile(file) {
+  // `how`: see sendInPieces().
+  async uploadFile(file, how) {
+    if (file.size > ONE_PIECE) return sendInPieces(file, finishPieces, how)
     const formData = new FormData()
     formData.append('content', file)
     return request('/uploads', {
@@ -45,26 +51,21 @@ export const uploadsApi = {
     return request(`/upload-jobs/${encodeURIComponent(id)}`)
   },
 
-  uploadJobContent(id, file, onProgress = null) {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest()
-      xhr.open('PUT', `${API_BASE}/upload-jobs/${encodeURIComponent(id)}/content`)
-      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
-      xhr.upload.onprogress = event => {
-        if (event.lengthComputable && onProgress) onProgress(event.loaded, event.total)
+  // Gives a local job its file; `how` as for uploadFile().
+  async uploadJobContent(id, file, how) {
+    const job = `/upload-jobs/${encodeURIComponent(id)}`
+    if (file.size <= ONE_PIECE) return sendBytes(`${job}/content`, file, how)
+    return sendInPieces(file, async (piecesId) => {
+      try {
+        return await request(`${job}/content-from`, { method: 'POST', body: JSON.stringify({ piecesId }) })
+      } catch (error) {
+        if (error.detail?.code !== 'upload_not_found') throw error
+        // The job may have it already, and only the answer got lost.
+        const now = await request(job)
+        if (now.status !== 'content_ready') throw error
+        return now
       }
-      xhr.onerror = () => reject(new Error(`Backend server is not running. Please start ${BACKEND_LABEL}.`))
-      xhr.onload = () => {
-        let payload = null
-        try { payload = JSON.parse(xhr.responseText || '{}') } catch {}
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(payload)
-          return
-        }
-        reject(new Error(errorText(payload?.detail) || `HTTP ${xhr.status}`))
-      }
-      xhr.send(file)
-    })
+    }, how)
   },
 
   async sampleUploadJob(id, data) {
