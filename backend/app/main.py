@@ -32,7 +32,7 @@ from .tags import router as tags_router
 from .publishing import tidy_loop
 from .publishing.routes import owner as publishing_routes, public as public_api
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
-from .uploads.routes import files as upload_files, jobs as upload_jobs
+from .uploads.routes import files as upload_files, from_booru, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
@@ -117,6 +117,7 @@ app.include_router(sign_up.router)
 app.include_router(terms.router)
 app.include_router(server_library_routes.router)
 app.include_router(upload_files.router)
+app.include_router(from_booru.router)
 app.include_router(upload_jobs.router)
 app.include_router(posts.router)
 app.include_router(leaving.router)
