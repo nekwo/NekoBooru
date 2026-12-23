@@ -158,6 +158,7 @@ class SavedBooruTests(OtherServersTestCase):
         for answer in (
             httpx.Response(200, content=b"<html>"), httpx.Response(200, content=b"[]"),
             httpx.Response(200, content=b" " * (5 * 1024**2 + 1)),
+            httpx.Response(302, headers={"Location": "javascript:1"}), httpx.Response(302, headers={"Location": "https://x:port/"}),
             httpx.Response(200, stream=httpx.ByteStream(gzip.compress(b" " * (20 * 1024**2))), headers=packed),
         ):
             with self._ask_there(lambda _: answer):

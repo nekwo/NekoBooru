@@ -235,11 +235,16 @@ async def _send(
     headers = {**_HEADERS, **headers, **({"Authorization": f"Bearer {place.token}"} if place.token else {})}
     for _ in range(1 + _MOST_REDIRECTS):
         request = client.build_request("GET" if send is None else "POST", url, json=send, headers=headers, timeout=timeout)
-        response = await client.send(request, stream=True)
-        if not response.has_redirect_location:
-            return response
-        await response.aclose()
-        url = url.join(response.headers["location"])
+        try:
+            response = await client.send(request, stream=True)
+            if not response.has_redirect_location:
+                return response
+            await response.aclose()
+            url = url.join(response.headers["location"])
+        except httpx.InvalidURL as exc:  # where it leads to, which httpx reads as well
+            raise BooruUnreachable() from exc
+        if not url.host:
+            raise BooruUnreachable()
         if send is not None or (url.scheme, url.netloc) != (request.url.scheme, request.url.netloc):
             raise LeadsElsewhere(_origin_of(url))
     raise httpx.TooManyRedirects("too many redirects", request=request)
