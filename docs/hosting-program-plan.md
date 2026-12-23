@@ -156,3 +156,54 @@ Refusals keep the shape `detail: { code, message }`. Everything under `/api/admi
 
 **Where files are** (lane files): `media` has one door for stored pictures and thumbnails; nothing else reads `posts_dir` or `thumbs_dir`.
 The local folder is the default; `NEKO_S3_*` choose object storage.
+
+## Answers fixed for wave 4
+
+**Saved boorus** (lane boorus: `boorus`; needs the booru tick, `booru_search_disabled` as everywhere)
+
+- A saved booru is `{ id, kind: "nekobooru", source: "nb<id>", address, host, name, title, adult, private, order, addedAt, state }`; `state`:
+  `ok`, `unreachable`, `gone`. `GET /api/boorus` -> `{ boorus: [] }`; `POST /api/boorus` `{ address }` (a `/b/<name>` address or an invite link);
+  `PUT /api/boorus/order` `{ ids }`; `DELETE /api/boorus/{id}`.
+- `POST /api/boorus/preview` `{ address }` -> `{ previewId, address, host, name, title, description, contact, posts, adult, private,
+  added, samples: [{ thumbUrl }] }`. The samples are asked by `previewId`, which lives for minutes: nothing but `preview` and adding takes an address.
+- `GET /api/boorus/{id}/posts?q=&page=&limit=&sort=&order=`, `/posts/{postId}`, `/tags?q=`, `/media/{thumbs|posts}/{file}`: the public shapes of
+  wave 3, with `fileUrl` and `thumbUrl` on our own server. Refusals: 422 `booru_address_wrong`, 409 `already_added`, 404 `booru_gone`,
+  502 `booru_unreachable`, 503 `booru_busy` with `Retry-After`.
+- `POST /api/uploads/from-booru` `{ booruId, postId }` -> `{ token }`, as every other way to fetch, for `POST /api/posts`.
+- "Already in library" goes by `sha256s` with the key `nb<id>:<postId>`.
+
+**Invites** (lane boorus: `publishing`)
+
+- `GET/PUT /api/admin/invites` `{ enabled }`, off by default; `/me` has `mayInvite`. `GET /api/publishing/invites?library=mine|server` ->
+  `{ invites: [{ id, label, createdAt, expiresAt, redeemedAt, lastUsedAt }] }`; `POST` `{ label, days }` -> the same with `link`, told once;
+  `DELETE /api/publishing/invites/{id}`. `server` is for admins. Off: 403 `invites_off`.
+- The link is `https://<host>/invite#<code>`; the code is not in the address a server or a preview robot sees. It works once.
+- `POST /api/public/v1/invites/redeem` `{ code }` -> `{ token, title }`. With `Authorization: Bearer`, `/api/public/v1/shared` and below it `/posts`,
+  `/posts/{id}`, `/tags`, `/media/...` answer in the public shapes for the whole library. Never kept by a CDN. Metadata is always taken out.
+
+**Finding boorus** (lane boorus: `publishing`, the key in `core`)
+
+- `GET /api/public/v1/server` also has `publicKey`. `GET /api/public/v1/directory` -> `{ boorus: [{ address, title, note, adult }] }`;
+  `POST /api/public/v1/directory/applications`, signed.
+- Applying: `POST /api/publishing/applications` `{ server, note, library }`. Deciding: `GET/PUT /api/admin/directory` `{ taking }`,
+  `GET /api/admin/directory/entries` -> `[{ id, address, title, note, state, keyChanged, at, decidedBy }]`, `POST .../entries/{id}` `{ state: "listed" | "refused" | "removed" }`.
+- `GET /api/boorus/find` -> `{ listed: [], neighbours: [{ via, ... }] }` for the browse page. A booru may have `showAdded` (off): those its owner added
+  are at `GET /api/public/v1/boorus/{name}/neighbours`. `POST /api/boorus/hidden` `{ address }`, `DELETE`; an admin's `everyone: true` hides it for all.
+
+**Following** (lane boorus)
+
+- `GET/POST /api/boorus/follows` `{ booruId, q }` -> `{ id, booruId, q, newCount, checkedAt, problem }`, `DELETE /api/boorus/follows/{id}`,
+  `GET /api/boorus/new?page=` -> posts with `follow` and `source`, `POST /api/boorus/new/seen` `{ followId | null }`.
+
+**Uploads** (lane uploads)
+
+- In pieces: `POST /api/uploads/pieces` `{ name, size }` -> `{ id, pieceSize, received }`; `PUT /api/uploads/pieces/{id}?offset=` with the bytes ->
+  `{ received }`, 409 `wrong_offset` with `received`; `GET` and `DELETE /api/uploads/pieces/{id}`; `POST .../finish` -> `{ token }`, as `POST /api/uploads`
+  gives. `POST /api/upload-jobs/{id}/content-from` `{ piecesId }` for a job. Clients use it for files larger than one piece.
+- Tagging after saving: `POST /api/posts`, publishing a job and sync push take `tagAfterwards: true` and answer at once with `tagging: "waiting"`.
+  `GET /api/posts/tagging?ids=` -> `{ posts: { <id>: { state: "waiting" | "running" | "done" | "failed", message } } }`. It survives a restart. Without the
+  field all is as before.
+- Deleted posts: `GET/PUT /api/admin/deleted-posts` `{ days }`, `null` (never) by default; `GET .../preview?days=` -> `{ posts, bytes }`.
+  `GET /api/account/storage` also has `deleted`; `POST /api/account/deleted-posts/remove` -> `{ removed, bytes }`, at once and for good.
+  What was removed this way cannot be restored: 410 `file_gone`.
+- Posts have `originalName` where the client sent one.
