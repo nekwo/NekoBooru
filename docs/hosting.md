@@ -131,7 +131,9 @@ So that nobody goes around the CDN, set `NEKO_ORIGIN_SECRET` to a long random te
 CDN add it to every request as the header `X-Origin-Secret`. Without it the server answers 403;
 only the two health addresses stay open.
 
-CDNs have limits of their own, such as 100 MB for one upload on Cloudflare's free plan.
+CDNs have limits of their own, such as 100 MB for one upload and 100 seconds for one answer on
+Cloudflare's free plan. The app and the extension send larger files in pieces of 16 MB, and have the
+AI tag a post after it was saved.
 
 ## Settings of the server
 
@@ -149,6 +151,7 @@ As environment variables. The image already sets where files are, `NEKO_HOST` an
 | `NEKO_MAX_UPLOAD_SIZE` | the same for the upload page's jobs, in bytes | 100 MB |
 | `NEKO_MAX_UNFINISHED_UPLOAD_JOBS` | unfinished uploads per account | 100 |
 | `NEKO_MAX_MEDIA_PIXELS`, `NEKO_MAX_VIDEO_SECONDS`, `NEKO_MAX_MEDIA_STREAMS` | what a picture or video may be | 200 million, 12 hours, 32 |
+| `NEKO_THUMB_CACHE_MB` | with object storage, room for recent thumbnails on this disk | 512 |
 | `NEKO_SESSION_TTL_DAYS` | how long somebody stays signed in | 30 |
 
 Leave these alone on a public server: `NEKO_ALLOW_PRIVATE_FETCH` would let people reach your
@@ -164,6 +167,8 @@ In Settings, as the admin:
 - **Terms of use:** write them and switch them on. Whoever signs up sees them.
 - **Each account:** how much room it gets, and whether it may search other boorus, have the
   server fetch links, use the AI, and add to the server library.
+- **Deleted posts** keep their files, so that they can be restored, and count towards the room of
+  whoever added them. Have the files removed some days after the deletion, or the disk only fills.
 - **Reports** and removing and blocking files: look in now and then.
 
 One account gets at most two downloads and one conversion at a time, so that it cannot keep
@@ -257,7 +262,8 @@ the first way with every new image.
 
 3. `docker compose up -d`
 
-Pictures added since that copy stay on the disk without a post. Posts deleted for good since are
+Pictures added since that copy stay on the disk, or in the object storage, without a post: the
+server never removes a file it finds without one, so nothing is lost if you go back again. Posts deleted for good since are
 back without their file, unless you bring `posts` back too.
 
 **From Litestream**, instead of the copy: with the server stopped and the three files removed,
