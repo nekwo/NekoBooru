@@ -760,7 +760,7 @@ Per-site request construction (the adapter is the only place that knows it):
 | Site | Request |
 |---|---|
 | danbooru | `GET https://danbooru.donmai.us/posts.json?tags=<t>&page=<n>&limit=40` ; `refresh`: `GET /posts/<id>.json` |
-| e621 | `GET https://e621.net/posts.json?tags=<t>&page=<n>&limit=40&_client=NekoBooru/1.0` ; `refresh`: `GET /posts/<id>.json?_client=NekoBooru/1.0` -> `{post}` |
+| e621 | `GET https://e621.net/posts.json?tags=<t>&page=<n>&limit=40&v2=true&mode=extended&_client=NekoBooru/1.0` -> `[post]` ; `refresh`: `GET /posts/<id>.json?v2=true&mode=extended&_client=NekoBooru/1.0` -> `post` |
 | sankaku | `GET https://sankakuapi.com/posts/keyset?tags=<t>&limit=40[&next=<cursor>]` ; `refresh`: `GET https://sankakuapi.com/posts/<id>` |
 | gelbooru | `api.searchGelbooru({ tags, page, limit: 42 })` ; `refresh`: returns `post` unchanged (Gelbooru URLs are stable) |
 | safebooru | `api.searchSafebooru({ tags, page, limit: 42 })` ; `refresh`: returns `post` unchanged |

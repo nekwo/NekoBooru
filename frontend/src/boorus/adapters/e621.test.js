@@ -3,9 +3,9 @@ import fixture from './fixtures/e621.json'
 import { RemoteSearchError } from '../sites/types.js'
 import { E621_PAGE_CAP, e621Adapter, normalizeE621Post } from './e621.js'
 
-// fixtures/e621.json is a trimmed real e926 response: a jpg, a webm and a
+// fixtures/e621.json is a trimmed real response: a jpg, a webm and a
 // deleted post whose URLs are all null.
-const [imageRow, videoRow, deletedRow] = fixture.posts
+const [imageRow, videoRow, deletedRow] = fixture
 const clone = (value) => JSON.parse(JSON.stringify(value))
 const ALL_RATINGS = { safety: { safe: true, sketchy: true, unsafe: true }, sort: 'date', order: 'desc' }
 
@@ -34,7 +34,7 @@ describe('e621Adapter.search', () => {
 
     const url = requestedUrl(fetch)
     expect(`${url.origin}${url.pathname}`).toBe('https://e621.net/posts.json')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ tags: 'landscape -human', page: '1', limit: '75', _client: 'NekoBooru/1.0' })
+    expect(Object.fromEntries(url.searchParams)).toEqual({ tags: 'landscape -human', page: '1', limit: '75', v2: 'true', mode: 'extended', _client: 'NekoBooru/1.0' })
     expect(fetch.mock.calls[0][1]).toEqual({
       headers: { Accept: 'application/json' },
       credentials: 'omit',
@@ -64,7 +64,7 @@ describe('e621Adapter.search', () => {
       id: '360224',
       postUrl: 'https://e621.net/posts/360224',
       thumbUrl: 'https://static1.e926.net/data/preview/3c/46/3c4619ee5164c6c9e9767db9fae4f73e.jpg',
-      sampleUrl: null, // sample.has is false
+      sampleUrl: null, // has_sample is false
       fileUrl: 'https://static1.e926.net/data/3c/46/3c4619ee5164c6c9e9767db9fae4f73e.jpg',
       width: 763,
       height: 1080,
@@ -81,7 +81,7 @@ describe('e621Adapter.search', () => {
       referer: 'https://e621.net/',
     })
     expect(posts[0]).not.toHaveProperty('tags.general')
-    expect(posts[0]).not.toHaveProperty('file')
+    expect(posts[0]).not.toHaveProperty('files')
   })
 
   it('maps every e621 tag group onto NekoBooru categories', async () => {
@@ -178,8 +178,8 @@ describe('e621Adapter.search', () => {
   })
 
   it('pages with { page } cursors while full pages come back', async () => {
-    const fullPage = { posts: Array.from({ length: 3 }, (_, index) => ({ ...clone(imageRow), id: 100 + index })) }
-    const fetch = stubFetch(jsonResponse(fullPage), jsonResponse(fixture), jsonResponse({ posts: [] }))
+    const fullPage = Array.from({ length: 3 }, (_, index) => ({ ...clone(imageRow), id: 100 + index }))
+    const fetch = stubFetch(jsonResponse(fullPage), jsonResponse(fixture), jsonResponse([]))
 
     const first = await e621Adapter.search({ resolveName: null, query: 'fox', options: ALL_RATINGS, cursor: null, limit: 3, fetch })
     expect(first.nextCursor).toEqual({ page: 2 })
@@ -222,6 +222,7 @@ describe('e621Adapter errors', () => {
       [jsonResponse(body, { status: 422 }), { status: 422, kind: 'query', message: body.message }],
       [new Response('<html>challenge</html>', { status: 403 }), { status: 403, kind: 'upstream' }],
       [new Response('<html></html>', { status: 200 }), { status: 200, kind: 'upstream' }],
+      [jsonResponse({ posts: [{ id: 1, file: {} }] }), { kind: 'upstream', message: 'e621 sent an unexpected search response' }],
       [new TypeError('Failed to fetch'), { status: null, kind: 'network' }],
     ]
     for (const [answer, expected] of cases) {
@@ -234,18 +235,18 @@ describe('e621Adapter errors', () => {
 
 describe('e621Adapter.refresh', () => {
   it('fetches /posts/<id>.json with _client and returns a fresh post', async () => {
-    const fetch = stubFetch(jsonResponse({ post: videoRow }))
+    const fetch = stubFetch(jsonResponse(videoRow))
     const stale = normalizeE621Post(videoRow)
     const fresh = await e621Adapter.refresh(stale, { signal: undefined, api: {}, fetch })
 
     const url = requestedUrl(fetch)
     expect(`${url.origin}${url.pathname}`).toBe('https://e621.net/posts/6336267.json')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ _client: 'NekoBooru/1.0' })
+    expect(Object.fromEntries(url.searchParams)).toEqual({ v2: 'true', mode: 'extended', _client: 'NekoBooru/1.0' })
     expect(fresh).toEqual(stale)
   })
 
   it('throws unavailable for a post that lost its file', async () => {
-    const error = await e621Adapter.refresh({ id: '6775146' }, { fetch: stubFetch(jsonResponse({ post: deletedRow })) }).catch((caught) => caught)
+    const error = await e621Adapter.refresh({ id: '6775146' }, { fetch: stubFetch(jsonResponse(deletedRow)) }).catch((caught) => caught)
     expect(error).toBeInstanceOf(RemoteSearchError)
     expect(error).toMatchObject({ kind: 'unavailable', site: 'e621' })
   })
@@ -345,11 +346,11 @@ describe('e621Adapter name mapping', () => {
 
 describe('e621Adapter.getPost', () => {
   it('fetches one post by id, keeping a deleted one', async () => {
-    const fetch = stubFetch(jsonResponse({ post: videoRow }))
+    const fetch = stubFetch(jsonResponse(videoRow))
     expect(await e621Adapter.getPost('6336267', { fetch })).toEqual(normalizeE621Post(videoRow))
     expect(requestedUrl(fetch).pathname).toBe('/posts/6336267.json')
 
-    const deleted = await e621Adapter.getPost('6775146', { fetch: stubFetch(jsonResponse({ post: deletedRow })) })
+    const deleted = await e621Adapter.getPost('6775146', { fetch: stubFetch(jsonResponse(deletedRow)) })
     expect(deleted.fileUrl).toBeNull()
   })
 

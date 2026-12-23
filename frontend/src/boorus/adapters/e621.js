@@ -28,6 +28,9 @@ const ORIGIN = 'https://e621.net'
 // Browsers cannot set User-Agent; e621 asks API clients to identify
 // themselves with this parameter instead, on every request.
 export const E621_CLIENT = 'NekoBooru/1.0'
+// The answers wanted (the older ones were gone by December 2026): a bare list of posts, whose
+// tags come sorted into groups only in the extended mode.
+const POST_FORMAT = { v2: 'true', mode: 'extended', _client: E621_CLIENT }
 // Anonymous paging stops at page 750 (e621 API docs).
 export const E621_PAGE_CAP = 750
 export const E621_COUNT_TIMEOUT_MS = 10000
@@ -84,12 +87,10 @@ function normalizeTags(groups) {
 /** One raw e621 post row -> RemotePost (section 3.2). */
 export function normalizeE621Post(row) {
   const id = String(row.id)
-  const file = row.file || {}
-  const preview = row.preview || {}
-  const sample = row.sample || {}
-  const fileExt = String(file.ext || '').trim().toLowerCase().replace(/^\./, '')
+  const { meta = {}, original = {}, preview = {}, sample = {} } = row.files || {}
+  const fileExt = String(meta.ext || '').trim().toLowerCase().replace(/^\./, '')
   const rawRating = String(row.rating || '').trim().toLowerCase()
-  const fileUrl = text(file.url)
+  const fileUrl = text(original.url)
   // Deleted posts and posts behind e621's default anonymous blacklist both
   // come back with every URL null; only the deleted flag tells them apart.
   const unavailable = fileUrl ? null : (row.flags?.deleted ? 'deleted' : 'hidden')
@@ -98,22 +99,22 @@ export function normalizeE621Post(row) {
     site: SITE,
     id,
     postUrl: `${ORIGIN}/posts/${id}`,
-    thumbUrl: text(preview.url),
-    sampleUrl: sample.has ? text(sample.url) : null,
+    thumbUrl: text(preview.jpg),
+    sampleUrl: meta.has_sample ? text(sample.jpg) : null,
     fileUrl,
-    width: int(file.width),
-    height: int(file.height),
+    width: int(original.width),
+    height: int(original.height),
     fileExt,
     mediaType: mediaTypeFromExt(fileExt),
-    fileSize: int(file.size),
+    fileSize: int(meta.size),
     // An unknown rating letter counts as the strictest, so the rating
     // checkboxes never let it through by accident.
     safety: SAFETY_BY_RATING[rawRating] || 'unsafe',
     rawRating,
     ...normalizeTags(row.tags),
     source: (Array.isArray(row.sources) ? row.sources.map(text).find(Boolean) : null) || null,
-    md5: text(file.md5),
-    score: int(row.score?.total),
+    md5: text(meta.md5),
+    score: int(row.stats?.score?.total),
     createdAt: isoDate(row.created_at),
     unavailable,
     referer: siteById(SITE).referer,
@@ -166,13 +167,17 @@ async function getJson(url, { signal, fetch: fetchImpl }) {
   }
 }
 
+function unexpected(what) {
+  return new RemoteSearchError({ site: SITE, message: `e621 sent an unexpected ${what}`, kind: 'upstream' })
+}
+
 export function e621SearchUrl(tags, page, limit) {
-  const params = new URLSearchParams({ tags, page: String(page), limit: String(limit), _client: E621_CLIENT })
+  const params = new URLSearchParams({ tags, page: String(page), limit: String(limit), ...POST_FORMAT })
   return `${ORIGIN}/posts.json?${params}`
 }
 
 export function e621PostUrl(id) {
-  return `${ORIGIN}/posts/${encodeURIComponent(id)}.json?${new URLSearchParams({ _client: E621_CLIENT })}`
+  return `${ORIGIN}/posts/${encodeURIComponent(id)}.json?${new URLSearchParams(POST_FORMAT)}`
 }
 
 export function e621TagUrl(tag) {
@@ -218,8 +223,10 @@ export const e621Adapter = Object.freeze({
     const page = pageFrom(cursor)
     const count = effectiveLimit(SITE, limit)
     const body = await getJson(e621SearchUrl(terms.join(' '), page, count), { signal, fetch })
-    const rows = Array.isArray(body?.posts) ? body.posts : []
-    const posts = rows.filter((row) => row && row.id !== null && row.id !== undefined).map(normalizeE621Post)
+    // Not "no posts": that would hide that e621 changed its answers again.
+    if (!Array.isArray(body) || body.some((row) => !row?.files)) throw unexpected('search response')
+    const rows = body
+    const posts = rows.filter((row) => row.id !== null && row.id !== undefined).map(normalizeE621Post)
     const nextCursor = rows.length >= count && page < E621_PAGE_CAP ? { page: page + 1 } : null
     return { posts, nextCursor, total: null, ignoredTerms: translation.ignored, note: joinNotes(translation.note, mappingNote) }
   },
@@ -274,8 +281,8 @@ export const e621Adapter = Object.freeze({
       }
       throw error
     }
-    if (!body?.post) throw new RemoteSearchError({ site: SITE, message: `e621 returned no post ${id}`, kind: 'unavailable' })
-    return normalizeE621Post(body.post)
+    if (!body?.files) throw unexpected(`answer for post ${id}`)
+    return normalizeE621Post(body)
   },
 
   /** A fresh copy of `post` right before import; throws kind 'unavailable' when it has no file. */
