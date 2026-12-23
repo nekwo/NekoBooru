@@ -181,7 +181,8 @@ browser-extension/   MV3 extension, plain scripts in one folder per feature
   shared/            helpers several features need (the web app imports three of them)
   capture/           what is under the pointer in a page, X's media, popups next to the click
   reverse-search/    SauceNAO, IQDB, TinEye, Google Lens, trace.moe
-  site-import/       one-click imports from Pixiv and the boorus
+  boorus/            the boorus saved on the account, another NekoBooru's public page
+  site-import/       one-click imports from Pixiv, the boorus and other NekoBoorus
   upload/            the upload popup (fetches the AI model registry; ships a fallback copy)
   picker/ options/   the insert-media popup and the settings page
   background/        the service worker's entry, wiring only
