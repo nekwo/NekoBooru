@@ -193,7 +193,12 @@ async def request_sample(job_id: str, start_ms: int, end_ms: int, revision: int)
     if revision != job.revision:
         raise JobError("stale_revision", "The editor changed; refresh before sampling again.")
     source = json.loads(job.source_metadata_json or "{}")
-    start_ms, end_ms = validate_selection(start_ms, end_ms, source.get("duration") or 0, job.profile)
+    if not source.get("duration"):
+        # The video could not be read yet, so nobody knows how long it is: read it again, then check this.
+        await update_job(job_id, status="probing", error=None, source_metadata={}, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1)
+        await start(job_id, run_probe)
+        return await snapshot(job_id)
+    start_ms, end_ms = validate_selection(start_ms, end_ms, source["duration"], job.profile)
     await remove_artifacts(job_id, {"sample", "timeline", "waveform", "render"})
     source.pop("wholeVideo", None)
     await update_job(job_id, source_metadata=source, selection_start_ms=start_ms, selection_end_ms=end_ms, revision=job.revision + 1, status="awaiting_selection", ready_for=None)

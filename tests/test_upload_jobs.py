@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from PIL import Image
@@ -155,6 +155,8 @@ class UploadJobApiTests(unittest.TestCase):
             used.append(cookies)
             if cookies != "lent secret":
                 raise refused
+            if used.count(cookies) == 1:
+                raise YtdlpFailed("failed", "ERROR: [youtube] x: This video is DRM protected")
             return {"id": "x", "title": "T", "duration": 300, "extractor": "youtube", "webpage_url": "https://youtu.be/x"}
 
         def clip():
@@ -181,12 +183,19 @@ class UploadJobApiTests(unittest.TestCase):
 
             answer = self.client.post(f"{job}/sign-in", json=lend)
             self.assertEqual(answer.status_code, 202, answer.text)
-            done = self._wait_for(failed["id"], {"awaiting_selection", "failed"})
-            self.assertEqual(done["status"], "awaiting_selection", done)
+            unread = self._wait_for(failed["id"], {"awaiting_selection", "failed"})
+            self.assertEqual(unread["error"]["code"], "drm_not_supported", unread)
+            # Another selection reads the video again, whose length is not known yet, and still signed in.
+            with patch("app.uploads.clip_jobs.run_sample", new=AsyncMock()) as run_sample:
+                again = self.client.post(f"{job}/sample", json={"startMs": 1000, "endMs": 9000, "revision": unread["revision"]})
+                self.assertEqual(again.status_code, 202, again.text)
+                done = self._wait_for(failed["id"], {"awaiting_selection", "failed"})
+            self.assertEqual((done["status"], done["selection"]["endMs"]), ("awaiting_selection", 9000), done)
+            self.assertEqual(run_sample.await_count, 1)
             self.assertNotIn("lent secret", answer.text + str(done))
             # The next video goes without it, and nothing of it is on the disk.
             clip()
-            self.assertEqual(used, [None, "lent secret", None])
+            self.assertEqual(used, [None, "lent secret", "lent secret", None])
             self.client.portal.call(self._checkpoint)
             for folder in (settings.data_dir, settings.config_dir, settings.cache_dir, settings.logs_dir):
                 for file in Path(folder).rglob("*"):
@@ -203,8 +212,6 @@ class UploadJobApiTests(unittest.TestCase):
             await conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
 
     def test_open_ended_selection_runs_to_the_end_within_the_x_limit(self):
-        from unittest.mock import AsyncMock
-
         for start, profile, expected_end in [(0, "x-standard", 140_000), (200_000, "x-standard", 300_000), (0, "original", 300_000)]:
             with self.subTest(start=start, profile=profile), \
                  patch("app.uploads.clip_jobs.probe_source", return_value=self._metadata()), \
@@ -322,8 +329,6 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertEqual(command[-1], "out.mp4")
 
     def test_whole_video_job_downloads_and_saves_without_a_preview(self):
-        from unittest.mock import AsyncMock
-
         commands = []
 
         def download(_url, directory, prefix, start, end, max_height, *_args, **_kwargs):
@@ -372,8 +377,6 @@ class UploadJobApiTests(unittest.TestCase):
         self.assertIn(self._metadata()["title"], str(analysis))
 
     def test_whole_video_job_can_be_x_ready(self):
-        from unittest.mock import AsyncMock
-
         runners = "app.uploads.clip_jobs"
         # (provider duration, real duration, expected end): corrected to the file, capped at the X limit.
         for reported, measured, expected_end in [(19.0, 19.021, 19_021), (140.0, 140.3, 140_000), (300.0, 143.0, 140_000)]:
