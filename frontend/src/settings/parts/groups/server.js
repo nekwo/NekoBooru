@@ -41,7 +41,7 @@ export const server = {
           id: 'everyone-shares',
           title: 'Everyone shares their uploads',
           description: 'Everything a regular account adds goes into the server library, where every account sees it. This includes links, booru imports, the browser extension and the phone app.',
-          more: 'What people added before stays private. They read “Everyone on this server will see this” before they upload. Admins can still choose. If you turn this off, people can choose again, and what was shared stays in the server library.',
+          more: 'What people added before stays private. They read “Everyone on this server will see this” before they upload. Admins can still choose. If you turn this off, people can choose again, and what was shared stays in the server library. The phone app has to be 4.9.0 or newer: in an older one, what somebody adds seems to disappear.',
           words: 'must force share all uploads everybody public private automatic mandatory',
         },
         {

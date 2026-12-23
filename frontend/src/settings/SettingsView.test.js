@@ -578,30 +578,22 @@ describe('SettingsView', () => {
     const row = setting(wrapper, 'server-library')
     const save = () => button(wrapper, 'Save server library')
     expect(row.findAll('option').map((option) => option.text())).toEqual(['None', 'neko', 'gallery'])
+    expect(setting(wrapper, 'everyone-shares').get('input').attributes('disabled')).toBeDefined()
 
     await row.get('select').setValue('gallery')
     expect(save().attributes('disabled')).toBeDefined()
     count({ posts: 42 })
     await flushPromises()
     expect(row.text()).toContain("42 posts in gallery's library will become visible to every account.")
+    await setting(wrapper, 'everyone-shares').get('input').setValue(true)
     await save().trigger('click')
     await flushPromises()
-    expect(api.updateServerLibrary).toHaveBeenCalledWith({ name: 'gallery', everyoneShares: false, removeMetadata: true })
+    expect(api.updateServerLibrary).toHaveBeenCalledWith({ name: 'gallery', everyoneShares: true, removeMetadata: true })
     expect(wrapper.text()).toContain("Saved. Everyone sees gallery's library.")
-  })
 
-  it('lets nobody turn on that everyone shares, as the phone app would hide it, but turn it off', async () => {
-    api.updateServerLibrary = vi.fn(async (choice) => choice)
-    api.getServerLibrary.mockResolvedValueOnce({ name: 'gallery', everyoneShares: true, removeMetadata: true })
-    const wrapper = await mountSettings()
-    const row = setting(wrapper, 'everyone-shares')
-    expect(row.get('input').attributes('disabled')).toBeUndefined()
-    await row.get('input').setValue(false)
-    await button(wrapper, 'Save server library').trigger('click')
-    await flushPromises()
-    expect(api.updateServerLibrary).toHaveBeenCalledWith({ name: 'gallery', everyoneShares: false, removeMetadata: true })
-    expect(row.get('input').attributes('disabled')).toBeDefined()
-    expect(row.text()).toContain('a picture sent from a phone would seem to have vanished')
+    // Without a library there is nowhere to share to.
+    await row.get('select').setValue(null)
+    expect(setting(wrapper, 'everyone-shares').get('input').element.checked).toBe(false)
   })
 
   it('lets somebody decline a library that is shared with them, and take that back', async () => {
