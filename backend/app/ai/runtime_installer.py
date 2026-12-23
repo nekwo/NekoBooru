@@ -430,7 +430,8 @@ def _verify_runtime(py: Path) -> dict:
         "except Exception as exc: info['llamaCppError']=str(exc)\n"
         "print(json.dumps(info))\n"
     )
-    return _checked_json(py, script, "runtime verification failed")
+    # The first import of a fresh install is slow: 100 s on a busy disk.
+    return _checked_json(py, script, "runtime verification failed", timeout=600)
 
 
 def _verify_llama_cpp_available() -> bool:
@@ -468,8 +469,8 @@ def _verify_llama_cpp_runtime(py: Path) -> dict:
     return _checked_json(py, script, "llama.cpp runtime verification failed")
 
 
-def _checked_json(py: Path, script: str, failure: str) -> dict:
-    proc = subprocess.run([str(py), "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=30)
+def _checked_json(py: Path, script: str, failure: str, timeout: int = 30) -> dict:
+    proc = subprocess.run([str(py), "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(proc.stdout[-2000:] or failure)
     return json.loads(proc.stdout.strip().splitlines()[-1])
