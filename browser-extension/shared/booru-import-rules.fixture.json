@@ -179,6 +179,7 @@
     { "name": "a huge hint is capped at 15 minutes", "error": { "message": "busy", "status": 503, "retryAfterMs": 5000000 }, "attempt": 0, "expectedMs": 900000 },
     { "name": "a message-only 503 on the second attempt waits 30 s", "error": { "message": "HTTP 503", "retryAfterMs": null }, "attempt": 1, "expectedMs": 30000 },
     { "name": "a non-throttle error has no retry", "error": { "message": "HTTP 500", "status": 500 }, "attempt": 0, "expectedMs": null },
+    { "name": "too many downloads of one's own are not tried again", "error": { "message": "12 downloads of yours are waiting.", "status": 429, "detail": { "code": "too_many_jobs" } }, "attempt": 0, "expectedMs": null },
     { "name": "no retry after the third back-off", "error": { "message": "HTTP 429" }, "attempt": 3, "expectedMs": null }
   ]
 }

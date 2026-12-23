@@ -120,7 +120,9 @@
   // A site (or its CDN, via the backend) asking to slow down. The backend's
   // from-url error carries the upstream status in its text; the web app's
   // errors may also say so in `status` (a relay's own 429) or `kind`.
+  // Too many downloads of this account going on ends only as they do: that is said, not retried.
   function isThrottled(error) {
+    if (error?.detail?.code === 'too_many_jobs') return false
     return /HTTP (429|503)\b/.test(error?.message || String(error || ''))
       || error?.kind === 'throttled' || error?.status === 429 || error?.status === 503
   }
