@@ -239,6 +239,27 @@ class ServerLibraryTests(ServerLibraryTestCase):
 
         self.assertEqual(names(self.ann), ["a.png"] * 4 + ["My secret caf\u00e9.png"])
         self.assertEqual(names(self.ben), [None] * 5)
+
+        # Nor does a search tell anybody else what is in such a name.
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        md5 = "0123456789abcdef0123456789abcdef"
+        named = []
+        for library in ("mine", "server"):
+            token = self.ann.post(
+                "/api/uploads", files={"content": (f"sample_{md5}.png", picture(next(self.colors)))}
+            ).json()["token"]
+            body = {"contentToken": token, "autoTag": False, "library": library}
+            named.append(self.ann.post("/api/posts", json=body).json()["id"])
+        for query in (f"hash:{md5}", f"md5:{md5}", md5, "hash:01234567", f"sha256:{md5}"):
+            for person, there in ((self.ann, set(named)), (self.ben, set())):
+                found = {post["id"] for post in person.get("/api/posts", params={"q": query}).json()["results"]}
+                self.assertEqual(found, there, query)
+                others = {post["id"] for post in person.get("/api/posts", params={"q": f"-{query}"}).json()["results"]}
+                if ":" in query:
+                    self.assertEqual(set(named) - others, there, query)
+        beside = [person.get(f"/api/posts/{named[1]}/neighbors", params={"q": f"hash:{md5}"}).json() for person in (self.ann, self.ben)]
+        self.assertEqual(beside, [{"prev": None, "next": named[0]}, {"prev": None, "next": None}])
         with ZipFile(io.BytesIO(self.ann.get("/api/account/export").content)) as archive:
             self.assertIn(f"files/{ids[-1]} My secret caf\u00e9.png", archive.namelist())
 

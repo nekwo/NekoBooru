@@ -169,6 +169,7 @@ async def list_posts(
         semantic_search=load_options().semanticSearchEnabled,
         owner_ids=list(libraries),
         current_user_id=current_user.id,
+        changeable=libraries.rights.posts,
     )
 
     return JSONResponse({
@@ -240,6 +241,7 @@ async def post_neighbors(
         semantic_search=load_options().semanticSearchEnabled,
         owner_ids=list(libraries),
         current_user_id=current_user.id,
+        changeable=libraries.rights.posts,
     )
 
 

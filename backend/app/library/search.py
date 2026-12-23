@@ -131,6 +131,7 @@ async def _matching_conditions(
     semantic_search: bool,
     owner_ids: list[int] | None,
     current_user_id: int | None,
+    changeable: ColumnElement[bool] | None,
 ) -> list:
     """The WHERE conditions of a search.
 
@@ -149,7 +150,7 @@ async def _matching_conditions(
         tag_ids = await _matching_tag_ids(session, names, alias_map, *visible)
         # Read once too: each of these looks at every post.
         hash_ids = {
-            searched: list((await session.execute(posts_with_hash(*searched))).scalars())
+            searched: list((await session.execute(posts_with_hash(*searched, own_names=changeable))).scalars())
             for searched in searched_hashes(tokens)
         }
         conditions = build_conditions(query, tag_ids, hash_ids, current_user_id)
@@ -167,6 +168,7 @@ async def get_post_neighbors(
     semantic_search: bool = False,
     owner_ids: list[int] | None = None,
     current_user_id: int | None = None,
+    changeable: ColumnElement[bool] | None = None,
 ) -> dict:
     """Return the prev/next post ids around ``post_id`` within a filtered view.
 
@@ -189,7 +191,7 @@ async def get_post_neighbors(
         return {"prev": None, "next": None}
 
     cur_id, cur_val = current[0], current[1]
-    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
+    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id, changeable)
     descending = sort_order != "asc"
 
     # Strictly-before / strictly-after in value, breaking ties by id. Compared as
@@ -223,18 +225,20 @@ async def search_posts(
     semantic_search: bool = False,
     owner_ids: list[int] | None = None,
     current_user_id: int | None = None,
+    changeable: ColumnElement[bool] | None = None,
 ) -> tuple[list[Post], int]:
     """Search posts with tag-based query syntax.
 
     ``owner_ids`` restricts results to posts owned by the caller or shared
     with them; ``None`` means unrestricted (only used by internal/maintenance
-    callers, never a user-facing endpoint).
+    callers, never a user-facing endpoint). ``changeable`` is ``Rights.posts``:
+    what those are called on the caller's own computer is searched for hashes too.
 
     The posts come without their tags and favorites; the list endpoint reads
     those itself with two flat queries instead of hydrating thousands of ORM
     objects per page.
     """
-    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id)
+    conditions = await _matching_conditions(session, query, semantic_search, owner_ids, current_user_id, changeable)
     return await _page_of(session, conditions, page, per_page, sort, sort_order)
 
 

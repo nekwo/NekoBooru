@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from sqlalchemy import and_, false, func, not_, or_, select, union
+from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select, union
 
 from ..core import normalize_tag
 from ..media import EXTENSIONS_BY_TYPE
@@ -230,8 +230,14 @@ def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
     return {found for token in tokens if token.filter_key in _HASH_KEYS and (found := _searched_hash(token))}
 
 
-def posts_with_hash(kind: str, digits: str, *, named: bool = True):
-    """SELECT the ids of the posts with this hash, their file's own or, if ``named``, one they came with."""
+def posts_with_hash(
+    kind: str, digits: str, *, named: bool = True, own_names: ColumnElement[bool] | None = None
+):
+    """SELECT the ids of the posts with this hash, their file's own or, if ``named``, one they came with.
+
+    ``own_names``: the posts whose original name may be searched too, those the user may change.
+    A name is not shown to anybody else (``Post.original_name``), and a search must not tell it either.
+    """
     own = []
     if kind in ("hash", "md5") and len(digits) == 32:
         own.append(Post.md5 == digits)
@@ -242,7 +248,10 @@ def posts_with_hash(kind: str, digits: str, *, named: bool = True):
     # hash matched, for another post may be a copy of that one.
     if named:
         pattern = f"%{digits}%"
-        own.append(or_(Post.filename.like(pattern), Post.source.like(pattern)))
+        came_with = [Post.filename.like(pattern), Post.source.like(pattern)]
+        if own_names is not None:
+            came_with.append(and_(Post.original_name.like(pattern), own_names))
+        own.append(or_(*came_with))
     # One SELECT each, so that every hash is found through its own index.
     return union(*(select(Post.id).where(condition) for condition in own or [false()]))
 
