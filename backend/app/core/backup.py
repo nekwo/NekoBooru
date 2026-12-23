@@ -4,7 +4,7 @@ import logging
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import text
@@ -21,6 +21,9 @@ _UPGRADE_LABEL = "before-upgrade"
 # never pushes out another: any account that may tag has copies made.
 _KINDS = {_UPGRADE_LABEL: "upgrade", "pre-autotag": "job", "pre-apply-job": "job"}
 _KEEP = {"upgrade": 3, "job": 10, "by hand": 10}
+# Beside those, the newest of each of the last days that have one: ten small jobs of one account
+# would otherwise push out every older copy.
+_KEEP_DAYS = {"job": 7}
 # The previous copy of the app waits two minutes for the next one, and most of that may go into loading.
 _AHEAD_SECONDS = 30
 
@@ -173,7 +176,13 @@ def _prune_old_backups(kind: str) -> None:
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
-    for old in files[_KEEP[kind]:]:
+    newest_of_day: dict[date, Path] = {}
+    for path in files:
+        newest_of_day.setdefault(date.fromtimestamp(path.stat().st_mtime), path)
+    kept = {*files[:_KEEP[kind]], *list(newest_of_day.values())[:_KEEP_DAYS.get(kind, 0)]}
+    for old in files:
+        if old in kept:
+            continue
         try:
             old.unlink()
         except OSError as exc:  # noqa: BLE001

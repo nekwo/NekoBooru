@@ -1,5 +1,8 @@
+import os
+import shutil
 import time
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -113,7 +116,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         self.assertEqual(sorted(response.status_code for response in started), [200, 409])
 
-    def test_every_job_makes_its_own_backup_and_never_pushes_out_one_made_by_hand(self):
+    def test_a_job_makes_its_own_backup_and_keeps_those_made_by_hand_and_of_the_last_days(self):
         from app.core import DiskFull, create_backup
 
         self._enable_auto_tags()
@@ -132,8 +135,17 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             first = copies_after(1)
             second = copies_after(1)
             self.assertEqual(len(second - first), 1)
+            # Two copies a day before today, none three days ago.
+            earlier = {}
+            for days in (1, 2, 4, 5, 6, 7, 8):
+                for hour in (11, 12):
+                    made = datetime.now().replace(hour=hour) - timedelta(days=days)
+                    earlier[days, hour] = by_hand.with_name(f"nekobooru-pre-autotag-{made:%Y%m%d-%H%M%S-%f}.db")
+                    shutil.copyfile(by_hand, earlier[days, hour])
+                    os.utime(earlier[days, hour], (made.timestamp(),) * 2)
             kept = copies_after(11)
-            self.assertEqual((len(kept), kept & first), (10, set()))
+            self.assertEqual(kept & set(earlier.values()), {earlier[days, 12] for days in (1, 2, 4, 5, 6, 7)})
+            self.assertEqual((len(kept - set(earlier.values())), kept & first), (10, set()))
             # The copy never takes the room the server itself needs, and the job does not run without one.
             with patch("app.core.backup.require_disk_room", side_effect=DiskFull()):
                 refused = self._wait_for_job(self._start_job([post["id"]]).json()["id"])
