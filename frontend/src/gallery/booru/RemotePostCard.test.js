@@ -81,7 +81,7 @@ describe('RemotePostCard', () => {
   it('emits hold-select with the key after a 550 ms hold, and swallows that click', async () => {
     vi.useFakeTimers()
     const wrapper = mountCard()
-    await wrapper.trigger('pointerdown', { button: 0 })
+    await wrapper.trigger('pointerdown')
     vi.advanceTimersByTime(549)
     expect(wrapper.emitted('hold-select')).toBeUndefined()
     vi.advanceTimersByTime(1)
@@ -91,7 +91,7 @@ describe('RemotePostCard', () => {
     expect(wrapper.emitted('open')).toBeUndefined()
 
     // A short press is a plain click.
-    await wrapper.trigger('pointerdown', { button: 0 })
+    await wrapper.trigger('pointerdown')
     vi.advanceTimersByTime(200)
     await wrapper.trigger('pointerup')
     await wrapper.trigger('click')

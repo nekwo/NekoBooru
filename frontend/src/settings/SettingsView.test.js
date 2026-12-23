@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import AI_MODEL_REGISTRY from '../ai/aiModelRegistry.fixture.json'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
@@ -66,10 +66,12 @@ const push = vi.fn()
 const route = vi.hoisted(() => ({ hash: '' }))
 vi.mock('vue-router', async (original) => ({ ...await original(), useRouter: () => ({ push }), useRoute: () => route }))
 
+// What is shown can only be asked of a page: isVisible() is true for all that is in none.
+enableAutoUnmount(afterEach)
 async function mountSettings({ isAdmin = true, ...rest } = {}) {
   const pinia = createPinia()
   useAuthStore(pinia).user = { id: 1, username: 'neko', isAdmin, ...rest }
-  const wrapper = mount(SettingsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+  const wrapper = mount(SettingsView, { attachTo: document.body, global: { plugins: [pinia], stubs: { RouterLink: true } } })
   await flushPromises()
   return wrapper
 }

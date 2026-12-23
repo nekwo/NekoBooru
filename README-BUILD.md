@@ -6,12 +6,12 @@ This guide explains how to build distribution packages for Windows and Ubuntu/Li
 
 ### Windows
 - Python 3.10+
-- Node.js and npm
+- Node.js 22.22.2 or newer, and npm
 - PowerShell (for creating ZIP archives)
 
 ### Ubuntu/Linux
 - Python 3.10+
-- Node.js and npm
+- Node.js 22.22.2 or newer, and npm
 - dpkg-deb (for .deb packages, optional)
 
 ## Building

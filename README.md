@@ -87,7 +87,7 @@ Show some of your posts to everybody, look at what others show, or let one perso
 
 ### Prerequisites
 - Python 3.10+
-- Node.js and npm
+- Node.js 22.22.2 or newer, and npm
 - FFmpeg (optional, for video thumbnails)
 
 ### Development

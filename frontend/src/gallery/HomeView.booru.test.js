@@ -249,7 +249,7 @@ describe('HomeView with booru search switched on', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { wrapper } = await mountHome({ canBrowseBoorus: true, sources: ['nekobooru', 'danbooru'] })
     const card = wrapper.findAll('.remote-card')[0]
-    await card.trigger('pointerdown', { button: 0 })
+    await card.trigger('pointerdown')
     await sleep(600)
     await card.trigger('pointerup')
     await card.trigger('click')
