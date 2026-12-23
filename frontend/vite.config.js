@@ -69,6 +69,12 @@ function addPreloads(screens) {
   }
 }
 
+// jsdom loads parse5 with require(), and the parse5 without known holes is an ES module.
+// Node allows that by itself from 20.19 and 22.12 on; before, it has to be told.
+const REQUIRE_MODULES = process.features.require_module
+  ? []
+  : ['--experimental-require-module', '--disable-warning=ExperimentalWarning']
+
 export default defineConfig(({ mode }) => {
   // Backend address for the dev /api proxy. Defaults to :8772; override by
   // setting VITE_BACKEND (env var or a gitignored frontend/.env.local or
@@ -92,6 +98,7 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    test: { execArgv: REQUIRE_MODULES },
     server: {
       // src/boorus/sites/importRules.js imports browser-extension/shared/booru-import-rules.js,
       // the one copy of the booru import rules both clients load.
