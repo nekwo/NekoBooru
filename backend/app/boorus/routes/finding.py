@@ -1,4 +1,4 @@
-"""Finding boorus to add, and hiding the ones nobody wants to be shown."""
+"""Hiding boorus nobody wants to be shown. Finding them is in publishing, which knows those of this server."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...accounts import require_booru_search
 from ...core import get_db
 from ...models import User
-from ..finding import find_boorus, hidden_boorus, hide
+from ..finding import hidden_boorus, hide
 
 router = APIRouter(prefix="/api/boorus", tags=["boorus"])
 
@@ -16,11 +16,6 @@ router = APIRouter(prefix="/api/boorus", tags=["boorus"])
 class HiddenRequest(BaseModel):
     address: str = Field(max_length=2000)
     everyone: bool = False  # for admins
-
-
-@router.get("/find")
-async def find(user: User = Depends(require_booru_search)):
-    return await find_boorus(user)
 
 
 @router.get("/hidden")

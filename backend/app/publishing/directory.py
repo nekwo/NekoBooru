@@ -1,4 +1,4 @@
-"""This server's list of boorus on other servers, and asking to be on another server's.
+"""This server's list of boorus on other servers, asking to be on another server's, and finding what is on lists.
 
 Whoever wants to be listed applies, and an admin decides. An application is signed with
 the key of the applying server. What is signed names its purpose, the server it is for and
@@ -24,6 +24,7 @@ from ..boorus import (
     Refused,
     ask_about,
     ask_for_key,
+    find_boorus,
     one_line,
     read_booru_address,
     send_application,
@@ -31,6 +32,7 @@ from ..boorus import (
 from ..core import NoServerKey, SettingsManager, async_session, is_signed_by, settings, sign
 from ..models import DirectoryEntry, PublishedBooru, User
 from .boorus import Published, read_open_boorus
+from .posts import about
 
 MOST_NOTE = 500
 
@@ -50,6 +52,22 @@ _ANSWERS = {
     "turned_down": "An admin of that server has turned this booru down.",
     "too_many_waiting": "Too many boorus are waiting for that server's admins. Try again another day.",
 }
+
+
+# ---------------------------------------------------------------------------
+# Finding boorus
+# ---------------------------------------------------------------------------
+
+async def find(user: User, own_address: str) -> dict:
+    """See boorus.find_boorus(). Those of this server are the ones whose owners want them found, but for one's own."""
+    async with async_session() as db:
+        listed = await db.run_sync(read_open_boorus, PublishedBooru.listed.is_(True), PublishedBooru.owner_id != user.id)
+        said = [await about(db, booru, may_be_old=True) for booru in listed]
+    here = [
+        {"address": f"/b/{booru['name']}", "title": booru["title"], "note": booru["description"], "adult": booru["adult"]}
+        for booru in said
+    ]
+    return await find_boorus(user, here, own_address)
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +132,7 @@ async def receive(message: str, signature: str, public_key: str) -> None:
     try:
         if public_key not in keys and await ask_for_key(booru.origin) != public_key:
             raise _no("application_refused")
-        about = await ask_about(booru)
+        said = await ask_about(booru)
     except (Refusal, Refused) as exc:
         raise _no("application_refused") from exc
     async with async_session() as db:
@@ -122,7 +140,7 @@ async def receive(message: str, signature: str, public_key: str) -> None:
         if entry is None:
             entry = DirectoryEntry(address=str(booru), origin=booru.origin)
             db.add(entry)
-        entry.title, entry.adult, entry.note = about["title"] or booru.name, about["adult"], note
+        entry.title, entry.adult, entry.note = said["title"] or booru.name, said["adult"], note
         entry.public_key, entry.signed_at = public_key, signed_at
         entry.key_changed = server_known and public_key not in keys
         entry.state, entry.at, entry.decided_by = "asked", datetime.utcnow(), None

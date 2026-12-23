@@ -132,6 +132,13 @@ it('hides a booru nobody wants to be shown, and shows it again, also on a later 
   expect(calls('DELETE /boorus/hidden').map(({ body }) => body)).toEqual([{ address: LAKES, everyone: false }])
 })
 
+it('opens the page of a booru that is on this server, instead of asking for it from outside', async () => {
+  answers['GET /boorus/find'] = { here: [{ address: '/b/cats', title: 'Cats', note: '', adult: false }], listed: [], neighbours: [] }
+  await visit('/explore/find')
+  expect(page().querySelector('.entries .btn').getAttribute('href')).toBe('/b/cats')
+  expect(button('Look at it')).toBeUndefined()
+})
+
 it('goes on to the address of the browser extension once somebody has signed in', async () => {
   const signIn = async () => {
     expect(router.currentRoute.value.name).toBe('login')

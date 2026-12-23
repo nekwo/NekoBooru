@@ -1,4 +1,4 @@
-"""The list of boorus this server keeps: asking for a place on another's, taking applications, and deciding."""
+"""The list of boorus this server keeps: asking for a place on another's, taking applications, deciding, and finding."""
 from __future__ import annotations
 
 from typing import Literal
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...accounts import get_current_admin, get_current_user
+from ...accounts import get_current_admin, get_current_user, require_booru_search
 from ...boorus import listed_boorus, read_server_address
 from ...core import AttemptLimit, address_asked, count_request, get_db, visitor_network
 from ...models import User
@@ -66,6 +66,11 @@ async def apply(
     own_address = read_server_address(address_asked(request))
     await directory.apply(library, read_server_address(wanted.server), wanted.note, own_address)
     return {"ok": True}
+
+
+@router.get("/boorus/find")
+async def find(request: Request, user: User = Depends(require_booru_search)):
+    return await directory.find(user, read_server_address(address_asked(request)))
 
 
 @router.get("/admin/directory")

@@ -1,10 +1,11 @@
-"""Finding boorus to add: those on this server's own list, and those that the owners of an account's boorus added.
+"""Finding boorus: those of this server, those on its list, and those that the owners of an account's boorus added.
 
 There is no central list. Each account, and an admin for everybody, can hide what they do not want to see.
 """
 from __future__ import annotations
 
 import asyncio
+import re
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,12 +14,14 @@ from sqlalchemy.orm import Session as DbSession
 from ..accounts import NotAllowed, Refusal, in_lookup_session, record_admin_action
 from ..models import DirectoryEntry, HiddenBooru, SavedBooru, User
 from .other_answers import about_booru, line, rows_of
-from .other_servers import AddressWrong, BooruAddress, Place, ask, read_booru_address
+from .other_servers import BOORU_NAME, AddressWrong, BooruAddress, Place, ask, read_booru_address
 from .saved import Saved, answer_of, as_asked
 
 _MOST_ASKED = 30  # of an account's boorus, for whom their owners added
 _ASKED_AT_ONCE = 15
 _MOST_ADDED = 100
+# A booru of this server has no other address here: which server that is depends on how one came to it.
+_HERE = re.compile(rf"/b/{BOORU_NAME.pattern}")
 
 
 def listed_boorus(db: DbSession) -> list[dict]:
@@ -41,8 +44,12 @@ def boorus_added_by(db: DbSession, owner_id: int) -> list[dict]:
     return [{"address": booru.address, "title": booru.title, "adult": booru.adult} for booru in added]
 
 
-async def find_boorus(user: User) -> dict:
-    """``{listed, neighbours}``, without what is hidden. A booru whose server does not answer now adds nothing."""
+async def find_boorus(user: User, here: list[dict], own_address: str) -> dict:
+    """``{here, listed, neighbours}``, without what is hidden. A booru whose server does not answer now adds nothing.
+
+    ``here`` are the boorus of this server, at /b/<name>, and are shown once although others name them too, by
+    ``own_address``.
+    """
 
     def read(db: DbSession) -> tuple[list[dict], set[str], dict[str, tuple[str, Saved]]]:
         hidden = select(HiddenBooru.address).where(or_(HiddenBooru.owner_id == user.id, HiddenBooru.owner_id.is_(None)))
@@ -68,10 +75,14 @@ async def find_boorus(user: User) -> dict:
     for booru in (booru for there in found for booru in there):
         neighbours.setdefault(booru["address"], booru)
 
-    def shown(boorus) -> list[dict]:
-        return [{**booru, "added": booru["address"] in added} for booru in boorus if booru["address"] not in hidden]
+    def shown(boorus, server: str = "") -> list[dict]:
+        addresses = ((booru, server + booru["address"]) for booru in boorus)
+        return [{**booru, "added": address in added} for booru, address in addresses if address not in hidden]
 
-    return {"listed": shown(listed), "neighbours": shown(neighbours.values())}
+    hidden |= {own_address + address for address in hidden if _HERE.fullmatch(address)}
+    own = shown(here, own_address)
+    hidden |= {own_address + booru["address"] for booru in own}
+    return {"here": own, "listed": shown(listed), "neighbours": shown(neighbours.values())}
 
 
 def _neighbours(answer: dict) -> dict:
@@ -100,7 +111,8 @@ async def hide(db: AsyncSession, user: User, address: str, *, everyone: bool, hi
     """Hide a booru from this account, or from everybody here, or show it again."""
     if everyone and not user.is_admin:
         raise NotAllowed("Only an admin can hide a booru for everyone.")
-    booru, owner_id = str(read_booru_address(address)), None if everyone else user.id
+    booru = address if _HERE.fullmatch(address) else str(read_booru_address(address))
+    owner_id = None if everyone else user.id
     this = (HiddenBooru.address == booru, HiddenBooru.owner_id.is_not_distinct_from(owner_id))
     done = await db.execute(delete(HiddenBooru).where(*this))  # from here on this is the only writer
     if hidden:

@@ -1,8 +1,8 @@
 <template>
   <section class="find">
     <p class="intro">
-      Two kinds of boorus are here: those an admin of this server put on its list, and those that the owners of your
-      boorus have added themselves. Nobody else puts anything here.
+      These boorus are from people on this server who want theirs to be found, from the list its admins keep, and from
+      the owners of your boorus, who added them themselves. Nobody else puts anything here.
     </p>
     <p v-if="state === 'loading'" class="quiet" role="status">Looking for boorus...</p>
     <div v-else-if="state === 'failed'" class="row">
@@ -27,10 +27,11 @@
               <div class="entry-head">
                 <div class="entry-name">
                   <h3>{{ booru.title }}</h3>
-                  <p class="quiet">{{ shortAddress(booru.address) }}<template v-if="booru.adult">, has adult pictures</template></p>
+                  <p class="quiet">{{ shownAddress(booru) }}<template v-if="booru.adult">, has adult pictures</template></p>
                 </div>
                 <div class="row">
-                  <router-link v-if="mine.has(booru.address)" class="btn btn-secondary btn-sm" :to="searchOn(mine.get(booru.address))">Search it</router-link>
+                  <router-link v-if="isHere(booru)" class="btn btn-sm" :to="booru.address">Open it</router-link>
+                  <router-link v-else-if="mine.has(booru.address)" class="btn btn-secondary btn-sm" :to="searchOn(mine.get(booru.address))">Search it</router-link>
                   <button v-else type="button" class="btn btn-sm" :aria-expanded="preview.address.value === booru.address" @click="preview.look(booru.address)">Look at it</button>
                   <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="hide(booru)">Hide</button>
                   <button v-if="auth.isAdmin" type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="hide(booru, true)">Hide for everyone</button>
@@ -48,7 +49,7 @@
       <summary>{{ hiddenBefore.length }} hidden</summary>
       <ul class="entries">
         <li v-for="booru in hiddenBefore" :key="`${booru.address} ${booru.everyone}`" class="row">
-          <span class="hidden-address">{{ shortAddress(booru.address) }}{{ booru.everyone ? ', hidden for everyone here' : '' }}</span>
+          <span class="hidden-address">{{ shownAddress(booru) }}{{ booru.everyone ? ', hidden for everyone here' : '' }}</span>
           <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="showAgain(booru)">Show again</button>
         </li>
       </ul>
@@ -72,7 +73,7 @@ const preview = usePreview()
 
 const state = ref('loading') // 'loading', 'ready' or 'failed'
 const problem = ref('')
-const found = ref({ listed: [], neighbours: [] })
+const found = ref({ here: [], listed: [], neighbours: [] })
 const busy = ref(false)
 // Hidden just now, with a way back: address -> 'me' or 'everyone'.
 const hidden = reactive({})
@@ -81,7 +82,11 @@ const hidden = reactive({})
 const hiddenBefore = ref([])
 
 const mine = computed(() => new Map(saved.boorus.map((booru) => [booru.address, booru])))
+// One of this server's own: its address is the path of its page here.
+const isHere = ({ address }) => address.startsWith('/')
+const shownAddress = ({ address }) => shortAddress(new URL(address, window.location.origin))
 const groups = computed(() => [
+  { title: 'On this server', boorus: found.value.here },
   { title: 'On this server’s list', boorus: found.value.listed },
   { title: 'Added by the owners of your boorus', boorus: found.value.neighbours },
 ].filter(({ boorus }) => boorus.length))
@@ -90,11 +95,11 @@ async function load() {
   state.value = 'loading'
   problem.value = ''
   try {
-    const [{ listed = [], neighbours = [] }, { boorus }] = await Promise.all([savedBoorusApi.find(), savedBoorusApi.getHidden()])
+    const [{ here = [], listed = [], neighbours = [] }, { boorus }] = await Promise.all([savedBoorusApi.find(), savedBoorusApi.getHidden()])
     hiddenBefore.value = boorus || []
     // One that is on the list need not be told twice.
     const known = new Set(listed.map(({ address }) => address))
-    found.value = { listed, neighbours: neighbours.filter(({ address }) => !known.has(address) && known.add(address)) }
+    found.value = { here, listed, neighbours: neighbours.filter(({ address }) => !known.has(address) && known.add(address)) }
     state.value = 'ready'
   } catch (error) {
     problem.value = inWords(error)

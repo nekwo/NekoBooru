@@ -187,7 +187,7 @@ The local folder is the default; `NEKO_S3_*` choose object storage.
   `POST /api/public/v1/directory/applications`, signed.
 - Applying: `POST /api/publishing/applications` `{ server, note, library }`. Deciding: `GET/PUT /api/admin/directory` `{ taking }`,
   `GET /api/admin/directory/entries` -> `[{ id, address, title, note, state, keyChanged, at, decidedBy }]`, `POST .../entries/{id}` `{ state: "listed" | "refused" | "removed" }`.
-- `GET /api/boorus/find` -> `{ listed: [], neighbours: [{ via, ... }] }` for the browse page. A booru may have `showAdded` (off): those its owner added
+- `GET /api/boorus/find` -> `{ here: [], listed: [], neighbours: [{ via, ... }] }` for the browse page; `here` are this server's own, at `/b/<name>`, which is also how they are hidden. A booru may have `showAdded` (off): those its owner added
   are at `GET /api/public/v1/boorus/{name}/neighbours`. `POST /api/boorus/hidden` `{ address }`, `DELETE`; an admin's `everyone: true` hides it for all.
 
 **Following** (lane boorus)

@@ -11,7 +11,8 @@ export const savedBoorusApi = {
   async setOrder(ids) { return request('/boorus/order', send('PUT', { ids })) },
   async remove(id) { return request(`/boorus/${id}`, { method: 'DELETE' }) },
 
-  // { listed: [{ address, title, note, adult }], neighbours: [the same with `via`] }
+  // { here: [{ address, title, note, adult }], listed: [the same], neighbours: [with `via` too] }; the addresses of
+  // `here`, this server's own, are paths: /b/<name>
   async find() { return request('/boorus/find') },
   // { boorus: [{ address, everyone }] }: what this account hid, and for an admin what is hidden for everybody.
   async getHidden() { return request('/boorus/hidden') },
