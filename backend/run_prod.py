@@ -75,6 +75,11 @@ from app.quick_load import quick_load
 everything_loaded = quick_load(hurry=len(sys.argv) > 1)  # the next copy is started with arguments
 
 import uvicorn
+# Loaded only when the server starts otherwise: in a restart, while nobody answers.
+import uvicorn.lifespan.on
+import uvicorn.loops.asyncio
+import uvicorn.loops.auto
+import uvicorn.protocols.http.auto
 from app.ai_runtime_link import link_ai_runtime
 
 link_ai_runtime()

@@ -25,6 +25,11 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 import uvicorn
+# Loaded only when the server starts otherwise: in a restart, while nobody answers.
+import uvicorn.lifespan.on
+import uvicorn.loops.asyncio
+import uvicorn.loops.auto
+import uvicorn.protocols.http.auto
 from app.ai_runtime_link import link_ai_runtime
 
 link_ai_runtime()
