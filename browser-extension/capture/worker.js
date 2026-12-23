@@ -96,15 +96,15 @@ function isMissingContentScriptError(message = '') {
   return lower.includes('receiving end does not exist') || lower.includes('could not establish connection')
 }
 
-async function openPopup(page, params, tab) {
+async function openPopup(page, params, tab, height = POPUP_HEIGHT) {
   const opts = {
     url: chrome.runtime.getURL(page) + '?' + params.toString(),
     type: 'popup',
     width: POPUP_WIDTH,
-    height: POPUP_HEIGHT,
+    height,
   }
 
-  const pos = await popupPosition(tab)
+  const pos = await popupPosition(tab, height)
   if (pos) {
     opts.left = pos.left
     opts.top = pos.top
@@ -115,7 +115,7 @@ async function openPopup(page, params, tab) {
 
 // Place the popup near the cursor, falling back to the centre of the browser
 // window. Clamps to the parent window so it never lands off-screen.
-async function popupPosition(tab) {
+async function popupPosition(tab, height) {
   try {
     const win = tab ? await chrome.windows.get(tab.windowId) : null
 
@@ -124,7 +124,7 @@ async function popupPosition(tab) {
       let top = Math.round(lastClick.cursor.y + 12)
       if (win) {
         const maxLeft = win.left + win.width - POPUP_WIDTH
-        const maxTop = win.top + win.height - POPUP_HEIGHT
+        const maxTop = win.top + win.height - height
         left = Math.min(Math.max(left, win.left), Math.max(win.left, maxLeft))
         top = Math.min(Math.max(top, win.top), Math.max(win.top, maxTop))
       } else {
@@ -137,7 +137,7 @@ async function popupPosition(tab) {
     if (win) {
       return {
         left: Math.round(win.left + (win.width - POPUP_WIDTH) / 2),
-        top: Math.round(win.top + (win.height - POPUP_HEIGHT) / 2),
+        top: Math.round(win.top + (win.height - height) / 2),
       }
     }
   } catch {

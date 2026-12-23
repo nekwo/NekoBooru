@@ -1,6 +1,9 @@
 // Service worker: "Download to NekoBooru" - its menu items, and opening the
-// upload popup from a right-click or from a button on a page. The folder's door
-// in the worker, NekoBooruUpload, is at the end of this file.
+// upload popup from a right-click or from a button on a page. And the window that
+// lends one upload the reader's sign-in to a video site. The folder's door in the
+// worker, NekoBooruUpload, is at the end of this file.
+
+const SIGN_IN_HEIGHT = 560
 
 const MENU_ID = 'nekobooru-upload'
 // Same title as MENU_ID so the two read as a single "Download to NekoBooru"
@@ -141,6 +144,21 @@ async function openUploadFromMessage(msg, tab) {
   NekoBooruCapture.openPopup('upload/upload.html', params, tab)
 }
 
+// The upload page asks for this window. It can say no more than which upload it is for:
+// the window looks up the rest itself, and sends nothing before the reader allows it.
+async function openSignIn(msg, sender) {
+  const { instanceUrl } = await chrome.storage.sync.get('instanceUrl')
+  // The two names of this computer are one server.
+  const sameName = (url) => String(url || '').replace(/^(https?:\/\/)localhost(?=[:/]|$)/i, '$1127.0.0.1')
+  if (!instanceUrl) throw new Error('Set the address of your NekoBooru in the extension’s settings first.')
+  if (sender.frameId !== 0 || !NekoAuth.isOn(sameName(instanceUrl), sameName(sender.url))) {
+    throw new Error(`The extension is set to ${instanceUrl}. Open NekoBooru there, or change the address in the extension’s settings.`)
+  }
+  if (typeof msg.jobId !== 'string' || !/^[\w-]{1,64}$/.test(msg.jobId)) throw new Error('This is no upload.')
+  await NekoBooruCapture.openPopup('upload/sign-in.html', new URLSearchParams({ job: msg.jobId }), sender.tab, SIGN_IN_HEIGHT)
+  return { ok: true }
+}
+
 function notifyUploadOpenFailure(error) {
   console.error('NekoBooru upload failed to open', error)
   NekoBooruNotify.notify('NekoBooru upload failed to open', String(error?.message || error).slice(0, 300))
@@ -150,5 +168,6 @@ globalThis.NekoBooruUpload = {
   addMenuItems: addUploadMenuItems,
   openFromClick: openUploadFromClick,
   openFromMessage: openUploadFromMessage,
+  openSignIn,
   notifyOpenFailure: notifyUploadOpenFailure,
 }

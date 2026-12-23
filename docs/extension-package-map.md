@@ -21,7 +21,7 @@ below it.
 | 3 | `reverse-search` | sending an image to SauceNAO, IQDB, TinEye, Google Lens and trace.moe, and reading trace.moe's results | `NekoBooruReverseSearch` | shared, capture |
 | 4 | `boorus` | the boorus saved on the account: the list, searching them from the menu, and opening the instance's page to add one | `NekoBooruBoorus` | shared |
 | 5 | `site-import` | one-click imports from Pixiv, Danbooru, Gelbooru, Safebooru, Sankaku and other NekoBoorus | `NekoBooruSiteImport` | shared, capture, boorus |
-| 6 | `upload` | the upload popup and the menu items that open it | `NekoBooruUpload` | shared, capture |
+| 6 | `upload` | the upload popup and the menu items that open it, and the window that lends an upload your sign-in to a video site | `NekoBooruUpload` | shared, capture |
 | 7 | `picker` | the "insert media" popup and its menu item | `NekoBooruPicker` | shared, capture |
 | 8 | `options` | the settings page | none | shared |
 | 9 | `background` | the service worker's entry: the menu, passing on clicks and messages, starting the local app | none | everything but options |

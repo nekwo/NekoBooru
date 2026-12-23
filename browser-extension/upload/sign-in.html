@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Use your sign-in – NekoBooru</title>
+  <link rel="stylesheet" href="../shared/base.css" />
+  <link rel="stylesheet" href="sign-in.css" />
+</head>
+<body>
+  <header class="app-header">
+    <span class="logo-ears" aria-hidden="true"></span>
+    <span class="logo"><span class="logo-neko">Neko</span><span class="logo-booru">Booru</span></span>
+  </header>
+
+  <main class="content">
+    <div id="question" class="card sign-in-question hidden">
+      <h1>Use your <span id="site"></span> sign-in for this video?</h1>
+      <p id="video" class="video"></p>
+      <p><strong id="server"></strong> gets the cookies this browser has for <span id="site-host"></span>. It uses them for this video only and does not save them.</p>
+      <p>With them, whoever runs that server could sign in to your account there. Only allow it on a server you trust.</p>
+      <p>The site counts the download as yours, and may block accounts for downloading.</p>
+      <div class="actions">
+        <button id="cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="allow" class="btn" type="button">Allow once</button>
+      </div>
+    </div>
+    <p id="status" class="status working" role="status">Looking up the video…</p>
+    <a id="site-link" class="hidden" target="_blank" rel="noopener">Sign in there</a>
+  </main>
+
+  <script src="../shared/neko-auth.js"></script>
+  <script src="../shared/server-library.js"></script>
+  <script src="../shared/booru-import-rules.js"></script>
+  <script src="../shared/server-requests.js"></script>
+  <script src="site-cookies.js"></script>
+  <script src="sign-in.js"></script>
+</body>
+</html>

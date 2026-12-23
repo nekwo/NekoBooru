@@ -43,6 +43,16 @@ tags API. Aliases resolve, so the English title still finds a romaji-named
 tag. If Danbooru has no tag for the show yet, the show's own title is used
 instead, and the popup says so.
 
+#### Videos that need a sign-in
+
+When a site refuses a video on NekoBooru's Upload page without a login, such as
+an age-restricted one on YouTube, the page offers **Use my browser's sign-in**.
+The extension then opens a window of its own that says which server asks and for
+which video. After **Allow once** it sends that site's cookies to your instance,
+which uses them for that one video and does not save them. Whoever runs the
+instance could sign in as you with them, so only allow it on one you trust. The
+page itself never gets the cookies, and an instance on the internet needs https.
+
 #### Downloading from another booru
 
 When the media came from a booru post page, the popup imports that post's own
@@ -237,7 +247,9 @@ the extension needs to be signed/packaged.
   helper to start NekoBooru when the API is down.
 - `cookies` — lets the upload popup pass your local X/Twitter cookies to the
   local backend for one yt-dlp request, so locked/protected posts you can view
-  in Brave can be downloaded. The cookies are not saved by the extension.
+  in Brave can be downloaded. The cookies are not saved by the extension. The
+  same for YouTube, Reddit, Rumble and Odysee, once you allow it for a video
+  (see "Videos that need a sign-in").
 - `host_permissions: *://*/*` — needed so the popup can talk to your instance
   (whatever URL you set) and, as a fallback, download media bytes from the page
   you're on.
@@ -260,7 +272,7 @@ Each feature has its own folder. Which may use which, and how to add a script:
 | --- | --- |
 | `manifest.json` | Extension manifest (MV3). |
 | `background/background.js` | The service worker's entry: builds the context menus and passes clicks and messages to each feature's `worker.js`. |
-| `upload/` | The upload popup. `upload.js` is the entry and loads last; `upload-ai-*` are its AI tagging controls, `upload-preview.js` the media preview, `upload-tags.js` the tag box, and `upload-media-fetch.js` gets the media (cookies, X capture, content token) to the server. |
+| `upload/` | The upload popup. `upload.js` is the entry and loads last; `upload-ai-*` are its AI tagging controls, `upload-preview.js` the media preview, `upload-tags.js` the tag box, and `upload-media-fetch.js` gets the media (cookies, X capture, content token) to the server. `sign-in.*` is the window that asks before a video may use your sign-in. |
 | `picker/` | The "insert from NekoBooru" browse/search popup. |
 | `options/` | Settings page (instance URL, login, defaults). |
 | `capture/` | Content scripts on every page: right-click tracking and frame capture (`track-cursor.js`), pasting media into the page (`track-cursor-paste.js`), X's post buttons (`track-cursor-x.js`) and X's own media responses (`x-media-capture.js`, kept by `x-media-cache.js`). |

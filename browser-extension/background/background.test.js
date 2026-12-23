@@ -8,6 +8,7 @@ const vm = require('node:vm')
 const root = path.join(__dirname, '..')
 const saved = { instanceUrl: 'https://neko.test/', apiToken: 'secret' }
 const asked = []
+const opened = []
 let onMessage, accessLevel
 
 const anyEvent = { addListener() {} }
@@ -40,7 +41,7 @@ const context = vm.createContext({
     contextMenus: { create: (_item, done) => done?.(), remove: (_id, done) => done?.(), removeAll: (done) => done(), onClicked: anyEvent },
     action: { onClicked: anyEvent },
     tabs: { sendMessage: (_tab, _message, _where, done) => done({ ok: true }), onRemoved: anyEvent, onUpdated: anyEvent },
-    windows: { onRemoved: anyEvent },
+    windows: { onRemoved: anyEvent, get: async () => ({ left: 0, top: 0, width: 1000, height: 900 }), create: async ({ url }) => { opened.push(url) } },
     scripting: { executeScript: async () => [] },
     notifications: { create() {}, onClicked: anyEvent },
   },
@@ -49,8 +50,8 @@ context.self = context.globalThis = context
 const run = (file) => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file })
 
 /** What the sender is answered; null when nobody listens to it. */
-const send = (message, url) => new Promise((resolve) => {
-  if (onMessage(message, { url, tab: { id: 5 } }, resolve) !== true) resolve(null)
+const send = (message, url, frameId = 0) => new Promise((resolve) => {
+  if (onMessage(message, { url, frameId, tab: { id: 5 } }, resolve) !== true) resolve(null)
 })
 
 ;(async () => {
@@ -74,5 +75,21 @@ const send = (message, url) => new Promise((resolve) => {
 
   assert.strictEqual((await send(paste(file), picker)).ok, true)
   assert.deepStrictEqual(asked, [[file, 'Bearer secret']])
+
+  // Only the saved NekoBooru's own page has the window opened that lends it a sign-in.
+  const lend = { type: 'nekobooru-open-sign-in', jobId: 'a1-b2' }
+  for (const [message, url, frameId] of [
+    [lend, 'https://evil.test/upload'], [lend, 'https://neko.test/upload', 3], [lend, 'http://neko.test/upload'],
+    [{ ...lend, jobId: '../auth/me' }, 'https://neko.test/upload'], [{ ...lend, jobId: undefined }, 'https://neko.test/upload'],
+  ]) {
+    assert.strictEqual((await send(message, url, frameId)).ok, false, url)
+  }
+  assert.match((await send(lend, 'https://evil.test/')).error, /set to https:\/\/neko\.test/)
+  assert.deepStrictEqual(opened, [])
+  assert.strictEqual((await send(lend, 'https://neko.test/upload')).ok, true)
+  saved.instanceUrl = 'http://localhost:8772'
+  assert.strictEqual((await send(lend, 'http://127.0.0.1:8772/upload')).ok, true)
+  assert.strictEqual((await send(lend, 'http://127.0.0.1:9999/upload')).ok, false)
+  assert.deepStrictEqual(opened, Array(2).fill('chrome-extension://ours/upload/sign-in.html?job=a1-b2'))
   console.log('background: ok')
 })().catch((error) => { console.error(error); process.exit(1) })

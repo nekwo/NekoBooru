@@ -56,6 +56,7 @@ const REQUESTS = {
   'nekobooru-open-site-import': (msg, sender) => NekoBooruSiteImport.openImport(msg.job, sender.tab),
   'nekobooru-booru-page-buttons': (msg, sender) => NekoBooruBoorus.pageButtons(sender.tab),
   'nekobooru-add-booru': (msg, sender) => NekoBooruBoorus.openAdd(sender.tab),
+  'nekobooru-open-sign-in': (msg, sender) => NekoBooruUpload.openSignIn(msg, sender),
   'nekobooru-open-reverse-search': (msg, sender) => NekoBooruReverseSearch.openFromPage(msg, sender.tab),
 }
 const REQUESTS_OF_OUR_PAGES = {

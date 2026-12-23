@@ -17,9 +17,18 @@
 // player) and a touch off the element still counts.
 let lastEditableTarget = null
 
-// A post page can request the same reverse-search stack as the native context
-// menu. The background worker validates the sender against the saved instance
-// URL before acting; this listener is only the isolated-world bridge.
+// What a page of the web app may ask of the background worker: the same reverse-search
+// stack as the native context menu, and the window that lends an upload the reader's
+// sign-in to a video site. The worker validates the sender against the saved instance
+// URL before acting; this listener is only the isolated-world bridge. Each is answered
+// with "nekobooru-<name>-result".
+const PAGE_REQUESTS = {
+  'nekobooru-reverse-search-request': ({ mode, mediaUrl, mediaType, filename, dataUrl }) => (
+    { type: 'nekobooru-open-reverse-search', mode, src: mediaUrl, mediaType, filename, dataUrl }
+  ),
+  'nekobooru-sign-in-request': ({ jobId }) => ({ type: 'nekobooru-open-sign-in', jobId }),
+}
+
 window.addEventListener('message', (event) => {
   const message = event.data
   if (event.source !== window || event.origin !== location.origin) return
@@ -27,35 +36,22 @@ window.addEventListener('message', (event) => {
   // Lets a post page know up front that the extension is here, so it can
   // decide what to offer before the click rather than after a timeout.
   if (message.type === 'nekobooru-extension-ping') {
-    window.postMessage({ type: 'nekobooru-extension-pong', requestId: message.requestId, reverseSearch: true }, location.origin)
+    window.postMessage({
+      type: 'nekobooru-extension-pong', requestId: message.requestId, reverseSearch: true, signIn: true,
+    }, location.origin)
     return
   }
-  if (message.type !== 'nekobooru-reverse-search-request') return
+  if (!Object.hasOwn(PAGE_REQUESTS, message.type)) return
+  const answer = (ok, error = '') => window.postMessage({
+    type: message.type.replace(/request$/, 'result'), requestId: message.requestId, ok, error,
+  }, location.origin)
   try {
-    chrome.runtime.sendMessage({
-      type: 'nekobooru-open-reverse-search',
-      requestId: message.requestId,
-      mode: message.mode,
-      src: message.mediaUrl,
-      mediaType: message.mediaType,
-      filename: message.filename,
-      dataUrl: message.dataUrl,
-    }, (response) => {
+    chrome.runtime.sendMessage(PAGE_REQUESTS[message.type](message), (response) => {
       const error = chrome.runtime.lastError
-      window.postMessage({
-        type: 'nekobooru-reverse-search-result',
-        requestId: message.requestId,
-        ok: !error && response?.ok === true,
-        error: error?.message || response?.error || '',
-      }, location.origin)
+      answer(!error && response?.ok === true, error?.message || response?.error)
     })
   } catch (error) {
-    window.postMessage({
-      type: 'nekobooru-reverse-search-result',
-      requestId: message.requestId,
-      ok: false,
-      error: error?.message || 'The extension context is unavailable.',
-    }, location.origin)
+    answer(false, error?.message || 'The extension context is unavailable.')
   }
 })
 
