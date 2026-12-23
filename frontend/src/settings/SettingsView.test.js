@@ -518,6 +518,21 @@ describe('SettingsView', () => {
     expect(api.setShareDeclined).toHaveBeenLastCalledWith('bob', false)
   })
 
+  it('says what to install when yt-dlp cannot run the JavaScript of YouTube', async () => {
+    const states = [
+      [{ runtime: null, tooOld: null, part: true }, /nothing that can run it was found\. Install Deno/],
+      [{ runtime: null, tooOld: { name: 'Node.js', version: '20.17.0' }, part: true }, /Node\.js 20\.17\.0 is too old.*Node\.js 22 or newer/],
+      [{ runtime: { name: 'Deno', version: '2.9.8' }, tooOld: null, part: false }, /"Install latest version" adds it/],
+      [{ runtime: { name: 'Deno', version: '2.9.8' }, tooOld: null, part: true }, /Ready for YouTube, with Deno 2\.9\.8/],
+    ]
+    for (const [javascript, text] of states) {
+      api.getYtdlpStatus.mockResolvedValueOnce({ installed: true, version: '2026.01.01', updatePolicy: 'manual', javascript })
+      const wrapper = await mountSettings()
+      expect(setting(wrapper, 'ytdlp-status').text()).toMatch(text)
+      wrapper.unmount()
+    }
+  })
+
   it('offers no bulk tagging to an account that may not use AI, and says why', async () => {
     const wrapper = await mountSettings({ isAdmin: false, may: { useAi: false } })
     expect(wrapper.find('[data-setting="ai-bulk"]').exists()).toBe(false)

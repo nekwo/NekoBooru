@@ -81,7 +81,7 @@ export const uploads = {
           id: 'ytdlp-status',
           title: 'Installed version',
           description: 'Update it when downloads from a site stop working. If only one site fails, check its login cookies first.',
-          words: 'yt-dlp ytdlp update upgrade install latest python path broken download fails',
+          words: 'yt-dlp ytdlp update upgrade install latest python path broken download fails youtube javascript deno node',
         },
         {
           id: 'ytdlp-policy',

@@ -44,9 +44,27 @@ export function useSettingsYtdlp({ server }) {
       return after ? `Installed ${after}` : 'Update completed'
     }
     if (job.status === 'failed') {
-      return job.error || (job.output ? 'Open pip output for details' : 'Previous update failed before details were captured')
+      return job.error || (job.output ? 'Open the technical details for its output' : 'Previous update failed before details were captured')
     }
     return ytdlpStatus.value.installed ? 'You can update it below' : 'Install yt-dlp to enable page-based video downloads'
+  })
+
+  // YouTube wants its own JavaScript run. Empty while nothing is known about it.
+  const youtubeState = computed(() => {
+    const { javascript, installed } = ytdlpStatus.value
+    if (!installed || !javascript) return { text: '', ready: false }
+    if (!javascript.runtime) {
+      const { tooOld } = javascript
+      const why = tooOld ? `${tooOld.name} ${tooOld.version} is too old to run it` : 'nothing that can run it was found'
+      return {
+        text: `Many YouTube videos will not download: YouTube needs JavaScript, and ${why}. Install Deno from deno.com, or Node.js 22 or newer, on the computer NekoBooru runs on. Then close NekoBooru and start it again.`,
+        ready: false,
+      }
+    }
+    if (!javascript.part) {
+      return { text: 'Many YouTube videos will not download: a part of yt-dlp is missing. "Install latest version" adds it.', ready: false }
+    }
+    return { text: `Ready for YouTube, with ${javascript.runtime.name} ${javascript.runtime.version}.`, ready: true }
   })
 
   const ytdlpJobClass = computed(() => {
@@ -205,8 +223,8 @@ export function useSettingsYtdlp({ server }) {
             show: true,
             success: result.job?.status === 'completed',
             message: result.job?.status === 'completed'
-              ? `yt-dlp is now ${result.version || 'updated'}. Restart the backend if a downloader was already mid-run.`
-              : `yt-dlp update failed: ${result.job?.error || (result.job?.output ? 'open pip output for details' : 'no error details were captured')}`,
+              ? `yt-dlp is now ${result.version || 'updated'}. Downloads that start from now on use it.`
+              : `yt-dlp update failed: ${result.job?.error || (result.job?.output ? 'open the technical details for its output' : 'no error details were captured')}`,
           }
         }
       } catch (e) {
@@ -237,6 +255,7 @@ export function useSettingsYtdlp({ server }) {
     ytdlpJobLabel,
     ytdlpJobDetail,
     ytdlpJobClass,
+    youtubeState,
     triggerCookiesUpload,
     handleCookiesFileSelect,
     setCookiesForEveryone,

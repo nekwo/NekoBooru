@@ -34,6 +34,7 @@
       <p class="settings-state" :class="ytdlpStatus.installed ? 'is-ok' : 'is-missing'">
         {{ ytdlpStatus.installed ? `Ready, version ${ytdlpStatus.version || 'unknown'}` : 'Not installed' }}
       </p>
+      <p v-if="youtubeState.text" class="settings-state" :class="youtubeState.ready ? 'is-ok' : 'is-missing'">{{ youtubeState.text }}</p>
       <p class="settings-note"><strong :class="ytdlpJobClass">{{ ytdlpJobLabel }}.</strong> {{ ytdlpJobDetail }}</p>
       <div class="settings-inline">
         <button type="button" class="btn btn-secondary" :disabled="ytdlpBusy" @click="startYtdlpUpdate('latest')">
@@ -118,6 +119,7 @@ const {
   ytdlpJobLabel,
   ytdlpJobDetail,
   ytdlpJobClass,
+  youtubeState,
   triggerCookiesUpload,
   handleCookiesFileSelect,
   setCookiesForEveryone,
