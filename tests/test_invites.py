@@ -131,6 +131,7 @@ class InviteTests(OtherServersTestCase):
         for active in (False, True):
             self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"isActive": active})
             self.assertEqual(opens(), active)
+        self._sign_in("ann")
         self.assertEqual(self.ben.delete(f"/api/publishing/invites/{invite['id']}").status_code, 404)
         self.assertTrue(opens())
         self.assertEqual(self.ann.delete(f"/api/publishing/invites/{invite['id']}").status_code, 200)

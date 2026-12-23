@@ -24,9 +24,13 @@ class ServerLibraryTestCase(support.AutoTagApiTestCase):
             person = cls.people[name] = type(cls.client)(cls.client.app)
             person.portal = cls.client.portal  # one server for all, which goes on with a job after its request
             person.user_id = made.json()["id"]
-            signed_in = person.post("/api/auth/login", json={"username": name, "password": f"{name}-password"})
-            assert signed_in.status_code == 200, signed_in.text
+            cls._sign_in(name)
         cls.colors = iter((red, green, 7) for red in range(256) for green in range(256))
+
+    @classmethod
+    def _sign_in(cls, name):
+        signed_in = cls.people[name].post("/api/auth/login", json={"username": name, "password": f"{name}-password"})
+        assert signed_in.status_code == 200, signed_in.text
 
     def setUp(self):
         for name in ("gallery", "ann", "ben"):

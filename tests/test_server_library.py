@@ -45,6 +45,7 @@ class ServerLibraryTests(ServerLibraryTestCase):
             self.assertEqual((me["serverLibrary"], me["sharedWithMe"], self._sees(self.ann, shown)), (None, [], False))
         finally:
             self.client.patch(f"/api/auth/users/{self.gallery.user_id}", json={"isActive": True})
+            self._sign_in("gallery")
         self.assertTrue(self._sees(self.ann, shown))
         self._choose(None)
         self.assertFalse(self._sees(self.ann, shown))

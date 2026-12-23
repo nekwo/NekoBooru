@@ -302,6 +302,10 @@ class AuthApiTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200)
         users = self.client.get("/api/auth/users").json()
         bob = next(u for u in users if u["username"] == "bob")
+        credentials = {"username": "bob", "password": "hunter2222"}
+        token = self.client.post("/api/auth/token-login", json=credentials).json()["token"]
+        session = type(self.client)(self.client.app)
+        self.assertEqual(session.post("/api/auth/login", json=credentials).status_code, 200)
         patched = self.client.patch(f"/api/auth/users/{bob['id']}", json={"isActive": False})
         self.assertEqual(patched.status_code, 200, patched.text)
         self.client.post("/api/auth/logout")
@@ -315,6 +319,10 @@ class AuthApiTests(unittest.TestCase):
         )
         self.client.patch(f"/api/auth/users/{bob['id']}", json={"isActive": True})
         self.client.post("/api/auth/logout")
+
+        # Active again, but whoever was signed in then has to sign in again.
+        self.assertEqual(session.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code, 401)
 
     def test_10_what_admins_did_is_listed_for_admins_only(self):
         self.client.post("/api/auth/login", json={"username": "admin", "password": "correct horse battery staple"})
