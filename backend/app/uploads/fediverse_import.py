@@ -12,10 +12,12 @@ from urllib.parse import urlparse
 
 import httpx
 
+from ..accounts import Refusal
 from ..core import public_client, read_whole, settings
-from ..media import MIME_TO_EXT, MediaRefused, accept_upload, checked_in_turn
+from ..media import MIME_TO_EXT, MediaRefused, discard_upload
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
+from .waiting import accept
 
 MISSKEY_FORKS = {"misskey", "calckey", "firefish", "catodon", "iceshrimp", "sharkey", "foundkey", "magnetar"}
 PLEROMA_FORKS = {"pleroma", "akkoma"}
@@ -172,7 +174,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                     temp_path = settings.uploads_dir / f"{token}{actual_ext}"
                     size = await save_response(media_resp, temp_path)
 
-                stored = await checked_in_turn(owner_id, temp_path, accept_upload, token, temp_path, owner_id)
+                stored = await accept(owner_id, token, temp_path)
                 uploads_result.append({
                     "token": token,
                     "filename": file_name(urlparse(media_url).path, "media", stored.suffix),
@@ -180,8 +182,10 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                 })
             except MediaRefused as exc:
                 refused = exc
-            except ImportFailed as exc:
-                if exc.status_code == 507:  # the next one finds no room either
+            except (ImportFailed, Refusal) as exc:
+                if isinstance(exc, Refusal) or exc.status_code == 507:  # the next one finds no room either
+                    for upload in uploads_result:
+                        await asyncio.to_thread(discard_upload, upload["token"])
                     raise
             except Exception:
                 continue  # Skip individual failed attachments

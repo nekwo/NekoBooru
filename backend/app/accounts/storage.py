@@ -4,7 +4,6 @@ from __future__ import annotations
 from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core import async_session
 from ..models import Post, User
 from .refusals import NotAllowed, Refusal
 from .sharing import rights_of
@@ -16,6 +15,7 @@ class StorageLimitReached(Refusal):
             403,
             "storage_limit_reached",
             f"This account may use {_size(limit)}, and there is no room left for this. "
+            "Uploads that are not posts yet take room too, for a week at most. "
             "Remove deleted posts for good to make room, or ask an admin for more.",
         )
 
@@ -65,13 +65,6 @@ async def require_storage(db: AsyncSession, user_id: int, needed: int = 0) -> No
 async def require_storage_for(db: AsyncSession, post: Post) -> None:
     """require_storage() for a post that got larger, once that is written: of the account it counts for."""
     await require_storage(db, post.added_by_id or post.owner_id)
-
-
-async def require_storage_left(user: User, needed: int = 0) -> None:
-    """require_storage() before a file is taken in or fetched; at least some room has to be left."""
-    if user.storage_limit is not None:
-        async with async_session() as db:
-            await require_storage(db, user.id, max(needed, 1))
 
 
 def _size(size: float) -> str:

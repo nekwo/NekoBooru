@@ -7,13 +7,14 @@ from contextlib import nullcontext
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ...accounts import check_may, get_current_user, require_links, require_storage_left
+from ...accounts import check_may, get_current_user, require_links
 from ...models import User
 from ..fediverse_import import import_fediverse_post
 from ..job_state import network_slots
 from ..pixiv_ugoira import import_pixiv_ugoira
 from ..remote_files import ImportFailed, require_room, tick_for
 from ..url_download import download_progress, download_url
+from ..waiting import require_room_for
 from ..ytdlp_download import download_with_ytdlp
 
 router = APIRouter()
@@ -40,7 +41,7 @@ async def _answer(importing, user: User, *, takes_its_turns: bool = False) -> di
     """What the import returns, once it is this account's turn; ``takes_its_turns``: it sees to that itself."""
     try:
         require_room()
-        await require_storage_left(user)
+        await require_room_for(user.id)
         async with nullcontext() if takes_its_turns else network_slots.turn_for_request(user.id):
             return await importing
     except ImportFailed as exc:

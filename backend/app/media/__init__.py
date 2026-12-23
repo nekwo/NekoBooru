@@ -12,6 +12,7 @@ from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
     accept_upload,
+    discard_upload,
     get_upload_path,
     name_as_sent,
     own_upload_path,
@@ -19,6 +20,7 @@ from .pending_uploads import (
     remove_upload_token,
     remove_uploads_of,
     upload_name,
+    uploads_of,
 )
 from .preview_encode import preview_command, preview_decodes
 from .probe import get_image_dimensions, get_media_info, get_video_info
@@ -58,6 +60,7 @@ __all__ = [
     "convert_video_to_gif",
     "create_thumbnail",
     "decoded_in_turn",
+    "discard_upload",
     "encode_seconds",
     "files_are_here",
     "get_image_dimensions",
@@ -89,6 +92,7 @@ __all__ = [
     "thumbnail",
     "transcode_slots",
     "upload_name",
+    "uploads_of",
     "upright",
     "validate_pixiv_ugoira_url",
     "write_without_metadata",

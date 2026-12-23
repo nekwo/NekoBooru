@@ -24,6 +24,7 @@ from .job_stages import new_stages, stage_progress
 from .pieces import remove_old_pieces
 from .remote_files import tick_for
 from .unfinished import TERMINAL_STATES, TooManyUploads, refuse_too_many
+from .waiting import require_room_to_wait
 
 
 JOB_TTL = timedelta(hours=24)
@@ -343,6 +344,8 @@ async def fail(job_id: str, exc: Exception) -> JobError | None:
     if isinstance(exc, JobCancelled):
         await update_job(job_id, status="cancelled", ready_for=None, overall_progress=100, message="Cancelled", error=None)
         return None
+    if isinstance(exc, Refusal):
+        exc = JobError(exc.detail["code"], str(exc), retryable=True)
     error = exc if isinstance(exc, JobError) else JobError("processing_failed", _what_to_tell(exc), retryable=True)
     await update_job(job_id, status="failed", ready_for=None, overall_progress=100, message=error.message, error=error.to_dict())
     return error
@@ -434,12 +437,18 @@ async def remove_artifacts(job_id: str, roles: set[str]) -> None:
 
 
 async def register_artifact(job_id: str, role: str, path: Path, filename: str, metadata: dict) -> UploadArtifact:
+    """Have a file in the job's folder be one of its own. Raises JobError when its account has no room for it."""
     root = settings.cache_dir.resolve()
     relative = str(path.resolve().relative_to(root)).replace("\\", "/")
     expires = datetime.utcnow() + JOB_TTL
     digest = await asyncio.to_thread(calculate_sha256, path)
 
     async with async_session() as session:
+        try:
+            await require_room_to_wait(session, await session.scalar(select(UploadJob.owner_id).where(UploadJob.id == job_id)))
+        except Refusal as exc:
+            path.unlink(missing_ok=True)
+            raise JobError(exc.detail["code"], str(exc), retryable=True) from exc
         artifact = UploadArtifact(
             job_id=job_id,
             role=role,

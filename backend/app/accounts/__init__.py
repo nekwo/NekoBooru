@@ -40,7 +40,7 @@ from .sharing import (
     visible_to,
 )
 from .sign_in import check_own_password
-from .storage import own_deleted_posts, require_storage, require_storage_for, require_storage_left, who_added
+from .storage import own_deleted_posts, require_storage, require_storage_for, who_added
 
 __all__ = [
     "BROWSE_BOORUS",
@@ -88,7 +88,6 @@ __all__ = [
     "require_links",
     "require_storage",
     "require_storage_for",
-    "require_storage_left",
     "rights_now",
     "rights_of",
     "start_leaving",

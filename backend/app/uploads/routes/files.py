@@ -10,10 +10,11 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ...core import DiskFull, require_disk_room, settings, unexpected
-from ...accounts import get_current_user, require_ai, require_storage_left
+from ...accounts import Refusal, get_current_user, require_ai
 from ...models import User
-from ...media import MediaRefused, accept_upload, checked_in_turn, content_type, normalize_upload_extension, own_upload_path
+from ...media import MediaRefused, content_type, normalize_upload_extension, own_upload_path
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
+from ..waiting import accept, require_room_for
 from . import imports, pieces
 
 
@@ -79,7 +80,7 @@ async def upload_file(request: Request, current_user: User = Depends(get_current
         declared = request.headers.get("content-length", "")
         size = int(declared) if declared.isdigit() else 0
         require_disk_room(size)
-        await require_storage_left(current_user, size - 4096)  # the form around the file is not part of it
+        await require_room_for(current_user.id, size - 4096)  # the form around the file is not part of it
         content = await _read_upload(request)
         try:
             return await _save_upload(content, current_user.id)
@@ -111,12 +112,12 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
             while chunk := await content.read(1024 * 1024):  # 1MB chunks
                 require_disk_room()
                 await f.write(chunk)
-        await checked_in_turn(owner_id, temp_path, accept_upload, token, temp_path, owner_id, content.filename)
+        await accept(owner_id, token, temp_path, content.filename)
     except MediaRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except BaseException as e:
         temp_path.unlink(missing_ok=True)
-        if isinstance(e, DiskFull) or not isinstance(e, Exception):
+        if isinstance(e, (DiskFull, Refusal)) or not isinstance(e, Exception):
             raise
         raise HTTPException(status_code=500, detail=unexpected("Saving the file", e)) from e
 

@@ -17,18 +17,17 @@ from fastapi import Request
 from sqlalchemy import delete, func, select
 from starlette.requests import ClientDisconnect
 
-from ..accounts import Refusal, require_storage
+from ..accounts import Refusal
 from ..core import DiskFull, async_session, require_disk_room, settings
 from ..media import (
     MediaRefused,
-    accept_upload,
-    checked_in_turn,
     name_as_sent,
     normalize_upload_extension,
     own_upload_path,
 )
 from ..models import PieceUpload
 from .unfinished import TooManyUploads, refuse_too_many
+from .waiting import accept, require_room_to_wait
 
 PIECE_BYTES = 16 * 1024 * 1024
 _KEEP_SECONDS = 24 * 60 * 60
@@ -61,10 +60,9 @@ async def begin(owner_id: int, name: str, size: int) -> dict:
             await refuse_too_many(db, owner_id)
         except TooManyUploads as exc:
             raise Refusal(429, "too_many_uploads", str(exc)) from exc
-        promised = select(func.sum(PieceUpload.size))
-        await require_storage(db, owner_id, await db.scalar(promised.where(PieceUpload.owner_id == owner_id)))
+        await require_room_to_wait(db, owner_id)  # which this one is part of already
         arrived = sum(_received(each) for each in await db.scalars(select(PieceUpload)))
-        _require_disk_room(await db.scalar(promised) - arrived)
+        _require_disk_room(await db.scalar(select(func.sum(PieceUpload.size))) - arrived)
         _path(upload).touch()
         await db.commit()
     return _as_dict(upload)
@@ -107,8 +105,7 @@ async def finish(upload_id: str, owner_id: int) -> str:
             return upload_id  # the first answer got lost
         upload = await _whole(upload_id, owner_id)
         try:
-            path = _path(upload)
-            await checked_in_turn(owner_id, path, accept_upload, upload.id, path, owner_id, upload.name)
+            await accept(owner_id, upload.id, _path(upload), upload.name)
         except MediaRefused as exc:
             raise Refusal(400, "unsupported_file_type", str(exc)) from exc
         finally:  # it has become a normal upload, or is gone

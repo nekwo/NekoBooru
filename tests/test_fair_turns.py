@@ -93,6 +93,7 @@ class FairTurnTests(support.AutoTagApiTestCase):
             self.assertEqual((told.status_code, told.json()["detail"]["code"]), (503, "server_busy"))
             go_on.set()
             self.assertEqual((first.result().status_code, theirs.result().status_code), (200, 200))
+        self.assertEqual(self.client.get(f"/api/uploads/{first.result().json()['token']}/content").content, MP4_START)
         self.assertEqual(len(converting), 2)
         self.assertEqual(list(settings.uploads_dir.glob("*.ugoira.zip")), [])
 

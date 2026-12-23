@@ -8,10 +8,12 @@ from urllib.parse import urlparse
 
 import httpx
 
+from ..accounts import Refusal
 from ..core import public_client, settings, unexpected
-from ..media import MediaRefused, accept_upload, checked_in_turn
+from ..media import MediaRefused
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
+from .waiting import accept
 
 # Bytes received so far for downloads a caller asked to follow. A slow source
 # (Sankaku throttles video) otherwise looks exactly like a hung request.
@@ -54,7 +56,7 @@ async def download_url(url: str, owner_id: int, *, referer: str | None = None, p
     _active_downloads.add(key)
     try:
         return await _download(url, parsed, owner_id, referer, progress_id)
-    except ImportFailed:
+    except (ImportFailed, Refusal):
         raise
     except MediaRefused as exc:
         raise ImportFailed(400, str(exc)) from exc
@@ -95,7 +97,7 @@ async def _download(url: str, parsed, owner_id: int, referer: str | None, progre
         finally:
             if progress is not None:
                 progress["done"] = True
-    path = await checked_in_turn(owner_id, path, accept_upload, token, path, owner_id)
+    path = await accept(owner_id, token, path)
     return {"token": token, "filename": file_name(parsed.path, "image", path.suffix), "size": size, "url": url}
 
 

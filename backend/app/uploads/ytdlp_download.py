@@ -8,12 +8,13 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ..accounts import without_server_paths
+from ..accounts import Refusal, without_server_paths
 from ..core import public_client, settings
-from ..media import MIME_TO_EXT, MediaRefused, accept_upload, checked_in_turn
+from ..media import MIME_TO_EXT, MediaRefused
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
+from .waiting import accept
 from .ytdlp import cookie_file, public_youtube_dl
 from .ytdlp_size import SizeLimit
 
@@ -64,8 +65,8 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             if ct in MIME_TO_EXT:
                 return await download_url(url, owner_id)
     except Exception as exc:
-        if isinstance(exc, ImportFailed) and exc.status_code == 413:
-            raise  # yt-dlp would download the same file, without the limit
+        if isinstance(exc, Refusal) or isinstance(exc, ImportFailed) and exc.status_code == 413:
+            raise  # yt-dlp would download the same file again
         # HEAD check failed — fall through to yt-dlp
 
     # Generate unique token
@@ -159,7 +160,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
                 detail=f"Downloaded format {actual_ext} not supported. Allowed: {settings.allowed_extensions}"
             )
 
-        downloaded_file = await checked_in_turn(owner_id, downloaded_file, accept_upload, token, downloaded_file, owner_id)
+        downloaded_file = await accept(owner_id, token, downloaded_file)
         accepted = True
         actual_ext = downloaded_file.suffix
 
@@ -176,7 +177,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             "uploader": info.get('uploader'),
         }
 
-    except ImportFailed:
+    except (ImportFailed, Refusal):
         raise
     except MediaRefused as exc:
         raise ImportFailed(status_code=400, detail=str(exc)) from exc

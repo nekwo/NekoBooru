@@ -279,11 +279,12 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             token = theirs.post("/api/uploads", files={"content": ("a.png", content, "image/png")}).json()["token"]
             return theirs.post("/api/posts", json={"contentToken": token})
 
+        larger = theirs.post("/api/uploads", files={"content": ("a.png", second, "image/png")}).json()["token"]
         waiting = theirs.post("/api/uploads", files={"content": ("a.png", third, "image/png")}).json()["token"]
         post = add(first).json()
         shown = self._limit(user_id, len(first) + len(second) - 1)
         self.assertEqual((shown["storageUsed"], shown["storageLimit"]), (len(first), len(first) + len(second) - 1))
-        self.assertEqual(self._refusal(add(second)), (403, "storage_limit_reached"))
+        self.assertEqual(self._refusal(theirs.post("/api/posts", json={"contentToken": larger})), (403, "storage_limit_reached"))
         kept = [path for path in settings.posts_dir.rglob("*.png") if path.read_bytes() == second]
         self.assertEqual(kept, [])
 
@@ -303,6 +304,64 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
         self.assertEqual(theirs.get("/api/account/storage").json()["used"], len(first))
         self.assertEqual(theirs.post(f"/api/posts/{post['id']}/restore").status_code, 200)
         self.assertEqual(theirs.patch(f"/api/auth/users/{user_id}", json={"storageLimit": None}).status_code, 403)
+
+    def test_what_waits_to_become_a_post_takes_room_once(self):
+        import httpx
+
+        from app.core import settings
+
+        def files():
+            return {path for root in (settings.uploads_dir, settings.cache_dir) for path in root.rglob("*") if path.is_file()}
+
+        def site(request):
+            if request.url.path == "/api/v1/statuses/1":
+                attached = [{"url": f"https://img.test/{name}.png"} for name in range(6)]
+                return httpx.Response(200, json={"media_attachments": attached})
+            if request.method == "HEAD" or request.url.host == "social.test":
+                return httpx.Response(404)
+            content = [picture((8, 8, 8))]  # of a size it does not say
+
+            async def body():
+                yield content[0]
+            return httpx.Response(200, content=body(), headers={"content-type": "image/png"})
+
+        theirs, user_id = self._account("many-waiting")
+        size = len(picture((8, 8, 9)))  # as all of these are
+        self._limit(user_id, 5 * size - 1)
+        token = self._upload(theirs, (8, 8, 9))
+        job = theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
+        in_job = theirs.put(f"/api/upload-jobs/{job['id']}/content", content=picture((8, 8, 3))).json()
+        pieces = theirs.post("/api/uploads/pieces", json={"name": "a.png", "size": size}).json()["id"]
+        theirs.put(f"/api/uploads/pieces/{pieces}?offset=0", content=picture((8, 8, 4)))
+        last = theirs.post("/api/uploads/pieces", json={"name": "a.png", "size": size})
+
+        def refused_everywhere():
+            before = files()
+            empty = theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
+            with patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
+                answers = [
+                    theirs.post("/api/uploads", files={"content": ("a.png", picture((8, 8, 5)))}),
+                    theirs.post("/api/uploads/from-url", json={"url": "https://img.test/a.png"}),
+                    theirs.post("/api/uploads/from-fediverse", json={"url": "https://social.test/@neko/1"}),
+                    theirs.put(f"/api/upload-jobs/{empty['id']}/content", content=iter([picture((8, 8, 6))])),
+                    theirs.post("/api/uploads/pieces", json={"name": "a.png", "size": size}),
+                ]
+            theirs.delete(f"/api/upload-jobs/{empty['id']}")
+            self.assertEqual([self._refusal(answer) for answer in answers], [(403, "storage_limit_reached")] * 5)
+            self.assertEqual(files(), before)
+
+        self.assertEqual(last.status_code, 200, last.text)
+        refused_everywhere()
+        # Finished, published by the job that still has the file, or made into a post: the room is the same.
+        self.assertEqual(theirs.post(f"/api/uploads/pieces/{pieces}/finish").status_code, 200)
+        publish = {"artifactId": in_job["artifacts"][0]["id"], "revision": in_job["revision"]}
+        theirs.post(f"/api/upload-jobs/{job['id']}/publish", json=publish)
+        ended = self._until(lambda: (now := theirs.get(f"/api/upload-jobs/{job['id']}").json())["status"] == "completed" and now)
+        self.assertEqual(theirs.post("/api/posts", json={"contentToken": token}).status_code, 200)
+        self.assertEqual(theirs.get("/api/account/storage").json()["used"], 2 * size, ended)
+        refused_everywhere()
+        theirs.delete(f"/api/uploads/pieces/{last.json()['id']}")
+        self.assertEqual(theirs.post("/api/uploads", files={"content": ("a.png", picture((8, 8, 7)))}).status_code, 200)
 
     def test_two_uploads_at_once_do_not_both_take_the_last_room(self):
         from concurrent.futures import ThreadPoolExecutor

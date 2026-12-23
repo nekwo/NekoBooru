@@ -115,6 +115,25 @@ def remove_upload_token(token: str):
         _owner_file(token).unlink(missing_ok=True)
 
 
+def discard_upload(token: str) -> None:
+    """Delete an upload nobody is to make a post of."""
+    path = get_upload_path(token)
+    if path is not None:
+        path.unlink(missing_ok=True)
+    upload_tokens.pop(token, None)
+    _owner_file(token).unlink(missing_ok=True)
+
+
+def uploads_of(owner_id: int) -> dict[str, Path]:
+    """What this account uploaded and has not made a post of, by token. Reads the records of all of them."""
+    found = {}
+    for record in Path(settings.uploads_dir).glob(f"*{_OWNER_SUFFIX}"):
+        path = own_upload_path(record.stem, owner_id)
+        if path is not None:
+            found[record.stem] = path
+    return found
+
+
 def remove_uploads_of(owner_id: int) -> None:
     """Delete what this account uploaded and did not make a post of."""
     for record in Path(settings.uploads_dir).glob(f"*{_OWNER_SUFFIX}"):

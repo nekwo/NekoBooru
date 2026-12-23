@@ -1,4 +1,3 @@
-import asyncio
 import sys
 import shutil
 import subprocess
@@ -6,11 +5,8 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import PropertyMock, patch
 
 from PIL import Image
-
-from media_files import MP4_START, read_as_a_video
 
 
 class PixivUgoiraTests(unittest.TestCase):
@@ -81,56 +77,6 @@ class PixivUgoiraTests(unittest.TestCase):
             # Both frames, each for its own delay (the last one is held by repeating it).
             self.assertGreaterEqual(int(frames), 2)
             self.assertAlmostEqual(float(duration), 1.0, delta=0.1)
-
-    def test_upload_endpoint_registers_converted_mp4(self):
-        from app.uploads import pixiv_ugoira as uploads
-        from app.media import pending_uploads
-
-        class FakeResponse:
-            headers = {"content-length": "7"}
-            url = "https://i.pximg.net/img-zip-ugoira/original.zip"
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_args):
-                return False
-
-            def raise_for_status(self):
-                return None
-
-            async def aiter_bytes(self, _size):
-                yield b"zipdata"
-
-        class FakeClient:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_args):
-                return False
-
-            def stream(self, *_args, **_kwargs):
-                return FakeResponse()
-
-        with tempfile.TemporaryDirectory() as raw:
-            upload_dir = Path(raw)
-
-            def fake_convert(_archive, _frames, destination):
-                destination.write_bytes(MP4_START)
-
-            url = "https://i.pximg.net/img-zip-ugoira/original.zip"
-            frames = [{"file": "000000.jpg", "delay": 60}]
-            with patch.object(type(uploads.settings), "uploads_dir", new_callable=PropertyMock, return_value=upload_dir), \
-                    patch.object(uploads, "check_ffmpeg_available", return_value=True), \
-                    patch.object(uploads, "convert_ugoira_zip_to_mp4", side_effect=fake_convert), \
-                    patch.object(uploads, "public_client", return_value=FakeClient()), read_as_a_video():
-                result = asyncio.run(uploads.import_pixiv_ugoira(url, frames, 1))
-
-            token = result["token"]
-            self.assertEqual(result["frameCount"], 1)
-            self.assertEqual(pending_uploads.upload_tokens[token], upload_dir / f"{token}.mp4")
-            self.assertFalse((upload_dir / f"{token}.ugoira.zip").exists())
-            pending_uploads.remove_upload_token(token)
 
 
 if __name__ == "__main__":

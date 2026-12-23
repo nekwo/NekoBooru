@@ -7,9 +7,10 @@ import httpx
 
 from ..boorus import original_of
 from ..core import settings
-from ..media import MediaRefused, accept_upload, checked_in_turn
+from ..media import MediaRefused
 from ..models import User
 from .remote_files import ImportFailed, save_response
+from .waiting import accept
 
 
 async def import_from_booru(user: User, booru_id: int, post_id: int) -> dict:
@@ -19,7 +20,7 @@ async def import_from_booru(user: User, booru_id: int, post_id: int) -> dict:
         async with original_of(user, booru_id, post_id) as (post, response):
             path = settings.uploads_dir / f"{token}{post['extension']}"
             size = await save_response(response, path)
-        path = await checked_in_turn(user.id, path, accept_upload, token, path, user.id)
+        path = await accept(user.id, token, path)
     except httpx.HTTPError as exc:
         message = "The server of this booru broke off while it sent this file."
         raise ImportFailed(502, {"code": "booru_unreachable", "message": message}) from exc

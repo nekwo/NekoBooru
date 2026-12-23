@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import get_db
-from ...accounts import check_may, get_current_user, require_storage_left
+from ...accounts import check_may, get_current_user
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
 from ..file_jobs import content_from_pieces, content_from_upload, create_ingest_job, store_local_content
@@ -18,6 +18,7 @@ from ..job_retry import retry
 from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
 from ..publish import PublishRequest, start_publishing
 from ..remote_files import tick_for
+from ..waiting import require_room_for
 
 
 router = APIRouter(prefix="/api", tags=["upload-jobs"])
@@ -74,6 +75,7 @@ _STATUS_CODES = {
     "must_share": 403,
     "server_library_closed": 403,
     "file_blocked": 403,
+    "storage_limit_reached": 403,
     "job_not_found": 404,
     "artifact_not_found": 404,
     "upload_not_found": 404,
@@ -98,7 +100,7 @@ async def create_upload_job(
 ):
     if request.kind != "local":
         check_may(current_user, tick_for(request.sourceUrl))
-    await require_storage_left(current_user, request.size or 0)
+    await require_room_for(current_user.id, request.size or 0)
     try:
         if request.kind == "remote_clip":
             if not request.sourceUrl:
@@ -133,7 +135,7 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
         content_length = int(raw_length) if raw_length is not None else None
     except ValueError:
         raise HTTPException(status_code=400, detail={"code": "invalid_content_length", "message": "Content-Length is invalid."})
-    await require_storage_left(current_user, content_length or 0)
+    await require_room_for(current_user.id, content_length or 0)
     try:
         return await store_local_content(job_id, request.stream(), content_length)
     except JobError as exc:
