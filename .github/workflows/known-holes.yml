@@ -1,8 +1,9 @@
 name: Known security holes
 
 # Lists the holes already known in what we did not write: the npm packages the web app is
-# built with, and everything in the container image (Debian's packages, FFmpeg among them,
-# and the Python ones, Pillow and yt-dlp too).
+# built with, everything in the container image (Debian's packages, FFmpeg among them, and
+# the Python ones, Pillow and yt-dlp too), and the packages for AI tagging, which are in no
+# image: there it is the newest versions that somebody would install today.
 #
 # Once a week for the published image. That run fails, and GitHub mails whoever watches the
 # repository, when something serious has a fix: then it is time for a new release. A release
@@ -87,18 +88,37 @@ jobs:
           {
             echo "## $IMAGE"
             echo
-            jq --raw-output '
-              def row: "| \(.artifact.name) \(.artifact.version) | \(.vulnerability.severity) | \(.vulnerability.fix.versions | join(", ")) | \(.vulnerability.id) |";
-              def rank: {Critical: 0, High: 1, Medium: 2, Low: 3}[.vulnerability.severity] // 4;
-              [.matches[] | select(.vulnerability.fix.state == "fixed")] as $fixed
-              | [.matches[] | select(.vulnerability.fix.state != "fixed")] as $open
-              | "\($fixed | length) with a fix, \($open | length) without one yet.",
-                "", "| Package | Severity | Fixed in | Hole |", "|---|---|---|---|",
-                ($fixed | sort_by(rank)[] | row),
-                "", "Without a fix, serious only:", "", "| Package | Severity | Fixed in | Hole |", "|---|---|---|---|",
-                ($open | sort_by(rank)[] | select(rank < 2) | row)' holes.json
+            jq --raw-output --from-file .github/holes.jq holes.json
           } | tee --append "$GITHUB_STEP_SUMMARY"
       - name: Fail when something serious can be fixed
         if: env.RELEASED == ''
         run: |
           jq --exit-status '[.matches[] | select(.vulnerability.fix.state == "fixed" and (.vulnerability.severity == "High" or .vulnerability.severity == "Critical"))] == []' holes.json
+
+  ai:
+    if: inputs.image == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: See what would be installed
+        # Nothing is. Without the part after a "+", which only says where a build is from.
+        run: |
+          python3 -m pip install --quiet --dry-run --ignore-installed --only-binary=:all: --report found.json \
+            --requirement backend/requirements-tagger-cpu.txt
+          mkdir ai
+          jq --raw-output '.install[].metadata | "\(.name)==\(.version | sub("\\+.*"; ""))"' found.json | sort | tee ai/requirements.txt
+      - name: Look up the packages for AI tagging
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          path: ai
+          fail-build: false
+          output-format: json
+          output-file: holes.json
+      - name: Report
+        run: |
+          {
+            echo "## Packages for AI tagging"
+            echo
+            jq --raw-output --from-file .github/holes.jq holes.json
+          } | tee --append "$GITHUB_STEP_SUMMARY"
