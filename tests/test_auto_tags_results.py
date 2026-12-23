@@ -126,7 +126,7 @@ class AutoTagResultTests(unittest.TestCase):
         ):
             self.assertEqual(safety_from_frames(verdicts), expected, verdicts)
 
-    def test_one_model_that_calls_one_frame_of_a_video_unsafe_keeps_it_from_being_safe(self):
+    def test_a_video_gets_what_the_models_say_of_its_frames(self):
         import tempfile
 
         from app.ai import auto_tagger
@@ -141,7 +141,11 @@ class AutoTagResultTests(unittest.TestCase):
             """A model whose verdict on the first frame is another one than on the others."""
             def tag_image(path, _opts):
                 verdict = first if float(Path(path).read_text()) < 25 else others
-                return AutoTagResult(tags=["1girl"], safety=verdict, model="model", enabled=True)
+                return AutoTagResult(
+                    tags=["1girl", "some_artist"], character_tags=["miku_x"], copyright_tags=["vocaloid"],
+                    categories={"1girl": "general", "some_artist": "artist", "miku_x": "character", "vocaloid": "copyright"},
+                    display_names={"miku_x": "miku (x)"}, safety=verdict, model="model", enabled=True,
+                )
             return tag_image
 
         video = {"return_value": {"duration": 100.0}}  # frames at 20, 40, 60 and 80 seconds
@@ -161,7 +165,12 @@ class AutoTagResultTests(unittest.TestCase):
                  patch.object(auto_tagger.taggers.onnx_taggers.wd_tagger, "tag_image", saying(verdicts.get("wd", "safe"), "safe")), \
                  patch.object(auto_tagger.taggers.tagger_for_model("camie"), "tag_image", saying(verdicts.get("camie", "safe"), "safe")), \
                  patch.object(auto_tagger.taggers.tagger_for_model("cl"), "tag_image", saying("safe", "safe")):
-                self.assertEqual(auto_tagger.tag_media(Path("clip.mp4"), opts).safety, expected)
+                result = auto_tagger.tag_media(Path("clip.mp4"), opts)
+                self.assertEqual(result.safety, expected)
+                # What the models know about a tag is not lost between the frames.
+                self.assertEqual(result.copyright_tags, ["vocaloid"])
+                self.assertEqual(result.display_names, {"miku_x": "miku (x)"})
+                self.assertEqual((result.categories["some_artist"], result.categories["vocaloid"]), ("artist", "copyright"))
 
     def test_a_model_verdict_corrects_the_rating_in_both_directions(self):
         from app.ai.auto_tagger import AutoTagOptions, promote_safety

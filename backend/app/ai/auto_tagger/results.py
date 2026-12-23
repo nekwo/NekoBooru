@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -184,17 +185,18 @@ def post_process(result: AutoTagResult, path: Path, opts: AutoTagOptions) -> Aut
     return _apply_tag_filters(result, opts)
 
 
+def _in_two_frames(frames: list[list[str]], most: int) -> list[str]:
+    """The tags at least two frames have, the most frequent first; all of them when there is one frame."""
+    counts = Counter(tag for tags in frames for tag in tags)
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [tag for tag, count in ranked if count >= 2 or len(frames) == 1][:most]
+
+
 def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: AutoTagOptions) -> AutoTagResult:
-    tag_counts: dict[str, int] = {}
-    char_counts: dict[str, int] = {}
     rating_max: dict[str, float] = {}
     evidence_frames = []
 
     for ts, result in frame_results:
-        for tag in result.tags:
-            tag_counts[tag] = tag_counts.get(tag, 0) + 1
-        for tag in result.character_tags:
-            char_counts[tag] = char_counts.get(tag, 0) + 1
         for key, value in result.rating.items():
             rating_max[key] = max(rating_max.get(key, 0.0), float(value))
         evidence_frames.append({
@@ -204,28 +206,32 @@ def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: 
             "safety": result.safety,
         })
 
-    frame_count = len(frame_results)
-    tags = [
-        tag for tag, count in sorted(tag_counts.items(), key=lambda item: (-item[1], item[0]))
-        if count >= 2 or frame_count == 1
-    ][: opts.maxTags]
-    chars = [
-        tag for tag, count in sorted(char_counts.items(), key=lambda item: (-item[1], item[0]))
-        if count >= 2 or frame_count == 1
-    ][: opts.maxTags]
+    results = [result for _, result in frame_results]
+    tags = _in_two_frames([result.tags for result in results], opts.maxTags)
+    chars = _in_two_frames([result.character_tags for result in results], opts.maxTags)
+    copyrights = _in_two_frames([result.copyright_tags for result in results], opts.maxTags)
     if "video" not in tags:
         tags.insert(0, "video")
-    unsafe_seen = _any_unsafe([result for _, result in frame_results])
-    safety = safety_from_frames([result.safety for _, result in frame_results], unsafe_seen)
-    categories = {tag: "general" for tag in tags}
-    categories.update({tag: "character" for tag in chars})
+    unsafe_seen = _any_unsafe(results)
+    safety = safety_from_frames([result.safety for result in results], unsafe_seen)
+    categories = {
+        **{tag: "general" for tag in tags},
+        **{tag: "character" for tag in chars},
+        **{tag: "copyright" for tag in copyrights},
+    }
+    display_names: dict[str, str] = {}
+    for result in results:
+        categories.update({tag: category for tag, category in result.categories.items() if tag in categories})
+        display_names.update({tag: name for tag, name in result.display_names.items() if tag in categories})
     return AutoTagResult(
         tags=tags,
         character_tags=chars,
+        copyright_tags=copyrights,
         rating=rating_max,
         safety=safety,
         unsafe_seen=unsafe_seen,
         categories=categories,
+        display_names=display_names,
         evidence={"kind": "video", "frames": evidence_frames, "rating": rating_max},
         enabled=True,
     )
