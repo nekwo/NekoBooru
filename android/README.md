@@ -18,7 +18,7 @@ with the home server whenever the server is reachable (LAN).
 
 ## Requirements
 - Android Studio (Ladybug or newer) — bundles a compatible JDK (17+).
-- Android SDK with **platform android-35** and **build-tools 34.0.0** installed.
+- Android SDK with **platform android-35** and **build-tools 35.0.0** installed.
 - Backend running with the sync layer (`/api/sync/changes`, `/api/sync/push`).
 
 ## Build & run

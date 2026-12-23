@@ -101,7 +101,7 @@ $env:ANDROID_HOME="C:\Users\Kake\AppData\Local\Android\Sdk"
 
 Output: `android/app/build/outputs/apk/debug/app-debug.apk`. In Android Studio just
 open `android/` and Run (it uses its own JDK). Toolchain present: SDK platforms
-34/35/36, build-tools 34.0.0 (pinned in `app/build.gradle.kts`), JDK 21.
+34/35/36, build-tools 35.0.0 (pinned in `app/build.gradle.kts`), JDK 21.
 
 Backend smoke test pattern (Part A), if backend changes again: point
 `config/settings.json` `data_dir` at a temp folder, run an in-process

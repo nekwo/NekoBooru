@@ -9,8 +9,8 @@ plugins {
 android {
     namespace = "com.nekobooru.app"
     compileSdk = 35
-    // Use the locally installed build-tools (34.0.0 is AGP 8.7's minimum).
-    buildToolsVersion = "34.0.0"
+    // 34.0.0 is the least that the Android Gradle plugin 8.7 takes.
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.nekobooru.app"
