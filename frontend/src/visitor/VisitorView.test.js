@@ -49,6 +49,7 @@ beforeAll(async () => {
   window.history.replaceState(null, '', '/b/lake')
   await import('../main.js')
   router = (await import('../app')).router
+  await router.isReady()
   await vi.waitFor(() => expect(page().querySelectorAll('.tile-open')).toHaveLength(2))
 })
 
