@@ -16,6 +16,7 @@ from ..accounts import Refusal, rights_now, rights_of
 from ..core import ServerBusy, async_session, unexpected
 from ..media import VIDEO_EXTENSIONS, MediaRefused, StoredFile, optimize_media_to_temp, original, transcode_slots
 from ..models import Post, User
+from .lookup import among
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
 from .stored_files import inspect_in_turn
@@ -142,7 +143,7 @@ async def optimize_posts(
     post_ids = list((
         await db.execute(
             select(Post.id)
-            .where(Post.id.in_(request.postIds), Post.deleted_at.is_(None), rights.posts)
+            .where(Post.id.in_(among(request.postIds)), Post.deleted_at.is_(None), rights.posts)
             .order_by(Post.id)
         )
     ).scalars())

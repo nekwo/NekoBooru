@@ -301,6 +301,23 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
             self.assertEqual(self.client.put(path, json={"tags": ["y"], **both}).status_code, 422)
         self.assertEqual(self.client.get(path).json(), now)
 
+    def test_a_selection_can_be_of_any_size(self):
+        post = self._upload_image_post(tags=["selected"])["id"]
+        pool = self.client.post("/api/pools", json={"name": "Large"}).json()["id"]
+        selected = [post, *range(10**6, 10**6 + 40_000)]  # more than one statement takes; all but one are gone
+        changed = self.client.post(
+            "/api/posts/bulk-update", json={"postIds": selected, "tagMode": "add", "tags": ["with_many"], "safety": "sketchy"}
+        )
+        self.assertEqual((changed.status_code, changed.json()), (200, {"updated": 1}))
+        now = self.client.get(f"/api/posts/{post}").json()
+        self.assertEqual((set(now["tags"]), now["safety"]), ({"selected", "with_many"}, "sketchy"))
+        self.assertEqual(self.client.post(f"/api/pools/{pool}/posts", json={"postIds": selected}).status_code, 200)
+        self.assertEqual([each["id"] for each in self.client.get(f"/api/pools/{pool}").json()["posts"]], [post])
+        smaller = self.client.post("/api/posts/bulk-optimize", json={"postIds": selected, "imageMaxDimension": 1000})
+        self.assertEqual((smaller.status_code, smaller.json()["processed"]), (200, 1))
+        deleted = self.client.post("/api/posts/bulk-delete", json={"postIds": selected})
+        self.assertEqual((deleted.status_code, deleted.json()), (200, {"deleted": 1}))
+
     def test_a_deleted_post_is_not_found(self):
         post = self._upload_image_post()
         self.client.delete(f"/api/posts/{post['id']}")

@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from ...core import get_db
 from ...accounts import Libraries, get_current_user, library_to_manage, rights_of, visible_libraries
 from ...models import Pool, PoolPost, Post, User
-from ..lookup import post_page_dicts
+from ..lookup import among, post_page_dicts
 
 router = APIRouter(prefix="/api/pools", tags=["pools"])
 
@@ -182,7 +182,7 @@ async def add_posts_to_pool(
 
     # Add new posts (only ones of the pool's own library - a pool can't curate
     # someone else's private content, shared-visible or not).
-    result = await db.execute(select(Post.id).where(Post.id.in_(request.postIds), Post.owner_id == pool.owner_id))
+    result = await db.execute(select(Post.id).where(Post.id.in_(among(request.postIds)), Post.owner_id == pool.owner_id))
     addable = set(result.scalars()) - {pp.post_id for pp in pool.posts}
     for post_id in dict.fromkeys(request.postIds):
         if post_id in addable:
