@@ -195,18 +195,29 @@ class UrlUploadTests(unittest.TestCase):
                 mock.patch.object(_ImageHandler, "do_HEAD", lambda handler: asked.append(handler.path), create=True):
             for route in ("from-url", "from-ytdlp"):
                 for host in ("127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "rebind.test", "168.63.129.16", "[fec0::1]", "198.18.0.1"):
+                    if (route, host) == ("from-ytdlp", "rebind.test"):
+                        continue  # its process asks the real name server: see below
                     with self.subTest(route=route, host=host):
                         lookups.clear()
                         response = self.client.post(f"/api/uploads/{route}", json={"url": f"http://{host}:{port}/a.png"})
                         self.assertIn(response.status_code, (400, 500), response.text)
                         self.assertIn("not a public address", response.text)
+            lookups.clear()
+            with self._youtube_dl({"quiet": True}) as ydl, self.assertRaisesRegex(Exception, "not a public address"):
+                ydl.extract_info(f"http://rebind.test:{port}/a.png", download=False)
         self.assertEqual(asked, [])
+
+    @staticmethod
+    def _youtube_dl(options):
+        """yt-dlp as its process sets it up, but in this one."""
+        from app.media import SINGLE_FILE_ONLY
+        from app.ytdlp.public import public_youtube_dl
+
+        return public_youtube_dl(options, SINGLE_FILE_ONLY)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_playlist_sent_as_a_video_cannot_name_files_on_the_server(self):
-        from app.uploads import ytdlp
-
-        with tempfile.TemporaryDirectory() as raw, ytdlp.public_youtube_dl({"quiet": True}) as ydl:
+        with tempfile.TemporaryDirectory() as raw, self._youtube_dl({"quiet": True}) as ydl:
             from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor, FFmpegPostProcessorError
 
             folder = Path(raw)
@@ -259,7 +270,6 @@ class UrlUploadTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
         from app import public_addresses
-        from app.uploads import ytdlp
 
         with tempfile.TemporaryDirectory() as raw:
             site, private = Path(raw) / "site", Path(raw) / "private"
@@ -317,7 +327,7 @@ class UrlUploadTests(unittest.TestCase):
                     "force_keyframes_at_cuts": True, "download_ranges": lambda *_: [{"start_time": 0.5, "end_time": 2.5}],
                 }
                 try:
-                    with ytdlp.public_youtube_dl(options) as ydl:
+                    with self._youtube_dl(options) as ydl:
                         ydl.download([f"http://127.0.0.1:{outside.server_address[1]}/{name}.m3u8"])
                 except Exception:  # noqa: BLE001 - a refused part may also just leave a hole
                     pass
@@ -337,7 +347,7 @@ class UrlUploadTests(unittest.TestCase):
     def test_a_page_too_large_for_memory_is_not_read(self):
         import httpx
 
-        page = b"<html><title>x</title>" + b" " * 300_000
+        page = b"<html><title>x</title>" + b" " * 9_000_000
         packed = gzip.compress(page)
 
         class Hostile(_ImageHandler):
@@ -354,7 +364,10 @@ class UrlUploadTests(unittest.TestCase):
                     self.send_header("Content-Encoding", "gzip")
                 self.end_headers()
                 if self.command == "GET":
-                    self.wfile.write(body)
+                    try:
+                        self.wfile.write(body)
+                    except OSError:
+                        pass  # broken off
 
             do_HEAD = do_GET  # noqa: N815 - http.server naming
 
@@ -362,13 +375,12 @@ class UrlUploadTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        with mock.patch("app.uploads.ytdlp_answers.MOST_PAGE_BYTES", 100_000):
-            for name in ("sized", "unsized", "packed", "moved"):
-                with self.subTest(name):
-                    url = f"http://127.0.0.1:{server.server_address[1]}/{name}"
-                    answer = self.client.post("/api/uploads/from-ytdlp", json={"url": url})
-                    self.assertEqual(answer.status_code, 500, answer.text)
-                    self.assertIn("answer is larger than", answer.text)
+        for name in ("sized", "unsized", "packed", "moved"):
+            with self.subTest(name):
+                url = f"http://127.0.0.1:{server.server_address[1]}/{name}"
+                answer = self.client.post("/api/uploads/from-ytdlp", json={"url": url})
+                self.assertEqual(answer.status_code, 500, answer.text)
+                self.assertIn("answer is larger than", answer.text)
 
         def instance(_request):
             return httpx.Response(200, content=iter_bytes(packed), headers={"content-encoding": "gzip"})

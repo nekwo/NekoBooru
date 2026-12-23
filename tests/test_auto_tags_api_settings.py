@@ -135,25 +135,13 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
 
         captured = {}
 
-        class FakeYoutubeDL:
-            def __init__(self, opts):
-                captured["cookies"] = opts["cookiefile"].read()
-                self.opts = opts
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, exc_type, exc, tb):
-                return False
-
-            def extract_info(self, url, download=False):
-                return {"title": "locked video", "ext": "mp4"}
-
-            def download(self, urls):
-                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
+        def run_ytdlp(_do, *, options, cookies, **_task):
+            captured["cookies"] = cookies
+            Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
+            return {"title": "locked video", "ext": "mp4"}
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
+        with patch("app.uploads.ytdlp.run_ytdlp", run_ytdlp), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},
@@ -171,6 +159,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         from fastapi.testclient import TestClient
 
         from app.core import settings
+        from app.uploads.ytdlp import YtdlpFailed
 
         login = {"username": "downloader", "password": "downloader-password"}
         self.assertEqual(self.client.post("/api/auth/users", json=login).status_code, 200)
@@ -180,13 +169,9 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
         used = []
 
-        class FakeYoutubeDL:
-            def __init__(self, opts):
-                given = opts.get("cookiefile")
-                used.append(given.read() if hasattr(given, "read") else given and Path(given).read_text(encoding="utf-8"))
-                if given:  # as yt-dlp does when it ends
-                    given.write("changed") if hasattr(given, "write") else Path(given).write_text("changed", encoding="utf-8")
-                raise ValueError("nothing here")
+        def run_ytdlp(_do, *, cookies, **_task):
+            used.append(cookies)
+            raise YtdlpFailed("failed", "nothing here")
 
         def uses(client):
             """Both for a whole video and for a clip."""
@@ -200,8 +185,8 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             return list(used)
 
         saved = {"file": ("cookies.txt", cookies.encode())}
-        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), \
-                patch("app.uploads.video_source.public_youtube_dl", FakeYoutubeDL), \
+        with patch("app.uploads.ytdlp.run_ytdlp", run_ytdlp), \
+                patch("app.uploads.video_source.run_ytdlp", run_ytdlp), \
                 patch("app.uploads.clip_jobs.check_ffmpeg_available", return_value=True), \
                 patch("app.uploads.clip_jobs.shutil.which", return_value="ffprobe"), \
                 patch("httpx.AsyncClient.head", side_effect=Exception):
@@ -220,33 +205,23 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
 
     def test_ytdlp_retries_logged_out_when_account_is_refused(self):
         from app.media import get_upload_path, remove_upload_token
+        from app.uploads.ytdlp import YtdlpFailed
 
         attempts = []
 
-        class FakeYoutubeDL:
-            def __init__(self, opts):
-                attempts.append(opts.get("cookiefile"))
-                self.opts = opts
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, exc_type, exc, tb):
-                return False
-
-            def extract_info(self, url, download=False):
-                if self.opts.get("cookiefile"):
-                    raise Exception(
-                        "ERROR: [twitter] 1: Error(s) while querying API: Your account is suspended "
-                        "and is not permitted to access this feature."
-                    )
-                return {"title": "public video", "ext": "mp4"}
-
-            def download(self, urls):
-                Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
+        def run_ytdlp(_do, *, options, cookies, **_task):
+            attempts.append(cookies)
+            if cookies:
+                raise YtdlpFailed(
+                    "failed",
+                    "ERROR: [twitter] 1: Error(s) while querying API: Your account is suspended "
+                    "and is not permitted to access this feature.",
+                )
+            Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(MP4_START)
+            return {"title": "public video", "ext": "mp4"}
 
         cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
-        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
+        with patch("app.uploads.ytdlp.run_ytdlp", run_ytdlp), patch("httpx.AsyncClient.head", side_effect=Exception), read_as_a_video():
             response = self.client.post(
                 "/api/uploads/from-ytdlp",
                 json={"url": "https://x.com/user/status/1", "cookies": cookies},

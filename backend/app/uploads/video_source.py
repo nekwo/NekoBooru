@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 from urllib.parse import parse_qs, urlparse
 
 from ..accounts import without_server_paths
 from ..core import public_client
-from .job_state import JobError
+from .job_state import JobCancelled, JobError
 from .media_sites import BROWSER_USER_AGENT
-from .ytdlp import public_youtube_dl, with_cookies
+from .ytdlp import YtdlpFailed, run_ytdlp
 
 
 SUPPORTED_HOSTS = {
@@ -69,11 +70,11 @@ async def resolve_reddit_link(url: str) -> str:
     return resolved
 
 
-def probe_source(url: str, expected_provider: str, cookies: str | None = None) -> dict:
-    try:
-        import yt_dlp  # noqa: F401
-    except ImportError as exc:
-        raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
+def probe_source(url: str, expected_provider: str, cookies: str | None = None, cancel: threading.Event | None = None) -> dict:
+    def check() -> None:
+        if cancel and cancel.is_set():
+            raise JobCancelled()
+
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -82,12 +83,12 @@ def probe_source(url: str, expected_provider: str, cookies: str | None = None) -
         "socket_timeout": 30,
         "retries": 2,
         "extract_flat": False,
-        **with_cookies(cookies),
     }
     try:
-        with public_youtube_dl(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as exc:
+        info = run_ytdlp("read", url=url, options=opts, cookies=cookies, check=check)
+    except YtdlpFailed as exc:
+        if exc.kind == "not_installed":
+            raise JobError("ytdlp_missing", "yt-dlp is not installed.", remediation="Install or update yt-dlp in Settings.") from exc
         raise JobError("probe_failed", f"Could not read this video: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
     if not info or info.get("_type") in {"playlist", "multi_video"} or info.get("entries"):
         raise JobError("playlist_not_supported", "Choose one video, not a playlist or channel.")

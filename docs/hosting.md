@@ -149,6 +149,7 @@ As environment variables. The image already sets where files are, `NEKO_HOST` an
 | `NEKO_HTTPS_ONLY` | `true`, once HTTPS works: browsers then refuse plain HTTP for a year | plain HTTP stays possible |
 | `NEKO_ORIGIN_SECRET` | what the CDN sends as `X-Origin-Secret` | everyone is answered |
 | `NEKO_MEDIA_TOOL_MEMORY_MB` | memory for one FFmpeg, see [Memory](#memory) | 8192 |
+| `NEKO_YTDLP_MEMORY_MB` | memory for one yt-dlp, see [Memory](#memory) | 1024 |
 | `NEKO_MIN_FREE_DISK_MB` | below this much free disk uploads are refused | 1024 |
 | `NEKO_MAX_DIRECT_UPLOAD_SIZE` | the largest file one upload or link may bring, in bytes | 4 GB |
 | `NEKO_MAX_UPLOAD_SIZE` | the size of a clip that the upload page makes ready for X, in bytes | 100 MB |
@@ -165,12 +166,13 @@ The app itself needs some 500 MB. On top of that come, each at its worst:
 - **FFmpeg**, `NEKO_MEDIA_TOOL_MEMORY_MB` for each one running. That is two conversions at a time,
   one for an account; two looks at new videos and their thumbnails, which are short and take far
   less than a conversion; and up to four video downloads, which join picture and sound at the end.
+- **yt-dlp**, `NEKO_YTDLP_MEMORY_MB` for each of those four downloads. It usually takes some 100 MB.
 - **Pictures**, when their thumbnail is made: at most four usual ones at a time with up to 250 MB
   each, and one larger one. At 200 million pixels that one takes up to 1.4 GB, and as a WebP
   3.2 GB; `NEKO_MAX_MEDIA_PIXELS` makes it less in proportion.
 
 All of it at once is unlikely, but one large file is enough to go over a tight limit, and then the
-container is started again. The examples give 4 GB, 1500 MB for one FFmpeg, and 110 million pixels,
+container is started again. The examples give 4 GB, 1500 MB for one FFmpeg, 500 MB for one yt-dlp, and 110 million pixels,
 which every phone's usual pictures keep to: 1.8 GB for the worst WebP.
 
 Leave these alone on a public server: `NEKO_ALLOW_PRIVATE_FETCH` would let people reach your

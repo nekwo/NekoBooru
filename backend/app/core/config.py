@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     max_media_streams: int = 32
     # How much memory one FFmpeg may use, on Windows and Linux. 0: as much as it wants.
     media_tool_memory_mb: int = 8192
+    # The same for one yt-dlp, which reads whatever page somebody names; not for the FFmpeg it starts.
+    ytdlp_memory_mb: int = 1024
     allowed_extensions: set = {".jpg", ".jpeg", ".png", ".gif", ".webm", ".webp", ".mp4"}
 
     # Optional auto-tagging. Disabled by default because the WD-Tagger stack is

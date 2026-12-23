@@ -14,20 +14,13 @@ from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
 from .waiting import accept
-from .ytdlp import public_youtube_dl, saved_cookies, with_cookies
-from .ytdlp_size import SizeLimit
+from .ytdlp import YtdlpFailed, run_ytdlp_for_request, saved_cookies
 
 logger = logging.getLogger(__name__)
 
 
-def _error_detail(message: str, url: str, raw_error: str = "") -> dict:
+def _error_detail(message: str, url: str, raw_error: str, version: str) -> dict:
     parsed = urlparse(url)
-    try:
-        import yt_dlp
-
-        version = getattr(yt_dlp.version, "__version__", "unknown")
-    except Exception:
-        version = "not installed"
     return {
         "message": message,
         "host": parsed.netloc,
@@ -71,7 +64,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
     # Generate unique token
     token = str(uuid.uuid4())
     most = settings.max_direct_upload_size
-    limit = SizeLimit(most, ImportFailed(413, f"The video is larger than the limit of {most // 1024**2} MB"))
+    too_large = ImportFailed(413, f"The video is larger than the limit of {most // 1024**2} MB")
     accepted = False
 
     try:
@@ -86,49 +79,23 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             'extract_flat': False,
             'noplaylist': True,  # Only download single video, not playlists
             'merge_output_format': 'mp4',  # Prefer mp4 output
-            'progress_hooks': [lambda _progress: require_room(), limit.on_progress],
-            **limit.options,
         }
 
         # Prefer one-shot cookies supplied by the browser extension for locked
         # X/Twitter posts.
         if cookies and len(cookies) > 1024 * 1024:
             raise ImportFailed(status_code=400, detail="Cookie payload is too large")
-        ydl_opts.update(with_cookies(cookies or await saved_cookies(owner_id)))
-
-        # Run yt-dlp in thread pool to avoid blocking
-        def download_video():
-            try:
-                return _run_ytdlp(ydl_opts)
-            except Exception as exc:
-                # A suspended or locked account is refused even for public
-                # posts, which yt-dlp can still read logged out.
-                if 'cookiefile' not in ydl_opts or not _is_account_refusal(str(exc)):
-                    raise
-                logger.info("yt-dlp: account cookies refused for %s, retrying logged out", urlparse(url).netloc)
-                anonymous = {key: value for key, value in ydl_opts.items() if key != 'cookiefile'}
-                return _run_ytdlp(anonymous)
-
-        def _run_ytdlp(opts):
-            with public_youtube_dl(opts) as ydl:
-                # First extract info without downloading
-                info = ydl.extract_info(url, download=False)
-                if info is None:
-                    raise ValueError("Could not extract video info")
-                limit.check_announced(info)
-
-                # Download the video
-                ydl.download([url])
-
-                return {
-                    'title': info.get('title', 'video'),
-                    'thumbnail': info.get('thumbnail'),
-                    'duration': info.get('duration'),
-                    'ext': info.get('ext', 'mp4'),
-                    'uploader': info.get('uploader'),
-                }
-
-        info = await asyncio.to_thread(download_video)
+        cookies = cookies or await saved_cookies(owner_id)
+        try:
+            info = await _download(url, ydl_opts, most, cookies)
+        except YtdlpFailed as exc:
+            # A suspended or locked account is refused even for public
+            # posts, which yt-dlp can still read logged out.
+            if not cookies or not _is_account_refusal(str(exc)):
+                raise
+            logger.info("yt-dlp: account cookies refused for %s, retrying logged out", urlparse(url).netloc)
+            info = await _download(url, ydl_opts, most, None)
+        title = info.get("title") or "video"
 
         # Find the downloaded file (extension may vary)
         downloaded_file = None
@@ -140,7 +107,8 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
 
         if not downloaded_file:
             raise ImportFailed(status_code=500, detail="Download completed but file not found")
-        limit.check(downloaded_file.stat().st_size)
+        if downloaded_file.stat().st_size > most:
+            raise too_large
 
         # Rename to correct extension if needed
         actual_ext = downloaded_file.suffix.lower()
@@ -155,13 +123,13 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
         actual_ext = downloaded_file.suffix
 
         # Generate filename from title
-        safe_title = "".join(c for c in info['title'] if c.isalnum() or c in ' -_').strip()[:100]
+        safe_title = "".join(c for c in title if c.isalnum() or c in ' -_').strip()[:100]
         filename = f"{safe_title}{actual_ext}" if safe_title else f"video{actual_ext}"
 
         return {
             "token": token,
             "filename": filename,
-            "title": info['title'],
+            "title": title,
             "thumbnail": info.get('thumbnail'),
             "duration": info.get('duration'),
             "uploader": info.get('uploader'),
@@ -171,37 +139,44 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
         raise
     except MediaRefused as exc:
         raise ImportFailed(status_code=400, detail=str(exc)) from exc
-    except ImportError:
-        raise ImportFailed(
-            status_code=500,
-            detail="yt-dlp is not installed. Run: pip install yt-dlp"
-        )
     except Exception as e:
-        error_msg = without_server_paths(str(e))  # what the site said, but also where its files are
+        failed = e if isinstance(e, YtdlpFailed) else YtdlpFailed("failed", str(e))
+        if failed.kind == "not_installed":
+            raise ImportFailed(status_code=500, detail="yt-dlp is not installed. Run: pip install yt-dlp") from e
+        if failed.kind == "too_large":
+            raise too_large from e
+        version = failed.version
+        error_msg = without_server_paths(str(failed))  # what the site said, but also where its files are
         logger.warning("yt-dlp failed for host=%s path=%s error=%s", urlparse(url).netloc, urlparse(url).path, error_msg)
         if "Unsupported URL" in error_msg:
             raise ImportFailed(
                 status_code=400,
-                detail=_error_detail("This URL is not supported by yt-dlp", url, error_msg),
+                detail=_error_detail("This URL is not supported by yt-dlp", url, error_msg, version),
             )
         elif "Private video" in error_msg or "Video unavailable" in error_msg:
             raise ImportFailed(
                 status_code=400,
-                detail=_error_detail("Video is private or unavailable", url, error_msg),
+                detail=_error_detail("Video is private or unavailable", url, error_msg, version),
             )
         elif "Sign in" in error_msg or "login" in error_msg.lower():
             raise ImportFailed(
                 status_code=400,
-                detail=_error_detail("This video requires login to access", url, error_msg),
+                detail=_error_detail("This video requires login to access", url, error_msg, version),
             )
         else:
             raise ImportFailed(
                 status_code=500,
-                detail=_error_detail(f"Failed to download video: {error_msg}", url, error_msg),
+                detail=_error_detail(f"Failed to download video: {error_msg}", url, error_msg, version),
             )
     finally:
         if not accepted:
             await asyncio.to_thread(_remove_what_came, token)
+
+
+async def _download(url: str, options: dict, most: int, cookies: str | None) -> dict:
+    return await run_ytdlp_for_request(
+        "download", url=url, options=options, most_bytes=most, cookies=cookies, check=require_room
+    )
 
 
 def _remove_what_came(token: str) -> None:

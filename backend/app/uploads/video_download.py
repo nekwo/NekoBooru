@@ -9,8 +9,7 @@ from pathlib import Path
 from ..accounts import without_server_paths
 from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError, require_room
-from .ytdlp import public_youtube_dl, with_cookies
-from .ytdlp_size import SizeLimit
+from .ytdlp import YtdlpFailed, run_ytdlp
 
 
 def download_section(
@@ -26,47 +25,14 @@ def download_section(
     source_duration: float | None = None,
     cookies: str | None = None,
 ) -> Path:
-    try:
-        import yt_dlp  # noqa: F401
-    except ImportError as exc:
-        raise JobError("ytdlp_missing", "yt-dlp is not installed.") from exc
     for old in dest_dir.glob(f"{prefix}*"):
         if old.is_file():
             old.unlink(missing_ok=True)
 
-    limit = SizeLimit(max_bytes, JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit."))
-    last_emit = 0.0
-    # Video and audio arrive as separate files, each counting from zero; sum them.
-    per_file: dict[str, tuple[int, int]] = {}
-    expected_total = 0
-
-    def hook(data):
-        nonlocal last_emit
-        if cancel.is_set():
-            raise JobCancelled()
-        require_room()
-        limit.on_progress(data)
-        name = str(data.get("tmpfilename") or data.get("filename") or "")
-        if data.get("status") in {"downloading", "finished"}:
-            got = int(data.get("downloaded_bytes") or 0)
-            per_file[name] = (got, int(data.get("total_bytes") or data.get("total_bytes_estimate") or got))
-        now = time.monotonic()
-        if data.get("status") == "downloading" and now - last_emit >= 0.2:
-            last_emit = now
-            downloaded = sum(got for got, _ in per_file.values())
-            total = max(expected_total, sum(size for _, size in per_file.values()))
-            percent = int(downloaded / total * 100) if total else 1
-            progress(percent, {
-                "downloadedBytes": downloaded,
-                "totalBytes": total or None,
-                "speedBytesPerSec": data.get("speed"),
-                "etaSeconds": data.get("eta"),
-            })
-
     # A range covering the whole video goes through yt-dlp's native downloader: it is
     # chunked (fast where YouTube throttles FFmpeg's single connection) and reports
     # progress. A partial range must go through FFmpeg, which reports nothing until it
-    # exits, so a watcher thread reports the growing file instead.
+    # exits, so the growing file is what tells how far it is.
     whole = bool(source_duration) and start_seconds <= 0.5 and end_seconds >= float(source_duration) - 0.5
     opts = {
         "format": f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]/best",
@@ -76,32 +42,43 @@ def download_section(
         "no_warnings": True,
         "noplaylist": True,
         "merge_output_format": "mp4",
-        "progress_hooks": [hook],
         "socket_timeout": 30,
         "retries": 2,
         "concurrent_fragment_downloads": 4,
-        **limit.options,
-        **with_cookies(cookies),
     }
     if not whole:
         opts["force_keyframes_at_cuts"] = True
-        opts["download_ranges"] = lambda _info, _ydl: [{"start_time": start_seconds, "end_time": end_seconds}]
-    done = threading.Event()
+    files = _GrowingFiles(dest_dir, prefix, progress)
+
+    def check() -> None:
+        if cancel.is_set():
+            raise JobCancelled()
+        require_room()
+        if not whole:
+            files.look()
+
+    def on_found(info: dict) -> None:
+        files.estimate = _estimated_range_bytes(info, end_seconds - start_seconds)
+        require_room(files.estimate)
+
+    def on_progress(metrics: dict) -> None:
+        if whole:
+            total = metrics["totalBytes"]
+            progress(int(metrics["downloadedBytes"] / total * 100) if total else 1, metrics)
+
+    too_large = JobError("range_too_large", f"The selected range exceeded the {max_bytes // (1024 ** 3)} GB processing limit.")
     try:
-        with public_youtube_dl(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            expected_total = _estimated_range_bytes(info, float(info.get("duration") or 0))
-            require_room(_estimated_range_bytes(info, end_seconds - start_seconds))
-            if not whole:
-                estimate = _estimated_range_bytes(info, end_seconds - start_seconds)
-                threading.Thread(target=_watch_partial_files, args=(dest_dir, prefix, estimate, done, progress), daemon=True).start()
-            ydl.process_ie_result(info, download=True)
-    except (JobCancelled, JobError):
-        raise
-    except Exception as exc:
+        run_ytdlp(
+            "download", url=url, options=opts, cookies=cookies, most_bytes=max_bytes,
+            section=None if whole else (start_seconds, end_seconds),
+            check=check, on_found=on_found, on_progress=on_progress,
+        )
+    except YtdlpFailed as exc:
+        if exc.kind == "not_installed":
+            raise JobError("ytdlp_missing", "yt-dlp is not installed.") from exc
+        if exc.kind == "too_large":
+            raise too_large from exc
         raise JobError("range_download_failed", f"Could not download the selected range: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
-    finally:
-        done.set()
     candidates = [path for path in dest_dir.glob(f"{prefix}.*") if path.is_file() and path.suffix not in {".part", ".ytdl"}]
     if not candidates:
         raise JobError("range_download_missing", "The range download finished without a media file.", retryable=True)
@@ -120,11 +97,9 @@ def download_section(
             "This source does not support bounded range sampling.",
             remediation="Download a short source manually and upload it as a local file.",
         )
-    try:
-        limit.check(result.stat().st_size)
-    except JobError:
+    if result.stat().st_size > max_bytes:
         result.unlink(missing_ok=True)
-        raise
+        raise too_large
     return result
 
 
@@ -137,16 +112,27 @@ def _estimated_range_bytes(info: dict, range_seconds: float) -> int:
     return int(total * min(1.0, max(0.0, range_seconds) / duration))
 
 
-def _watch_partial_files(dest_dir: Path, prefix: str, estimate: int, done: threading.Event, progress) -> None:
-    last_bytes, last_time = 0, time.monotonic()
-    while not done.wait(0.5):
-        downloaded = sum(path.stat().st_size for path in dest_dir.glob(f"{prefix}*") if path.is_file())
+class _GrowingFiles:
+    """Progress by what is on the disk, looked at twice a second."""
+
+    def __init__(self, folder: Path, prefix: str, progress):
+        self.estimate: int | None = None  # nothing is downloaded before it is known
+        self._folder, self._prefix, self._progress = folder, prefix, progress
+        self._bytes, self._at = 0, time.monotonic()
+
+    def look(self) -> None:
         now = time.monotonic()
-        speed = (downloaded - last_bytes) / (now - last_time) if now > last_time else None
-        last_bytes, last_time = downloaded, now
-        percent = min(99, int(downloaded / estimate * 100)) if estimate else 1
-        eta = int((estimate - downloaded) / speed) if estimate and speed and speed > 0 and estimate > downloaded else None
-        progress(percent, {"downloadedBytes": downloaded, "totalBytes": estimate or None, "speedBytesPerSec": speed, "etaSeconds": eta})
+        if self.estimate is None or now - self._at < 0.5:
+            return
+        try:
+            downloaded = sum(path.stat().st_size for path in self._folder.glob(f"{self._prefix}*"))
+        except OSError:  # one was just renamed
+            return
+        speed = (downloaded - self._bytes) / (now - self._at)
+        self._bytes, self._at = downloaded, now
+        percent = min(99, int(downloaded / self.estimate * 100)) if self.estimate else 1
+        eta = int((self.estimate - downloaded) / speed) if speed > 0 and self.estimate > downloaded else None
+        self._progress(percent, {"downloadedBytes": downloaded, "totalBytes": self.estimate or None, "speedBytesPerSec": speed, "etaSeconds": eta})
 
 
 SOURCE_CACHE = "source-cache"

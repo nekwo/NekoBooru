@@ -42,16 +42,9 @@ class UploadCheckTests(support.AutoTagApiTestCase):
                 return httpx.Response(404)
             return httpx.Response(200, content=content, headers={"content-type": mime})
 
-        class FakeYoutubeDL:
-            def __init__(self, opts):
-                self.opts = opts
-
-            __enter__ = lambda self: self  # noqa: E731
-            __exit__ = lambda *_: False  # noqa: E731
-            extract_info = lambda *_args, **_kwargs: {"title": "video"}  # noqa: E731
-
-            def download(self, _urls):
-                Path(self.opts["outtmpl"].replace(".%(ext)s", ".mp4")).write_bytes(content)
+        def run_ytdlp(_do, *, options, **_task):
+            Path(options["outtmpl"].replace(".%(ext)s", ".mp4")).write_bytes(content)
+            return {"title": "video"}
 
         def answer(response):
             return None if response.status_code == 200 else (response.status_code, str(response.json()["detail"]))
@@ -64,7 +57,7 @@ class UploadCheckTests(support.AutoTagApiTestCase):
         sent = self.client.put(f"/api/upload-jobs/{local['id']}/content", content=content)
         ways["file job"] = None if sent.status_code == 200 else (sent.status_code, sent.json()["detail"]["message"])
         with patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)), \
-                patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL):
+                patch("app.uploads.ytdlp.run_ytdlp", run_ytdlp):
             ways["link"] = answer(self.client.post("/api/uploads/from-url", json={"url": f"https://a.test/{name}"}))
             ways["fediverse"] = answer(self.client.post("/api/uploads/from-fediverse", json={"url": "https://a.test/@neko/1"}))
             if name.endswith(".mp4"):

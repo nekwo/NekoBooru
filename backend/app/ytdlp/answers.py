@@ -1,8 +1,8 @@
 """How much of a site's answer yt-dlp may hold in memory.
 
-It reads pages, lists of formats and packed answers whole, and in this process: one page of a
-hostile site could take all the memory there is, and keep every other request waiting while
-yt-dlp searches it. What it downloads in blocks passes untouched.
+It reads pages, lists of formats and packed answers whole, and searches them for a long time. The
+process has a limit for all its memory, but going over that ends it without a word: this says what
+was wrong. What it downloads in blocks passes untouched.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import os
 import zlib
 
 MOST_BYTES = 32 * 1024**2
-# A web page or XML, which it goes through many times over: nothing else is answered meanwhile.
+# A web page or XML, which it goes through many times over.
 MOST_PAGE_BYTES = 8 * 1024**2
 # One part of a stream, which goes from the disk through memory into the video.
 MOST_PART_BYTES = 128 * 1024**2

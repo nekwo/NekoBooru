@@ -91,9 +91,9 @@ def _child_processes() -> list[tuple[int, str]]:
 def stop_media_tools() -> None:
     """Kill every FFmpeg this process started, for when the server stops.
 
-    They are found through the system because yt-dlp starts its own, which
-    nothing here holds a handle to. Left alone they outlive the server and, on
-    Windows, keep their files locked.
+    They are found through the system because only the threads that wait for
+    them hold a handle. Left alone they outlive the server and, on Windows, keep
+    their files locked. What yt-dlp starts ends with its own process.
     """
     # A killed one may still be listed for a moment, or a thread may be starting its next.
     for _ in range(10):

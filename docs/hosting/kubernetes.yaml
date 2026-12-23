@@ -61,6 +61,8 @@ spec:
               value: "true"
             - name: NEKO_MEDIA_TOOL_MEMORY_MB
               value: "1500"
+            - name: NEKO_YTDLP_MEMORY_MB
+              value: "500"
             - name: NEKO_MAX_MEDIA_PIXELS # a WebP takes 16 bytes of memory for each
               value: "110000000"
           resources:

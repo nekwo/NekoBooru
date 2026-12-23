@@ -204,6 +204,7 @@ NEKO_MAX_MEDIA_PIXELS=200000000         # Largest picture or video frame, width 
 NEKO_MAX_VIDEO_SECONDS=43200            # Longest video
 NEKO_MAX_MEDIA_STREAMS=32               # Most tracks in one video
 NEKO_MEDIA_TOOL_MEMORY_MB=8192          # Memory one FFmpeg may use (Windows and Linux; 0: no limit)
+NEKO_YTDLP_MEMORY_MB=1024               # The same for one yt-dlp, without the FFmpeg it starts
 NEKO_MAX_UNFINISHED_UPLOAD_JOBS=100     # Unfinished uploads one account may have
 NEKO_MIN_FREE_DISK_MB=1024              # Uploads and downloads are refused below this much free disk (0: never)
 NEKO_S3_ENDPOINT, _BUCKET, _REGION, _KEY_ID, _SECRET, _PREFIX  # Pictures in an object storage

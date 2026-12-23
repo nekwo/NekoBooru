@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import logging
 import re
@@ -51,6 +50,7 @@ from .job_state import (
 from .video_download import cached_source, download_section, keep_source_cache
 from .video_source import probe_source, provider_for_url, resolve_reddit_link
 from .ytdlp import saved_cookies
+from .ytdlp_copy import is_installed
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +118,7 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
         if cancel.is_set():
             raise JobCancelled()
         await set_progress(job_id, "probe", "tools", 15, "Checking yt-dlp, FFmpeg, and FFprobe")
-        if importlib.util.find_spec("yt_dlp") is None:
+        if not is_installed():
             raise JobError("ytdlp_missing", "yt-dlp is required.", remediation="Install or update yt-dlp in Settings.")
         if not check_ffmpeg_available() or shutil.which("ffprobe") is None:
             raise JobError("media_tools_missing", "FFmpeg and FFprobe are required.", remediation="Install FFmpeg and restart NekoBooru.")
@@ -126,7 +126,7 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
         async with slot(network_slots, job, cancel):
             await require_tick(job)
             source_url = await resolve_reddit_link(job.source_url) if provider == "reddit" else job.source_url
-            metadata = await asyncio.to_thread(probe_source, source_url, provider, await saved_cookies(job.owner_id))
+            metadata = await asyncio.to_thread(probe_source, source_url, provider, await saved_cookies(job.owner_id), cancel)
         whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
         if whole_video:
             metadata["wholeVideo"] = True

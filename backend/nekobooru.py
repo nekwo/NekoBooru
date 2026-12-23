@@ -1,6 +1,17 @@
 #!/usr/bin/env python
 """NekoBooru standalone entry point for PyInstaller builds."""
 
+import sys
+
+from app.ytdlp import CHILD_ARGUMENT
+
+if sys.argv[1:2] == [CHILD_ARGUMENT]:
+    # Started by the running app to be its yt-dlp, before all that only the app needs is loaded.
+    from app.ytdlp.child import main as run_ytdlp
+
+    run_ytdlp()
+    sys.exit()
+
 import atexit
 import json
 import logging
@@ -8,7 +19,6 @@ import logging.config
 import os
 import socket
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path

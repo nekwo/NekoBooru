@@ -1,114 +1,166 @@
-"""yt-dlp, kept to public hosts, and the cookies saved for it."""
+"""Starting yt-dlp in a process of its own, and talking to it.
+
+A page yt-dlp reads can keep it busy for a long time and make it take much memory. In the server that would
+be everybody's time and memory; here it has so much of both, and is stopped. ytdlp/child.py is the other end.
+"""
 from __future__ import annotations
 
-import functools
-import io
+import asyncio
+import json
+import logging
 import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
-from ..core import (
-    PrivateAddressError,
-    SettingsManager,
-    async_session,
-    check_public_url,
-    proxy_hosts,
-    public_proxy_url,
-    refuse_private,
-    settings,
-)
-from ..media import SINGLE_FILE_ONLY
+from ..core import SettingsManager, async_session, settings
+from ..media import SINGLE_FILE_ONLY, subprocess_options
 from ..models import User
-from ..process_limits import limit_memory
-from .ytdlp_answers import limit_answers
+from ..process_limits import ProcessTree
+from ..runtime_paths import is_frozen
+from ..ytdlp import CHILD_ARGUMENT
+from .ytdlp_copy import updated_copy
 
-# How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
-TOOL_SECONDS = 6 * 3600
-# How yt-dlp may connect: only this handler, over these, opens its connections through the check below.
-_HANDLER, _SCHEMES = "Urllib", ("http:", "https:", "data:")
-_PROXY_VARIABLES = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
+logger = logging.getLogger(__name__)
+
+# Until it knows what is on the page, and from then on: a long broadcast downloads slowly.
+READ_SECONDS = 5 * 60
+DOWNLOAD_SECONDS = 6 * 3600
+_LOOK_EVERY = 0.25
+# Longer than any answer it gives.
+_LONGEST_ANSWER = 16 * 1024 * 1024
 
 
-@functools.cache
-def _ytdlp_class():
-    import yt_dlp
-    from yt_dlp.downloader import external, fragment
-    from yt_dlp.networking import _urllib
-    from yt_dlp.networking.exceptions import RequestError
-    from yt_dlp.postprocessor import ffmpeg as postprocessor
-    from yt_dlp.utils import sanitize_url
+class YtdlpFailed(Exception):
+    """``kind``: not_installed, too_large, too_slow, stopped, or failed, when the text is yt-dlp's own."""
 
-    connect = _urllib.create_connection
+    def __init__(self, kind: str, message: str = "", version: str = "unknown"):
+        super().__init__(message)
+        self.kind = kind
+        self.version = version
 
-    def create_connection(address, *args, **kwargs):
-        sock = connect(address, *args, **kwargs)
-        try:
-            if address[0] not in proxy_hosts():
-                refuse_private(address[0], [sock.getpeername()[0]])
-        except PrivateAddressError:
-            sock.close()
-            raise
-        return sock
 
-    _urllib.create_connection = create_connection
-    limit_answers(_urllib, fragment)
+def run_ytdlp(
+    do: str,
+    *,
+    url: str = "",
+    options: dict | None = None,
+    cookies: str | None = None,
+    most_bytes: int = 0,
+    section: tuple[float, float] | None = None,
+    copy: Path | None = None,
+    check: Callable[[], None] = lambda: None,
+    on_found: Callable[[dict], None] = lambda _found: None,
+    on_progress: Callable[[dict], None] = lambda _progress: None,
+) -> dict:
+    """``read`` what is on a page, ``download`` it, or tell ``about`` yt-dlp itself. Blocks until that is done.
 
-    class PublicPopen(external.Popen):
-        """FFmpeg opens addresses itself, redirects and playlist entries too, so it gets a proxy that checks them."""
-
-        def __init__(self, args, *remaining, env=None, **kwargs):
-            if not settings.allow_private_fetch:
-                env = {key: value for key, value in (env or os.environ).items() if key.lower() not in _PROXY_VARIABLES}
-                env["http_proxy"] = public_proxy_url()  # FFmpeg reads this one for https too
-            super().__init__(args, *remaining, env=env, **kwargs)
-            limit_memory(self, settings.media_tool_memory_mb)
-
-        def wait(self, timeout=None):
-            return super().wait(timeout or TOOL_SECONDS)
-
-    external.Popen = PublicPopen
-
-    class LimitedPopen(postprocessor.Popen):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            limit_memory(self, settings.media_tool_memory_mb)
-
-        @classmethod
-        def run(cls, *args, timeout=None, **kwargs):
-            return super().run(*args, timeout=timeout or TOOL_SECONDS, **kwargs)
-
-    postprocessor.Popen = LimitedPopen
-
-    # Joining and repairing what was downloaded: what the site called a video may be a playlist.
-    FFmpegPostProcessor = postprocessor.FFmpegPostProcessor
-    run_ffmpeg, read_metadata = FFmpegPostProcessor.real_run_ffmpeg, FFmpegPostProcessor.get_metadata_object
-
-    def run_on_single_files(self, inputs, outputs, **kwargs):
-        return run_ffmpeg(self, [(path, [*SINGLE_FILE_ONLY, *options]) for path, options in inputs], outputs, **kwargs)
-
-    FFmpegPostProcessor.real_run_ffmpeg = run_on_single_files
-    FFmpegPostProcessor.get_metadata_object = lambda self, path, opts=(): read_metadata(self, path, [*SINGLE_FILE_ONLY, *opts])
-
-    class PublicYoutubeDL(yt_dlp.YoutubeDL):
-        def build_request_director(self, handlers, preferences=None):
-            return super().build_request_director([rh for rh in handlers if rh.RH_KEY == _HANDLER], preferences)
-
-        def urlopen(self, req):
-            url = sanitize_url(req if isinstance(req, str) else getattr(req, "url", None) or req.full_url)
-            if not url.lower().startswith(_SCHEMES):
-                raise RequestError(f"Addresses that begin with {url.partition(':')[0][:20]}: are not fetched")
+    Returns what is on the page. ``check`` is called several times a second, also while nothing happens:
+    what it raises, or on_found or on_progress, stops yt-dlp and everything it started.
+    ``section``: only from one second to another. Raises YtdlpFailed.
+    """
+    copy = copy or updated_copy()
+    task = {
+        "do": do, "url": url, "options": options or {}, "cookies": cookies, "mostBytes": most_bytes, "section": section,
+        "copy": str(copy) if copy else None, "path": [folder for folder in sys.path if folder],
+        "allowPrivateFetch": settings.allow_private_fetch, "managed": settings.managed,
+        "toolMemoryMb": settings.media_tool_memory_mb, "singleFileOnly": SINGLE_FILE_ONLY,
+    }
+    found: dict = {}
+    deadline = time.monotonic() + READ_SECONDS
+    with _child(task) as answers:
+        while True:
+            check()
+            if time.monotonic() > deadline:
+                raise YtdlpFailed("too_slow", "the site took too long to answer" if not found else "it took too long")
             try:
-                check_public_url(url)
-            except PrivateAddressError as exc:
-                raise RequestError(str(exc)) from exc
-            return super().urlopen(req)
+                answer = answers.get(timeout=_LOOK_EVERY)
+            except queue.Empty:
+                continue
+            if answer is None:
+                raise YtdlpFailed("stopped", "yt-dlp stopped unexpectedly. It may have needed more memory than it may use.")
+            if "found" in answer:
+                found = answer["found"]
+                deadline = time.monotonic() + DOWNLOAD_SECONDS
+                on_found(found)
+            elif "progress" in answer:
+                on_progress(answer["progress"])
+            elif "failed" in answer:
+                raise YtdlpFailed(answer["failed"], answer.get("message", ""), answer.get("version", "unknown"))
+            elif "done" in answer:
+                return answer["done"] or found
 
-        def dl(self, name, info, subtitle=False, test=False):
-            # FFmpeg may do the download. Its proxy covers http and https; this is all there is for rtmp and ftp.
-            for part in info.get("requested_formats") or [info]:
-                if part.get("url"):
-                    check_public_url(part["url"])
-            return super().dl(name, info, subtitle, test)
 
-    return PublicYoutubeDL
+async def run_ytdlp_for_request(do: str, *, check: Callable[[], None], **task) -> dict:
+    """run_ytdlp() in a thread. When the request is given up it has ended before its turn goes to somebody else."""
+    given_up = threading.Event()
+
+    def check_both() -> None:
+        if given_up.is_set():
+            raise YtdlpFailed("stopped", "given up")
+        check()
+
+    running = asyncio.ensure_future(asyncio.to_thread(run_ytdlp, do, check=check_both, **task))
+    try:
+        return await asyncio.shield(running)
+    except asyncio.CancelledError:
+        given_up.set()
+        await asyncio.wait({running})
+        running.exception()
+        raise
+
+
+@contextmanager
+def _child(task: dict) -> Iterator[queue.SimpleQueue]:
+    """The answers of a new process that was given this task; None is the last. It ends with the block."""
+    try:
+        process = subprocess.Popen(
+            [sys.executable, CHILD_ARGUMENT] if is_frozen() else [sys.executable, "-m", "app.ytdlp"],
+            cwd=None if is_frozen() else Path(__file__).resolve().parents[2],
+            # The settings are the server's own business, its keys above all.
+            env={name: value for name, value in os.environ.items() if not name.upper().startswith("NEKO_")},
+            **subprocess_options(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL),
+            **ProcessTree.own_group(),
+        )
+    except OSError as exc:
+        raise YtdlpFailed("stopped", "yt-dlp could not be started.") from exc
+    tree = ProcessTree(process)
+    answers: queue.SimpleQueue = queue.SimpleQueue()
+    listening = threading.Thread(target=_listen, args=(process, tree, task, answers), daemon=True)
+    listening.start()
+    try:
+        yield answers
+    finally:
+        tree.kill()
+        listening.join(timeout=10)
+        process.stdout.close()
+        try:
+            process.stdin.close()
+        except OSError:  # what it did not read any more
+            pass
+
+
+def _listen(process: subprocess.Popen, tree: ProcessTree, task: dict, answers: queue.SimpleQueue) -> None:
+    try:
+        while (line := process.stdout.readline(_LONGEST_ANSWER)).endswith(b"\n"):
+            answer = json.loads(line)
+            if "pid" in answer:  # it waits, and has started nothing yet
+                tree.hold(answer["pid"], settings.ytdlp_memory_mb)
+                process.stdin.write(json.dumps(task).encode() + b"\n")
+                process.stdin.flush()
+            else:
+                answers.put(answer)
+    except (OSError, ValueError):  # it ended while it was given its task, or was stopped
+        pass
+    finally:
+        if not tree.stopped and process.poll():
+            logger.warning("yt-dlp ended with code %s", process.returncode)
+        answers.put(None)
 
 
 async def saved_cookies(owner_id: int) -> str | None:
@@ -125,13 +177,3 @@ async def saved_cookies(owner_id: int) -> str | None:
         if user is None or not user.is_admin:
             return None
     return path.read_text(encoding="utf-8", errors="replace")
-
-
-def with_cookies(cookies: str | None) -> dict:
-    """The options for it. yt-dlp writes what it has at the end back to where it read, so it only gets a copy."""
-    return {"cookiefile": io.StringIO(cookies)} if cookies else {}
-
-
-def public_youtube_dl(options: dict):
-    """A YoutubeDL that keeps to public hosts. Raises ImportError when yt-dlp is not installed."""
-    return _ytdlp_class()(options)

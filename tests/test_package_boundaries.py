@@ -14,6 +14,7 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 # Lowest first: a package may import itself and the ones before it.
 PACKAGES = {
     "base": "runtime_paths process_wait ai_runtime_link process_limits public_addresses public_proxy",
+    "ytdlp": "ytdlp",  # a process of its own: with core it would load the settings and the database
     "core": "core",
     "models": "models",
     "accounts": "accounts",
