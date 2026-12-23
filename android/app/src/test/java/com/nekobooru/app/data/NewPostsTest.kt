@@ -87,6 +87,22 @@ class NewPostsTest {
         assertEquals(emptyList<Int>(), server.sentPieces)
     }
 
+    @Test
+    fun `a small file the server kept is not sent again`() = runBlocking<Unit> {
+        val file = file(5000)
+        val full = """{"code":"storage_limit_reached","message":"Your space is full."}"""
+        server.refuseSaving = full
+        repeat(2) { assertThrows(Refused::class.java) { runBlocking { posts.add(file, facts, kept) { kept = it } } } }
+        assertEquals(1, server.sentWhole)
+
+        server.forgetFile()
+        server.refuseSaving = null
+        posts.add(file, facts, kept) { kept = it }
+
+        assertEquals(2, server.sentWhole)
+        assertArrayEquals(file.readBytes(), server.saved.single())
+    }
+
     private fun file(size: Int): File =
         folder.newFile("video.mp4").apply { writeBytes(ByteArray(size) { (it / 1000).toByte() }) }
 
@@ -96,6 +112,8 @@ class NewPostsTest {
         val saved = mutableListOf<ByteArray>()
         val sentPieces = mutableListOf<Int>()
         var begun = 0
+        var sentWhole = 0
+        var refuseSaving: String? = null
         var old = false
         var cutOffNextPieceAt = 0
         var lostAfter = Int.MAX_VALUE
@@ -110,7 +128,8 @@ class NewPostsTest {
                 val body = request.body
                 return when {
                     path == "uploads" -> {
-                        whole = body.readByteArray()
+                        whole = body.readByteArray().contentOfPart()
+                        sentWhole += 1
                         json("""{"token":"whole"}""")
                     }
                     path == "posts" -> save(body.readUtf8())
@@ -154,7 +173,18 @@ class NewPostsTest {
             return json("""{"received":${pieces.size()}}""")
         }
 
+        fun forgetFile() {
+            whole = null
+        }
+
+        /** What is between the head of the only part of a form and its end. */
+        private fun ByteArray.contentOfPart(): ByteArray {
+            val text = toString(Charsets.ISO_8859_1)
+            return copyOfRange(text.indexOf("\r\n\r\n") + 4, text.lastIndexOf("\r\n--"))
+        }
+
         private fun save(request: String): MockResponse {
+            refuseSaving?.takeIf { whole != null }?.let { return json("""{"detail":$it}""", 403) }
             val file = whole ?: return json("""{"detail":"Invalid or expired content token"}""", 404)
             whole = null
             saved += file

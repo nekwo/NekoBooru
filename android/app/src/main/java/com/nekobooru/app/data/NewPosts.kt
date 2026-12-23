@@ -16,7 +16,7 @@ import java.io.IOException
 /** What the person says about a new post. */
 data class PostFacts(val tags: List<String>, val safety: String, val source: String? = null)
 
-/** Where the server keeps a file that is under way: the upload in pieces, and the job that makes a post of it. */
+/** Where the server keeps a file that is under way: its upload (in pieces, or by its token), and the job that makes a post of it. */
 data class UnderWay(val uploadId: String? = null, val jobId: String? = null)
 
 /**
@@ -40,7 +40,7 @@ class NewPosts(private val api: NekoBooruApi, private val asking: Asking = Askin
         underWay: UnderWay = UnderWay(),
         keep: suspend (UnderWay) -> Unit = {},
     ) {
-        if (file.length() <= PIECE_BYTES) return save(sendWhole(file), facts) {}
+        if (file.length() <= PIECE_BYTES) return addSmall(file, facts, underWay.uploadId, keep)
         if (underWay.jobId != null) {
             try {
                 return waitFor(underWay.jobId, facts)
@@ -61,6 +61,17 @@ class NewPosts(private val api: NekoBooruApi, private val asking: Asking = Askin
             // Used up or forgotten since we last heard of it.
             if (e.status == 404 && known != null) return add(file, facts, UnderWay(), keep)
             throw e
+        }
+    }
+
+    /** Servers keep a file when saving it failed in a way that may pass; those up to 4.7.0 do not. */
+    private suspend fun addSmall(file: File, facts: PostFacts, sent: String?, keep: suspend (UnderWay) -> Unit) {
+        val token = sent ?: sendWhole(file).also { keep(UnderWay(it)) }
+        try {
+            save(token, facts) {}
+        } catch (e: Refused) {
+            if (sent == null || (e.status != 404 && e.code != "upload_used")) throw e
+            addSmall(file, facts, null, keep)
         }
     }
 
