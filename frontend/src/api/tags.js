@@ -2,7 +2,10 @@ import { request } from './request.js'
 
 // `library` names whose tags a call is about: 'mine' (or nothing), or for an admin
 // 'server'. The lists take it with their other parameters.
-const forLibrary = (library) => (library ? `?${new URLSearchParams({ library })}` : '')
+function forLibrary(library, rest = {}) {
+  const query = new URLSearchParams({ ...(library && { library }), ...rest }).toString()
+  return query && `?${query}`
+}
 
 // Tags, implications and aliases.
 export const tagsApi = {
@@ -54,8 +57,9 @@ export const tagsApi = {
     return request(`/tags/${encodeURIComponent(name)}/e621-name`, { method: 'POST' })
   },
 
-  async deleteTag(name, library) {
-    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library)}`, { method: 'DELETE' })
+  // Refused with 409 closes_booru, until closeBooru, when a public booru would show nothing without the tag.
+  async deleteTag(name, library, { closeBooru } = {}) {
+    return request(`/tags/${encodeURIComponent(name)}${forLibrary(library, closeBooru ? { closeBooru } : {})}`, { method: 'DELETE' })
   },
 
   async getCategories(library) {

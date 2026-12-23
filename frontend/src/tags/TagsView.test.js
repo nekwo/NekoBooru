@@ -119,3 +119,22 @@ it('lets only an admin look after the server library\'s tags', async () => {
   await view.findAll('button').find((node) => node.text() === 'Delete').trigger('click')
   expect(api.deleteTag).toHaveBeenCalledWith('honoka_dead_or_alive', 'server')
 })
+
+it('asks again before it deletes a tag that keeps posts out of a public booru', async () => {
+  const detail = { code: 'closes_booru', booru: { name: 'lakes', title: 'Lakes' } }
+  api.deleteTag.mockReset().mockRejectedValue(Object.assign(new Error('closes'), { status: 409, detail }))
+  const ask = vi.spyOn(window, 'confirm').mockReset().mockReturnValueOnce(true).mockReturnValueOnce(false).mockReturnValue(true)
+  const view = await mountView()
+  const remove = async () => {
+    await view.findAll('button').find((node) => node.text() === 'Delete').trigger('click')
+    await flushPromises()
+  }
+  await remove()
+  expect(ask.mock.calls[1][0]).toContain('“Lakes” leaves out posts with this tag')
+  expect(api.deleteTag).toHaveBeenCalledTimes(1)
+
+  api.deleteTag.mockRejectedValueOnce(Object.assign(new Error('closes'), { status: 409, detail })).mockResolvedValueOnce({ ok: true })
+  await remove()
+  expect(api.deleteTag).toHaveBeenLastCalledWith('honoka_dead_or_alive', 'mine', { closeBooru: true })
+  expect(view.text()).not.toContain('honoka_dead_or_alive')
+})

@@ -318,7 +318,15 @@ async function updateCategory(tag, category) {
 async function deleteTag(tag) {
   if (!confirm(`Delete tag "${tag.name}"? This will remove it from all posts.`)) return
   try {
-    await api.deleteTag(tag.name, library.value)
+    try {
+      await api.deleteTag(tag.name, library.value)
+    } catch (e) {
+      if (e.detail?.code !== 'closes_booru') throw e
+      const question = `The public booru “${e.detail.booru?.title}” leaves out posts with this tag. Without the tag, `
+        + 'visitors see nothing there until you save it again in Settings.\n\nDelete the tag anyway?'
+      if (!confirm(question)) return
+      await api.deleteTag(tag.name, library.value, { closeBooru: true })
+    }
     tags.value = tags.value.filter(t => t.id !== tag.id)
   } catch (e) {
     alert('Failed to delete tag: ' + e.message)
