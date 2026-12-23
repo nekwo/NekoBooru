@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..core import get_db, normalize_tag, qualified_display_name
 from ..accounts import (
+    BROWSE_BOORUS,
     LIBRARY_PATTERN,
+    check_may,
     for_signed_in_user,
     get_current_user,
     library_to_manage,
@@ -157,15 +159,16 @@ async def autocomplete_tags(
     autocomplete cannot help with at all. Remote rows carry ``remote: true`` and
     the source board's own category, and only appear when the setting is on -
     or with ``forceRemote``, for a field whose whole purpose is finding the
-    booru's name for a tag (the Tags page's "Alias of...").
+    booru's name for a tag (the Tags page's "Alias of..."). An account that may
+    not use boorus gets its own tags alone.
     """
 
-    def suggest(db: Session, user: User) -> tuple[list[dict], dict[str, str]]:
-        colors = category_colors(db, user) if include_remote else {}
+    def suggest(db: Session, user: User) -> tuple[list[dict], dict[str, str] | None]:
+        colors = category_colors(db, user) if include_remote and user.can_browse_boorus else None
         return suggest_visible_tags(db, user, q, limit, name_parts=name_parts, library=library), colors
 
     rows, colors = await for_signed_in_user(request, suggest)
-    if include_remote:
+    if colors is not None:
         rows = await add_booru_suggestions(rows, colors, q, limit, force=force_remote)
     return rows
 
@@ -428,6 +431,7 @@ async def preview_danbooru_alias_sync(
     tags: ManagedTags = Depends(managed_tags), db: AsyncSession = Depends(get_db)
 ):
     """What Danbooru's current aliases would merge, rename or add here. Changes nothing."""
+    check_may(tags.user, BROWSE_BOORUS)
     try:
         pairs = await fetch_danbooru_aliases()
     except httpx.HTTPError as exc:

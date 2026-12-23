@@ -12,6 +12,7 @@ from ...accounts import (
     LIBRARY_PATTERN,
     Refusal,
     get_current_user,
+    require_booru_imports,
     require_storage_for,
     rights_of,
     visible_libraries,
@@ -246,7 +247,7 @@ async def get_post(post_id: int, current_user: User = Depends(get_current_user),
 
 @router.get("/posts/{post_id}/online-matches")
 async def get_post_online_matches(
-    post_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    post_id: int, current_user: User = Depends(require_booru_imports), db: AsyncSession = Depends(get_db)
 ):
     """Look for byte-exact copies without uploading the post anywhere."""
     post = await visible_post(db, current_user, post_id)

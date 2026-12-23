@@ -66,7 +66,17 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
             ("POST", "/api/uploads/from-url", {"url": "https://cdn.donmai.us/original/a.png"}),
             ("POST", "/api/uploads/from-ytdlp", {"url": "https://chan.sankakucomplex.com/posts/1"}),
             ("POST", "/api/upload-jobs", {"kind": "direct_url", "sourceUrl": "https://img3.gelbooru.com/a.png"}),
+            ("GET", "/api/posts/1/online-matches", None),
+            ("POST", "/api/tag-aliases/danbooru-sync/preview", None),
         )
+        # What is helped by a booru works without one.
+        theirs.post("/api/tags", json={"name": "kokoro_(doa)"})
+        with patch("app.tags.search.suggest_tags") as suggested, patch("app.tags.router.lookup_sankaku_name") as looked_up:
+            tags = theirs.get("/api/tags/autocomplete?q=kokoro&includeRemote=true&forceRemote=true").json()
+            name = theirs.post("/api/tags/kokoro_doa/sankaku-name").json()
+        self.assertEqual(([tag["name"] for tag in tags], name), (["kokoro_doa"], {"sankakuName": "kokoro_(doa)", "found": False}))
+        suggested.assert_not_called()
+        looked_up.assert_not_called()
 
     def test_without_the_link_tick_the_server_fetches_boorus_only(self):
         import httpx
