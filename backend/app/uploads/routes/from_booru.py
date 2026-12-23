@@ -2,21 +2,20 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from ...accounts import require_booru_search
 from ...models import User
 from ..booru_import import import_from_booru
-from .imports import _answer
+from .imports import ImportRequest, answer
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
 
-class FromBooruRequest(BaseModel):
+class FromBooruRequest(ImportRequest):
     booruId: int
     postId: int
 
 
 @router.post("/from-booru")
 async def upload_from_booru(request: FromBooruRequest, user: User = Depends(require_booru_search)):
-    return await _answer(import_from_booru(user, request.booruId, request.postId), user)
+    return await answer(request, import_from_booru(user, request.booruId, request.postId), user)

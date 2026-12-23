@@ -482,6 +482,36 @@ class UrlUploadTests(unittest.TestCase):
         again = self.client.post("/api/uploads/from-url", json={"url": slow_url})
         self.assertEqual(again.status_code, 200, again.text)
 
+    def test_a_slow_download_goes_on_after_the_answer_and_only_its_account_hears_of_it(self):
+        from fastapi.testclient import TestClient
+
+        login = {"username": "download-snoop", "password": "download-snoop-password"}
+        self.assertEqual(self.client.post("/api/auth/users", json=login).status_code, 200)
+        token = self.client.post("/api/auth/token-login", json=login).json()["token"]
+        other = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        other.portal = self.client.portal
+
+        def outcome(url):
+            answer = self.client.post("/api/uploads/from-url", json={"url": url, "mayAnswerLater": True})
+            self.assertEqual(answer.status_code, 202, answer.text)
+            where = f"/api/uploads/imports/{answer.json()['import']['id']}"
+            self.assertEqual(self.client.get(where).json(), {"done": False})
+            for _ in range(100):
+                time.sleep(0.1)
+                if (now := self.client.get(where).json())["done"]:
+                    break
+            self.assertEqual(other.get(where).status_code, 404)
+            return now
+
+        slow_url = self.image_url.replace("/picture.png", "/slow-later.png")
+        with mock.patch("app.uploads.later._ANSWER_WITHIN_SECONDS", 0.2):
+            fetched = outcome(slow_url)
+            with mock.patch("app.core.settings.max_direct_upload_size", 10):
+                refused = outcome(slow_url)
+        self.assertEqual(refused["refusal"]["status"], 413)
+        file = f"/api/uploads/{fetched['answer']['token']}/content"
+        self.assertEqual(self.client.get(file).content, _ImageHandler.body)
+
     def test_signed_sankaku_links_to_one_file_count_as_the_same_download(self):
         from urllib.parse import urlparse
         from app.uploads.media_sites import download_key

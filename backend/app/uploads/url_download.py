@@ -26,7 +26,8 @@ def _follow(progress_id: str | None, total: int | None) -> dict | None:
     if not progress_id or not _PROGRESS_ID.match(progress_id):
         return None
     now = time.monotonic()
-    for key in [key for key, entry in _fetch_progress.items() if now - entry["started"] > _PROGRESS_TTL_SECONDS]:
+    old = now - _PROGRESS_TTL_SECONDS
+    for key in [key for key, entry in _fetch_progress.items() if entry["done"] and entry["started"] < old]:
         _fetch_progress.pop(key, None)
     entry = {"received": 0, "total": total, "done": False, "started": now}
     _fetch_progress[progress_id] = entry

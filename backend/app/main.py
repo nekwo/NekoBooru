@@ -39,7 +39,7 @@ from .publishing.routes import (
     public as public_api,
     shared as shared_libraries,
 )
-from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
+from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs, stop_imports
 from .uploads.routes import files as upload_files, from_booru, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
@@ -87,6 +87,7 @@ async def lifespan(app: FastAPI):
             except asyncio.CancelledError:
                 pass
         await stop_optimizing()
+        await stop_imports()
         await stop_active_jobs()
         await close_media_client()
         await close_other_servers()
