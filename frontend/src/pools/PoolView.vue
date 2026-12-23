@@ -28,7 +28,7 @@
         @drop="onDrop(index)"
       >
         <router-link :to="`/post/${post.id}`">
-          <img :src="post.thumbUrl" :alt="post.filename" />
+          <img :src="post.thumbUrl" :alt="post.filename" @error="askForLinks(post.thumbUrl)" />
         </router-link>
         <button v-if="editable" class="remove-btn" @click="removePost(post.id)">&times;</button>
         <div class="post-index">{{ index + 1 }}</div>
@@ -67,6 +67,7 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { useAuthStore } from '../account'
+import { useFreshLinks } from '../ui'
 import { mayEdit, mediaRatio, ownerLabel, thumbFrameStyle } from '../posts'
 
 const route = useRoute()
@@ -102,6 +103,13 @@ async function loadPool() {
     loading.value = false
   }
 }
+
+// The same pool with new links, behind whatever is open here.
+const askForLinks = useFreshLinks(async () => {
+  const { id } = pool.value
+  const fresh = await api.getPool(id).catch(() => null)
+  if (fresh && pool.value?.id === id) pool.value = fresh
+})
 
 async function saveEdit() {
   try {

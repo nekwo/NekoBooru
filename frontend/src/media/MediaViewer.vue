@@ -124,7 +124,8 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['close'])
+// failed: the media at this address could not be loaded.
+const emit = defineEmits(['close', 'failed'])
 
 function handleClose() {
   emit('close')
@@ -259,6 +260,7 @@ function onError(e) {
   if (isGone(e)) return
   loading.value = false
   error.value = true
+  emit('failed', props.src)
 }
 
 function onWheel(e) {

@@ -15,6 +15,7 @@
     :has-prev="prevId != null"
     :has-next="nextId != null"
     @close="handleClose"
+    @failed="askForLinks"
     @prev="goToPrev"
     @next="goToNext"
     @toggle-zoom-animation="toggleZoomAnimation"
@@ -115,7 +116,7 @@ import api from '../api'
 import { loadAllPools } from '../pools'
 import { mayEdit, postUrl, sameLibrary, takeEarlyAnswer, usePostsStore } from '../posts'
 import { TagSidebar } from '../tags'
-import { ownFileUrl } from '../ui'
+import { ownFileUrl, useFreshLinks } from '../ui'
 import CommentSection from './CommentSection.vue'
 import PostPageFrame from './PostPageFrame.vue'
 import PostInfoSection from './PostInfoSection.vue'
@@ -304,6 +305,8 @@ async function loadPost() {
     if (asked === latest) loading.value = false
   }
 }
+
+const askForLinks = useFreshLinks(loadPost)
 
 // What is shown around a post, once for each post the page rests on. The comments
 // follow `waiting`.

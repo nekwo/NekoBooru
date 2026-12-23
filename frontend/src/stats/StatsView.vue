@@ -107,7 +107,7 @@
               class="dup-thumb"
               :title="`#${p.id}`"
             >
-              <img :src="p.thumbUrl" :alt="p.filename" loading="lazy" />
+              <img :src="p.thumbUrl" :alt="p.filename" loading="lazy" @error="askForLinks(p.thumbUrl)" />
             </router-link>
           </div>
         </div>
@@ -120,7 +120,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../api'
 import BreakdownBar from './BreakdownBar.vue'
-import { serverTime } from '../ui'
+import { serverTime, useFreshLinks } from '../ui'
 import { useAuthStore } from '../account'
 
 const authStore = useAuthStore()
@@ -186,6 +186,11 @@ async function load() {
     loading.value = false
   }
 }
+
+const askForLinks = useFreshLinks(async () => {
+  const fresh = await api.getDuplicateGroups().catch(() => null)
+  if (fresh) duplicateGroups.value = fresh.groups || []
+})
 
 async function loadDuplicates() {
   dupLoading.value = true

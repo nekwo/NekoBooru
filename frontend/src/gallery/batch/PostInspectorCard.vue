@@ -5,7 +5,7 @@
     description="Inspect tags and metadata before chaining another batch operation."
   >
     <div v-if="view" class="inspector-body">
-      <img :src="view.thumbUrl" :alt="view.alt" :referrerpolicy="view.referrerPolicy" class="inspector-thumb" />
+      <img :src="view.thumbUrl" :alt="view.alt" :referrerpolicy="view.referrerPolicy" class="inspector-thumb" @error="$emit('picture-failed', post)" />
       <div class="inspector-meta">
         <div v-if="view.remote" class="inspector-id-row">
           <a
@@ -114,6 +114,8 @@ const props = defineProps({
     default: false,
   },
 })
+
+defineEmits(['picture-failed'])
 
 // One display shape for both kinds of post.
 const view = computed(() => {

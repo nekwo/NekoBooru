@@ -27,6 +27,7 @@
       :remote-post="inspectedRemotePost"
       :semantic-analysis="inspectedSemanticAnalysis"
       :semantic-loading="inspectedSemanticLoading"
+      @picture-failed="renewLinks"
     />
     <BulkTagCard :edits="edits" :selected-count="changeableIds.length" :busy="busy" />
     <MediaOptimizeCard
@@ -52,6 +53,7 @@
 
 <script setup>
 import { onMounted } from 'vue'
+import { api } from '../api'
 import { mayDo } from '../account'
 import { useUploadLibraryStore } from '../posts'
 import { ImportCard } from './booru'
@@ -69,6 +71,7 @@ import {
   useBatchMediaOptimize,
   useBatchPostEdits,
 } from './batch'
+import { isElsewhere } from '../ui'
 import { usePostSemanticAnalysis } from './usePostSemanticAnalysis.js'
 
 // Everything you can do to the selected posts. Most visits never select one, so
@@ -112,6 +115,16 @@ const edits = useBatchPostEdits({
 })
 const optimizer = useBatchMediaOptimize({ selection: librarySelection, operations: props.operations, browser: props.browser })
 const { inspectedSemanticAnalysis, inspectedSemanticLoading } = usePostSemanticAnalysis(inspectedLibraryPost)
+
+// Links to an image CDN run out while the page is open; each dead one is asked
+// about once. The post can be one imported here that no page of the grid shows.
+let renewed = ''
+async function renewLinks(post) {
+  if (!post || !isElsewhere(post.thumbUrl) || post.thumbUrl === renewed) return
+  renewed = post.thumbUrl
+  const fresh = await api.getPost(post.id).catch(() => null)
+  if (fresh) props.booru.updateLibraryPost(post.id, { thumbUrl: fresh.thumbUrl, contentUrl: fresh.contentUrl })
+}
 
 onMounted(ai.loadBatchAiSettings)
 </script>

@@ -18,7 +18,7 @@
         :loading="first ? 'eager' : 'lazy'"
         :fetchpriority="first ? 'high' : undefined"
         decoding="async"
-        @load="onThumbLoad"
+        @load="onImageLoad"
         @error="onImageError"
       />
       <div v-if="isVideo" class="badge video-badge">&#9658;</div>
@@ -124,6 +124,12 @@ function clearHoldTimer() {
 }
 
 onBeforeUnmount(clearHoldTimer)
+
+// A new link can bring back a picture that had failed.
+function onImageLoad(e) {
+  e.target.style.opacity = ''
+  onThumbLoad(e)
+}
 
 function onImageError(e) {
   e.target.style.opacity = '0.5'

@@ -125,6 +125,17 @@ describe('PostView', () => {
     }
   })
 
+  it('asks for a new link once the one to the image CDN has run out', async () => {
+    const { api } = await import('../api')
+    api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, contentUrl: 'https://pics.example/old/7.png' }))
+    const wrapper = await mountPost()
+    api.getPost.mockImplementationOnce(async () => ({ ...POST, contentUrl: 'https://pics.example/new/7.png' }))
+    await wrapper.get('.media-wrapper img').trigger('error')
+    await flushPromises()
+    expect(wrapper.get('.media-wrapper img').attributes('src')).toBe('https://pics.example/new/7.png')
+  })
+
   it('reports a post somebody shares, with a reason, and says when that failed', async () => {
     const { api } = await import('../api')
     api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))

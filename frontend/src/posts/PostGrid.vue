@@ -10,7 +10,7 @@
       @toggle="$emit('toggle', $event)"
       @hold-select="$emit('hold-select', $event)"
       @hover-post="$emit('hover-post', $event)"
-      @picture-failed="onPictureFailed"
+      @picture-failed="askForLinks($event.thumbUrl)"
     />
     <div
       v-if="visiblePosts.length < posts.length"
@@ -42,7 +42,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { isElsewhere } from '../ui'
+import { useFreshLinks } from '../ui'
 import PostCard from './PostCard.vue'
 
 const props = defineProps({
@@ -100,16 +100,7 @@ watch(visibleCount, async () => {
 
 onBeforeUnmount(disconnectObserver)
 
-// Links to an image CDN run out. A page that was open for longer asks for its
-// posts again, which bring new ones; not over and over, should the CDN be down.
-const ASK_AGAIN_AFTER_MS = 5 * 60_000
-let askedAgain = -Infinity
-
-function onPictureFailed(post) {
-  if (!isElsewhere(post.thumbUrl) || performance.now() - askedAgain < ASK_AGAIN_AFTER_MS) return
-  askedAgain = performance.now()
-  emit('retry')
-}
+const askForLinks = useFreshLinks(() => emit('retry'))
 
 function showMorePosts() {
   visibleCount.value += RENDER_BATCH_SIZE

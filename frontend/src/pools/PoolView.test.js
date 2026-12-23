@@ -37,6 +37,16 @@ it('only shows a pool somebody shares, and lets you change your own', async () =
   expect(shared.get('.pool-post').attributes('draggable')).toBe('false')
 })
 
+it('asks for new links, and nothing else, once those to the image CDN have run out', async () => {
+  const at = (thumbUrl) => ({ ...POOL, posts: [{ ...POOL.posts[0], thumbUrl }] })
+  api.getPool.mockResolvedValueOnce(at('https://pics.example/old/7.jpg'))
+  const wrapper = await mountPool()
+  api.getPool.mockResolvedValueOnce(at('https://pics.example/new/7.jpg'))
+  await wrapper.get('.pool-post img').trigger('error')
+  await flushPromises()
+  expect(wrapper.get('.pool-post img').attributes('src')).toBe('https://pics.example/new/7.jpg')
+})
+
 it('says so when the new order was not saved, and shows the one that holds', async () => {
   const posts = [7, 8].map((id) => ({ ...POOL.posts[0], id }))
   api.getPool.mockResolvedValueOnce({ ...POOL, posts })

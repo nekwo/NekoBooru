@@ -17,6 +17,7 @@
           :animate-load="zoomAnimation"
           :no-referrer="noReferrer"
           @close="$emit('close')"
+          @failed="$emit('failed', $event)"
         >
           <template #controls>
             <button
@@ -113,7 +114,7 @@ defineProps({
   noReferrer: { type: Boolean, default: false },
 })
 
-defineEmits(['close', 'prev', 'next', 'toggle-zoom-animation', 'toggle-wide-frame', 'toggle-sidebar-hidden'])
+defineEmits(['close', 'failed', 'prev', 'next', 'toggle-zoom-animation', 'toggle-wide-frame', 'toggle-sidebar-hidden'])
 
 const viewer = ref(null)
 
