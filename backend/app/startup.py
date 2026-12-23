@@ -6,13 +6,16 @@ import gc
 
 from sqlalchemy.orm import configure_mappers
 
-from .core import async_session, backup_before_upgrade, get_engine, settings
+from .core import async_session, backup_ahead_of_upgrade, backup_before_upgrade, get_engine, settings
 from .models import create_schema, ensure_default_categories, schema_change_pending, users_lacking_categories
 from .sync import backfill_sync_log_if_empty, register_sync_listeners
 
 
 def prepare_ahead() -> None:
-    """What the start takes time for and can be done while the previous copy still answers. It changes nothing."""
+    """What the start takes time for and can be done while the previous copy still answers.
+
+    It changes nothing. An upgrade that would have to stop for want of a backup stops here, and the previous copy goes on.
+    """
     configure_mappers()
     if settings.database_path.exists():  # else asking would make an empty one
         asyncio.run(_look_ahead())
@@ -23,7 +26,8 @@ def prepare_ahead() -> None:
 
 async def _look_ahead() -> None:
     try:
-        await schema_change_pending()  # init_db() gets the same answer at once
+        if await schema_change_pending():  # init_db() gets the same answer at once
+            backup_ahead_of_upgrade()
     finally:
         await get_engine().dispose()  # its connections belong to this event loop
 

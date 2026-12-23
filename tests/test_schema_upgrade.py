@@ -95,6 +95,51 @@ class SchemaUpgradeTests(unittest.TestCase):
         for copy in copies:
             self.assertNotIn("e621_name", columns(copy))
 
+    def test_a_copy_made_while_the_previous_version_runs_is_used_only_if_nothing_was_written_since(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {f"NEKO_{name}_DIR": folder for name in ("DATA", "CONFIG", "LOGS", "MODELS", "RUNTIMES", "CACHE")}
+            with patch.dict(os.environ, {**env, "NEKO_CONFIG_FILE": str(Path(folder) / "settings.json")}):
+                self._restart_after_updates(Path(folder))
+
+    def _restart_after_updates(self, folder: Path):
+        from app.core import get_engine
+        from app.core.database import reset_engine_for_tests
+        from app.startup import init_db, prepare_ahead
+
+        file, backups = folder / "nekobooru.db", folder / "backups"
+
+        async def start():
+            try:
+                await init_db()
+            finally:
+                await get_engine().dispose()
+
+        reset_engine_for_tests()
+        prepare_ahead()
+        self.assertFalse(file.exists())
+        asyncio.run(start())
+        with closing(sqlite3.connect(file, isolation_level=None)) as previous:  # the version that still runs
+            for written_since in (False, True):
+                with self.subTest(written_since=written_since):
+                    previous.execute("ALTER TABLE tags DROP COLUMN e621_name")
+                    earlier = set(backups.glob("*"))
+                    prepare_ahead()
+                    ahead = set(backups.glob("*")) - earlier
+                    self.assertEqual({path.suffix for path in ahead}, {".part"})  # no backup yet
+                    if written_since:
+                        previous.execute("INSERT INTO tags (name) VALUES ('the_last_one')")
+                    asyncio.run(start())
+                    (copy,) = set(backups.glob("*")) - earlier
+                    self.assertEqual({copy.stem} == {path.stem for path in ahead}, not written_since)
+                    with closing(sqlite3.connect(copy)) as opened:
+                        self.assertNotIn("e621_name", {row[1] for row in opened.execute("PRAGMA table_info(tags)")})
+                        self.assertEqual(opened.execute("SELECT COUNT(*) FROM tags").fetchone(), (int(written_since),))
+
+            previous.execute("ALTER TABLE tags DROP COLUMN e621_name")
+            with patch("app.core.backup.backups_dir", side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(RuntimeError, "The database was not changed"):
+                    prepare_ahead()  # so the previous version goes on
+
     def test_an_upgraded_library_may_have_a_file_another_one_has(self):
         with tempfile.TemporaryDirectory() as folder:
             env = {f"NEKO_{name}_DIR": folder for name in ("DATA", "CONFIG", "LOGS", "MODELS", "RUNTIMES", "CACHE")}
