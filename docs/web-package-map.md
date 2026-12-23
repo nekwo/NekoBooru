@@ -26,7 +26,7 @@ below it.
 | 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |
 | 12 | `gallery` | the home grid, its booru results and batch tools | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 13 | `stats` | the Statistics screen | api, ui, account |
-| 14 | `settings` | the Settings screen | api, ui, account, ai |
+| 14 | `settings` | the Settings screen, setting up a public booru included | api, ui, account, ai, posts |
 | 15 | `visitor` | somebody's public booru, for anyone with its address; asks only the public API | api, ui, boorus, tags, posts |
 | 16 | `app` | header, addresses, what stays open while you look at a post | everything |
 | - | `main.js` | starting it all | app, account, boorus |
@@ -40,7 +40,7 @@ flowchart TD
   gallery --> pools & media & boorus & tags & ai
   post --> pools & media & boorus & tags & ai
   upload --> posts & tags & ai
-  settings --> account & ai & ui
+  settings --> posts & ai & ui
   stats --> account & ui
   visitor --> posts & boorus
   pools --> posts

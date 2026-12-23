@@ -36,6 +36,11 @@
           <SettingsAccountSharing :account="account" />
           <SettingsOwnData />
         </template>
+        <template v-else-if="group.id === 'publishing'">
+          <SettingsPublishing v-if="authStore.isAdmin" />
+          <SettingsPublicBooru v-if="authStore.user?.mayPublish" library="mine" />
+          <SettingsPublicBooru v-if="authStore.isAdmin" library="server" />
+        </template>
         <SettingsSearch v-else-if="group.id === 'search'" :prefs="prefs" :auto-tag="autoTag" />
         <template v-else-if="group.id === 'uploads'">
           <SettingsExtensionDefaults :prefs="prefs" />
@@ -92,6 +97,8 @@ import {
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsNav from './SettingsNav.vue'
 import SettingsOwnData from './SettingsOwnData.vue'
+import SettingsPublicBooru from './SettingsPublicBooru.vue'
+import SettingsPublishing from './SettingsPublishing.vue'
 import SettingsSearch from './SettingsSearch.vue'
 import {
   SettingsSearchBox,

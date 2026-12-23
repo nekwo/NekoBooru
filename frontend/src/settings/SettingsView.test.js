@@ -35,10 +35,16 @@ vi.mock('../api', () => {
     getAutoTagJobSuggestions: vi.fn(async () => [{ id: 1, postId: 5, status: 'suggested', suggestedTags: ['cat'], suggestedSafety: 'safe' }]),
     updateDataDir: vi.fn(async () => ({ needs_migration: true, old_path: '/srv/neko', new_path: '/mnt/neko' })),
   }
-  return { api, default: api }
+  const publishingApi = {
+    getSwitch: vi.fn(async () => ({ enabled: false })),
+    getBooru: vi.fn(async () => null),
+    previewBooru: vi.fn(async () => ({ posts: [], total: 0, page: 1, pages: 0 })),
+    saveBooru: vi.fn(async (library, booru) => ({ ...booru, address: `/b/${booru.name}` })),
+  }
+  return { api, default: api, publishingApi }
 })
 
-import api from '../api'
+import api, { publishingApi } from '../api'
 import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '../account/auth.js'
 
@@ -72,6 +78,8 @@ describe('SettingsView', () => {
       'Account and sharing',
       'Access tokens',
       'Your data',
+      'Publishing on this server',
+      'Public booru of the server library',
       'Search box',
       'Smart search and booru sites',
       'Browser extension uploads',
@@ -107,6 +115,54 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('none')
     await wrapper.findAll('.settings-nav button').find((b) => b.text().startsWith('Server')).trigger('click')
     expect(setting(wrapper, 'port').element.closest('section[aria-labelledby]').style.display).toBe('')
+  })
+
+  it('opens a public booru only with what was chosen, and not before its posts were shown', async () => {
+    const wrapper = await mountSettings({ isAdmin: false, mayPublish: true })
+    const ratings = setting(wrapper, 'booru-ratings').findAll('input')
+    expect(ratings.map((box) => box.element.checked)).toEqual([false, false, false])
+    expect(setting(wrapper, 'booru-tags').findAll('[type="radio"]').some((choice) => choice.element.checked)).toBe(false)
+    const save = () => wrapper.findAll('.save-row button').find((b) => /open to everyone|public booru/.test(b.text()))
+
+    vi.useFakeTimers()
+    try {
+      await setting(wrapper, 'booru-enabled').get('input').setValue(true)
+      await setting(wrapper, 'booru-name').get('input').setValue('My-Lakes')
+      await ratings[0].setValue(true)
+      await setting(wrapper, 'booru-tags').get('[value="tags"]').setValue(true)
+      expect(setting(wrapper, 'booru-preview').text()).toContain('Write at least one tag.')
+      expect(save().element.disabled).toBe(true)
+      await setting(wrapper, 'booru-tags').get('.tags').setValue('Public lake')
+      expect(save().element.disabled).toBe(true)
+
+      const seen = { id: 7, extension: '.png', tags: [], thumbUrl: '/t/7.jpg', fileUrl: '/f/7.png' }
+      publishingApi.previewBooru.mockResolvedValueOnce({ posts: [seen], total: 128, page: 1, pages: 6 })
+      await vi.advanceTimersByTimeAsync(1000)
+    } finally {
+      vi.useRealTimers()
+    }
+    const chosen = {
+      name: 'my-lakes', ratings: ['safe'], requiredTags: ['public', 'lake'], excludedTags: [],
+      everything: false, keepMetadata: false, showSources: false, searchEngines: false,
+    }
+    expect(publishingApi.previewBooru).toHaveBeenCalledWith('mine', expect.objectContaining(chosen), 1)
+    expect(setting(wrapper, 'booru-preview').text()).toContain('128 posts')
+    expect(setting(wrapper, 'booru-preview').findAll('img')).toHaveLength(1)
+    expect(wrapper.get('.keep-in-mind').text()).toContain('Whatever a visitor saves stays with them.')
+
+    expect(save().text()).toBe('Save and open to everyone')
+    await save().trigger('click')
+    await flushPromises()
+    expect(publishingApi.saveBooru).toHaveBeenCalledWith('mine', expect.objectContaining({ ...chosen, enabled: true }))
+    expect(wrapper.get('.copy-field input').element.value).toBe(`${window.location.origin}/b/my-lakes`)
+  })
+
+  it('has no public booru for an account that may not publish', async () => {
+    publishingApi.getBooru.mockClear()
+    const wrapper = await mountSettings({ isAdmin: false, mayPublish: false })
+    expect(wrapper.get('.settings-nav').text()).not.toContain('Public booru')
+    expect(wrapper.find('[data-setting="booru-enabled"]').exists()).toBe(false)
+    expect(publishingApi.getBooru).not.toHaveBeenCalled()
   })
 
   it('does not claim there are no other accounts when they could not be loaded', async () => {

@@ -1,6 +1,7 @@
 // Pieces every screen can use; they know nothing about posts, boorus or accounts.
 // This is the package's door: other packages import from here only.
 export { default as CollapsibleSection } from './CollapsibleSection.vue'
+export { default as CopyField } from './CopyField.vue'
 export { default as Pagination } from './Pagination.vue'
 export { formatBytes, formatDurationMs, formatFileSize } from './format.js'
 export { isElsewhere, ownFileUrl } from './ownFile.js'

@@ -12,6 +12,7 @@
 //   saves      when a section's changes are kept: 'now', 'button' or 'bar'
 //   adminOnly  on a section or a setting; regular accounts never get it, not
 //              on the page and not through search
+//   publishing on a section that is there only while the server lets accounts publish
 //   onManaged  'gone' on a section or a setting that a server run by a container
 //              refuses, 'only' on one that is there on such a server alone
 //   collapsed  starts closed: advanced, or long
@@ -20,12 +21,13 @@
 //   needs      the switch that has to be on before the setting is on the page
 
 import { account } from './groups/account.js'
+import { publishing } from './groups/publishing.js'
 import { search } from './groups/search.js'
 import { uploads } from './groups/uploads.js'
 import { aiTagging } from './groups/aiTagging.js'
 import { server } from './groups/server.js'
 
-export const SETTINGS_GROUPS = [account, search, uploads, aiTagging, server]
+export const SETTINGS_GROUPS = [account, publishing, search, uploads, aiTagging, server]
 
 export const SCOPE_LABELS = {
   account: 'Only your account',
@@ -50,6 +52,7 @@ for (const group of SETTINGS_GROUPS) {
         section,
         group,
         adminOnly: section.adminOnly === true || setting.adminOnly === true,
+        publishing: section.publishing,
         onManaged: section.onManaged || setting.onManaged,
       })
     }
@@ -59,8 +62,9 @@ for (const group of SETTINGS_GROUPS) {
 export const allSettings = [...settings.values()]
 
 // Whether a section or setting is there at all, for this account on this server.
-export function isOffered({ adminOnly, onManaged }, { isAdmin, managed }) {
+export function isOffered({ adminOnly, publishing, onManaged }, { isAdmin, managed, user }) {
   if (adminOnly && !isAdmin) return false
+  if (publishing && user?.mayPublish !== true) return false
   return managed ? onManaged !== 'gone' : onManaged !== 'only'
 }
 
