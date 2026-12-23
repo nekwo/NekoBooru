@@ -192,12 +192,8 @@ async function fetchedByServer(url) {
   }
 }
 
-async function sentFromHere(blob, filename) {
-  const formData = new FormData()
-  formData.append('content', blob, filename)
-  const { token } = await askServer('/api/uploads', { method: 'POST', body: formData })
-  if (!token) throw new Error('no upload token returned')
-  return token
+function sentFromHere(blob, filename) {
+  return NekoBooruServer.sendFile(instanceUrl, blob, filename, (text) => setStatus(text, 'working'))
 }
 
 async function uploadMediaUrl(url, typeHint = '', options = {}) {

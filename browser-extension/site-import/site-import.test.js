@@ -59,6 +59,7 @@ function fakeBackend(routes) {
     if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
     if (pathname === '/api/uploads/from-url') return routes.fromUrl(body)
     if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
+    if (pathname.startsWith('/api/uploads/pieces') && routes.pieces) return routes.pieces(method, pathname, searchParams, body)
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
     if (method === 'POST' && pathname === '/api/posts') return routes.createPost(body)
     const restore = pathname.match(/^\/api\/posts\/(\d+)\/restore$/)
@@ -111,10 +112,13 @@ async function runImport(job, routes, { fetch, tabs, scripting, stored = {} } = 
       notifications: { create() {} },
       ...(tabs ? { tabs, scripting } : {}),
     },
+    addEventListener() {},
+    removeEventListener() {},
     NekoAuth: {
+      getApiToken: async () => '',
       authFetch: async (url, options = {}) => {
         const method = options.method || 'GET'
-        const body = typeof options.body === 'string' ? JSON.parse(options.body) : null
+        const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body instanceof Blob ? options.body : null
         requests.push({ method, path: new URL(url).pathname, body })
         const answer = backend(method, url, body)
         return { ok: answer.status < 300, status: answer.status, headers: new Headers(answer.headers), json: async () => answer.body }
@@ -277,6 +281,39 @@ test('a Danbooru original is downloaded by the extension and uploaded, not fetch
   assert.equal(requests.filter((request) => request.path === '/api/uploads/from-url').length, 0)
   assert.equal(requests.find((request) => request.path === '/api/posts' && request.method === 'POST').body.contentToken, 'browser-tok')
   assert.equal(rows[0].state, 'done')
+})
+
+// Keeps what arrived, as the server does. The connection is lost in the middle of the
+// second piece, and once more before the answer to the last one is read.
+function pieceServer() {
+  const parts = []
+  let puts = 0
+  const received = () => parts.reduce((sum, part) => sum + part.size, 0)
+  const pieces = (method, pathname, query, body) => {
+    if (method === 'POST' && pathname === '/api/uploads/pieces') return ok({ id: 'up1', pieceSize: 16 * 1024 * 1024, received: 0, size: body.size })
+    if (method === 'GET') return ok({ received: received() })
+    if (method === 'POST' && pathname === '/api/uploads/pieces/up1/finish') return ok({ token: `whole-${received()}` })
+    if (Number(query.get('offset')) !== received()) return { status: 409, body: { detail: { code: 'wrong_offset', received: received() } } }
+    puts += 1
+    parts.push(puts === 2 ? body.slice(0, 1000) : body)
+    if (puts === 2 || received() === SIZE) throw new TypeError('Failed to fetch')
+    return ok({ received: received() })
+  }
+  const SIZE = 40 * 1024 * 1024
+  return { pieces, parts, SIZE }
+}
+
+test('a large original goes in pieces and goes on where a lost connection left it', async () => {
+  const { pieces, parts, SIZE } = pieceServer()
+  const bytes = new Uint8Array(SIZE).map((_, index) => (index * 31) >> 8)
+  const fetch = async () => new Response(bytes, { headers: { 'content-type': 'video/mp4' } })
+  const { requests, rows, sleeps } = await runImport(singleJob('7', { url: 'https://cdn.donmai.us/original/ab/cd/big.mp4' }), {
+    pieces, createPost: () => ok({ id: 100 }),
+  }, { fetch })
+  assert.equal(rows[0].state, 'done', rows[0].texts.at(-1))
+  assert.equal(creates(requests)[0].contentToken, `whole-${SIZE}`)
+  assert.ok(Buffer.from(await new Blob(parts).arrayBuffer()).equals(Buffer.from(bytes)))
+  assert.deepEqual(sleeps, [2000, 2000])
 })
 
 test('a Danbooru original Cloudflare refuses to the extension is read back from a background tab', async () => {

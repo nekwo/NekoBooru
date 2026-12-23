@@ -61,7 +61,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 | `media-urls` | `NekoBooruMediaUrls`: what an X, trace.moe or video-platform URL says |
 | `media-files` | `NekoBooruMediaFiles`: naming a file, and sending one in a message |
 | `server-library` | `NekoBooruServerLibrary`: where a new post goes, and what the server's refusals mean in words |
-| `server-requests` | `NekoBooruServer`: asking the instance from a page, and a refusal in words |
+| `server-requests` | `NekoBooruServer`: asking the instance from a page, waiting while it is busy, a refusal in words, and sending a file, in pieces when it is large |
 | `library-picker` | `NekoBooruLibraryPicker`: that choice on a page, and what the account may do, kept for ten minutes |
 | `tag-suggestions` | `NekoBooruTagSuggestions`: the list of tag names under a tag box |
 

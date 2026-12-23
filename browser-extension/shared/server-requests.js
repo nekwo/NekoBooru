@@ -1,6 +1,13 @@
 // Asking the user's instance for something from one of the extension's pages: the
-// JSON it answers, or an error that says in words why it refused.
+// JSON it answers, or an error that says in words why it refused. And sending it a
+// file, which waits for a busy server and takes a large file in pieces.
 ;(function installServerRequests(root) {
+  const rules = root.NekoBooruImportRules
+  // The size of the server's pieces. A file no larger goes in one request.
+  const PIECE_BYTES = 16 * 1024 * 1024
+  // The waits after a piece did not get through; one that does starts them anew.
+  const RECONNECT_MS = [2000, 5000, 15000, 30000, 60000]
+
   // `detail` is what the server's refusals carry: a sentence, or an object with a code.
   function explain(detail) {
     if (!detail || typeof detail === 'string') return detail || ''
@@ -33,5 +40,96 @@
     })
   }
 
-  root.NekoBooruServer = { ask }
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  // `ask` until the server has a slot free, waiting as long as it says; `say` gets
+  // the words for each wait.
+  async function askPatiently(url, options, say = () => {}) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await ask(url, options)
+      } catch (error) {
+        const delay = error.detail?.code === 'server_busy' ? rules.throttleDelayMs(error, attempt) : null
+        if (delay === null) throw error
+        say(rules.slowDownText(rules.throttledBy(error), delay))
+        await pause(delay)
+      }
+    }
+  }
+
+  // Sends a file and returns its content token.
+  async function sendFile(instanceUrl, blob, filename, say = () => {}) {
+    const uploads = `${instanceUrl}/api/uploads`
+    const inPieces = blob.size > PIECE_BYTES ? await sendPieces(`${uploads}/pieces`, blob, filename, say) : null
+    if (inPieces) return inPieces
+    const body = new FormData()
+    body.append('content', blob, filename)
+    say('Sending the file…')
+    return tokenOf(await askPatiently(uploads, { method: 'POST', body }, say))
+  }
+
+  function tokenOf(answer) {
+    if (!answer.token) throw new Error('no upload token returned')
+    return answer.token
+  }
+
+  // null: the server is from before pieces.
+  async function sendPieces(pieces, blob, name, say) {
+    let started
+    try {
+      started = await askPatiently(pieces, { method: 'POST', json: { name, size: blob.size } }, say)
+    } catch (error) {
+      if (error.status === 404 || error.status === 405) return null
+      throw error
+    }
+    const upload = `${pieces}/${encodeURIComponent(started.id)}`
+    // What is left of an unfinished upload takes room on the server for a day.
+    const token = await NekoAuth.getApiToken()
+    const drop = () => fetch(upload, {
+      method: 'DELETE', keepalive: true, headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).catch(() => {})
+    root.addEventListener('pagehide', drop)
+    try {
+      let received = Number(started.received) || 0
+      while (received < blob.size) {
+        say(`Sending the file… ${Math.floor((received * 100) / blob.size)}%`)
+        const piece = blob.slice(received, received + (Number(started.pieceSize) || PIECE_BYTES))
+        received = await keepTrying(say, async (again) => {
+          // How much arrived is the server's to say: a piece can be cut off half way.
+          const from = again ? Number((await ask(upload)).received) : received
+          if (from !== received) return from
+          const now = Number((await askPatiently(`${upload}?offset=${from}`, { method: 'PUT', body: piece }, say)).received)
+          if (!(now > from)) throw new Error('The server did not take the file.')
+          return now
+        })
+      }
+      say('The server is checking the file…')
+      return tokenOf(await keepTrying(say, () => askPatiently(`${upload}/finish`, { method: 'POST' }, say)))
+    } catch (error) {
+      drop()
+      throw error
+    } finally {
+      root.removeEventListener('pagehide', drop)
+    }
+  }
+
+  // A lost connection, a proxy's time-out or a piece out of step passes; a refusal does not.
+  function mayPass({ status, detail }) {
+    return !status || status === 408 || detail?.code === 'wrong_offset' || [500, 502, 503, 504].includes(status) || status > 519
+  }
+
+  async function keepTrying(say, run) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await run(attempt > 0)
+      } catch (error) {
+        const delay = RECONNECT_MS[attempt]
+        if (!delay || !mayPass(error)) throw error
+        say(`Lost the connection to NekoBooru · going on in ${delay / 1000} s…`)
+        await pause(delay)
+      }
+    }
+  }
+
+  root.NekoBooruServer = { ask, askPatiently, sendFile }
 })(globalThis)

@@ -369,13 +369,8 @@ async function downloadInExtension(url, onProgress) {
   return uploadBlob(new Blob(chunks, { type }), url, onProgress)
 }
 
-async function uploadBlob(blob, url, onProgress) {
-  const formData = new FormData()
-  formData.append('content', blob, new URL(url).pathname.split('/').pop() || 'original')
-  onProgress('Uploading original…')
-  const data = await askServer('/api/uploads', { method: 'POST', body: formData })
-  if (!data.token) throw new Error('No upload token returned.')
-  return data.token
+function uploadBlob(blob, url, onProgress) {
+  return NekoBooruServer.sendFile(instanceUrl, blob, new URL(url).pathname.split('/').pop() || 'original', onProgress)
 }
 
 const TAB_LOAD_TIMEOUT_MS = 60000
