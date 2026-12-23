@@ -126,6 +126,25 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertEqual(status.status_code, 200)
         self.assertNotIn("backgroundFailures", status.json())
 
+    def test_the_ai_worker_the_app_starts_leaves_the_apps_library_alone(self):
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import Session
+
+        from app.core import settings
+        from app.models import UploadJob
+
+        database = create_engine(f"sqlite:///{settings.database_path}")
+        self.addCleanup(database.dispose)
+        with Session(database) as db:
+            db.add(UploadJob(id="under-way", kind="remote", status="downloading"))
+            db.commit()
+        with patch.dict("os.environ", {"NEKO_AI_WORKER": "1"}), type(self.client)(
+            self.client.app, client=("127.0.0.1", 50000)
+        ) as worker:
+            self.assertEqual(worker.get("/api/auto-tags/worker-status").status_code, 200)
+        with Session(database) as db:
+            self.assertEqual(db.get(UploadJob, "under-way").status, "downloading")
+
     def test_what_admins_switch_for_everybody_is_in_their_log_without_secrets(self):
         from app.system.restart import clear_restart_handler, register_restart_handler
         from app.system.ytdlp_updates import YtdlpUpdateJob

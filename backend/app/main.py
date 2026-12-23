@@ -1,6 +1,7 @@
 import asyncio
 import gc
 import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -74,6 +75,10 @@ async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
     # Before anything (yt-dlp included) starts ffmpeg.
     prefer_unshimmed_media_tools()
+    if os.environ.get("NEKO_AI_WORKER"):
+        # The packaged app started this one to run its models. The library is the app's, which looks after it.
+        yield
+        return
     # Initialize database
     await init_db()
 
