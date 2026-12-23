@@ -271,6 +271,31 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
         self.assertEqual(tag.status_code, 200, tag.text)
         self.assertEqual(tag.json()["category"], "character")
 
+    def test_a_reviewed_suggestion_can_say_what_to_add_and_remove_instead_of_every_tag(self):
+        for alias, target in (("removed_alias", "removed"), ("added_alias", "added")):
+            self._upload_image_post(tags=[target])
+            self.client.post("/api/tag-aliases", json={"alias": alias, "target": target})
+        post = self._upload_image_post(tags=["kept", "removed", "meanwhile"], safety="safe")
+        path = f"/api/posts/{post['id']}/auto-tags/apply"
+        uses = self.client.get("/api/tags/removed").json()["usageCount"]
+
+        with patch("app.ai.post_tagging.tag_media", side_effect=AssertionError("the models were asked")):
+            changed = self.client.post(path, json={
+                "addTags": ["New Hero", "added_alias"], "removeTags": ["removed_alias", "not_there"], "safety": "sketchy",
+                "categories": {"new_hero": "character"}, "displayNames": {"new_hero": "new (hero)"},
+            })
+            self.assertEqual(changed.status_code, 200, changed.text)
+            body = changed.json()
+            self.assertEqual((set(body["tags"]), body["safety"]), ({"kept", "meanwhile", "new_hero", "added"}, "sketchy"))
+            (hero,) = [tag for tag in body["tagDetails"] if tag["name"] == "new_hero"]
+            self.assertEqual((hero["category"], hero["displayName"]), ("character", "new (hero)"))
+            self.assertEqual(self.client.get("/api/tags/removed").json()["usageCount"], uses - 1)
+
+            only_removed = self.client.post(path, json={"removeTags": ["kept"]}).json()
+            self.assertEqual((set(only_removed["tags"]), only_removed["safety"]), ({"meanwhile", "new_hero", "added"}, "sketchy"))
+            for wrong in ("kept", [1]):
+                self.assertEqual(self.client.post(path, json={"addTags": wrong}).status_code, 422)
+
     def test_a_request_cannot_choose_the_worker_or_keyword_rules(self):
         # Its own worker address would be sent the file and the worker token; its
         # own path rules would answer whether a server folder has a given name.

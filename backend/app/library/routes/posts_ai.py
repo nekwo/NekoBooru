@@ -150,10 +150,17 @@ async def apply_auto_tags(
     body: dict | None = None,
     current_user: User = Depends(get_current_user),
 ):
-    """Apply AI tag suggestions, or edited suggestions, to a single post."""
+    """Apply AI tag suggestions, or edited suggestions, to a single post.
+
+    ``addTags`` and ``removeTags`` change only those tags and win over ``tags``, the whole list.
+    """
     await _check_changeable_post(post_id, current_user)
     body = body or {}
-    if body.get("tags") is None:  # then the models are asked first
+    change = {key: body.get(key) for key in ("addTags", "removeTags")}
+    for key, names in change.items():
+        if names is not None and not (isinstance(names, list) and all(isinstance(name, str) for name in names)):
+            raise HTTPException(status_code=422, detail=f"{key} is a list of tag names.")
+    if body.get("tags") is None and change["addTags"] is None and change["removeTags"] is None:  # the models are asked
         check_may(current_user, USE_AI)
     try:
         await apply_post(
@@ -167,6 +174,8 @@ async def apply_auto_tags(
             suggestion=body.get("suggestion") or {},
             save_analysis=body.get("saveAnalysis") is True,
             profile=body.get("profile") or "post",
+            add_tags=change["addTags"],
+            remove_tags=change["removeTags"],
         )
     except ValueError:
         raise HTTPException(status_code=404, detail="Post not found")

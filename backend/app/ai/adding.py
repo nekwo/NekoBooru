@@ -1,12 +1,12 @@
 """Adding what the models found to a post that somebody may have changed since the models were asked.
 
-The one owner of that rule: the queue of saved posts, bulk jobs and applying a job's suggestions go by it.
+The one owner of that rule: the queue of saved posts, bulk jobs and applying suggestions go by it.
 """
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import rights_now
@@ -42,14 +42,8 @@ async def what_is_new(
     ``tags_before`` and ``safety_before`` are the post as it was when the models were asked. A tag it
     has no more was taken off since and stays off; a rating that is another one by now stays too.
     """
-    stands_for = await db.execute(
-        select(TagAlias.alias_name, Tag.name)
-        .join(Tag, Tag.id == TagAlias.target_id)
-        .where(TagAlias.owner_id == post.owner_id, TagAlias.alias_name.in_(found))
-    )
-    aliases = dict(stands_for.tuples().all())
     leave_alone = await tag_names(db, post.id) | tags_before
-    added = [tag for tag in found if aliases.get(tag, tag) not in leave_alone]
+    added = [tag for tag, target in zip(found, await _targets(db, post.owner_id, found)) if target not in leave_alone]
     if post.safety != safety_before:
         return added, post.safety
     return added, promote_safety(post.safety or "safe", verdict, opts, unsafe_seen)
@@ -81,6 +75,31 @@ async def add_to_post(
     post.safety = safety
     post.updated_at = datetime.utcnow()
     return True
+
+
+async def take_off(db: AsyncSession, post: Post, names: list[str]) -> None:
+    """Take these tags off the post, those it has. Its other tags are not touched."""
+    names = await _targets(db, post.owner_id, names)
+    here = select(PostTag.c.tag_id).where(PostTag.c.post_id == post.id)
+    tag_ids = list(await db.scalars(select(Tag.id).where(Tag.id.in_(here), Tag.name.in_(names))))
+    if not tag_ids:
+        return
+    await db.execute(delete(PostTag).where(PostTag.c.post_id == post.id, PostTag.c.tag_id.in_(tag_ids)))
+    await db.execute(
+        update(Tag.__table__).where(Tag.id.in_(tag_ids)).values(usage_count=func.max(0, Tag.usage_count - 1))
+    )
+    post.updated_at = datetime.utcnow()
+
+
+async def _targets(db: AsyncSession, owner_id: int, names: list[str]) -> list[str]:
+    """The same names, with what an alias stands for in its place."""
+    stands_for = await db.execute(
+        select(TagAlias.alias_name, Tag.name)
+        .join(Tag, Tag.id == TagAlias.target_id)
+        .where(TagAlias.owner_id == owner_id, TagAlias.alias_name.in_(names))
+    )
+    aliases = dict(stands_for.tuples().all())
+    return [aliases.get(name, name) for name in names]
 
 
 async def _on_the_post(db: AsyncSession, post_id: int, found: list[str]) -> list[str]:

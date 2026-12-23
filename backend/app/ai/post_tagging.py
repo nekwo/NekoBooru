@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..accounts import rights_now
-from ..core import async_session
+from ..core import async_session, normalize_tag
 from ..media import original
 from ..models import Post, Tag
 from ..tags import replace_tags_for_post
-from .adding import add_to_post, hold_writes, what_is_new
+from .adding import add_to_post, hold_writes, take_off, what_is_new
 from .analysis import save_analysis_from_result
 from .auto_tagger import AutoTagOptions, AutoTagResult, merge_with_existing, options_for_request, promote_safety, tag_media
 from .similar_tags import merge_similar_post_tags
@@ -75,13 +75,15 @@ async def apply_post(
     suggestion: dict | None = None,
     save_analysis: bool = False,
     profile: str | None = None,
+    add_tags: list[str] | None = None,
+    remove_tags: list[str] | None = None,
 ) -> None:
-    """Give the post these tags instead of its own, or, without any, add what the models find."""
+    """Add and take off these tags, or else give the post ``tags`` instead of its own, or else add what the models find."""
     opts = options_for_request(overrides)
-    preview = await preview_post(post_id, overrides=overrides) if tags is None else None
+    by_change = add_tags is not None or remove_tags is not None
+    preview = await preview_post(post_id, overrides=overrides) if tags is None and not by_change else None
     async with async_session() as db:
-        if preview:
-            await hold_writes(db)
+        await hold_writes(db)
         post = await db.scalar(
             select(Post).where(Post.id == post_id, Post.deleted_at.is_(None), (await rights_now(db, user_id)).posts)
         )
@@ -98,16 +100,18 @@ async def apply_post(
                 user_id=user_id, categories=preview["categories"], display_names=preview["displayNames"],
             )
         else:
-            await replace_tags_for_post(
-                db,
-                post,
-                tags,
-                rights=await rights_now(db, user_id),
-                categories=categories or {},
-                display_names=display_names or {},
-            )
+            named = {"categories": categories or {}, "display_names": display_names or {}}
+            new_safety = post.safety
             if safety in {"safe", "sketchy", "unsafe"}:
-                post.safety = promote_safety(post.safety or "safe", safety, opts)
+                new_safety = promote_safety(post.safety or "safe", safety, opts)
+            if by_change:
+                await take_off(db, post, [normalize_tag(name) for name in remove_tags or []])
+                found = [name for name in map(normalize_tag, add_tags or []) if name]
+                added, _ = await what_is_new(db, post, found, None, opts, tags_before=set(), safety_before=post.safety)
+                await add_to_post(db, post, found, added, new_safety, user_id=user_id, **named)
+            else:
+                await replace_tags_for_post(db, post, tags, rights=await rights_now(db, user_id), **named)
+                post.safety = new_safety
         if (save_analysis or opts.saveSemanticAnalysis) and (suggestion or preview):
             await save_analysis_from_result(db, post.id, suggestion or preview, opts=opts, profile=profile or "post")
         await db.commit()
