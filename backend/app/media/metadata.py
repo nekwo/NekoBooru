@@ -221,7 +221,7 @@ def video_tracks(source: Path) -> VideoTracks:
     hashes = ["-c", "copy", "-f", "streamhash", "-hash", "sha256", "-"]
     command = [
         "ffmpeg", "-v", "error", *media_input(source),
-        "-map", "0:V:0", "-map", "0:a?", *without_notes, *hashes, "-map", "0:V:0", *with_notes, *hashes,
+        *MAIN_PICTURE, "-map", "0:a?", *without_notes, *hashes, *MAIN_PICTURE, *with_notes, *hashes,
     ]
     try:
         result = run_media_tool(command, timeout=encode_seconds(0))
