@@ -129,7 +129,7 @@ async def _refuse_unless_it_makes_way(db: AsyncSession, post: Post, facts: FileF
     by_whoever_added_it = post.deleted_by_id is not None and post.deleted_by_id == post.added_by_id
     if not by_whoever_added_it or await db.scalar(select(User.is_admin).where(User.id == post.deleted_by_id)):
         raise Refusal(
-            403, "deleted_by_admin", "An admin deleted this file from the server library. Ask an admin to restore it."
+            403, "deleted_by_admin", "This file was deleted from the server library. Ask an admin to restore it."
         )
 
 
