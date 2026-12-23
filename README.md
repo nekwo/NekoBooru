@@ -26,7 +26,8 @@ Organize your personal media collection with tags, pools, favorites, and more.
 - **Favorites**: Mark posts as favorites
 - **Notes**: Add annotations to images
 - **Comments**: Comment on posts
-- **Public booru** (off by default): once an admin allows publishing, let anybody look at the posts with a tag of your choice, at `/b/<name>`, without an account. Photos are sent without what they say about where they were taken
+- **Public booru** (off by default): let anybody look at the posts you choose, without an account. See [Public Boorus](#public-boorus-optional) below
+- **Other people's NekoBoorus**: add them to yours, then search, follow and import from them like any booru
 
 ### AI Auto-Tagging (optional)
 - Local image/video tagging (WD/Camie/CL/PixAI/Haruka taggers, plus optional OCR/Whisper/Qwen)
@@ -44,13 +45,24 @@ Organize your personal media collection with tags, pools, favorites, and more.
 Search other boorus from the home search bar and import what you pick.
 
 - **Off by default.** An admin turns it on under Settings → Search and tags ("Enable booru search"). Until then nothing about it shows up in the UI and its API answers 403.
-- **Sources:** a checkbox dropdown next to the search bar. NekoBooru is ticked by default; add Danbooru, Gelbooru, Safebooru, e621 / e926 or Sankaku to aggregate their results with your library's. Results are grouped by source, or interleaved with a toggle, and each section shows "page X of Y" (`~` marks an estimate for e621 and Sankaku).
+- **Sources:** a checkbox dropdown next to the search bar. NekoBooru is ticked by default; add Danbooru, Gelbooru, Safebooru, e621 / e926, Sankaku or a NekoBooru you saved to aggregate their results with your library's. Results are grouped by source, or interleaved with a toggle, and each section shows "page X of Y" (`~` marks an estimate for e621 and Sankaku).
 - **Page size:** the per-page dropdown's "Default" uses each booru's own page size (Danbooru 20, e621 75, Sankaku 20, Gelbooru/Safebooru 42); a number applies to every ticked source, capped at each site's maximum.
 - **What talks to whom:** Danbooru, e621 and Sankaku are queried straight from your browser. Gelbooru and Safebooru don't allow that, so the server relays their searches (`/api/booru-search/*`). Thumbnails load first; full-size media loads only when you open a post or import it.
 - **Gelbooru needs an API key:** save your Gelbooru user ID and API key in Settings (or set `GELBOORU_USER_ID` / `GELBOORU_API_KEY`); without them the Gelbooru source is disabled.
 - **Query limits:** anonymous Danbooru allows two terms and Sankaku four. Extra terms are dropped in order and listed in the section header, and the safety filter is always re-applied on your side.
 - **Importing:** hold to select posts across your library and the boorus. The batch panel's Import card downloads the selected remote posts at original resolution with their tags, categories, rating and source, optionally auto-tags them or adds them to a pool, and swaps them into your selection as library posts. Posts already in your library are recognized and only get their tags merged.
 - **Rate limits:** downloads are paced (1.5 s apart) and back off on 429/503, honoring `Retry-After`; searches share a per-site request budget.
+
+### Public Boorus (optional)
+Show some of your posts to everybody, look at what others show, or let one person see your whole library. All of it is off until somebody turns it on.
+
+- **Opening one:** an admin allows publishing under Settings → Public booru. Each account can then open one booru for its own library, at `/b/<name>`: it chooses the ratings and the tags a post must or must not have, and sees exactly those posts before anything goes live. Files are sent without what a camera wrote into them, such as the place and time. The server library can have one, too.
+- **Visitors** search and page through it without an account. "Add to my NekoBooru" takes them to their own server, which asks before it adds anything.
+- **Boorus page:** add a booru by its address, after a preview. It is then a source in the home search, with its posts' own pages, "in library" marks and imports. *Find more* shows this server's list and what the owners of your boorus added; *New* collects what is new in the searches you follow, about once an hour. Your browser only ever talks to your own server, so the other one does not learn who is looking. It needs booru search to be on.
+- **Being found:** a booru is in no list by itself. Its owner can have it named among this server's boorus, show which boorus they added, or ask the admin of another server to put it on theirs. Applications are signed with the server's key, and an admin decides on each one.
+- **Private invites:** if the admin allows them, a link lets one person on another NekoBooru look at a whole library and import from it. It works once, can be taken back at any time, and changes nothing here.
+- **For programs:** `GET /api/public/v1/boorus/<name>/posts` and what is around it answer without a sign-in, to any website.
+- **Many visitors:** put a CDN in front of the server ([docs/hosting.md](docs/hosting.md#with-a-cdn-in-front)), or have only the pictures come from one: Settings → Server → Image CDN makes signed links that run out ([docs/object-storage-and-cdn.md](docs/object-storage-and-cdn.md)).
 
 ### Interface
 - Grid-based gallery view
@@ -154,7 +166,7 @@ nekobooru/
 │   ├── src/
 │   │   ├── api/           # Calls to the server
 │   │   ├── ui/ media/ account/ boorus/ tags/ ai/ posts/ pools/   # Shared by the screens
-│   │   ├── post/ upload/ gallery/ stats/ settings/               # The screens
+│   │   ├── post/ upload/ gallery/ explore/ stats/ settings/ visitor/   # The screens
 │   │   └── app/           # Header and router
 │   └── package.json
 ├── data/                  # Media storage
