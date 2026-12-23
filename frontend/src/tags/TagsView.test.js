@@ -57,6 +57,25 @@ async function mountView() {
   return wrapper
 }
 
+describe('TagsView search', () => {
+  it('keeps the tags of the latest search when an earlier one answers late', async () => {
+    const view = await mountView()
+    let answerLate
+    api.getTags.mockImplementation(({ q }) => (q === 'ho'
+      ? new Promise((resolve) => { answerLate = resolve })
+      : Promise.resolve({ results: [], total: 0 })))
+    vi.useFakeTimers()
+    for (const text of ['ho', 'hoshino']) {
+      await view.get('input').setValue(text)
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    vi.useRealTimers()
+    answerLate({ results: [honoka], total: 1 })
+    await flushPromises()
+    expect(view.text()).toContain('No tag here matches “hoshino”.')
+  })
+})
+
 describe('TagsView row actions', () => {
   it('opens the tag on Sankaku with the booru spelling', async () => {
     const view = await mountView()

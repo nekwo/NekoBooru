@@ -230,8 +230,12 @@ watch(
   },
 )
 
+// Counted per lookup, so a slow answer about earlier letters cannot replace a newer one.
+let tagsAsked = 0
+
 async function fetchTags() {
   const asked = library.value
+  const turn = ++tagsAsked
   try {
     const result = await api.getTags({
       library: asked,
@@ -241,7 +245,7 @@ async function fetchTags() {
       sort: sortKey.value,
       order: sortAsc.value ? 'asc' : 'desc',
     })
-    if (library.value !== asked) return
+    if (library.value !== asked || turn !== tagsAsked) return
     tags.value = result.results
     total.value = result.total
     listed.value = true
