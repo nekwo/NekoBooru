@@ -28,6 +28,7 @@ from .lookup import (
     alias_named,
     booru_closed_without,
     booru_closed_without_alias,
+    booru_showing_more_when_renamed,
     booru_showing_more_without,
     booru_showing_more_without_alias,
     category_named,
@@ -266,10 +267,11 @@ async def resolve_e621_name(
 async def update_tag(
     tag_name: str,
     request: UpdateTagRequest,
+    show_posts: bool = Query(False, alias="showPosts", description="Also when a public booru shows its posts under the new name"),
     tags: ManagedTags = Depends(managed_tags),
     db: AsyncSession = Depends(get_db),
 ):
-    """Update a tag."""
+    """Update a tag. One that the library's public booru excludes by its name is renamed as delete_tag() deletes it."""
     tag = await _managed_tag(tags, tag_name)
     changes = (request.name and f"renamed to {request.name}", request.category and f"put under {request.category}")
     tags.record(f"{tag_name} {' and '.join(filter(None, changes))}")
@@ -281,6 +283,9 @@ async def update_tag(
             if await tag_named(db, tags.owner_id, new_name):
                 raise HTTPException(status_code=409, detail="Tag name already taken")
             await _refuse_alias_name(db, tags.owner_id, new_name)
+            showing = None if show_posts else await booru_showing_more_when_renamed(db, tag)
+            if showing:
+                _refuse_to_show(showing, "leaves out the posts with this tag by its name. Under another name")
             tag.name = new_name
             tag.display_name = display_name
         elif display_name:

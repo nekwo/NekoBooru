@@ -63,6 +63,11 @@ async def booru_showing_more_without(db: AsyncSession, tag: Tag) -> PublishedBoo
     return await _booru_excluding_by_name(db, tag.owner_id, {tag.name, *aliases})
 
 
+async def booru_showing_more_when_renamed(db: AsyncSession, tag: Tag) -> PublishedBooru | None:
+    """The same for a tag that gets another name. Its aliases stay."""
+    return await _booru_excluding_by_name(db, tag.owner_id, {tag.name})
+
+
 async def booru_showing_more_without_alias(db: AsyncSession, alias: TagAlias) -> PublishedBooru | None:
     """The same for an alias, and the posts with the tag it stands for."""
     return await _booru_excluding_by_name(db, alias.owner_id, {alias.alias_name})

@@ -126,6 +126,11 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual(self._seen()["total"], 1)
         self.assertEqual(self.ann.delete(f"/api/tag-aliases/{alias['id']}?showPosts=true").status_code, 200)
         self.assertEqual(self._seen()["total"], 2)
+        self._added(self.ann, tags=["public", "cousins"])
+        asked = self.ann.put("/api/tags/cousins", json={"name": "kin"})
+        self.assertEqual((asked.status_code, asked.json()["detail"]["code"], self._seen()["total"]), (409, "shows_posts", 2))
+        self.assertEqual(self.ann.put("/api/tags/cousins?showPosts=true", json={"name": "kin"}).status_code, 200)
+        self.assertEqual(self._seen()["total"], 3)
 
     def test_an_excluded_tag_that_was_renamed_and_then_merged_still_keeps_its_posts_in(self):
         for tags in (["public"], ["public", "cousins"], ["clan"]):
