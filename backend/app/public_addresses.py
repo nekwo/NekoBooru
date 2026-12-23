@@ -3,6 +3,8 @@
 Any account may ask the server to download a link. Without a check that link
 could name this machine, the router or another device on the network, and the
 server would hand back what it answered.
+
+Kept free of app imports: the process yt-dlp runs in needs it, and must start quickly.
 """
 from __future__ import annotations
 
@@ -11,14 +13,30 @@ import socket
 from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
-from .config import settings
-
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 # Local VPN and proxy tools answer every DNS query from this range. A server in a data centre has
 # none, and there it can be somebody's network.
 _FAKE_DNS = ipaddress.ip_network("198.18.0.0/15")
 # Counted as public, but not: what Azure tells its own machines, and what IPv6 networks used at home once.
 _NOT_PUBLIC = (ipaddress.ip_network("168.63.129.16/32"), ipaddress.ip_network("fec0::/10"))
+
+
+class _Strictest:
+    allow_private_fetch = False
+    managed = True
+
+
+_settings = _Strictest
+
+
+def follow_settings(settings) -> None:
+    """Go by these: ``allow_private_fetch`` and ``managed`` of core's settings."""
+    global _settings
+    _settings = settings
+
+
+def private_allowed() -> bool:
+    return bool(_settings.allow_private_fetch)
 
 
 class PrivateAddressError(OSError):
@@ -34,12 +52,12 @@ def _is_public(address: str) -> bool:
             inner = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         ip = inner or ip
     if ip.version == 4 and ip in _FAKE_DNS:
-        return not settings.managed
+        return not _settings.managed
     return ip.is_global and not ip.is_multicast and not any(ip in network for network in _NOT_PUBLIC)
 
 
 def refuse_private(host: str, addresses) -> None:
-    if not settings.allow_private_fetch and not all(_is_public(address) for address in addresses):
+    if not private_allowed() and not all(_is_public(address) for address in addresses):
         raise PrivateAddressError(host)
 
 

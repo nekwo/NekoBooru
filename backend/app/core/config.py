@@ -5,6 +5,7 @@ from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
+from ..public_addresses import follow_settings
 from ..runtime_paths import runtime_paths
 from .settings_store import SettingsManager
 
@@ -290,6 +291,7 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+follow_settings(settings)
 
 # Ensure directories exist
 settings.create_data_dirs()

@@ -67,7 +67,7 @@ stop reaching the sync log.
 
 | Package | Modules |
 |---|---|
-| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `errors_told` (what an unforeseen error is answered with), `disk_room` (whether there is room for new files), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing and on how much a visitor asks), `turns` (sharing slots between accounts), `hashing`, `tag_names`, `server_key` (what this server signs with), and fetching from public hosts only: `public_addresses`, `public_fetch`, `public_proxy` |
+| core | `config`, `database`, `settings_store`, `managed` (what a server run by a container refuses), `backup`, `background` (failures of work nobody waits for), `errors_told` (what an unforeseen error is answered with), `disk_room` (whether there is room for new files), `visitor` (who is asking, which proxy is believed), `attempts` (limits on guessing and on how much a visitor asks), `turns` (sharing slots between accounts), `hashing`, `tag_names`, `server_key` (what this server signs with), `public_fetch` (fetching from public hosts only) |
 | models | the table modules, `schema` (migrations), `schema_change` (whether a start will change the tables), `data_repairs`, `default_categories`, `json_column` |
 | accounts | `auth` (sessions, tokens), `passwords`, `sign_in`, `session_cookie`, `setup_code`, `sign_up` (whether people make their own account, and codes), `usernames`, `terms`, `admin_log` (what admins did), `current_user`, `users`, `leaving` (shutting an account out and removing its rows), `sharing` (whose libraries an account sees, and `Rights`: what in them it may change), `server_library` (which library everybody sees, who may add to it, where a new post goes), `permissions` (the ticks per account), `booru_access`, `storage` (room used, and the limit), `publishing_switch` (whether accounts may publish and invite), `refusals` (how a route says no), `server_paths`, `routes/` |
 | media | `file_types`, `tools` (FFmpeg itself), `tool_run` (running it, with its time and memory limit, and the slots for conversions), `upload_check` (what a file really is, and its limits), `in_turn` (looking files over and decoding them, a few at a time), `metadata` (taking out what a file says about itself), `probe`, `thumbnails`, `optimize`, `video_encode`, `preview_encode`, `ugoira`, `orientation`, `storage` (the one door to stored pictures and thumbnails) with `local_folder` or `object_storage` (and `s3_signature`, `recent_thumbnails`, `copy_to_object_storage`) behind it, `serving`, `pending_uploads` |
@@ -80,11 +80,12 @@ stop reaching the sync log.
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN), `other_sites` (no change that another website asks for) |
-| top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
+| top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg) |
 
-`process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.
-The launchers run them before config is loaded, and importing anything under
-`core` would load config first. Any package may import `runtime_paths` directly.
+These stay at the top of `app/`, below every package (`base` in the test). The launchers
+run the first three before config is loaded, and importing anything under `core` would
+load config first. `core` passes on what others need of the last two. Any package may
+import `runtime_paths` directly.
 
 ## Doors
 

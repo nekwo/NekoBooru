@@ -13,7 +13,8 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 
 # Lowest first: a package may import itself and the ones before it.
 PACKAGES = {
-    "core": "core runtime_paths process_wait ai_runtime_link",
+    "base": "runtime_paths process_wait ai_runtime_link public_addresses public_proxy",
+    "core": "core",
     "models": "models",
     "accounts": "accounts",
     "media": "media",

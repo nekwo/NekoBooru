@@ -258,7 +258,7 @@ class UrlUploadTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_clip_cut_by_ffmpeg_cannot_read_the_servers_network(self):
-        from app.core import public_addresses
+        from app import public_addresses
         from app.uploads import ytdlp
 
         with tempfile.TemporaryDirectory() as raw:

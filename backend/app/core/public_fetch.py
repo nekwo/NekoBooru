@@ -11,7 +11,7 @@ import zlib
 import httpcore
 import httpx
 
-from .public_addresses import PrivateAddressError, check_public_url, proxy_for, refuse_private
+from ..public_addresses import PrivateAddressError, check_public_url, proxy_for, refuse_private
 
 _test_transport: httpx.AsyncBaseTransport | None = None  # tests swap in an httpx.MockTransport
 

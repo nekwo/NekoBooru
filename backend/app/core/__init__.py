@@ -8,9 +8,9 @@ from .disk_room import disk_status, DiskFull, require_disk_room
 from .errors_told import unexpected
 from .hashing import calculate_md5, calculate_sha256, sha256_and_md5
 from .managed import refuse_when_managed
-from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
+from ..public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_fetch import public_client, read_whole
-from .public_proxy import public_proxy_url
+from ..public_proxy import public_proxy_url
 from .server_key import NoServerKey, is_signed_by, public_key, read_signed, sign, sign_for
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
