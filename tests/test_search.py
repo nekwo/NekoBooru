@@ -212,23 +212,22 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(fetch.await_count, 1)
 
-    def test_a_prefix_with_no_matches_suppresses_longer_terms(self):
-        """The boards only narrow as the term grows, so once a prefix comes back
-        empty every term starting with it can be answered without asking."""
+    def test_a_name_is_asked_for_although_its_beginning_found_nothing(self):
+        """Danbooru corrects a misspelled name once enough of it is there."""
         from unittest.mock import AsyncMock, patch
 
         from app.boorus import suggest
 
-        fetch = AsyncMock(return_value=[])
+        fetch = AsyncMock(side_effect=[[], self._rows("hatsune_miku")])
         with patch.object(suggest, "_fetch_suggestions", fetch):
-            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqq")), [])
-            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqqw")), [])
-            self.assertEqual(asyncio.run(suggest.suggest_tags("zzqqwx")), [])
-        self.assertEqual(fetch.await_count, 1)
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hatsunw_mi")), [])
+            found = asyncio.run(suggest.suggest_tags("hatsunw_miku"))
+
+        self.assertEqual([row["name"] for row in found], ["hatsune_miku"])
 
     def test_a_failed_lookup_is_not_remembered_as_no_matches(self):
         """A timeout answers empty like a real miss, but caching it would blank
-        the term - and every longer one - for the whole TTL."""
+        the term for the whole TTL."""
         from unittest.mock import AsyncMock, patch
 
         from app.boorus import suggest

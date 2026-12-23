@@ -13,17 +13,18 @@ Best-effort throughout: a slow or unreachable board degrades to local-only
 suggestions, never to an error or a stalled keystroke.
 
 Typing is a request amplifier - one tag can be a dozen keystrokes, and these are
-other people's servers - so four things stand between the keyboard and an
+other people's servers - so three things stand between the keyboard and an
 upstream request, in the order they are checked:
 
 1. the response cache, which also caches misses;
-2. prefix suppression - a shorter prefix that found nothing means a longer term
-   starting with it finds nothing either, since the boards only narrow as you
-   type;
-3. single-flight, so two clients typing the same word make one request;
-4. a token bucket, which answers local-only rather than queueing once the burst
+2. single-flight, so two clients typing the same word make one request;
+3. a token bucket, which answers local-only rather than queueing once the burst
    is spent, plus a per-board cooldown that honours ``Retry-After`` when a board
    does push back.
+
+A shorter prefix that found nothing says nothing about the longer term: Danbooru
+corrects spelling, so "hatsunw_mi" finds nothing and "hatsunw_miku" finds
+hatsune_miku.
 """
 from __future__ import annotations
 
@@ -130,20 +131,6 @@ def _gelbooru_query(term: str, limit: int) -> dict[str, str | int]:
     return params
 
 
-def _prefix_known_empty(term: str, limit: int) -> bool:
-    """True when a cached shorter prefix of ``term`` found nothing upstream.
-
-    Both boards match the typed text against the tag, so the result set can only
-    shrink as the term grows: if "hoshin" had no matches, "hoshino" has none
-    either, and the request can be skipped outright.
-    """
-    for length in range(MIN_QUERY_LENGTH, len(term)):
-        cached = _cache_get((term[:length], limit))
-        if cached is not None and not cached:
-            return True
-    return False
-
-
 def _cache_get(key: tuple[str, int]) -> list[dict] | None:
     entry = _cache.get(key)
     if not entry:
@@ -223,10 +210,9 @@ def parse_gelbooru_suggestions(payload) -> list[dict]:
 async def suggest_tags(query: str, *, limit: int = 10, timeout: float = DEFAULT_TIMEOUT) -> list[dict]:
     """Remote tag suggestions for a partial name. Never raises.
 
-    Answers from cache, from a shorter prefix that already came back empty, or
-    from a request that has to get past the shared budget first - see the module
-    docstring. An unavailable board and a spent budget look the same to the
-    caller: an empty list, and local suggestions only.
+    Answers from cache, or from a request that has to get past the shared budget
+    first - see the module docstring. An unavailable board and a spent budget look
+    the same to the caller: an empty list, and local suggestions only.
     """
     term = normalize_tag(query)
     if len(term) < MIN_QUERY_LENGTH:
@@ -235,8 +221,6 @@ async def suggest_tags(query: str, *, limit: int = 10, timeout: float = DEFAULT_
     cached = _cache_get(key)
     if cached is not None:
         return cached
-    if _prefix_known_empty(term, limit):
-        return []
 
     pending = _inflight.get(key)
     if pending is not None:
@@ -277,7 +261,7 @@ async def _fetch_suggestions(term: str, *, limit: int, timeout: float) -> list[d
 
     Returns ``None`` when no board actually answered, which the caller must not
     confuse with an answered "no matches": caching a timeout as an empty result
-    would suppress the term for the whole TTL and every longer term with it.
+    would suppress the term for the whole TTL.
     """
     collected: list[dict] = []
     seen: set[str] = set()
