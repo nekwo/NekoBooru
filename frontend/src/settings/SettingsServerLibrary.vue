@@ -31,10 +31,17 @@
     </SettingItem>
     <SettingItem id="everyone-shares">
       <template #default="{ control }">
-        <input v-bind="control" v-model="choice.everyoneShares" type="checkbox" :disabled="state !== 'ready' || !choice.name" />
+        <input v-bind="control" v-model="choice.everyoneShares" type="checkbox" :disabled="state !== 'ready' || !sharingIsOn || !choice.name" />
       </template>
-      <template v-if="state === 'ready' && !choice.name" #after>
-        <p class="settings-note">Choose a library above first.</p>
+      <!-- Until the phone app shows what its account added there (docs/shared-boorus-plan.md 4.5). -->
+      <template v-if="state === 'ready'" #after>
+        <p v-if="!sharingIsOn" class="settings-note">
+          This cannot be turned on for now. The phone app does not show the server library yet, so a picture sent from a phone would seem to have vanished.
+        </p>
+        <p v-else class="settings-warning">
+          The phone app does not show the server library yet: a picture sent from a phone gets here, but seems to have vanished on the phone.
+          You can turn this off. After that it cannot be turned on again for now.
+        </p>
       </template>
     </SettingItem>
     <SettingItem id="remove-metadata" v-slot="{ control }">
@@ -51,7 +58,7 @@ import { SettingItem, SettingsSaveRow, SettingsSection } from './parts'
 import { useSettingsServerLibrary } from './useSettingsServerLibrary.js'
 
 const authStore = useAuthStore()
-const { state, names, choice, savedName, dirty, saving, status, preview, canSave, load, loadPreview, save } = useSettingsServerLibrary()
+const { state, names, choice, savedName, sharingIsOn, dirty, saving, status, preview, canSave, load, loadPreview, save } = useSettingsServerLibrary()
 
 const leaving = computed(() => savedName.value && choice.name !== savedName.value)
 const becomesVisible = computed(() => {

@@ -10,6 +10,7 @@ export function useSettingsServerLibrary() {
   const names = ref([]) // The accounts that can be chosen.
   const choice = reactive({ name: null, everyoneShares: false, removeMetadata: true })
   const savedName = ref(null)
+  const sharingIsOn = ref(false) // As saved, that everyone shares their uploads.
   const { dirty, markSaved } = useSavedCopy(() => choice)
   const saving = ref(false)
   const status = ref(null)
@@ -24,6 +25,7 @@ export function useSettingsServerLibrary() {
     choice.everyoneShares = answer?.everyoneShares === true
     choice.removeMetadata = answer?.removeMetadata !== false
     savedName.value = choice.name
+    sharingIsOn.value = choice.everyoneShares
     preview.value = null
     markSaved()
   }
@@ -76,5 +78,5 @@ export function useSettingsServerLibrary() {
     }
   }
 
-  return { state, names, choice, savedName, dirty, saving, status, preview, canSave, load, loadPreview, save }
+  return { state, names, choice, savedName, sharingIsOn, dirty, saving, status, preview, canSave, load, loadPreview, save }
 }
