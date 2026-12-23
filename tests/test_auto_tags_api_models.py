@@ -167,8 +167,13 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
         self.addCleanup(setattr, runtime_installer, "_job", None)
         self.addCleanup(runtime_installer._receipt_path().unlink, missing_ok=True)
+        def outdated():
+            return self.client.get("/api/runtime/ai/profiles").json()["outdated"]
+
+        self.assertFalse(outdated())  # nothing is installed
         # As written before the receipt said what the packages were installed from.
         runtime_installer._write_receipt("cpu", {"verified": True})
+        self.assertTrue(outdated())
         with patch.object(runtime_installer, "_run"), \
              patch.object(runtime_installer, "_verify_runtime", return_value={"verified": True}):
             self.assertNotEqual(install()["id"], "already-installed")
@@ -179,6 +184,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
                 time.sleep(0.02)
             self.assertEqual(job["status"], "completed")
             self.assertEqual(install()["id"], "already-installed")
+        self.assertFalse(outdated())
 
     def test_cancelling_with_no_ai_runtime_install_running_answers(self):
         from app.ai import runtime_installer

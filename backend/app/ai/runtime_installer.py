@@ -108,7 +108,14 @@ def _receipt_path() -> Path:
 
 
 def profiles() -> dict:
-    return {"profiles": list(DEFAULT_PROFILES.values()), "installJob": current_job(), "installed": installed_receipt()}
+    receipt = installed_receipt()
+    return {
+        "profiles": list(DEFAULT_PROFILES.values()),
+        "installJob": current_job(),
+        "installed": receipt,
+        # Installing the receipt's profile again updates the packages.
+        "outdated": bool(receipt and receipt.get("verified") and not receipt.get("remoteOnly") and not _is_current(receipt)),
+    }
 
 
 def installed_receipt() -> dict | None:
@@ -135,7 +142,7 @@ def start_install(profile_id: str, force: bool = False) -> dict:
         return {"status": "completed", "profile": profile_id, "receipt": receipt}
 
     receipt = installed_receipt()
-    up_to_date = receipt and receipt.get("profile") == profile_id and receipt.get("requirements") == _requirements_version()
+    up_to_date = receipt and receipt.get("profile") == profile_id and _is_current(receipt)
     if up_to_date and receipt.get("verified") and not force:
         return {
             "id": "already-installed",
@@ -348,11 +355,17 @@ def _requirements_for(profile_id: str) -> Path:
     return _repo_root() / str(req)
 
 
+def _is_current(receipt: dict) -> bool:
+    return receipt.get("requirements") == _requirements_version()
+
+
 def _requirements_version() -> str:
-    """Changes with what the requirements files ask for, so an older install is updated rather than left alone."""
+    """Changes with what the requirements files ask for, their comments aside. install-ai.ps1 works it out the same way."""
     digest = hashlib.sha256()
     for name in sorted({row["requirements"] for row in DEFAULT_PROFILES.values() if row["requirements"]}):
-        digest.update((_repo_root() / name).read_text(encoding="utf-8").encode("utf-8"))
+        for line in (_repo_root() / name).read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.strip().startswith("#"):
+                digest.update(f"{line.strip()}\n".encode("utf-8"))
     return digest.hexdigest()
 
 

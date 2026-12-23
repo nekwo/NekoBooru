@@ -162,6 +162,20 @@ function Get-ReqFile {
     }
 }
 
+# --- What the requirements files ask for, as the app's _requirements_version() has it. ---
+function Get-RequirementsVersion {
+    $text = ""
+    foreach ($name in "requirements-tagger-cpu.txt", "requirements-tagger-legacy.txt", "requirements-tagger.txt") {
+        foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $PSScriptRoot "backend\$name"))) {
+            $line = $line.Trim()
+            if ($line -and -not $line.StartsWith("#")) { $text += "$line`n" }
+        }
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $hash = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text))
+    return [System.BitConverter]::ToString($hash).Replace("-", "").ToLowerInvariant()
+}
+
 function Invoke-Install {
     param([string]$class)
     & $venvPython -m pip install --upgrade pip 2>&1 | Out-Null
@@ -262,6 +276,7 @@ if ($ReceiptPath) {
         python = (Resolve-Path $venvPython).Path
         verified = $true
         target = $target
+        requirements = Get-RequirementsVersion
         installedBy = "install-ai.ps1"
     }
     $json = $receipt | ConvertTo-Json -Depth 5
