@@ -111,9 +111,15 @@ data class PendingChangeEntity(
     // Where the server has a large file that is on its way, to go on from there.
     val uploadId: String? = null,
     val jobId: String? = null,
+    /** Why the server did not take it the last time. */
+    val problem: String? = null,
+    /** It never will, as far as one can tell, so it is not asked again until the person wants that. */
+    @ColumnInfo(defaultValue = "0") val stopped: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val tagList: List<String> get() = if (tags.isBlank()) emptyList() else tags.split(" ")
+    /** The key of the post that stands in for a new one until the server has it. */
+    val placeholder: String get() = "pending-$clientId"
     val poolMembers: List<String>
         get() = postSha256sCsv?.takeIf { it.isNotBlank() }?.split(",") ?: emptyList()
 }

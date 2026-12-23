@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "0662169afec021695f2eb91fca0df554",
+    "identityHash": "7b21681e812daf7a5abf23c1d3935a3c",
     "entities": [
       {
         "tableName": "posts",
@@ -271,7 +271,7 @@
       },
       {
         "tableName": "pending_changes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `op` TEXT NOT NULL, `clientId` TEXT NOT NULL, `sha256` TEXT, `localMediaPath` TEXT, `tags` TEXT NOT NULL, `safety` TEXT NOT NULL, `source` TEXT, `uuid` TEXT, `name` TEXT, `description` TEXT, `postSha256sCsv` TEXT, `uploadId` TEXT, `jobId` TEXT, `createdAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `op` TEXT NOT NULL, `clientId` TEXT NOT NULL, `sha256` TEXT, `localMediaPath` TEXT, `tags` TEXT NOT NULL, `safety` TEXT NOT NULL, `source` TEXT, `uuid` TEXT, `name` TEXT, `description` TEXT, `postSha256sCsv` TEXT, `uploadId` TEXT, `jobId` TEXT, `problem` TEXT, `stopped` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -364,6 +364,19 @@
             "notNull": false
           },
           {
+            "fieldPath": "problem",
+            "columnName": "problem",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "stopped",
+            "columnName": "stopped",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "INTEGER",
@@ -383,7 +396,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0662169afec021695f2eb91fca0df554')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7b21681e812daf7a5abf23c1d3935a3c')"
     ]
   }
 }

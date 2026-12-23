@@ -28,7 +28,7 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
                     val file = File(c.localMediaPath)
                     val added = !file.exists() || addPost(c, file)
                     if (added) {
-                        postDao.deleteBySha("pending-${c.clientId}")
+                        postDao.deleteBySha(c.placeholder)
                         file.delete()
                     }
                     added
@@ -93,6 +93,7 @@ class SyncPush(db: NekoDatabase, private val api: NekoBooruApi) {
         true
     } catch (e: Refused) {
         if (e.isOutOfReach || e.status == 401) throw e
+        outboxDao.setProblem(c.id, e.message, stopped = e.forGood)
         false
     }
 }

@@ -21,6 +21,8 @@ data class GalleryUiState(
     val query: String = "",
     val visibleSafety: Set<String> = com.nekobooru.app.data.Safety.ALL,
     val posts: List<PostEntity> = emptyList(),
+    /** The new ones among them that the server did not take. */
+    val refused: Set<String> = emptySet(),
     val loading: Boolean = false,
     val error: String? = null,
     val lastSyncedAt: Long = 0,
@@ -39,18 +41,19 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     private val filters = combine(query, safety) { q, s -> q to s }
 
     // The offline cache; pools are only read by the pool: filter.
-    private val library = combine(repo.postDao.observeVisible(), repo.poolDao.observeVisible()) { posts, pools ->
-        posts to pools
-    }
+    private val library = combine(
+        repo.postDao.observeVisible(), repo.poolDao.observeVisible(), repo.observeProblems(), ::Triple,
+    )
 
     // UI is backed by Room, so the gallery works offline and updates live.
     val state: StateFlow<GalleryUiState> = combine(
         filters, loading, error, lastSynced, library,
-    ) { (q, saf), isLoading, err, synced, (posts, pools) ->
+    ) { (q, saf), isLoading, err, synced, (posts, pools, problems) ->
         GalleryUiState(
             query = q,
             visibleSafety = saf,
             posts = searchLibrary(posts.filter { it.safety in saf }, pools, q),
+            refused = problems.keys,
             loading = isLoading,
             error = err,
             lastSyncedAt = synced,

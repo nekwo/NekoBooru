@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,7 @@ fun PostThumbGrid(
     onPostClick: (String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(top = 12.dp),
     state: LazyGridState = rememberLazyGridState(),
+    refused: Set<String> = emptySet(),
 ) {
     LazyVerticalGrid(
         state = state,
@@ -58,14 +60,14 @@ fun PostThumbGrid(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(posts, key = { it.sha256 }, contentType = { "post" }) { post ->
-            PostThumb(post, serverUrl, onClick = { onPostClick(post.sha256) })
+            PostThumb(post, serverUrl, refused = post.sha256 in refused, onClick = { onPostClick(post.sha256) })
         }
     }
 }
 
-/** A single square thumbnail with video and pending-upload badges. */
+/** A single square thumbnail with video and pending-upload badges; [refused] when the server did not take it. */
 @Composable
-fun PostThumb(post: PostEntity, serverUrl: String, onClick: () -> Unit) {
+fun PostThumb(post: PostEntity, serverUrl: String, refused: Boolean = false, onClick: () -> Unit) {
     val context = LocalContext.current
     // Prefer local files so the grid works fully offline: the pending media file
     // (not yet synced), then the cached thumbnail unless the server has made it
@@ -109,12 +111,13 @@ fun PostThumb(post: PostEntity, serverUrl: String, onClick: () -> Unit) {
         }
         if (post.dirty) {
             Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
+                color = if (refused) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.tertiaryContainer,
                 modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CloudUpload,
-                    contentDescription = "Pending upload",
+                    imageVector = if (refused) Icons.Filled.Error else Icons.Filled.CloudUpload,
+                    contentDescription = if (refused) "Not added" else "Pending upload",
                     modifier = Modifier.padding(2.dp),
                 )
             }

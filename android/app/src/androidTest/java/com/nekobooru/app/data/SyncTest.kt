@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.PostEntity
 import com.nekobooru.app.data.db.SyncStateEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -95,6 +96,41 @@ class SyncTest {
         }
         assertEquals(listOf(listOf(false, false, false), listOf(true, true, true)), kept)
         thumbs.remove(post(NEW).copy(thumbUrl = "?v=1"))
+    }
+
+    @Test
+    fun aFileRefusedForGoodIsNotSentAgainAndSaysWhy() = runBlocking<Unit> {
+        val file = File(context.cacheDir, "blocked.png").apply { writeText("picture") }
+        val reason = "An admin of this server blocked this file."
+        var refusal: String? = """{"code":"file_blocked","message":"$reason"}"""
+        answer = { request ->
+            when (request.path) {
+                "/api/uploads" -> json("""{"token":"token"}""")
+                "/api/posts" -> refusal?.let { json("""{"detail":$it}""", 403) } ?: json("""{"id":1,"sha256":"$NEW"}""")
+                else -> json("""{"cursor":9,"results":[{"status":"favorited"}]}""")
+            }
+        }
+        library.enqueueNewPost("one", file, listOf("cat"), "safe", null)
+        db.postDao().upsertOne(post(OLD))
+        library.enqueueFavorite(OLD, true)
+
+        SyncPush(db, api).push()
+        SyncPush(db, api).push()
+
+        assertEquals(listOf("POST /api/uploads", "POST /api/posts", "POST /api/sync/push"), asked)
+        val refused = library.observeProblems().first().getValue("pending-one")
+        assertEquals(reason, refused.problem)
+
+        // Refused for now, which may pass: every sync tries it.
+        asked.clear()
+        refusal = """{"code":"storage_limit_reached","message":"Your space is full."}"""
+        library.tryAgain(refused)
+        SyncPush(db, api).push()
+        refusal = null
+        SyncPush(db, api).push()
+
+        assertEquals(2, asked.count { it == "POST /api/posts" })
+        assertEquals(listOf(null, false), listOf(db.outboxDao().next(0), file.exists()))
     }
 
     private fun change(sha256: String, more: String) =

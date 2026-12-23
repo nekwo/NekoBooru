@@ -127,6 +127,15 @@ fun GalleryScreen(
                 modifier = Modifier.padding(top = 8.dp),
             )
 
+            if (state.refused.isNotEmpty()) {
+                Text(
+                    "The server did not take ${state.refused.size} of your new posts. Open one to see why.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CircularProgressIndicator()
@@ -144,6 +153,7 @@ fun GalleryScreen(
                         vm.serverUrl,
                         onPostClick = { sha -> onPostClick(sha, orderedShas) },
                         state = gridState,
+                        refused = state.refused,
                     )
                 }
             }

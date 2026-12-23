@@ -79,6 +79,21 @@ class SyncRepository(db: NekoDatabase) {
         )
     }
 
+    /** The new posts that the server did not take, by their placeholder's key. */
+    fun observeProblems(): Flow<Map<String, PendingChangeEntity>> =
+        outboxDao.observeProblems().map { changes -> changes.associateBy { it.placeholder } }
+
+    /** Send it again although the server refused it for good. */
+    suspend fun tryAgain(refused: PendingChangeEntity) =
+        outboxDao.setProblem(refused.id, null, stopped = false)
+
+    /** Give up on a new post: it goes from this phone, with the copy of its file. */
+    suspend fun discard(refused: PendingChangeEntity) {
+        outboxDao.delete(refused.id)
+        postDao.deleteBySha(refused.placeholder)
+        refused.localMediaPath?.let { File(it).delete() }
+    }
+
     /** Edit tags/safety of an existing (synced) post; applies locally + queues. */
     suspend fun enqueueEdit(sha: String, tags: List<String>, safety: String) {
         val tagStr = tags.joinToString(" ")

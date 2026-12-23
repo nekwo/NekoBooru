@@ -11,6 +11,7 @@ import com.nekobooru.app.data.SyncRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.nekobooru.app.data.db.NekoDatabase
+import com.nekobooru.app.data.db.PendingChangeEntity
 import com.nekobooru.app.data.db.PoolEntity
 import com.nekobooru.app.data.db.PostEntity
 import com.nekobooru.app.sync.SyncScheduler
@@ -18,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +38,10 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     val post: StateFlow<PostEntity?> = sha
         .flatMapLatest { s -> if (s == null) flowOf(null) else repo.postDao.observeBySha(s) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Set when this is a new post that the server did not take. */
+    val refused: StateFlow<PendingChangeEntity?> = combine(sha, repo.observeProblems()) { s, problems -> problems[s] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val serverUrl: String get() = settings.serverUrl
@@ -95,6 +101,22 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A pending (not-yet-synced new) post can't be edited/deleted on the server yet. */
     val isPending: Boolean get() = post.value?.sha256?.startsWith("pending-") == true
+
+    fun tryAgain() {
+        val change = refused.value ?: return
+        viewModelScope.launch {
+            repo.tryAgain(change)
+            trySync()
+        }
+    }
+
+    fun discard(onDone: () -> Unit) {
+        val change = refused.value ?: return
+        viewModelScope.launch {
+            repo.discard(change)
+            onDone()
+        }
+    }
 
     fun toggleFavorite() {
         val p = post.value ?: return
