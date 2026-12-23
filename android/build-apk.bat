@@ -34,23 +34,27 @@ if not defined ANDROID_HOME (
 if defined ANDROID_HOME echo ANDROID_HOME = %ANDROID_HOME%
 
 REM --- Ensure the Gradle wrapper jar exists. It is intentionally NOT committed
-REM     (an opaque binary used only by gradlew), so regenerate it on demand.
+REM     (an opaque binary used only by gradlew), so make it on demand.
 REM     Uses goto (not a parenthesised block) so %VAR% expands per line. ---
 if exist "%PROJECT_DIR%gradle\wrapper\gradle-wrapper.jar" goto wrapper_ready
-set "GRADLE_VERSION=8.10.2"
-for /f "tokens=2 delims=-" %%v in ('findstr /r "gradle-[0-9].*-" "%PROJECT_DIR%gradle\wrapper\gradle-wrapper.properties"') do set "GRADLE_VERSION=%%v"
-echo Gradle wrapper jar missing; regenerating for Gradle %GRADLE_VERSION%...
+echo The Gradle wrapper jar is missing; making it...
 set "GRADLE_EXE="
 where gradle >nul 2>nul && set "GRADLE_EXE=gradle"
-if not defined GRADLE_EXE for /r "%USERPROFILE%\.gradle\wrapper\dists" %%g in (gradle.bat) do set "GRADLE_EXE=%%g"
+if not defined GRADLE_EXE for /f "delims=" %%g in ('dir /s /b "%USERPROFILE%\.gradle\wrapper\dists\gradle.bat" 2^>nul') do set "GRADLE_EXE=%%g"
 if not defined GRADLE_EXE (
-    echo ERROR: No Gradle found to regenerate the wrapper jar. Install Gradle or
+    echo ERROR: No Gradle found to make the wrapper jar with. Install Gradle or
     echo        open the project in Android Studio once, then re-run.
     exit /b 1
 )
-call "%GRADLE_EXE%" -p "%PROJECT_ROOT%" wrapper --gradle-version %GRADLE_VERSION% --distribution-type bin
+REM In an empty project, because the task also writes its own gradlew, gradlew.bat and properties.
+set "EMPTY_PROJECT=%TEMP%\nekobooru-wrapper-%RANDOM%%RANDOM%"
+mkdir "%EMPTY_PROJECT%"
+type nul > "%EMPTY_PROJECT%\settings.gradle"
+call "%GRADLE_EXE%" -p "%EMPTY_PROJECT%" wrapper --offline --no-daemon
+copy "%EMPTY_PROJECT%\gradle\wrapper\gradle-wrapper.jar" "%PROJECT_DIR%gradle\wrapper\" >nul
+rmdir /s /q "%EMPTY_PROJECT%"
 if not exist "%PROJECT_DIR%gradle\wrapper\gradle-wrapper.jar" (
-    echo ERROR: Failed to regenerate the Gradle wrapper jar.
+    echo ERROR: Could not make the Gradle wrapper jar.
     exit /b 1
 )
 :wrapper_ready

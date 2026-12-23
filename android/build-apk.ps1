@@ -64,19 +64,10 @@ if ($env:ANDROID_HOME) {
 }
 
 # --- Ensure the Gradle wrapper jar exists. It is intentionally NOT committed
-#     (an opaque binary used only by ./gradlew), so regenerate it on demand from
+#     (an opaque binary used only by ./gradlew), so make it on demand with
 #     any available Gradle before invoking the wrapper. ---
 $wrapperJar = Join-Path $projectDir "gradle\wrapper\gradle-wrapper.jar"
 if (-not (Test-Path $wrapperJar)) {
-    # Pull the pinned version out of gradle-wrapper.properties (fallback 8.10.2).
-    $gradleVersion = "8.10.2"
-    $propsPath = Join-Path $projectDir "gradle\wrapper\gradle-wrapper.properties"
-    if (Test-Path $propsPath) {
-        $m = Select-String -Path $propsPath -Pattern 'gradle-([0-9][0-9.]*)-' | Select-Object -First 1
-        if ($m) { $gradleVersion = $m.Matches[0].Groups[1].Value }
-    }
-    Write-Host "Gradle wrapper jar missing; regenerating for Gradle $gradleVersion..." -ForegroundColor Yellow
-
     # Find a Gradle to bootstrap with: PATH first, then a cached wrapper dist.
     $gradleExe = (Get-Command gradle -ErrorAction SilentlyContinue).Source
     if (-not $gradleExe) {
@@ -84,12 +75,19 @@ if (-not (Test-Path $wrapperJar)) {
             Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
     }
     if (-not $gradleExe) {
-        throw "Gradle wrapper jar is missing and no Gradle was found to regenerate it. Install Gradle or open the project in Android Studio once, then re-run. (The jar is intentionally not committed; regenerate manually with: gradle wrapper --gradle-version $gradleVersion)"
+        throw "The Gradle wrapper jar is missing and there is no Gradle to make it with. Install Gradle, or open the project in Android Studio once, then run this again."
     }
-    Write-Host "Bootstrapping wrapper with: $gradleExe" -ForegroundColor Cyan
-    & $gradleExe -p $projectDir wrapper --gradle-version $gradleVersion --distribution-type bin
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $wrapperJar)) {
-        throw "Failed to regenerate the Gradle wrapper jar."
+    Write-Host "The Gradle wrapper jar is missing; making it with $gradleExe" -ForegroundColor Yellow
+
+    # In an empty project, because the task also writes its own gradlew, gradlew.bat and properties.
+    $emptyProject = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+    New-Item -ItemType File -Force (Join-Path $emptyProject "settings.gradle") | Out-Null
+    try {
+        & $gradleExe -p $emptyProject wrapper --offline --no-daemon
+        if ($LASTEXITCODE -ne 0) { throw "Could not make the Gradle wrapper jar (exit $LASTEXITCODE)." }
+        Copy-Item (Join-Path $emptyProject "gradle\wrapper\gradle-wrapper.jar") $wrapperJar
+    } finally {
+        Remove-Item -Recurse -Force $emptyProject -ErrorAction SilentlyContinue
     }
 }
 
