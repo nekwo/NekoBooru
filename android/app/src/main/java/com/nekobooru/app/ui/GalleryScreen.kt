@@ -149,12 +149,18 @@ fun GalleryScreen(
                 }
             }
 
+            state.error?.let {
+                Text(
+                    "Could not sync: $it",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CircularProgressIndicator()
-                }
-                state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text("Error: ${state.error}", color = MaterialTheme.colorScheme.error)
                 }
                 state.posts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text("No posts cached. Tap Sync, or add media with +.")
