@@ -255,6 +255,8 @@ async def search_for_visitor(
     per_page: int,
     sort: str,
     sort_order: str,
+    *,
+    known_total: int | None = None,
 ) -> tuple[list[Post], int]:
     """search_posts() for somebody without an account, among the ``allowed`` posts of one library.
 
@@ -263,6 +265,7 @@ async def search_for_visitor(
     a hash is not looked for in file names and sources, and saved AI analysis
     not at all. Raises NotForVisitors for fav: and pool:, and for a query of
     more words than anybody types, as each one reads through the library's tags.
+    ``known_total``: take this for the number of posts found instead of counting them.
     """
     tokens = tokenize(query)
     if any(token.filter_key in ACCOUNT_KEYS for token in tokens):
@@ -278,11 +281,17 @@ async def search_for_visitor(
         for searched in searched_hashes(tokens)
     }
     conditions = [Post.owner_id == owner_id, *build_conditions(query, tag_ids, hash_ids), allowed]
-    return await _page_of(session, conditions, page, per_page, sort, sort_order)
+    return await _page_of(session, conditions, page, per_page, sort, sort_order, known_total)
 
 
 async def _page_of(
-    session: AsyncSession, conditions: list, page: int, per_page: int, sort: str, sort_order: str
+    session: AsyncSession,
+    conditions: list,
+    page: int,
+    per_page: int,
+    sort: str,
+    sort_order: str,
+    known_total: int | None = None,
 ) -> tuple[list[Post], int]:
     # The ids first: finding and sorting them needs only an index, not the posts' rows.
     stmt = select(Post.id).where(*conditions)
@@ -301,6 +310,8 @@ async def _page_of(
 
     if 0 < len(ids) < per_page or (page == 1 and not ids):
         total = offset + len(ids)  # the last page
+    elif known_total is not None:
+        total = max(known_total, offset + len(ids))
     else:
         total = (await session.execute(select(func.count(Post.id)).where(*conditions))).scalar() or 0
 

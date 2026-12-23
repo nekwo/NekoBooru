@@ -20,7 +20,12 @@ def visible_posts(booru: PublishedBooru) -> ColumnElement[bool]:
     ``everything``, a required tag the library no longer has, or an excluded one
     that was deleted and so no longer tells which posts to keep in.
     """
-    return _condition(
+    return _condition(*what_it_shows(booru))
+
+
+def what_it_shows(booru: PublishedBooru) -> tuple:
+    """All that visible_posts() goes by: boorus with the same of it show the same posts."""
+    return (
         booru.owner_id,
         tuple(booru.ratings),
         tuple(booru.required_tags),

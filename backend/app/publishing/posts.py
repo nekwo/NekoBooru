@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from time import monotonic
 
@@ -18,7 +19,7 @@ from ..library import search_for_visitor, tag_details_of
 from ..models import Post, PublishedBooru
 from ..tags import suggest_tags_of
 from .copies import sent_as_stored
-from .visibility import visible_posts
+from .visibility import visible_posts, what_it_shows
 
 API_VERSION = 1
 # A visitor who wants more searches for something.
@@ -27,9 +28,12 @@ MOST_PAGES = 1000
 _WEB_ADDRESS = re.compile(r"https?://\S+", re.IGNORECASE)
 _FILE = re.compile(r"([0-9a-f]{64})(\.[A-Za-z0-9]{1,5})")
 
-# For each booru, how many posts it had, whether adult ones, and the latest; and until when that will do.
-# By whose it is too: the id of a booru that is deleted is given to the next one.
-_numbers: dict[tuple, tuple[float, tuple]] = {}
+# Counting reads the whole library and takes a hundred times as long as finding a page of it, so what was
+# counted will do for a minute: a post more or less, but never what the owner chose to show before.
+_COUNTED_LASTS = 60
+_MOST_COUNTED = 5000
+# By what_it_shows() and, for a search, what was searched: until when, and the numbers.
+_counted: OrderedDict[tuple, tuple[float, tuple]] = OrderedDict()
 
 # The addresses of a post's file and of its thumbnail.
 Addresses = Callable[[Post], tuple[str, str]]
@@ -56,9 +60,13 @@ async def posts_page(
     query: str = "", page: int = 1, limit: int = 42, sort: str = "date", order: str = "desc",
 ) -> dict:
     """Raises NotForVisitors for a search that visitors cannot make."""
+    this = (what_it_shows(booru), query.strip())
+    known = _counted_before(this)
     posts, total = await search_for_visitor(
-        db, visible_posts(booru), booru.owner_id, query, page, limit, sort, order
+        db, visible_posts(booru), booru.owner_id, query, page, limit, sort, order, known_total=known and known[0]
     )
+    if not known:
+        _keep_counted(this, (total,))
     return {
         "posts": await _as_visitors_see(db, booru, posts, addresses),
         "total": total,
@@ -77,16 +85,27 @@ async def suggestions(db: AsyncSession, booru: PublishedBooru, typed: str) -> li
     return [{**_tag(tag_details), "count": count} for tag_details, count in found]
 
 
-async def about(db: AsyncSession, booru: PublishedBooru, *, may_be_old: bool = False) -> dict:
-    """``may_be_old``: the numbers may be from a minute ago, for a list that would count every booru here."""
-    this = (booru.id, booru.owner_id, booru.name)
-    until, numbers = _numbers.get(this, (0.0, None))
-    if numbers is None or not may_be_old or until < monotonic():
+def _counted_before(this: tuple) -> tuple | None:
+    until, numbers = _counted.get(this, (0.0, None))
+    return numbers if until > monotonic() else None
+
+
+def _keep_counted(this: tuple, numbers: tuple) -> None:
+    _counted[this] = monotonic() + _COUNTED_LASTS, numbers
+    _counted.move_to_end(this)
+    if len(_counted) > _MOST_COUNTED:
+        _counted.popitem(last=False)
+
+
+async def about(db: AsyncSession, booru: PublishedBooru) -> dict:
+    this = (what_it_shows(booru),)
+    numbers = _counted_before(this)
+    if numbers is None:
         numbers = tuple((await db.execute(
             select(func.count(Post.id), func.max(Post.safety == "unsafe"), func.max(Post.created_at))
             .where(visible_posts(booru))
         )).one())
-        _numbers[this] = monotonic() + 60, numbers
+        _keep_counted(this, numbers)
     count, adult, latest = numbers
     return {
         "apiVersion": API_VERSION,

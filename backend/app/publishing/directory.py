@@ -62,7 +62,7 @@ async def find(user: User, own_address: str) -> dict:
     """See boorus.find_boorus(). Those of this server are the ones whose owners want them found, but for one's own."""
     async with async_session() as db:
         listed = await db.run_sync(read_open_boorus, PublishedBooru.listed.is_(True), PublishedBooru.owner_id != user.id)
-        said = [await about(db, booru, may_be_old=True) for booru in listed]
+        said = [await about(db, booru) for booru in listed]
     here = [
         {"address": f"/b/{booru['name']}", "title": booru["title"], "note": booru["description"], "adult": booru["adult"]}
         for booru in said

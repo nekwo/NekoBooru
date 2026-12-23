@@ -90,7 +90,7 @@ async def list_boorus():
     """The boorus whose owners want them to be found."""
     async with database() as db:
         listed = await db.run_sync(read_open_boorus, PublishedBooru.listed.is_(True))
-        return {"boorus": [await about(db, booru, may_be_old=True) for booru in listed]}
+        return {"boorus": [await about(db, booru) for booru in listed]}
 
 
 @router.get("/boorus/{name}", dependencies=_searches)
