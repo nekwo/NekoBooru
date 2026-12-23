@@ -4,11 +4,10 @@ from __future__ import annotations
 import asyncio
 import gc
 
-from sqlalchemy import select
 from sqlalchemy.orm import configure_mappers
 
 from .core import async_session, backup_before_upgrade, get_engine, settings
-from .models import User, create_schema, ensure_default_categories, schema_change_pending
+from .models import create_schema, ensure_default_categories, schema_change_pending, users_lacking_categories
 from .sync import backfill_sync_log_if_empty, register_sync_listeners
 
 
@@ -48,7 +47,7 @@ async def init_db() -> None:
     # upgraded install where the migration just reassigned the old global
     # categories to one admin, leaving every other user with none yet).
     async with async_session() as session:
-        user_ids = [uid for (uid,) in (await session.execute(select(User.id))).all()]
+        user_ids = await users_lacking_categories(session)
     for user_id in user_ids:
         async with async_session() as session:
             await ensure_default_categories(session, user_id)

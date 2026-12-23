@@ -23,7 +23,7 @@ from .upload_job import PieceUpload, UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, DeclinedShare, LibraryShare
 from .video_to_clean import VideoToClean
 from .data_repairs import SIZES_UPRIGHT, THUMBNAILS_BARE, VIDEOS_LISTED, data_repair_done, mark_data_repair_done
-from .default_categories import ensure_default_categories
+from .default_categories import ensure_default_categories, users_lacking_categories
 from .schema import create_schema
 from .schema_change import schema_change_pending
 
@@ -80,4 +80,5 @@ __all__ = [
     "mark_data_repair_done",
     "searchable_words",
     "tag_detail_dict",
+    "users_lacking_categories",
 ]
