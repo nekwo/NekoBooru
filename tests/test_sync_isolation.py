@@ -134,7 +134,7 @@ class SyncIsolationTests(unittest.TestCase):
         )
         self.assertEqual(push.status_code, 200, push.text)
         result = push.json()["results"][0]
-        self.assertEqual(result["status"], "error")
+        self.assertEqual((result["status"], result["code"]), ("error", "post_gone"))
         self._logout()
 
         # Confirm alice's post was not actually touched.
@@ -190,7 +190,8 @@ class SyncIsolationTests(unittest.TestCase):
             "/api/sync/push",
             json={"changes": [{"type": "favorite", "op": "upsert", "sha256": self.alice_sha}]},
         )
-        self.assertEqual(push.json()["results"][0]["status"], "error")
+        result = push.json()["results"][0]
+        self.assertEqual((result["status"], result["code"]), ("error", "post_gone"))
         self._logout()
 
     def _push(self, **change):

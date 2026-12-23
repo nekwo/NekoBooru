@@ -72,6 +72,12 @@ async def _resolve_post_id(db: AsyncSession, sha256: Optional[str], owner_id: in
     ).scalar()
 
 
+def _gone(ch: PushChange) -> dict:
+    """Trying again does not help: clients go by the code, and older ones by the status."""
+    return {"clientId": ch.clientId, "type": ch.type, "sha256": ch.sha256,
+            "status": "error", "code": "post_gone", "message": "This post is not in the library any more."}
+
+
 def _library_name(post: Post, user_id: int) -> str:
     """Where a pushed file went: only what is in one's own library comes back with the next pull."""
     return "mine" if post.owner_id == user_id else "server"
@@ -97,8 +103,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     # Metadata-only edit of an existing post (by sha), scoped to this user.
     post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
     if post is None or post.file_removed_at is not None:  # deleted for good
-        return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
-                "status": "error", "message": "Post not found and no content token"}
+        return _gone(ch)
     status = await _merge_post_metadata(db, post, ch, incoming_dt, await rights_now(db, owner_id))
     return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
             "serverId": post.id, "status": status}
@@ -162,8 +167,7 @@ async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
 async def _apply_favorite(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     post_id = await _resolve_post_id(db, ch.sha256, owner_id)
     if post_id is None:
-        return {"type": "favorite", "sha256": ch.sha256, "status": "error",
-                "message": "Post not found"}
+        return _gone(ch)
     fav = (
         await db.execute(select(Favorite).where(Favorite.post_id == post_id, Favorite.user_id == owner_id))
     ).scalars().first()
