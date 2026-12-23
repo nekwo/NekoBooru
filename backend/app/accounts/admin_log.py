@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ..models import AdminAction, User
 
 _PAGE = 50
 
 
-def record_admin_action(db: AsyncSession, admin: User, action: str, about: str = "") -> None:
+def record_admin_action(db: AsyncSession | Session, admin: User, action: str, about: str = "") -> None:
     """Add it to the transaction of the change itself, so that neither is saved without the other."""
     db.add(AdminAction(admin_id=admin.id, admin_name=admin.username, action=action, about=about[:255]))
 

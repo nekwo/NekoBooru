@@ -6,7 +6,12 @@ import threading
 from contextlib import closing
 from pathlib import Path
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from ..accounts import record_admin_action
 from ..core import SettingsManager, settings
+from ..models import User
 from .restart import request_restart
 
 logger = logging.getLogger(__name__)
@@ -14,7 +19,7 @@ logger = logging.getLogger(__name__)
 _copying = threading.Lock()
 
 
-def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
+def _copy_data_directory(old_dir: Path, new_dir: Path, admin: User) -> dict:
     """Copy everything in ``old_dir``. What an unfinished copy wrote is removed again.
 
     The server keeps running meanwhile, so the database goes through SQLite's own
@@ -33,6 +38,7 @@ def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
         if database.exists():
             with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(new_dir / database.name)) as copy:
                 source.backup(copy)
+            _note_the_move(new_dir / database.name, admin, new_dir)
         live = {database.name, f"{database.name}-wal", f"{database.name}-shm"}
         files, folders = 0, 0
         for item in old_dir.iterdir():
@@ -61,6 +67,16 @@ def _copy_data_directory(old_dir: Path, new_dir: Path) -> dict:
     }
 
 
+def _note_the_move(copy: Path, admin: User, new_dir: Path) -> None:
+    """In the admin log the server goes on with. The present one is left behind, and may be locked by a long write."""
+    engine = create_engine(f"sqlite:///{copy}")
+    try:
+        with Session(engine) as db, db.begin():
+            record_admin_action(db, admin, "data_folder_moved", str(new_dir))
+    finally:
+        engine.dispose()
+
+
 def _start_using_it(changed: bool) -> dict:
     """The open database only moves with a restart, and until then new posts go to the old folder."""
     if not changed:
@@ -79,7 +95,7 @@ def _start_using_it(changed: bool) -> dict:
     }
 
 
-def change_data_directory(raw_path: str, migrate: bool) -> dict:
+def change_data_directory(raw_path: str, migrate: bool, admin: User) -> dict:
     """Save a new data folder. When the present one would stay behind, say so unless ``migrate`` copies it.
 
     Raises ValueError for a folder that cannot be used and OSError when the copy fails.
@@ -99,7 +115,7 @@ def change_data_directory(raw_path: str, migrate: bool) -> dict:
                 "new_path": new_path,
                 "message": "Data directory exists at old location. Set migrate=true to migrate data.",
             }
-        copied = _copy_data_directory(old_dir, new_dir)
+        copied = _copy_data_directory(old_dir, new_dir, admin)
 
     manager.set_data_dir(new_path)
     for folder in ("posts", "thumbs", "uploads"):

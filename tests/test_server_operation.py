@@ -117,6 +117,31 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertEqual(status.status_code, 200)
         self.assertNotIn("backgroundFailures", status.json())
 
+    def test_what_admins_switch_for_everybody_is_in_their_log_without_secrets(self):
+        def done():
+            return [(entry["action"], entry["about"]) for entry in self.client.get("/api/admin/log").json()["entries"]]
+
+        before = len(done())
+        cookies = {"file": ("cookies.txt", b"video.test\tTRUE\t/\tTRUE\t0\tsid\tsecret-login")}
+        booru_search, whose = "/api/settings/booru-search", "/api/settings/ytdlp-cookies"
+        for method, path, body in (
+            ("PUT", booru_search, {"json": {"enabled": True}}),
+            ("PUT", booru_search, {"json": {"enabled": True}}),
+            ("PUT", booru_search, {"json": {"enabled": False}}),
+            ("POST", whose, {"files": cookies}),
+            ("PUT", whose, {"json": {"forEveryone": True}}),
+            ("PUT", whose, {"json": {"forEveryone": False}}),
+            ("DELETE", whose, {}),
+            ("PUT", "/api/settings/ai-model-defaults", {"json": {"modelDefaults": {"ocrEnabled": True}}}),
+        ):
+            self.assertEqual(self.client.request(method, path, **body).status_code, 200, path)
+        entries = done()
+        self.assertEqual([action for action, _about in reversed(entries[: len(entries) - before])], [
+            "booru_search_on", "booru_search_off", "video_cookies_saved", "video_cookies_for_everyone",
+            "video_cookies_for_admins", "video_cookies_removed", "ai_settings_changed",
+        ])
+        self.assertNotIn("secret-login", str(entries))
+
 
 if __name__ == "__main__":
     unittest.main()

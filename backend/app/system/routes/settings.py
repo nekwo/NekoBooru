@@ -2,9 +2,10 @@
 import asyncio
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core import refuse_when_managed, settings, SettingsManager
-from ...accounts import get_current_admin, get_current_user
+from ...core import get_db, refuse_when_managed, settings, SettingsManager
+from ...accounts import booru_search_enabled, get_current_admin, get_current_user, record_admin_action
 from ...media import storage_folders
 from ...models import User
 from ..data_directory import change_data_directory
@@ -155,26 +156,33 @@ async def get_ai_model_defaults(current_user: User = Depends(get_current_user)):
 
 @router.put("/ai-model-defaults")
 async def update_ai_model_defaults(
-    request: AiModelDefaultsRequest, current_user: User = Depends(get_current_admin)
+    request: AiModelDefaultsRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
 ):
     """Persist shared model choices used by app post previews and the browser extension."""
-    return {"modelDefaults": save_ai_model_defaults(request.modelDefaults)}
+    before, after = ai_model_defaults(), save_ai_model_defaults(request.modelDefaults)
+    if after != before:
+        record_admin_action(db, current_user, "ai_settings_changed", "the shared model choices")
+    return {"modelDefaults": after}
 
 
 @router.get("/booru-search")
 async def get_booru_search_settings(current_user: User = Depends(get_current_admin)):
     """Instance-wide admin switch for aggregated booru search."""
-    stored = SettingsManager(settings.config_file).get_booru_search_settings()
-    return {"enabled": stored.get("enabled") is True}
+    return {"enabled": booru_search_enabled()}
 
 
 @router.put("/booru-search")
 async def update_booru_search_settings(
-    request: BooruSearchSettingsRequest, current_user: User = Depends(get_current_admin)
+    request: BooruSearchSettingsRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    manager = SettingsManager(settings.config_file)
-    manager.set_booru_search_settings({"enabled": bool(request.enabled)})
-    return {"enabled": manager.get_booru_search_settings().get("enabled") is True}
+    if request.enabled != booru_search_enabled():
+        record_admin_action(db, current_user, "booru_search_on" if request.enabled else "booru_search_off")
+        SettingsManager(settings.config_file).set_booru_search_settings({"enabled": request.enabled})
+    return {"enabled": request.enabled}
 
 
 @router.put("/data-dir")
@@ -182,7 +190,7 @@ async def update_data_dir(request: UpdateDataDirRequest, current_user: User = De
     """Use another data folder from the next start on, copying the present one there when asked to."""
     refuse_when_managed("move its data folder")
     try:
-        return await asyncio.to_thread(change_data_directory, request.data_dir, request.migrate)
+        return await asyncio.to_thread(change_data_directory, request.data_dir, request.migrate, current_user)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
@@ -190,7 +198,11 @@ async def update_data_dir(request: UpdateDataDirRequest, current_user: User = De
 
 
 @router.post("/ytdlp-cookies")
-async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User = Depends(get_current_admin)):
+async def upload_ytdlp_cookies(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Upload yt-dlp cookies file."""
     # Validate file extension
     if not file.filename.endswith('.txt'):
@@ -225,6 +237,7 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
             status_code=500,
             detail=f"Failed to save cookies file: {str(e)}"
         )
+    record_admin_action(db, current_user, "video_cookies_saved")
 
     return {
         "success": True,
@@ -233,14 +246,24 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
 
 
 @router.put("/ytdlp-cookies")
-async def update_ytdlp_cookie_settings(request: YtdlpCookiesRequest, current_user: User = Depends(get_current_admin)):
+async def update_ytdlp_cookie_settings(
+    request: YtdlpCookiesRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Whose downloads the saved cookies are used for: every account's, or admins' alone."""
-    SettingsManager(settings.config_file).set_ytdlp_cookies_for_everyone(request.forEveryone)
+    manager = SettingsManager(settings.config_file)
+    if request.forEveryone != manager.ytdlp_cookies_for_everyone():
+        whose = "video_cookies_for_everyone" if request.forEveryone else "video_cookies_for_admins"
+        record_admin_action(db, current_user, whose)
+        manager.set_ytdlp_cookies_for_everyone(request.forEveryone)
     return {"forEveryone": request.forEveryone}
 
 
 @router.delete("/ytdlp-cookies")
-async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
+async def delete_ytdlp_cookies(
+    current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
     """Delete the uploaded yt-dlp cookies file."""
     cookies_file = settings.ytdlp_cookies_file
 
@@ -259,6 +282,7 @@ async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
             status_code=500,
             detail=f"Failed to delete cookies file: {str(e)}"
         )
+    record_admin_action(db, current_user, "video_cookies_removed")
 
     return {
         "success": True,

@@ -26,6 +26,8 @@ class DataDirectoryApiTests(support.AutoTagApiTestCase):
         self.assertEqual(moved.status_code, 200, moved.text)
         with closing(sqlite3.connect(new_dir / "nekobooru.db")) as copy:
             rows = copy.execute("SELECT sha256, source FROM posts").fetchall()
+            log = copy.execute("SELECT admin_name, action, about FROM admin_actions").fetchall()
+        self.assertEqual(log, [("test-admin", "data_folder_moved", str(new_dir.resolve()))])
         self.assertEqual(len(rows), 1)
         self.assertNotEqual(rows[0][1], "unfinished")
         self.assertTrue(any(path.stem.startswith(rows[0][0]) or rows[0][0] in path.name for path in (new_dir / "posts").rglob("*")), post)
