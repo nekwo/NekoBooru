@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
     AutoTagJob,
+    BooruFollow,
     BooruGrant,
     Favorite,
     Pool,
@@ -39,6 +40,7 @@ OWNER_COLUMNS = (
     SyncLog.user_id,
     PublishedBooru.owner_id,
     BooruGrant.owner_id,
+    BooruFollow.owner_id,
     SavedBooru.owner_id,
 )
 

@@ -1,6 +1,7 @@
 """Every call to an outside booru."""
 from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
+from .following import check_loop
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
 from .hosts import is_booru_address
@@ -21,6 +22,7 @@ from .tag_names import (
 __all__ = [
     "BOORU_NAME",
     "booru_suggest_enabled",
+    "check_loop",
     "close_media_client",
     "close_other_servers",
     "copyrights_for_characters",

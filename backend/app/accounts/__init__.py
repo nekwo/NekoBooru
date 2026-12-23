@@ -1,7 +1,13 @@
 """Who is asking, and what they may see or do."""
 from .admin_log import record_admin_action
 from .auth import hash_token, is_stale, record_activity
-from .booru_access import booru_search_allowed, refuse_boorus, require_booru_imports, require_booru_search
+from .booru_access import (
+    booru_search_allowed,
+    booru_search_enabled,
+    refuse_boorus,
+    require_booru_imports,
+    require_booru_search,
+)
 from .current_user import for_signed_in_user, get_current_admin, get_current_user
 from .leaving import leaving_accounts, remove_account, start_leaving
 from .lookup_db import in_lookup_session
@@ -48,6 +54,7 @@ __all__ = [
     "allow_invites",
     "allow_publishing",
     "booru_search_allowed",
+    "booru_search_enabled",
     "check_may",
     "check_own_password",
     "clear_session_cookie",

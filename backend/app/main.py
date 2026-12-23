@@ -23,8 +23,8 @@ from .accounts.routes import (
     terms,
 )
 from .ai.routes import auto_tags, runtime_install
-from .boorus import close_media_client, close_other_servers
-from .boorus.routes import saved as saved_boorus, search as booru_search, site_imports
+from .boorus import check_loop, close_media_client, close_other_servers
+from .boorus.routes import following, saved as saved_boorus, search as booru_search, site_imports
 from .library import keep_clearing, run_backfill, stop_optimizing
 from .library.routes import comments, leaving, moderation, notes, pools, posts, stats
 from .media import prefer_unshimmed_media_tools
@@ -62,6 +62,7 @@ async def lifespan(app: FastAPI):
     md5_task = asyncio.create_task(watched("Bringing older posts up to date", run_backfill()))
     cdn_task = asyncio.create_task(watched("Clearing deleted pictures from the image CDN", keep_clearing()))
     copies_task = asyncio.create_task(tidy_loop())
+    follows_task = asyncio.create_task(check_loop())
     # What is loaded by now stays until the app ends. Leaving it out of later garbage
     # collections saves each full one some 150 ms, during which no request is answered.
     gc.collect()
@@ -69,7 +70,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        for task in (cleanup_task, md5_task, cdn_task, copies_task):
+        for task in (cleanup_task, md5_task, cdn_task, copies_task, follows_task):
             task.cancel()
             try:
                 await task
@@ -136,6 +137,7 @@ app.include_router(updates.router)
 app.include_router(site_imports.router)
 app.include_router(booru_search.router)
 app.include_router(saved_boorus.router)
+app.include_router(following.router)
 app.include_router(settings_router.router)
 app.include_router(stats.router)
 app.include_router(publishing_routes.router)
