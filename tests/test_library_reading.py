@@ -591,7 +591,11 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         distant = TestClient(self.client.app, client=("192.168.1.20", 50000), cookies=dict(self.client.cookies))
         answer = distant.get("/api/posts")
         self.assertEqual(answer.headers["content-encoding"], "gzip")
-        self.assertEqual(answer.json(), self.client.get("/api/posts").json())
+        here = self.client.get("/api/posts")
+        self.assertEqual(answer.json(), here.json())
+        self.assertNotIn("content-encoding", here.headers)
+        through_a_proxy_here = self.client.get("/api/posts", headers={"X-Forwarded-For": "192.168.1.20"})
+        self.assertEqual(through_a_proxy_here.headers["content-encoding"], "gzip")
         self.assertNotIn("content-encoding", distant.get(post["contentUrl"]).headers)
 
     def test_converting_a_video_to_gif_leaves_the_server_answering(self):

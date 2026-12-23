@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import gzip
-from ipaddress import ip_address
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import HTTPConnection
+
+from ..core import called_from_this_machine
 
 _COMPRESS_FROM_BYTES = 2048
 # A post list shrinks to a twelfth at the fastest level already, in about 2 ms.
@@ -15,7 +17,7 @@ class CompressJson:
     """Compresses JSON answers, whole ones only: pictures, video, progress streams and files pass untouched.
 
     A browser on this computer gets them as they are: there is no network to
-    save, so compressing would only add its own time.
+    save, so compressing would only add its own time. A proxy here is another matter.
     """
 
     def __init__(self, app):
@@ -25,7 +27,7 @@ class CompressJson:
         if (
             scope["type"] != "http"
             or "gzip" not in Headers(scope=scope).get("accept-encoding", "")
-            or _is_this_computer(scope.get("client"))
+            or called_from_this_machine(HTTPConnection(scope))
         ):
             await self.app(scope, receive, send)
             return
@@ -53,10 +55,3 @@ class CompressJson:
             await send(message)
 
         await self.app(scope, receive, send_compressed)
-
-
-def _is_this_computer(client) -> bool:
-    try:
-        return ip_address(client[0]).is_loopback
-    except (TypeError, ValueError):
-        return False
