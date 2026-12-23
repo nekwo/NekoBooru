@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -244,7 +245,7 @@ async def run_fediverse(job_id: str, cancel: threading.Event) -> None:
                 raise JobError("attachment_missing", "A resolved Fediverse attachment was unavailable.", retryable=True)
             extension = source_path.suffix
             final = directory / f"source-{index}{extension}"
-            source_path.replace(final)
+            await asyncio.to_thread(shutil.move, source_path, final)  # the cache may be on another disk
             remove_upload_token(token)
             pending_tokens.discard(token)
             await set_progress(job_id, "fediverse", "download", 30 + int(index / len(imported) * 55), f"Downloaded attachment {index} of {len(imported)}")

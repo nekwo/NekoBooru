@@ -1,3 +1,4 @@
+import errno
 import io
 import os
 import shutil
@@ -535,8 +536,16 @@ class UploadJobApiTests(unittest.TestCase):
                 return httpx.Response(200, content=pictures[path], headers={"content-type": "image/png"})
             return httpx.Response(404)
 
+        def to_another_disk(rename):
+            def refused(source, target):
+                if settings.uploads_dir.resolve() in Path(source).resolve().parents and settings.cache_dir in Path(target).parents:
+                    raise OSError(errno.EXDEV, "Invalid cross-device link")
+                return rename(source, target)
+            return refused
+
         before = set(settings.uploads_dir.glob("*"))
-        with patch.object(settings, "max_direct_upload_size", 200):
+        with patch.object(settings, "max_direct_upload_size", 200), \
+                patch("os.rename", to_another_disk(os.rename)), patch("os.replace", to_another_disk(os.replace)):
             completed = self._run_link_job(handler)
 
         self.assertEqual(completed["status"], "content_ready", completed)
