@@ -134,6 +134,29 @@ class TagLaterTests(ServerLibraryTestCase):
             until_tagged(self.ann, {"id": pushed["serverId"]}, {"id": published["resultPostId"]})
 
 
+    def test_a_post_that_is_there_already_can_wait_for_its_tags_too(self):
+        self.may_go.set()
+        post = self._added(self.ann, library="mine", tags=["mine"])
+        self.ann.put("/api/auth/shares", json={"granteeUsernames": ["ben"]})
+        self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
+
+        def ask(person):
+            return person.post("/api/posts/tagging", json={"postIds": [post["id"]], "profile": "pixiv_import"})
+
+        with self._models():
+            self.assertEqual(ask(self.ben).json(), {"posts": {}})
+            self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"may": {"useAi": False}})
+            refused = ask(self.ann)
+            self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"may": {"useAi": True}})
+            self.assertEqual(self._refusal(refused), "not_allowed")
+            self.assertEqual((tagging(self.ann, post), self.seen), ([None], []))
+            for times in (1, 2):  # also when it was tagged before
+                self.assertEqual(list(ask(self.ann).json()["posts"]), [str(post["id"])])
+                until_tagged(self.ann, post)
+                self.assertEqual(self.seen, [post["sha256"]] * times)
+        self.assertGreaterEqual(set(self.ann.get(f"/api/posts/{post['id']}").json()["tags"]), {"mine", "hatsune_miku"})
+
+
 class RestartTests(support.AutoTagApiTestCase):
     def test_what_a_restart_cut_off_begins_again(self):
         from fastapi.testclient import TestClient

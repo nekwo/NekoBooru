@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, event, func, select, update
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import USE_AI, may_still, rights_of
@@ -33,14 +34,30 @@ _wake = None  # wakes keep_tagging(), from whatever thread
 
 
 async def tag_afterwards(db: AsyncSession, post: Post, user_id: int, profile: str | None) -> None:
-    """Have a new post tagged once this transaction is committed. To be called when it has its other tags."""
-    entry = PostTagging(
-        post_id=post.id, user_id=user_id, profile=profile,
-        safety_before=post.safety, tags_before=json.dumps(sorted(await _tag_names(db, post.id))),
+    """Have a post tagged once this transaction is committed. To be called when it has its other tags.
+
+    One that waits already, or is being tagged, keeps its place.
+    """
+    entry = {
+        "user_id": user_id, "profile": profile, "state": "waiting", "message": None, "updated_at": datetime.utcnow(),
+        "safety_before": post.safety, "tags_before": json.dumps(sorted(await _tag_names(db, post.id))),
+    }
+    over = PostTagging.state.in_(("done", "failed"))
+    await db.execute(
+        insert(PostTagging).values(post_id=post.id, **entry).on_conflict_do_update(["post_id"], set_=entry, where=over)
     )
-    db.add(entry)
-    await db.flush()
     _start_after_commit(db)
+
+
+async def queue_posts(db: AsyncSession, user: User, post_ids: list[int], profile: str | None) -> dict[int, dict]:
+    """tag_afterwards() for those of these posts the user may change, new or not; returns tagging_states()."""
+    # Takes SQLite's write lock although it matches nothing: the tags are as they are when it is queued.
+    await db.execute(update(PostTagging).where(PostTagging.id < 0).values(state="waiting"))
+    changeable = await changeable_among(db, user.id, post_ids)
+    for post in (await db.scalars(select(Post).where(Post.id.in_(changeable)))).all():
+        await tag_afterwards(db, post, user.id, profile)
+    await db.commit()
+    return await tagging_states(db, user, post_ids)
 
 
 async def tagging_states(db: AsyncSession, user: User, post_ids: list[int]) -> dict[int, dict]:

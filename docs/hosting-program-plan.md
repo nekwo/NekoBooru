@@ -202,7 +202,7 @@ The local folder is the default; `NEKO_S3_*` choose object storage.
   gives. `POST /api/upload-jobs/{id}/content-from` `{ piecesId }`, or `{ token }` of any upload, for a job. Clients use it for files larger than one piece.
 - Tagging after saving: `POST /api/posts`, publishing a job and sync push take `tagAfterwards: true` and answer at once with `tagging: "waiting"`.
   `GET /api/posts/tagging?ids=` -> `{ posts: { <id>: { state: "waiting" | "running" | "done" | "failed", message } } }`. It survives a restart. Without the
-  field all is as before.
+  field all is as before. `POST /api/posts/tagging` `{ postIds, profile }` queues posts that are there already, and answers the same.
 - Deleted posts: `GET/PUT /api/admin/deleted-posts` `{ days }`, `null` (never) by default; `GET .../preview?days=` -> `{ posts, bytes }`.
   `GET /api/account/storage` also has `deleted`; `POST /api/account/deleted-posts/remove` -> `{ removed, bytes }`, at once and for good.
   What was removed this way cannot be restored: 410 `file_gone`.

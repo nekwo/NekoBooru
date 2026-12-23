@@ -1,4 +1,4 @@
-"""How far tagging is with posts that were saved with tagAfterwards.
+"""Posts that wait for the AI's tags: how far it is with them, and having others wait too.
 
 Included into posts.router.
 """
@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import get_current_user, require_ai
-from ...ai import tag_again, tagging_states
+from ...ai import queue_posts, tag_again, tagging_states
 from ...core import get_db
 from ...models import User
 
@@ -18,6 +18,10 @@ _MOST_POSTS = 1000
 
 class TagAgainRequest(BaseModel):
     postIds: list[int] = Field(max_length=_MOST_POSTS)
+
+
+class TagLaterRequest(TagAgainRequest):
+    profile: str | None = Field(default=None, max_length=64)
 
 
 @router.get("")
@@ -32,6 +36,14 @@ async def get_tagging(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="ids are numbers separated by commas") from exc
     return {"posts": await tagging_states(db, current_user, post_ids[:_MOST_POSTS])}
+
+
+@router.post("")
+async def tag_when_its_turn_comes(
+    request: TagLaterRequest, current_user: User = Depends(require_ai), db: AsyncSession = Depends(get_db)
+):
+    """Queue posts that are saved already, as tagAfterwards does with a new one."""
+    return {"posts": await queue_posts(db, current_user, request.postIds, request.profile)}
 
 
 @router.post("/retry")

@@ -546,14 +546,23 @@ async function mergeDuplicate(job, detail, item) {
     method: 'PUT',
     json: rules.mergePostBody(post, item),
   })
-  if (job.kind === 'pixiv' && libraryPicker.may('useAi')) {
-    setStatus(`Post #${postId} already exists; running and saving its AI tags…`, 'working')
-    await askServer(`/api/posts/${postId}/auto-tags/apply`, {
-      method: 'POST',
-      json: { profile: 'pixiv_import' },
-    })
+  const tagging = job.kind === 'pixiv' && libraryPicker.may('useAi') ? await tagLater(postId) : ''
+  return { id: postId, duplicate: true, tagging }
+}
+
+// Resolves to how far the server is with it, or '' when the tags are there.
+async function tagLater(postId) {
+  const profile = 'pixiv_import'
+  try {
+    const { posts } = await askServer('/api/posts/tagging', { method: 'POST', json: { postIds: [postId], profile } })
+    return posts?.[postId]?.state || ''
+  } catch (error) {
+    if (error?.status !== 404 && error?.status !== 405) throw error
   }
-  return { id: postId, duplicate: true }
+  // A server from before that queue answers once the AI is done.
+  setStatus(`Post #${postId} already exists; running and saving its AI tags…`, 'working')
+  await askServer(`/api/posts/${postId}/auto-tags/apply`, { method: 'POST', json: { profile } })
+  return ''
 }
 
 function renderItems(media, selectable = false) {

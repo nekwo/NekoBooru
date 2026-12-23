@@ -63,7 +63,8 @@ function fakeBackend(routes) {
     if (pathname === '/api/boorus') return ok({ boorus: routes.boorus || [] })
     if (pathname === '/api/boorus/4/posts/31') return ok(routes.post)
     if (pathname === '/api/uploads/from-booru') return ok({ token: 'relayed' })
-    if (pathname === '/api/posts/tagging') return routes.tagging(searchParams.get('ids'))
+    if (pathname === '/api/posts/tagging') return method === 'POST' ? routes.tagLater(body) : routes.tagging(searchParams.get('ids'))
+    if (method === 'POST' && pathname.endsWith('/auto-tags/apply')) return ok({})
     if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
     if (pathname.startsWith('/api/uploads/pieces') && routes.pieces) return routes.pieces(method, pathname, searchParams, body)
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
@@ -392,6 +393,24 @@ test('a Pixiv animation is saved before its AI tags, and its row tells when they
   assert.equal(creates(requests)[0].tagAfterwards, true)
   assert.deepEqual(asked, ['100', '100'])
   assert.deepEqual(rows[0].texts.slice(-2), ['Imported · AI tags follow · post #100', 'Imported · AI tags saved · post #100'])
+})
+
+test('a Pixiv post that is there already waits for its AI tags like a new one', async () => {
+  const job = { kind: 'pixiv', artworkId: '5', title: 'x', groupTag: 'pixiv_5', media: [mediaFor('5')] }
+  const routes = {
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ({ status: 409, body: { detail: { code: 'duplicate_post', postId: 50, post: { id: 50, tags: [] } } } }),
+    tagLater: () => ok({ posts: { 50: { state: 'waiting', message: null } } }),
+    tagging: () => ok({ posts: { 50: { state: 'done', message: null } } }),
+  }
+  const { requests, rows } = await runImport(job, routes)
+  assert.deepEqual(requests.find((request) => request.path === '/api/posts/tagging' && request.body).body, { postIds: [50], profile: 'pixiv_import' })
+  assert.equal(requests.some((request) => request.path.endsWith('/auto-tags/apply')), false)
+  assert.deepEqual(rows[0].texts.slice(-2), ['Already existed · AI tags follow · post #50', 'Already existed · AI tags saved · post #50'])
+
+  const older = await runImport(job, { ...routes, tagLater: () => ({ status: 405, body: { detail: 'Method Not Allowed' } }) })
+  assert.deepEqual(older.requests.at(-1), { method: 'POST', path: '/api/posts/50/auto-tags/apply', body: { profile: 'pixiv_import' } })
+  assert.equal(older.rows[0].texts.at(-1), 'Already existed · AI tags saved · post #50')
 })
 
 test('what the server refuses is said in words', async () => {
