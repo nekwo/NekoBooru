@@ -3,13 +3,21 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from sqlalchemy import ColumnElement, and_, exists, false, select, union_all
+from sqlalchemy import ColumnElement, String, and_, cast, exists, false, select, union_all
 from sqlalchemy.orm import aliased
 
 from ..library import not_blocked
 from ..models import Post, PostTag, PublishedBooru, Tag, TagAlias
 
-_Tag = tuple[int | None, str]  # as PublishedBooru.excluded_tags has them
+_Tag = tuple[int | None, str | None, str]  # as PublishedBooru.excluded_tags has them
+
+
+def when_made(tag=Tag) -> ColumnElement[str]:
+    """What tells a tag from a later one with its id: SQLite gives that of the newest, once deleted, to the next.
+
+    As the text in the database, for older versions wrote dates in other ways.
+    """
+    return cast(tag.created_at, String)
 
 
 def visible_posts(booru: PublishedBooru) -> ColumnElement[bool]:
@@ -23,7 +31,7 @@ def visible_posts(booru: PublishedBooru) -> ColumnElement[bool]:
         booru.owner_id,
         tuple(booru.ratings),
         tuple(booru.required_tags),
-        tuple((tag_id, name) for tag_id, name in booru.excluded_tags),
+        tuple((tag_id, made, name) for tag_id, made, name in booru.excluded_tags),
         bool(booru.everything),
     )
 
@@ -40,7 +48,7 @@ def _condition(
         Post.deleted_at.is_(None),
         Post.safety.in_(ratings),
         *(_has_tag(_required(owner_id, name)) for name in required),
-        *(exists(_excluded(owner_id, (tag,))) for tag in excluded if tag[0] is not None),
+        *(exists(_still_there(owner_id, tag)) for tag in excluded if tag[0] is not None),
         *([~_has_tag(_excluded(owner_id, excluded))] if excluded else []),
         not_blocked(),
     )
@@ -59,10 +67,22 @@ def _required(owner_id: int, name: str):
     return select(tag.id).where(tag.owner_id == owner_id, tag.name == name).correlate(None)
 
 
+def _still_there(owner_id: int, excluded: _Tag):
+    """SELECT the very tag that was excluded, or the one it was merged into. Another of the same name is not on its posts."""
+    tag_id, made, name = excluded
+    tag, alias = aliased(Tag), aliased(TagAlias)
+    return union_all(
+        select(tag.id)
+        .where(tag.id == tag_id, when_made(tag).is_not_distinct_from(made), tag.owner_id == owner_id)
+        .correlate(None),
+        select(alias.target_id).where(alias.alias_name == name, alias.owner_id == owner_id).correlate(None),
+    )
+
+
 def _excluded(owner_id: int, tags: tuple[_Tag, ...]):
     """SELECT the ids of these excluded tags, also of one that was renamed or merged into another since."""
-    ids = [tag_id for tag_id, _ in tags if tag_id is not None]
-    names = [name for _, name in tags]
+    ids = [tag_id for tag_id, _, _ in tags if tag_id is not None]
+    names = [name for _, _, name in tags]
     tag, alias = aliased(Tag), aliased(TagAlias)
     # One SELECT each: joined by OR, SQLite reads every tag of the library.
     return union_all(

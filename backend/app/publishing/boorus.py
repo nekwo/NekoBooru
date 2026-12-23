@@ -21,6 +21,7 @@ from ..accounts import (
 )
 from ..core import normalize_tag
 from ..models import PublishedBooru, ServerLibraryChoice, Tag, TagAlias, User
+from .visibility import when_made
 
 _NAME = re.compile(r"[a-z0-9-]{3,40}")
 _SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
@@ -109,7 +110,7 @@ async def fill_in(db: AsyncSession, booru: PublishedBooru, form: BooruForm) -> N
     booru.contact = _contact(form.contact)
     booru.ratings = sorted(set(form.ratings))
     required = await _tags_named(db, booru.owner_id, form.requiredTags)
-    booru.required_tags = [name for _, name in required]
+    booru.required_tags = [name for _, _, name in required]
     booru.excluded_tags = await _tags_named(db, booru.owner_id, form.excludedTags)
     booru.everything = form.everything
     booru.keep_metadata = form.keepMetadata
@@ -185,28 +186,29 @@ async def _as_settings(db: AsyncSession, booru: PublishedBooru, library: Publish
 
 async def _names_now(db: AsyncSession, booru: PublishedBooru) -> list[str]:
     """The excluded tags as they are called today, so that saving what was read keeps them all."""
-    ids = [tag_id for tag_id, _ in booru.excluded_tags if tag_id is not None]
-    names = dict((await db.execute(select(Tag.id, Tag.name).where(Tag.id.in_(ids)))).tuples().all())
-    return [names.get(tag_id, name) for tag_id, name in booru.excluded_tags]
+    ids = [tag_id for tag_id, _, _ in booru.excluded_tags if tag_id is not None]
+    tags = await db.execute(select(Tag.id, when_made(), Tag.name).where(Tag.id.in_(ids)))
+    names = {(tag_id, made): name for tag_id, made, name in tags.tuples()}
+    return [names.get((tag_id, made), name) for tag_id, made, name in booru.excluded_tags]
 
 
-async def _tags_named(db: AsyncSession, owner_id: int, spellings: list[str]) -> list[tuple[int | None, str]]:
-    """(id, name) of each, an alias as the tag it stands for. One the library does not have yet has no id."""
+async def _tags_named(db: AsyncSession, owner_id: int, spellings: list[str]) -> list[tuple[int | None, str | None, str]]:
+    """(id, when_made(), name) of each, an alias as the tag it stands for. One the library does not have yet has only the name."""
     names = list(dict.fromkeys(normalize_tag(spelling) for spelling in spellings))
     if "" in names:
         raise Refusal(422, "bad_tag", "One of these is not a tag.")
-    tags = select(Tag.name, Tag.id, Tag.name).where(Tag.owner_id == owner_id, Tag.name.in_(names))
+    tags = select(Tag.name, Tag.id, when_made(), Tag.name).where(Tag.owner_id == owner_id, Tag.name.in_(names))
     aliases = (
-        select(TagAlias.alias_name, Tag.id, Tag.name)
+        select(TagAlias.alias_name, Tag.id, when_made(), Tag.name)
         .join(Tag, Tag.id == TagAlias.target_id)
         .where(TagAlias.owner_id == owner_id, TagAlias.alias_name.in_(names))
     )
     found = {
-        name: (tag_id, stored)
+        name: (tag_id, made, stored)
         for query in (aliases, tags)
-        for name, tag_id, stored in (await db.execute(query)).tuples()
+        for name, tag_id, made, stored in (await db.execute(query)).tuples()
     }
-    return list(dict.fromkeys(found.get(name, (None, name)) for name in names))
+    return list(dict.fromkeys(found.get(name, (None, None, name)) for name in names))
 
 
 def _one_line(text: str) -> str:

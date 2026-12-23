@@ -24,7 +24,8 @@ class PublishedBooru(Base):
     # What is let out: posts with one of these ratings and every required tag, but no excluded one.
     ratings = Column(JSON, nullable=False, default=list)
     required_tags = Column(JSON, nullable=False, default=list)  # names
-    # [tag id or null, name]: a tag that is renamed or merged later still keeps its posts in.
+    # [tag id, when it was made, name], the first two null for a tag not in use yet: one that is
+    # renamed or merged later still keeps its posts in, and another that gets its id is not it.
     excluded_tags = Column(JSON, nullable=False, default=list)
     # Without this, no required tag means no posts, never all of them.
     everything = Column(Boolean, nullable=False, default=False)

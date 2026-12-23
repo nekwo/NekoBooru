@@ -66,12 +66,10 @@ class PublicApiTests(PublishingTestCase):
                     self._gone(*self._addresses(post))
 
         check_nothing_else()
-        # The excluded tag under another name, and made one with another tag, still keeps its post in.
+        # The excluded tag under another name still keeps its post in.
         self.ann.put("/api/tags/family", json={"name": "relatives"})
         check_nothing_else()
         self.assertEqual(self.ann.get("/api/publishing/booru").json()["excludedTags"], ["relatives"])
-        self.ann.delete("/api/tags/relatives")
-        self.assertEqual(self._seen()["total"], 0)
 
         # Everything is everything of this library, and nothing of another.
         self._publish(ratings=["safe", "sketchy", "unsafe"], requiredTags=[], everything=True)
@@ -80,6 +78,27 @@ class PublicApiTests(PublishingTestCase):
         about = self._seen("/boorus/cats")
         self.assertEqual((self._seen_ids(), about["posts"], about["adult"]), (shown, len(shown), True))
         self._gone(*self._addresses(hidden["somebody else's"]))
+
+    def test_a_deleted_excluded_tag_hides_every_post_until_the_owner_looks_again(self):
+        for tags in (["public"], ["public", "old"], ["kin"], ["public", "secret"]):
+            self._added(self.ann, tags=tags)
+        self._publish(excludedTags=["old", "secret"])
+        merged = self.ann.post("/api/tag-aliases", json={"alias": "old", "target": "kin"})
+        self.assertEqual((merged.status_code, self._seen()["total"]), (200, 1), merged.text)
+
+        deleted = self.ann.get("/api/tags/secret").json()
+        self.ann.delete("/api/tags/secret")
+        self.assertEqual(self._seen()["total"], 0)
+        # SQLite gives the id of the newest tag, once deleted, to the next one.
+        self._added(self.ann, tags=["unrelated"])
+        self.assertEqual(self.ann.get("/api/tags/unrelated").json()["id"], deleted["id"])
+        self.assertEqual(self._seen()["total"], 0)
+        self.assertEqual(self.ann.get("/api/publishing/booru").json()["excludedTags"], ["old", "secret"])
+        # Nor is one of the same name the tag that was on the posts.
+        self._added(self.ann, tags=["secret"])
+        self.assertEqual(self._seen()["total"], 0)
+        self._publish(excludedTags=["old", "secret"])
+        self.assertEqual(self._seen()["total"], 2)
 
     def test_closing_a_booru_closes_every_address_at_once(self):
         post = self._added(self.ann, tags=["public"])
