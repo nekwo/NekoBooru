@@ -11,6 +11,11 @@ from ..registry import MODEL_REGISTRY, QWEN_GGUF_MMPROJ_FILE
 
 logger = logging.getLogger(__package__)
 
+# Plain downloads, not hf-xet's: those cannot be cancelled, and huggingface_hub 1.33 and
+# later keep their files in a folder all models share, where deleting a model leaves them.
+# The hub reads this when it is first imported, which only happens inside functions.
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+
 
 def qwen_gguf_dir(model_id: str) -> Path:
     return settings.models_dir / "gguf" / model_id
