@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy import case, desc, func, select, update
 
 from ..accounts import USE_AI, may_still, rights_now
-from ..core import async_session, backup_before_job, unexpected
+from ..core import DiskFull, async_session, backup_before_job, unexpected
 from ..models import AutoTagJob, AutoTagSuggestion, Post, PostTag
 from .adding import add_to_post, hold_writes, tag_names, what_is_new
 from .analysis import save_analysis_from_result
@@ -252,10 +252,7 @@ async def _prepare_job(
         # destructive and irreversible. Snapshot the DB first so a bad bulk run
         # (e.g. auto-tagging the whole library) can be restored.
         if not dry_run and candidates:
-            try:
-                await backup_before_job(f"pre-autotag-{mode}")
-            except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
+            await _copy_database(f"pre-autotag-{mode}")
         job = AutoTagJob(
             owner_id=owner_id,
             status="queued",
@@ -268,6 +265,15 @@ async def _prepare_job(
         await db.commit()
         await db.refresh(job)
         return job, candidates
+
+
+async def _copy_database(label: str) -> None:
+    try:
+        await backup_before_job(label)
+    except DiskFull as exc:
+        raise RuntimeError(f"No post was tagged, because the database could not be copied first. {exc}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
 
 
 async def candidate_post_ids(
@@ -522,10 +528,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
         # Applying a whole job's suggestions changes tags across many posts;
         # back up first so the bulk change can be rolled back if needed.
         if (await db.scalars(to_apply.with_only_columns(AutoTagSuggestion.id).limit(1))).first() is not None:
-            try:
-                await backup_before_job(f"pre-apply-job-{job_id}")
-            except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
+            await _copy_database(f"pre-apply-job-{job_id}")
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
         applied = 0
         await hold_writes(db)

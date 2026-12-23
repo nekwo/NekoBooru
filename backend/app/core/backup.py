@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import settings
 from .database import get_engine
+from .disk_room import require_disk_room
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +18,6 @@ _UPGRADE_LABEL = "before-upgrade"
 # never pushes out another: any account that may tag has copies made.
 _KINDS = {_UPGRADE_LABEL: "upgrade", "pre-autotag": "job", "pre-apply-job": "job"}
 _KEEP = {"upgrade": 3, "job": 10, "by hand": 10}
-# A job goes without a copy of its own while the last job's is this young, in seconds.
-_JOB_COPY_LASTS = 3600
-_last_job_copy: tuple[Path, float] | None = None  # only one known to be whole: made since the start
 
 
 def backups_dir() -> Path:
@@ -56,11 +53,13 @@ async def create_backup(label: str = "auto", *, prune: bool = True) -> Path:
 
 
 async def backup_before_job(label: str) -> None:
-    """Copy the database before a job changes many posts, unless another job did so just before."""
-    global _last_job_copy
-    if _last_job_copy and _last_job_copy[0].exists() and time.monotonic() - _last_job_copy[1] < _JOB_COPY_LASTS:
-        return
-    _last_job_copy = (await create_backup(label), time.monotonic())
+    """Copy the database before a job changes many posts.
+
+    Every job gets its own copy: going back to an older one would also undo what others did since.
+    Raises DiskFull when the copy would take the room the server itself needs.
+    """
+    require_disk_room(settings.database_path.stat().st_size)
+    await create_backup(label)
 
 
 async def backup_before_upgrade() -> Path:
