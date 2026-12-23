@@ -15,4 +15,3 @@ Where a row and its evidence disagree, the evidence wins.
 - [ ] **`npm audit` lists 13 packages with known holes, all with fixes, vue (high) and vite (critical) among them; target: update the lock file and rebuild dist. Until then the weekly report fails** · hosting · `frontend/package-lock.json` · UNCLAIMED
 - [ ] **The optional AI requirements are in no report of known holes; target: they are looked up too** · hosting · `backend/requirements-tagger*.txt`, `known-holes.yml` · UNCLAIMED
 - [ ] **`requirements.txt` has only lower bounds, so two builds of one version can differ; target: a locked list for the image** · hosting · `Dockerfile` · UNCLAIMED
-- [ ] **The package-boundary test of the web app can pass its 5 s limit on a busy disk; target: a longer one** · tests · `packageBoundaries.test.js` · **TAKEN 2026-12-22 W4-web**
