@@ -84,6 +84,12 @@ def sent_as_stored(posts: Sequence[Post], keep_metadata: bool) -> set[str]:
     return {post.sha256 for post in posts if keep_metadata or _mark(_copy_path(post)).exists()}
 
 
+def remove_copies_of(sha256: str) -> None:
+    """One that is being made or sent just now stays until tidy_copies() finds it."""
+    for path in (_folder() / sha256[:2]).glob(f"{sha256}.*"):
+        _remove(path)
+
+
 async def tidy_loop() -> None:
     """Remove copies nobody may see any more, for as long as the app runs."""
     while True:
@@ -221,7 +227,11 @@ def _remove_surplus(copies: dict[Path, os.stat_result], public: set[str]) -> Non
         named = len(_sha256_of(path)) == 64
         if (_sha256_of(path) in public and (room >= 0 or recent)) if named else recent:
             continue
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:  # being sent, on Windows
-            logger.info("Could not remove %s yet: %s", path, exc)
+        _remove(path)
+
+
+def _remove(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:  # being sent, on Windows
+        logger.info("Could not remove %s yet: %s", path, exc)

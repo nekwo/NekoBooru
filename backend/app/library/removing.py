@@ -12,7 +12,7 @@ from ..media import StorageUnavailable
 from ..models import Post
 from ..tags import replace_tags_for_post
 from .cdn_clearing import clear_from_cdn
-from .stored_files import remove_file
+from .stored_files import remove_copies, remove_file
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ async def remove_unused_file(db: AsyncSession, sha256: str, extension: str) -> N
         still_used = set((await db.execute(select(Post.extension).where(Post.sha256 == sha256))).scalars())
         if extension not in still_used:
             await asyncio.to_thread(remove_file, sha256, extension, keep_previews=bool(still_used))
+        else:  # taken away from one library, or blocked in all of them
+            await asyncio.to_thread(remove_copies, sha256)
         await db.commit()
     except StorageUnavailable as exc:
         record_failure(f"Removing the file {sha256}{extension} from the object storage", exc)

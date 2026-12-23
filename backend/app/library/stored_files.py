@@ -5,6 +5,7 @@ import asyncio
 import logging
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -28,6 +29,8 @@ from ..models import Post
 from .similarity import phash_for_media
 
 logger = logging.getLogger(__name__)
+
+_copies_elsewhere: list[Callable[[str], None]] = []
 
 
 @dataclass(frozen=True)
@@ -149,12 +152,22 @@ async def gif_copy(video: StoredFile, sha256: str, user_id: int) -> Path | None:
         return gif
 
 
+def remove_with_file(remove: Callable[[str], None]) -> None:
+    """Have ``remove(sha256)`` delete what a package above this one keeps of a file, when the file goes or is blocked."""
+    _copies_elsewhere.append(remove)
+
+
+def remove_copies(sha256: str) -> None:
+    for remove in _copies_elsewhere:
+        remove(sha256)
+
+
 def remove_file(sha256: str, extension: str, *, keep_previews: bool = False) -> None:
     """``keep_previews``: a post still has this file under another extension (.jpg and .jpeg).
 
     Raises StorageUnavailable when an object storage does not remove it.
     """
-    removals = [original(sha256, extension).remove]
+    removals = [original(sha256, extension).remove, lambda: remove_copies(sha256)]
     if not keep_previews:
         removals += [thumbnail(sha256).remove, lambda: _gif_path(sha256).unlink(missing_ok=True)]
     for remove in removals:

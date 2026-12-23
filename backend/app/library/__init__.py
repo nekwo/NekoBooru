@@ -18,6 +18,7 @@ from .posts import DuplicatePost, NewPost, create_post, destination_of
 from .reports import count_open_reports
 from .search import NotForVisitors, search_for_visitor
 from .similarity import compute_dhash, image_size
+from .stored_files import remove_with_file
 
 __all__ = [
     "ClearingFailed",
@@ -40,6 +41,7 @@ __all__ = [
     "keep_clearing",
     "not_blocked",
     "post_by_sha256",
+    "remove_with_file",
     "renew_cdn_key",
     "run_backfill",
     "search_for_visitor",

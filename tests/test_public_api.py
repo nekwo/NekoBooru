@@ -193,6 +193,23 @@ class PublicApiTests(PublishingTestCase):
         self.client.portal.call(tidy_copies)
         self.assertEqual([path for path in (settings.cache_dir / "published").rglob("*") if path.is_file()], [])
 
+    def test_the_copy_for_visitors_goes_when_an_admin_removes_or_blocks_the_post(self):
+        from app.core import settings
+
+        def copies(post):
+            return list((settings.cache_dir / "published").rglob(f"{post['sha256']}.*"))
+
+        self._publish()
+        self.ann.put("/api/auth/shares", json={"granteeUsernames": ["test-admin"]})
+        self.addCleanup(self.ann.put, "/api/auth/shares", json={"granteeUsernames": []})
+        for block in (False, True):
+            photo = self._photo("The shed")
+            post, _elsewhere = self._added(self.ann, photo, tags=["public"]), block and self._added(self.ben, photo)
+            self.assertEqual(self.stranger.get(self._addresses(post)[1]).status_code, 200)
+            self.assertEqual(len(copies(post)), 1)
+            gone = self.client.post(f"/api/admin/posts/{post['id']}/remove", json={"block": block, "everywhere": False})
+            self.assertEqual((gone.status_code, copies(post)), (200, []), gone.text)
+
     def test_files_come_out_of_an_object_storage_too(self):
         storage = FakeS3().in_use()
         storage.__enter__()
