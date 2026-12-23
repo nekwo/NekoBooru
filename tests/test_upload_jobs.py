@@ -182,7 +182,7 @@ class UploadJobApiTests(unittest.TestCase):
             self.assertEqual(stranger.post(f"{job}/sign-in", json=lend).status_code, 404)
 
             answer = self.client.post(f"{job}/sign-in", json=lend)
-            self.assertEqual(answer.status_code, 202, answer.text)
+            self.assertEqual((answer.status_code, answer.json()["status"]), (202, "probing"), answer.text)
             unread = self._wait_for(failed["id"], {"awaiting_selection", "failed"})
             self.assertEqual(unread["error"]["code"], "drm_not_supported", unread)
             # Another selection reads the video again, whose length is not known yet, and still signed in.

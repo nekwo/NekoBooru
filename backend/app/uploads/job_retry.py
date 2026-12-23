@@ -8,12 +8,13 @@ from .file_jobs import run_direct, run_fediverse
 from .job_state import JobError, refuse_another_job, require_job, snapshot, start, update_job
 from .ytdlp import forget_cookies, lend_cookies
 
+# What does each, and the status it has meanwhile.
 _RUNNERS = {
-    "probe": run_probe,
-    "sample": run_sample,
-    "render": run_render,
-    "direct": run_direct,
-    "fediverse": run_fediverse,
+    "probe": (run_probe, "probing"),
+    "sample": (run_sample, "sampling"),
+    "render": (run_render, "rendering"),
+    "direct": (run_direct, "downloading"),
+    "fediverse": (run_fediverse, "downloading"),
 }
 
 
@@ -44,5 +45,7 @@ async def retry(job_id: str) -> dict:
     if job.kind == "local":
         await update_job(job_id, status="created", operation="upload", ready_for="content", overall_progress=0, message="Ready for file content", stages=new_stages("upload"), metrics={}, error=None, cancel_requested=False)
         return await snapshot(job_id)
-    await start(job_id, _RUNNERS.get(operation, run_probe))
+    runner, status = _RUNNERS.get(operation, _RUNNERS["probe"])
+    # Said at once: whoever asks before it runs would still be told that it failed.
+    await start(job_id, runner, status=status, error=None)
     return await snapshot(job_id)

@@ -299,12 +299,14 @@ def end_cancellable(job_id: str) -> None:
     _cancel_events.pop(job_id, None)
 
 
-async def start(job_id: str, runner) -> None:
-    """Run ``runner(job_id, cancel_event)`` in the background; one at a time per job."""
+async def start(job_id: str, runner, **updates) -> None:
+    """Run ``runner(job_id, cancel_event)`` in the background; one at a time per job. First save ``updates``."""
     async with _task_lock:
         current = _tasks.get(job_id)
         if current and not current.done():
             raise JobError("job_busy", "This upload job is already running.")
+        if updates:
+            await update_job(job_id, **updates)
         task = asyncio.create_task(runner(job_id, track_cancellable(job_id)))
         _tasks[job_id] = task
         task.add_done_callback(lambda _task, jid=job_id: _task_finished(jid))
