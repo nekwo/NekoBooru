@@ -500,6 +500,27 @@ describe('PostView', () => {
     expect(wrapper.find('.raw-tag-editor').exists()).toBe(false)
   })
 
+  it.each([
+    ['Pills', async (wrapper) => {
+      await wrapper.get('.modal .remove-tag').trigger('click')
+      await wrapper.get('.modal .tag-input input').setValue('dog')
+      await wrapper.get('.modal .tag-input input').trigger('keydown.enter')
+    }, ['cushion', 'dog']],
+    ['Text', (wrapper) => wrapper.get('.raw-tag-editor textarea').setValue('cat dog'), ['cat', 'cushion', 'dog']],
+    ['Clear', (wrapper) => wrapper.get('.clear-tags-btn').trigger('click'), ['cushion']],
+  ])('keeps the tags the AI added while Edit Tags was open (%s)', async (way, edit, saved) => {
+    const { api } = await import('../api')
+    const wrapper = await mountPost()
+    await wrapper.get('.edit-tags-btn').trigger('click')
+    if (way === 'Text') await wrapper.findAll('.segmented-control button')[1].trigger('click')
+    api.getPost.mockImplementation(async () => ({ ...POST, tags: ['cat', 'cushion'] }))
+    await edit(wrapper)
+    await wrapper.findAll('.modal-actions button').find((b) => b.text() === 'Save').trigger('click')
+    await flushPromises()
+    expect(api.updatePost.mock.lastCall[1].tags).toEqual(saved)
+    api.getPost.mockImplementation(async () => structuredClone(POST))
+  })
+
   it('replaces the file with exactly the smaller copy that was previewed', async () => {
     const { api } = await import('../api')
     const wrapper = await mountPost()

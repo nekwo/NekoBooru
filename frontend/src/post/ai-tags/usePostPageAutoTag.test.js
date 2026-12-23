@@ -9,6 +9,7 @@ vi.mock('../../api', () => ({
     getAiModelDefaults: vi.fn(async () => ({})),
     getAutoTagRegistry: vi.fn(async () => ({})),
     applyAutoTags: vi.fn(),
+    getPost: vi.fn(),
     getAutoTagStatus: vi.fn(),
     loadAutoTagModelById: vi.fn(),
     previewAutoTags: vi.fn(),
@@ -21,9 +22,10 @@ import { usePostPageAutoTag } from './usePostPageAutoTag.js'
 describe('usePostPageAutoTag', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('sends the preview display names with the applied tags', async () => {
-    const post = ref({ id: 7, tags: [], safety: 'safe' })
-    api.applyAutoTags.mockResolvedValue({ id: 7, tags: ['tokai_teio_peak_joy_umamusume'], safety: 'safe' })
+  it('applies what the reviewed preview changes to the tags the post has by then', async () => {
+    const post = ref({ id: 7, tags: ['cat', 'sofa'], safety: 'safe' })
+    api.getPost.mockResolvedValue({ id: 7, tags: ['cat', 'sofa', 'added_meanwhile'] })
+    api.applyAutoTags.mockResolvedValue({ id: 7, tags: ['cat'], safety: 'safe' })
     const autoTag = usePostPageAutoTag({
       post,
       mediaType: ref('image'),
@@ -31,8 +33,9 @@ describe('usePostPageAutoTag', () => {
       editedTags: ref([]),
       loadPostAiAnalysis: vi.fn(),
     })
-    autoTag.autoTagEditedTags.value = ['tokai_teio_peak_joy_umamusume']
+    autoTag.autoTagEditedTags.value = ['cat', 'tokai_teio_peak_joy_umamusume']
     autoTag.autoTagSuggestion.value = {
+      existingTags: ['cat', 'sofa'],
       categories: { tokai_teio_peak_joy_umamusume: 'character' },
       displayNames: { tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' },
     }
@@ -40,6 +43,7 @@ describe('usePostPageAutoTag', () => {
     await autoTag.applyAutoTags()
 
     const body = api.applyAutoTags.mock.calls[0][1]
+    expect(body.tags).toEqual(['cat', 'added_meanwhile', 'tokai_teio_peak_joy_umamusume'])
     expect(body.categories).toEqual({ tokai_teio_peak_joy_umamusume: 'character' })
     expect(body.displayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
   })

@@ -3,4 +3,5 @@
 export { default as TagInput } from './TagInput.vue'
 export { default as TagSidebar } from './TagSidebar.vue'
 export { groupTags, tagLabel } from './tagGroups.js'
+export { withTagChanges } from './tagChanges.js'
 export { useTagsStore } from './tags.js'

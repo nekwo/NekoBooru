@@ -15,6 +15,7 @@ import {
 } from './usePostPageAiModels.js'
 import { mayDo, useAuthStore } from '../../account'
 import { loadAiModelRegistry } from '../../ai'
+import { withTagChanges } from '../../tags'
 import { semanticParsedEvidence } from './usePostPageAiAnalysis.js'
 
 export const safetyOptions = [
@@ -486,9 +487,13 @@ export function usePostPageAutoTag({ post, mediaType, mediaViewer, editedTags, l
 
   async function applyAutoTags() {
     autoTagLoading.value = true
+    const { id } = post.value
     try {
-      post.value = await api.applyAutoTags(post.value.id, {
-        tags: autoTagEditedTags.value,
+      // The preview may be minutes old: only what it adds or takes off is applied.
+      const { tags: current } = await api.getPost(id)
+      const before = autoTagSuggestion.value?.existingTags || post.value.tags
+      post.value = await api.applyAutoTags(id, {
+        tags: withTagChanges(current, before, autoTagEditedTags.value),
         safety: autoTagEditedSafety.value || post.value.safety,
         categories: autoTagSuggestion.value?.categories || {},
         // The flattened tag drops a qualifier's parentheses; the preview's

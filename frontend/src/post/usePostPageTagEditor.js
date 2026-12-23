@@ -2,7 +2,7 @@
 // autocomplete, and saving.
 import { ref } from 'vue'
 import api from '../api'
-import { useTagsStore } from '../tags'
+import { useTagsStore, withTagChanges } from '../tags'
 
 export function usePostPageTagEditor({ post, loadPost }) {
   const tagsStore = useTagsStore()
@@ -15,9 +15,11 @@ export function usePostPageTagEditor({ post, loadPost }) {
   const rawTagSelectedIndex = ref(-1)
   const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
   let rawTagDebounceTimer = null
+  let openedTags = []
 
   function openTagEditor() {
-    editedTags.value = [...(post.value?.tags || [])]
+    openedTags = [...(post.value?.tags || [])]
+    editedTags.value = [...openedTags]
     tagEditorMode.value = 'visual'
     rawEditedTags.value = tagsToRawText(editedTags.value)
     showTagEditor.value = true
@@ -157,7 +159,10 @@ export function usePostPageTagEditor({ post, loadPost }) {
     setTimeout(hideRawTagSuggestions, 150)
   }
 
+  // The AI or another device may have changed the tags since the dialog opened, so
+  // what was done here is done to the tags the post has now.
   async function saveTags() {
+    const { id } = post.value
     try {
       if (tagEditorMode.value === 'raw') {
         editedTags.value = parseRawTags(rawEditedTags.value)
@@ -165,8 +170,9 @@ export function usePostPageTagEditor({ post, loadPost }) {
       // Carry the category/spelling of any tag picked from a remote booru
       // suggestion; the library has never seen it, so nothing else can.
       const meta = tagsStore.tagMetadataFor(editedTags.value)
-      await api.updatePost(post.value.id, {
-        tags: editedTags.value,
+      const { tags: current } = await api.getPost(id)
+      await api.updatePost(id, {
+        tags: withTagChanges(current, openedTags, editedTags.value),
         tagCategories: meta.categories,
         tagDisplayNames: meta.displayNames,
       })
