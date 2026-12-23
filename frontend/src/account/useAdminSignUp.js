@@ -1,9 +1,11 @@
-// Whether people can make their own account, and the codes for it.
+// Whether people can make their own account, the codes for it, and what a new account starts with.
 import { onMounted, ref } from 'vue'
 import { api } from '../api'
 
 export function useAdminSignUp() {
   const mode = ref('off')
+  // { storageLimit: bytes or null, permissions: { [key of USER_TICKS]: boolean } }
+  const newAccounts = ref(null)
   const codes = ref([])
   // loading, ready or failed
   const state = ref('loading')
@@ -16,12 +18,17 @@ export function useAdminSignUp() {
     state.value = 'loading'
     try {
       const [signUp, made] = await Promise.all([api.getSignUp(), api.getSignUpCodes()])
-      mode.value = signUp.mode
+      adopt(signUp)
       codes.value = made
       state.value = 'ready'
     } catch {
       state.value = 'failed'
     }
+  }
+
+  function adopt(signUp) {
+    mode.value = signUp.mode
+    newAccounts.value = signUp.newAccounts
   }
 
   // Whether it worked; if not, `error` says why.
@@ -39,8 +46,16 @@ export function useAdminSignUp() {
     }
   }
 
-  function setMode(next) {
-    return attempt(async () => { mode.value = (await api.updateSignUp(next)).mode })
+  // `storageLimit`: the one new accounts get from now on, when it is set with the mode.
+  function setMode(next, storageLimit) {
+    return attempt(async () => {
+      adopt(await api.updateSignUp({ mode: next, ...(storageLimit !== undefined && { newAccounts: { storageLimit } }) }))
+    })
+  }
+
+  // Throws what the server refused.
+  async function changeNewAccounts(patch) {
+    adopt(await api.updateSignUp({ newAccounts: patch }))
   }
 
   function makeCode({ label, uses, days }) {
@@ -60,5 +75,5 @@ export function useAdminSignUp() {
 
   onMounted(load)
 
-  return { mode, codes, state, busy, error, fresh, load, setMode, makeCode, withdraw }
+  return { mode, newAccounts, codes, state, busy, error, fresh, load, setMode, changeNewAccounts, makeCode, withdraw }
 }

@@ -4,7 +4,7 @@
     <div class="row">
       <input :id="`limit-${id}`" v-model="wanted" type="number" min="0" step="any" placeholder="No limit" :aria-describedby="`limit-help-${id}`" />
       GB
-      <button type="submit" class="btn btn-secondary btn-sm" :disabled="saving || !changed">Save limit</button>
+      <button type="submit" class="btn btn-secondary btn-sm" :disabled="saving || !changed">{{ action }}</button>
     </div>
     <small :id="`limit-help-${id}`" class="note"><slot /></small>
   </form>
@@ -18,6 +18,7 @@ const props = defineProps({
   id: { type: [Number, String], required: true },
   // In bytes; null: none.
   limit: { type: Number, default: null },
+  action: { type: String, default: 'Save limit' },
   saving: { type: Boolean, default: false },
   // Saves a change and answers whether the server took it.
   save: { type: Function, required: true },

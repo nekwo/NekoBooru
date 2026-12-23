@@ -12,10 +12,14 @@ import { api } from '../api'
 import AdminUsersView from './AdminUsersView.vue'
 import { useAuthStore } from './auth.js'
 
+let signUp
+
 beforeEach(() => {
   api.getUsers = vi.fn(async () => [{ id: 1, username: 'neko', isAdmin: true, isActive: true }, { id: 2, username: 'alice', isActive: true }])
   api.getAuthStatus = vi.fn(async () => ({ hasUsers: true, setupCodeNeeded: false, minPasswordLength: 12 }))
-  api.getSignUp = vi.fn(async () => ({ mode: 'code' }))
+  signUp = { mode: 'code', newAccounts: { storageLimit: null, permissions: { browseBoorus: true, downloadLinks: true, useAi: true, addToServerLibrary: false } } }
+  api.getSignUp = vi.fn(async () => signUp)
+  api.updateSignUp = vi.fn(async ({ mode = signUp.mode, newAccounts }) => (signUp = { mode, newAccounts: { ...signUp.newAccounts, ...newAccounts } }))
   api.getSignUpCodes = vi.fn(async () => [])
   api.updateUser = vi.fn(async (id, patch) => ({ id, ...patch }))
 })
@@ -53,7 +57,7 @@ it('changes what an account may do and its storage limit, and takes a refused ti
   expect(wrapper.get('.user-head').text()).toContain('no AI')
   expect(wrapper.get('.user-head').text()).toContain('3.00 GB')
   await openAlice(wrapper)
-  const tick = (name) => wrapper.findAll('.check').find((label) => label.text().includes(name)).get('input')
+  const tick = (name) => wrapper.findAll('.user-body .check').find((label) => label.text().includes(name)).get('input')
 
   api.updateUser.mockRejectedValueOnce(new Error('Not now.'))
   await tick('Download from links').setValue(false)
@@ -63,12 +67,12 @@ it('changes what an account may do and its storage limit, and takes a refused ti
   expect(tick('Download from links').element.checked).toBe(true)
 
   await wrapper.get('#limit-2').setValue('2')
-  await wrapper.get('.storage').trigger('submit')
+  await wrapper.get('.user-body .storage').trigger('submit')
   await flushPromises()
   expect(api.updateUser).toHaveBeenLastCalledWith(2, { storageLimit: 2 * 1024 ** 3 })
   expect(wrapper.get('.user-head').text()).toContain('3.00 GB of 2.00 GB (full)')
   await wrapper.get('#limit-2').setValue('')
-  await wrapper.get('.storage').trigger('submit')
+  await wrapper.get('.user-body .storage').trigger('submit')
   expect(api.updateUser).toHaveBeenLastCalledWith(2, { storageLimit: null })
 })
 
@@ -92,6 +96,35 @@ it('deletes an account only after its name was typed, and says why when it canno
   expect(api.deleteUser).toHaveBeenLastCalledWith(2)
   expect(wrapper.find('.modal').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('alice')
+})
+
+it('lets anyone make an account only once new accounts have a storage limit', async () => {
+  const wrapper = await open()
+  await wrapper.get('[value="open"]').setValue(true)
+  expect(api.updateSignUp).not.toHaveBeenCalled()
+  expect(wrapper.get('.first').text()).toContain('how much room does each new account get?')
+  await wrapper.get('#limit-first').setValue('5')
+  await wrapper.get('.first form').trigger('submit')
+  await flushPromises()
+  expect(api.updateSignUp).toHaveBeenLastCalledWith({ mode: 'open', newAccounts: { storageLimit: 5 * 1024 ** 3 } })
+  expect(wrapper.find('.first').exists()).toBe(false)
+  expect(wrapper.get('.mode-now').text()).toBe('Anyone')
+
+  // What the server refuses is said, and the tick goes back.
+  const ai = wrapper.findAll('.new-accounts .check').find((label) => label.text().includes('Use AI')).get('input')
+  api.updateSignUp.mockRejectedValueOnce(new Error('Not now.'))
+  await ai.setValue(false)
+  await flushPromises()
+  expect(api.updateSignUp).toHaveBeenLastCalledWith({ newAccounts: { permissions: { useAi: false } } })
+  expect(wrapper.get('.new-accounts [role="alert"]').text()).toBe('Not now.')
+  expect(ai.element.checked).toBe(true)
+})
+
+it('warns of a server that lets anyone in without a storage limit', async () => {
+  signUp.mode = 'open'
+  const wrapper = await open()
+  expect(wrapper.get('.section-toggle').attributes('aria-expanded')).toBe('true')
+  expect(wrapper.get('.unlimited').text()).toContain('One person could fill the disk')
 })
 
 it('makes a sign-up code, shows it once, and withdraws it', async () => {

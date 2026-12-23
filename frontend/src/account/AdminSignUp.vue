@@ -10,13 +10,19 @@
     <div v-else class="sign-up">
       <div class="modes" role="radiogroup" aria-label="Who can make an account">
         <label v-for="choice in MODES" :key="choice.mode" class="check">
-          <input type="radio" name="sign-up-mode" :value="choice.mode" :checked="mode === choice.mode" :disabled="busy" @change="choose(choice.mode, $event)" />
+          <input type="radio" name="sign-up-mode" :value="choice.mode" :checked="(asking ? 'open' : mode) === choice.mode" :disabled="busy" @change="choose(choice.mode, $event)" />
           <span>{{ choice.title }}<small>{{ choice.text }}</small></span>
         </label>
       </div>
+      <div v-if="asking" class="first" role="group" aria-label="A storage limit first">
+        <p><strong>First, how much room does each new account get?</strong> Without a limit, one person could fill the disk of this server.</p>
+        <AdminStorageLimit id="first" action="Save and let anyone in" :saving="busy" :save="letAnyoneIn">
+          Accounts that are here already keep the limit they have.
+        </AdminStorageLimit>
+      </div>
       <p v-if="error" class="problem" role="alert">{{ error }}</p>
 
-      <template v-if="mode === 'code'">
+      <template v-if="mode === 'code' && !asking">
         <div v-if="fresh" class="fresh" role="status">
           <p><strong>Copy this code now.</strong> It is not shown again.</p>
           <CopyField :value="fresh.code" label="The new code">
@@ -39,22 +45,26 @@
           <button type="submit" class="btn" :disabled="busy">Make a code</button>
         </form>
       </template>
+
+      <AdminNewAccounts v-if="newAccounts && !asking" :start="newAccounts" :anyone="mode === 'open'" :change="changeNewAccounts" />
     </div>
   </CollapsibleSection>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { CollapsibleSection, CopyField, serverTime } from '../ui'
+import AdminNewAccounts from './AdminNewAccounts.vue'
+import AdminStorageLimit from './AdminStorageLimit.vue'
 import { useAdminSignUp } from './useAdminSignUp.js'
 
 const MODES = [
   { mode: 'off', title: 'Only admins', short: 'Only admins', text: 'You add every account yourself.' },
   { mode: 'code', title: 'People with a code from you', short: 'With a code', text: 'The sign-in page links to a page that asks for the code.' },
-  { mode: 'open', title: 'Anyone', short: 'Anyone', text: 'Whoever can open this server can make an account. Give accounts a storage limit, and write terms in Settings.' },
+  { mode: 'open', title: 'Anyone', short: 'Anyone', text: 'Whoever can open this server can make an account. New accounts need a storage limit for this. You can write terms in Settings.' },
 ]
 
-const { mode, codes, state, busy, error, fresh, load, setMode, makeCode, withdraw } = useAdminSignUp()
+const { mode, newAccounts, codes, state, busy, error, fresh, load, setMode, changeNewAccounts, makeCode, withdraw } = useAdminSignUp()
 
 const open = ref(false)
 const label = ref('')
@@ -62,7 +72,20 @@ const uses = ref('1')
 const days = ref('7')
 const nowText = computed(() => (state.value === 'ready' ? MODES.find((choice) => choice.mode === mode.value)?.short : ''))
 
+// "Anyone" was chosen, and new accounts have no storage limit yet.
+const asking = ref(false)
+const unlimited = computed(() => newAccounts.value?.storageLimit === null)
+
+// A server that is open like that already says so without being asked.
+watch(state, (now) => { if (now === 'ready' && mode.value === 'open' && unlimited.value) open.value = true })
+
+async function letAnyoneIn({ storageLimit }) {
+  if (await setMode('open', storageLimit)) asking.value = false
+}
+
 async function choose(next, event) {
+  asking.value = next === 'open' && mode.value !== 'open' && unlimited.value
+  if (asking.value || next === mode.value) return
   // Refused: the dot goes back to what still holds.
   if (!await setMode(next)) event.target.closest('.modes').querySelector(`[value="${mode.value}"]`).checked = true
 }
@@ -101,7 +124,8 @@ function leftOf({ usesLeft, expiresAt }) {
   gap: 1.1rem;
 }
 
-.fresh {
+.fresh,
+.first {
   display: grid;
   gap: 0.6rem;
   padding: 0.9rem 1rem;

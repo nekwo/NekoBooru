@@ -187,9 +187,9 @@ In Settings, as the admin. "Other people use this server" shows what is only for
 itself once something of it is in use.
 
 - **Who can make an account:** nobody, people with a code from you, or everyone. It starts with
-  nobody.
-- **What a new account starts with:** how much room it gets and what it may do. For everyone to
-  make an account, a limit on the room is needed.
+  nobody. Before everyone can, new accounts need a storage limit.
+- **What a new account starts with:** its storage limit and what it may do, set in the same place on the
+  Users page. It counts for the accounts people make themselves and for those you add.
 - **Terms of use:** write them and switch them on. Whoever signs up sees them.
 - **Each account:** how much room it gets, which files that wait to become posts take too, and whether it may search other boorus, have the
   server fetch links, use the AI, and add to the server library.

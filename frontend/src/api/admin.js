@@ -31,9 +31,9 @@ export const adminApi = {
   async setDeletedPosts(days) { return request('/admin/deleted-posts', send('PUT', { days })) },
   async previewDeletedPosts(days) { return request(`/admin/deleted-posts/preview?days=${days}`) },
 
-  // Who can make an account themselves, and the codes for it. A code is told once, when it is made.
+  // Who can make an account themselves, what every new account starts with, and the codes. A code is told once, when it is made.
   async getSignUp() { return request('/admin/sign-up') },
-  async updateSignUp(mode) { return request('/admin/sign-up', send('PUT', { mode })) },
+  async updateSignUp(changes) { return request('/admin/sign-up', send('PUT', changes)) },
   async getSignUpCodes() { return request('/admin/sign-up-codes') },
   async createSignUpCode(code) { return request('/admin/sign-up-codes', send('POST', code)) },
   async deleteSignUpCode(id) { return request(`/admin/sign-up-codes/${id}`, { method: 'DELETE' }) },
