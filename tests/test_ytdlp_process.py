@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import auto_tag_support as support
+from local_site import LocalSite
 from media_files import MP4_START, read_as_a_video
 from needed_tools import needs_ffmpeg
 
@@ -30,7 +31,7 @@ class _Site(http.server.BaseHTTPRequestHandler):
         by_ffmpeg = "Icy-MetaData" in self.headers
         site.asked.append((self.path, by_ffmpeg))
         if self.path == "/hangs":
-            site.stop.wait(60)
+            site.over.wait(60)
             return
         if self.path == "/video" and "auth_token=secret-login" not in (self.headers.get("Cookie") or ""):
             self.send_error(403)
@@ -42,7 +43,7 @@ class _Site(http.server.BaseHTTPRequestHandler):
             self.wfile.write(MP4_START)
             return
         try:
-            while not site.stop.wait(0.02):
+            while not site.over.wait(0.02):
                 self.wfile.write(site.video)
         except OSError:
             if by_ffmpeg:
@@ -54,13 +55,12 @@ class _Site(http.server.BaseHTTPRequestHandler):
 
 class YtdlpProcessTests(support.AutoTagApiTestCase):
     def setUp(self):
-        self.site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+        self.site = LocalSite(_Site)
         self.site.asked, self.site.video = [], b""
-        self.site.stop, self.site.ffmpeg_gone = threading.Event(), threading.Event()
-        threading.Thread(target=self.site.serve_forever, daemon=True).start()
-        self.addCleanup(self.site.server_close)
-        self.addCleanup(self.site.shutdown)
-        self.addCleanup(self.site.stop.set)
+        self.site.over, self.site.ffmpeg_gone = threading.Event(), threading.Event()
+        self.site.start()
+        self.addCleanup(self.site.stop)
+        self.addCleanup(self.site.over.set)
         allowed = patch("app.core.settings.allow_private_fetch", True)  # the site is on this machine
         allowed.start()
         self.addCleanup(allowed.stop)

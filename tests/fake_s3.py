@@ -4,12 +4,13 @@ It refuses, as a real one does, what is not signed for exactly what arrived.
 """
 import hashlib
 import re
-import threading
 from contextlib import contextmanager
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
+
+from local_site import LocalSite
 
 BUCKET, KEY_ID, SECRET = "pictures", "test-key-id", "test-storage-secret"
 
@@ -24,8 +25,7 @@ class FakeS3:
         class Handler(_Handler):
             storage = self
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._server.daemon_threads = True
+        self._server = LocalSite(Handler)
         self.endpoint = f"http://127.0.0.1:{self._server.server_address[1]}"
 
     @contextmanager
@@ -35,7 +35,7 @@ class FakeS3:
 
         from app.core import settings
 
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self._server.start()
         values = {
             "s3_endpoint": self.endpoint, "s3_bucket": BUCKET, "s3_key_id": KEY_ID,
             "s3_secret": SecretStr(SECRET), "s3_prefix": "neko",
@@ -49,8 +49,7 @@ class FakeS3:
         finally:
             for name, value in before.items():
                 setattr(settings, name, value)
-            self._server.shutdown()
-            self._server.server_close()
+            self._server.stop()
 
 
 class _Handler(BaseHTTPRequestHandler):

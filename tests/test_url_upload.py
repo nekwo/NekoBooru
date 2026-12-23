@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from local_site import LocalSite
 from media_files import MP4_START, picture, read_as_a_video
 from needed_tools import needs_ffmpeg
 
@@ -73,8 +74,9 @@ class UrlUploadTests(unittest.TestCase):
         image = io.BytesIO()
         Image.new("RGB", (300, 300), (12, 200, 90)).save(image, format="PNG")
         _ImageHandler.body = image.getvalue()
-        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ImageHandler)
-        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.server = LocalSite(_ImageHandler)
+        cls.server.start()
+        cls.addClassCleanup(cls.server.stop)
         # The stand-in site is on this machine, which pasted links may not reach.
         cls.allow_private = mock.patch("app.core.settings.allow_private_fetch", True)
         cls.allow_private.start()
@@ -83,7 +85,6 @@ class UrlUploadTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.allow_private.stop()
-        cls.server.shutdown()
         cls.client.__exit__(None, None, None)
         from app.core import get_engine
 
@@ -247,10 +248,9 @@ class UrlUploadTests(unittest.TestCase):
 
             do_GET = do_HEAD  # noqa: N815 - http.server naming
 
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Inside)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        server = LocalSite(Inside)
+        server.start()
+        self.addCleanup(server.stop)
         resolve = socket.getaddrinfo
 
         def answered_by_an_attacker(host, *args, **kwargs):
@@ -296,7 +296,7 @@ class UrlUploadTests(unittest.TestCase):
                     pass
 
             try:
-                inside = http.server.ThreadingHTTPServer(("127.0.0.2", 0), Private)
+                inside = LocalSite(Private, "127.0.0.2")
             except OSError:
                 self.skipTest("this machine has only one loopback address")
             secret = f"http://127.0.0.2:{inside.server_address[1]}/part1.ts"
@@ -313,14 +313,13 @@ class UrlUploadTests(unittest.TestCase):
                     else:
                         http.server.SimpleHTTPRequestHandler.do_GET(self)
 
-            outside = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+            outside = LocalSite(Site)
             clean = (site / "clean.m3u8").read_text(encoding="utf-8")
             (site / "entry.m3u8").write_text(clean.replace("part1.ts", secret), encoding="utf-8")
             (site / "redirect.m3u8").write_text(clean.replace("part1.ts", "moved.ts"), encoding="utf-8")
             for server in (inside, outside):
-                threading.Thread(target=server.serve_forever, daemon=True).start()
-                self.addCleanup(server.server_close)
-                self.addCleanup(server.shutdown)
+                server.start()
+                self.addCleanup(server.stop)
 
             def clip(name):
                 options = {
@@ -372,10 +371,9 @@ class UrlUploadTests(unittest.TestCase):
 
             do_HEAD = do_GET  # noqa: N815 - http.server naming
 
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hostile)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        server = LocalSite(Hostile)
+        server.start()
+        self.addCleanup(server.stop)
         for name in ("sized", "unsized", "packed", "moved"):
             with self.subTest(name):
                 url = f"http://127.0.0.1:{server.server_address[1]}/{name}"
@@ -452,10 +450,9 @@ class UrlUploadTests(unittest.TestCase):
                 except OSError:
                     pass  # broken off
 
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
+        server = LocalSite(Site)
+        server.start()
+        self.addCleanup(server.stop)
         before = set(settings.uploads_dir.iterdir())
         with mock.patch("app.core.settings.max_direct_upload_size", 300_000), read_as_a_video():
             for name in ("sized.mp4", "unsized.mp4"):
