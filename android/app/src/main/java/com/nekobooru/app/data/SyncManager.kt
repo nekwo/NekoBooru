@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withLock
  * One entry point for a full sync cycle: push queued offline changes, pull
  * server changes, stamp the last-synced time, then apply the retention policy.
  * Shared by the manual "Sync" button, per-edit best-effort syncs, and the
- * background [SyncWorker].
+ * background [SyncJob].
  */
 object SyncManager {
     private val pushing = Mutex()
@@ -21,7 +21,7 @@ object SyncManager {
      *
      * [downloadOriginals] controls the heavy offline-mirror step: false for the
      * interactive "Sync" button (fast: push/pull + thumbnails), true for the
-     * background [com.nekobooru.app.sync.SyncWorker] (also downloads originals).
+     * background [com.nekobooru.app.sync.SyncJob] (also downloads originals).
      */
     suspend fun sync(context: Context, downloadOriginals: Boolean = false): Result<Unit> {
         val appContext = context.applicationContext

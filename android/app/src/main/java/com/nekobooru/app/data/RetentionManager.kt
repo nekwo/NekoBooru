@@ -43,7 +43,7 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
      *
      * Eviction is cheap and always runs. The downloads (thumbnails + originals)
      * only happen when [downloadOriginals] is true — i.e. from the background
-     * [com.nekobooru.app.sync.SyncWorker] — so the interactive "Sync" button
+     * [com.nekobooru.app.sync.SyncJob] — so the interactive "Sync" button
      * never blocks on caching hundreds of files. The gallery falls back to server
      * thumbnails until the background pass has cached them.
      */
