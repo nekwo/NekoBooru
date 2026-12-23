@@ -1,6 +1,7 @@
 import asyncio
 import sqlite3
 import subprocess
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -172,6 +173,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         register_restart_handler(start_next, stopped.set)
         for _ in range(2):  # the second time one is under way
             self.assertEqual(self.client.post(restart).status_code, 200)
+        self.assertIs(self.client.get("/api/health").json()["restarting"], True)
         entries = done()
         self.assertFalse(stopped.is_set())
         self.addCleanup(next_copies[0].unlink, missing_ok=True)
@@ -192,6 +194,14 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             ("server_restart_started", ""),
         ])
         self.assertNotIn("secret-login", str(entries))
+
+        # Whoever waits for a next copy that ends while it loads is told that this one goes on.
+        register_restart_handler(lambda _arguments: Mock(poll=Mock(return_value=1)), self.fail)
+        self.assertEqual(self.client.post(restart).status_code, 200)
+        deadline = time.monotonic() + 5
+        while self.client.get("/api/health").json()["restarting"] and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIs(self.client.get("/api/health").json()["restarting"], False)
 
     def test_a_restart_waits_for_an_upload_but_not_for_answers_that_are_only_held_open(self):
         from app.system import WatchOpenRequests, exit_when_server_stops, restart, stop_early_for_restart

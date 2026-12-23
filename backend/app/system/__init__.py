@@ -8,6 +8,7 @@ from .restart import (
     prepare_next_copy_with,
     register_restart_handler,
     restart_pending,
+    restart_under_way,
     stop_early_for_restart,
     wait_for_previous_copy,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "prepare_next_copy_with",
     "register_restart_handler",
     "restart_pending",
+    "restart_under_way",
     "start_windows_tray",
     "stop_early_for_restart",
     "update_ytdlp_if_due",

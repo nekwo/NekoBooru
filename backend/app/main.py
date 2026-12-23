@@ -50,6 +50,7 @@ from .system import (
     exit_if_restarting,
     prepare_next_copy_with,
     restart_pending,
+    restart_under_way,
     stop_early_for_restart,
     update_ytdlp_if_due,
 )
@@ -186,8 +187,11 @@ app.include_router(shared_libraries.router)
 
 @app.get("/api/health")
 async def health_check():
-    """Whether the process answers at all."""
-    return {"status": "ok", "service": settings.app_name, "instance": INSTANCE}
+    """Whether the process answers at all.
+
+    A page that waits for a restart sees by ``restarting`` whether the next copy still loads or has failed.
+    """
+    return {"status": "ok", "service": settings.app_name, "instance": INSTANCE, "restarting": restart_under_way()}
 
 
 @app.get("/api/health/ready")
