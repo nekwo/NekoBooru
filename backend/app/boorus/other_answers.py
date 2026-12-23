@@ -22,7 +22,7 @@ _EXTENSIONS = {extension for extensions in EXTENSIONS_BY_TYPE.values() for exten
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _MD5 = re.compile(r"[0-9a-f]{32}")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-_THUMB_VERSION = re.compile(r"\?v=(\d{1,9})$")
+_THUMB_VERSION = re.compile(r"\?v=[0-9]{1,9}$")
 _WEB_ADDRESS = re.compile(r"https?://\S{1,1990}", re.IGNORECASE)
 _SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _LINKED_SCHEMES = ("http:", "https:", "mailto:")

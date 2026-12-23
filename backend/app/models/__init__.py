@@ -5,6 +5,7 @@ from .tag import Tag, TagCategory, TagImplication, TagAlias
 from .pool import Pool, PoolPost
 from .note import Note
 from .comment import Comment
+from .directory_entry import DirectoryEntry
 from .favorite import Favorite
 from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
@@ -35,6 +36,7 @@ __all__ = [
     "BooruNewPost",
     "CdnClearing",
     "Comment",
+    "DirectoryEntry",
     "Favorite",
     "LibraryShare",
     "Note",

@@ -176,6 +176,14 @@ class SettingsManager:
         """Persist whether accounts may invite people on other servers."""
         self._store(invites=values)
 
+    def get_directory_settings(self) -> dict:
+        """Get whether boorus of other servers may apply to this server's list ({"taking": bool, "address": str})."""
+        return self._section("directory")
+
+    def set_directory_settings(self, values: dict) -> None:
+        """Persist whether applications to this server's list are taken."""
+        self._store(directory=values)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")

@@ -50,7 +50,7 @@ async def put_booru(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await save_booru(db, user, await _may_publish(db, user, library), form)
+    return await save_booru(db, user, await may_publish(db, user, library), form)
 
 
 @router.delete("/publishing/booru")
@@ -72,12 +72,12 @@ async def preview_booru(
     db: AsyncSession = Depends(get_db),
 ):
     """What visitors would see. With nothing chosen that is nothing, which is no error here."""
-    booru = PublishedBooru(owner_id=(await _may_publish(db, user, library)).owner_id)
+    booru = PublishedBooru(owner_id=(await may_publish(db, user, library)).owner_id)
     await fill_in(db, booru, form)
     return await posts_page(db, booru, own_addresses, page=page)
 
 
-async def _may_publish(db: AsyncSession, user: User, library: Library) -> Published:
+async def may_publish(db: AsyncSession, user: User, library: Library) -> Published:
     published = await library_to_publish(db, user, library)
     if not publishing_allowed():
         raise Refusal(403, "publishing_off", "Publishing is turned off on this server. An admin can turn it on.")
