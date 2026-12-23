@@ -12,9 +12,10 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from time import monotonic
 
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from ..accounts import remembered
 from ..library import search_for_visitor, tag_details_of
 from ..models import Post, PublishedBooru
 from ..tags import suggest_tags_of
@@ -119,13 +120,19 @@ def about(db: DbSession, booru: PublishedBooru) -> dict:
     }
 
 
-def find_post_of_file(db: DbSession, booru: PublishedBooru, kind: str, file: str) -> Post | None:
-    """The post whose file or thumbnail this name is, if a visitor may see it."""
+def find_post_of_file(db: DbSession, booru: PublishedBooru, kind: str, file: str) -> Row | None:
+    """``sha256`` and ``extension`` of the post whose file or thumbnail this name is, if a visitor may see it."""
     named = _FILE.fullmatch(file)
     if named is None:
         return None
     sha256, extension = named.groups()
-    post = db.scalar(select(Post).where(Post.sha256 == sha256, visible_posts(booru)))
+
+    def read() -> Row | None:
+        return db.execute(
+            select(Post.sha256, Post.extension).where(Post.sha256 == sha256, visible_posts(booru))
+        ).first()
+
+    post = remembered(db, ("file", what_it_shows(booru), sha256), read)
     if post is None or extension != (post.extension if kind == "posts" else ".jpg"):
         return None
     return post

@@ -12,6 +12,7 @@ from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import Row
 from sqlalchemy.orm import Session as DbSession
 
 from ...accounts import in_lookup_session, in_visitor_session, publishing_allowed
@@ -19,7 +20,7 @@ from ...boorus import boorus_added_by
 from ...core import AttemptLimit, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
-from ...models import Post, PublishedBooru
+from ...models import PublishedBooru
 from ..boorus import read_open_booru, read_open_boorus
 from ..copies import CannotBeSent, file_answer
 from ..posts import API_VERSION, MOST_PAGES, about, find_post_of_file, one_post, posts_page, public_addresses, suggestions
@@ -149,7 +150,7 @@ async def send_file(
 ) -> tuple[PublishedBooru, str, Response]:
     """The booru, the SHA-256 of the post's file, and the answer. Raises not_found()."""
 
-    def find(db: DbSession) -> tuple[Post, PublishedBooru, Response | None] | None:
+    def find(db: DbSession) -> tuple[Row, PublishedBooru, Response | None] | None:
         booru = read_booru(db) if kind in ("posts", "thumbs") else None
         post = booru and find_post_of_file(db, booru, kind, file)
         if not post:
@@ -177,6 +178,6 @@ async def send_file(
     return booru, post.sha256, answer
 
 
-def _thumbnail(post: Post, request: Request, cache_control: str) -> Response | None:
+def _thumbnail(post: Row, request: Request, cache_control: str) -> Response | None:
     """It is drawn anew when a file comes in, and so says nothing about the file."""
     return thumbnail(post.sha256).small_answer("image/jpeg", cache_control, request.headers.get("if-none-match"))

@@ -155,6 +155,33 @@ class PublicApiTests(PublishingTestCase):
         self._publish()
         self.assertEqual(self._seen("/boorus")["boorus"], [])
 
+    def test_a_picture_that_was_just_shown_is_gone_with_the_next_request(self):
+        post = self._added(self.ann, tags=["public"])
+        self._publish(excludedTags=["family"])
+        pictures, path = self._addresses(post)[1:], f"/api/posts/{post['id']}"
+        blocked = "INSERT INTO blocked_files (sha256, blocked_by, at) VALUES (?, '', '2026-01-01')"
+        active = lambda on: self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"isActive": on})  # noqa: E731
+        self.addCleanup(self._sign_in, "ann")
+        for why, close, open_again in (
+            ("deleted", lambda: self.ann.delete(path), lambda: self.ann.post(f"{path}/restore")),
+            ("tagged", lambda: self.ann.put(path, json={"tags": ["public", "family"]}),
+             lambda: self.ann.put(path, json={"tags": ["public"]})),
+            ("another rating", lambda: self.ann.put(path, json={"safety": "unsafe"}),
+             lambda: self.ann.put(path, json={"safety": "safe"})),
+            ("blocked, by another program", lambda: self._database(blocked, post["sha256"]),
+             lambda: self._database("DELETE FROM blocked_files")),
+            ("closed", lambda: self._publish(enabled=False), lambda: self._publish(excludedTags=["family"])),
+            ("switched off", lambda: self._switch(False), lambda: self._switch(True)),
+            ("owner deactivated", lambda: active(False), lambda: active(True)),
+        ):
+            with self.subTest(why):
+                for picture in pictures * 2:
+                    self.assertEqual(self.stranger.get(picture).status_code, 200)
+                close()
+                self._gone(*pictures)
+                open_again()
+        self.assertEqual(self.stranger.get(pictures[0]).status_code, 200)
+
     def test_a_new_booru_does_not_show_the_numbers_of_one_that_is_gone(self):
         self._added(self.ann, tags=["public"])
         self._publish(listed=True)

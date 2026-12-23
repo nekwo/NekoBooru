@@ -16,7 +16,7 @@ from pathlib import Path
 
 from fastapi import Request, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session as DbSession
 
 from ..core import DiskFull, FairSlots, async_session, calculate_sha256, record_failure, require_disk_room, settings
@@ -64,7 +64,7 @@ class CannotBeSent(Exception):
     retry_after = _TRY_AGAIN_SECONDS
 
 
-async def file_answer(post: Post, keep_metadata: bool, request: Request, cache_control: str) -> Response | None:
+async def file_answer(post: Post | Row, keep_metadata: bool, request: Request, cache_control: str) -> Response | None:
     """The file for a visitor, or the part of it they ask for; None when it is not there.
 
     Raises CannotBeSent, and ServerBusy when too many copies are being made.
@@ -124,7 +124,7 @@ def _remove_older() -> None:
             shutil.rmtree(folder, ignore_errors=True)  # what is being sent, on Windows, goes the next time
 
 
-def _copy_path(post: Post) -> Path:
+def _copy_path(post: Post | Row) -> Path:
     return _folder() / post.sha256[:2] / f"{post.sha256}{post.extension}"
 
 

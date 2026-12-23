@@ -17,6 +17,7 @@ from ..accounts import (
     in_lookup_session,
     publishing_allowed,
     record_admin_action,
+    remembered,
 )
 from ..boorus import BOORU_NAME, may_be_a_link, one_line
 from ..core import normalize_tag
@@ -120,9 +121,12 @@ async def fill_in(db: AsyncSession, booru: PublishedBooru, form: BooruForm) -> N
 
 def read_open_booru(db: DbSession, name: str) -> PublishedBooru | None:
     """The booru a visitor asks for by name; None for one that is unknown, not published or switched off."""
+    # The switch is a setting, not in the database: it is looked at every time.
     if not BOORU_NAME.fullmatch(name) or not publishing_allowed():
         return None
-    return db.scalar(select(PublishedBooru).where(PublishedBooru.name == name, _open()))
+    return remembered(
+        db, ("booru", name), lambda: db.scalar(select(PublishedBooru).where(PublishedBooru.name == name, _open()))
+    )
 
 
 def read_open_boorus(db: DbSession, *where: ColumnElement[bool]) -> list[PublishedBooru]:
