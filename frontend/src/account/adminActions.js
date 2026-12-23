@@ -31,6 +31,12 @@ const WORDS = {
   server_tags_changed: (about) => `changed the server library's tags (${about})`,
   remove_metadata_on: () => 'turned on removing metadata from what is added to the server library',
   remove_metadata_off: () => 'turned off removing metadata from what is added to the server library',
+  publishing_on: () => 'allowed accounts to publish posts',
+  publishing_off: () => 'turned off publishing, which closed every public booru',
+  server_booru_published: (about) => `opened the server library’s public booru “${about}” to everyone`,
+  server_booru_changed: (about) => `changed the server library’s public booru “${about}”`,
+  server_booru_closed: (about) => `closed the server library’s public booru “${about}”`,
+  server_booru_removed: (about) => `removed the server library’s public booru “${about}”`,
   image_cdn_set: (about) => (about === 'off' ? 'turned off the image CDN' : `set the image CDN: ${about.replace(/, (\d+) h$/, ', links work for $1 h')}`),
   image_cdn_key_renewed: () => 'made a new key for the image CDN, which ended every older link',
 }
