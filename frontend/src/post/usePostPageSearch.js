@@ -2,14 +2,12 @@
 // exact MD5 lookup, and reverse image search providers.
 import { ref, computed } from 'vue'
 import api from '../api'
-import { ownFileUrl } from '../ui'
+import { askExtension, extensionAbilities, ownFileUrl } from '../ui'
 import {
   SEARCH_PROVIDERS,
   blobToDataUrl,
-  detectExtension,
   openSearchTarget,
   prepareSearchImage,
-  requestExtensionReverseSearch,
   submitSearchFile,
 } from './onlineImageSearch.js'
 export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
@@ -104,7 +102,7 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
   }
 
   async function refreshExtensionAvailable() {
-    if (!extensionAvailable.value) extensionAvailable.value = await detectExtension()
+    if (!extensionAvailable.value) extensionAvailable.value = (await extensionAbilities()).reverseSearch === true
     return extensionAvailable.value
   }
 
@@ -132,7 +130,7 @@ export function usePostPageSearch({ post, route, mediaType, mediaViewer }) {
       if (viaExtension) {
         // The page sends the bytes: media URLs need this login, which the
         // extension's own fetch does not have.
-        await requestExtensionReverseSearch({
+        await askExtension('reverse-search', {
           mode: provider.id,
           mediaUrl: new URL(ownFileUrl(post.value), window.location.href).href,
           mediaType: 'image',

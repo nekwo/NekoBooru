@@ -1,5 +1,3 @@
-import { randomId } from '../ui'
-
 // Visual search providers, one tab each. `direct` ones accept a plain form
 // upload, so the page can post to them itself when the extension is missing;
 // Google Lens (whose upload endpoint now refuses plain posts with 403), TinEye
@@ -83,62 +81,6 @@ export function submitSearchFile(providerId, targetName, file, documentRef = doc
   documentRef.body.appendChild(form)
   form.submit()
   form.remove()
-}
-
-export function requestExtensionReverseSearch(payload, options = {}) {
-  const windowRef = options.windowRef || window
-  const timeoutMs = options.timeoutMs || 1800
-  const requestId = randomId()
-
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      windowRef.removeEventListener('message', onMessage)
-      reject(new Error('The NekoBooru browser extension did not respond. Reload or update the extension, then try again.'))
-    }, timeoutMs)
-
-    function onMessage(event) {
-      const data = event.data
-      if (event.source !== windowRef || event.origin !== windowRef.location.origin) return
-      if (data?.type !== 'nekobooru-reverse-search-result' || data.requestId !== requestId) return
-      clearTimeout(timeout)
-      windowRef.removeEventListener('message', onMessage)
-      if (data.ok) resolve(data)
-      else reject(new Error(data.error || 'The browser extension could not start the reverse search.'))
-    }
-
-    windowRef.addEventListener('message', onMessage)
-    windowRef.postMessage({
-      type: 'nekobooru-reverse-search-request',
-      source: 'nekobooru-app',
-      requestId,
-      mode: 'all',
-      ...payload,
-    }, windowRef.location.origin)
-  })
-}
-
-// Resolves true when the extension's content script answers on this page.
-export function detectExtension(options = {}) {
-  const windowRef = options.windowRef || window
-  const timeoutMs = options.timeoutMs || 600
-  const requestId = randomId()
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      windowRef.removeEventListener('message', onMessage)
-      resolve(false)
-    }, timeoutMs)
-
-    function onMessage(event) {
-      if (event.source !== windowRef || event.origin !== windowRef.location.origin) return
-      if (event.data?.type !== 'nekobooru-extension-pong' || event.data.requestId !== requestId) return
-      clearTimeout(timeout)
-      windowRef.removeEventListener('message', onMessage)
-      resolve(event.data.reverseSearch === true)
-    }
-
-    windowRef.addEventListener('message', onMessage)
-    windowRef.postMessage({ type: 'nekobooru-extension-ping', source: 'nekobooru-app', requestId }, windowRef.location.origin)
-  })
 }
 
 export async function prepareSearchImage(file) {
