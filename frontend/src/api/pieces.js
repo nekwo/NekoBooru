@@ -102,7 +102,7 @@ export async function sendInPieces(file, finish, { onProgress, onWaiting, signal
 
 // Whether the same request may well work in a while. A 429 without a time is about too many unfinished uploads.
 // Above 519 a CDN speaks for a server that it did not reach, or did not wait for.
-const passes = ({ kind, status, retryAfterMs }) => kind === 'network' || [408, 502, 503, 504].includes(status) || status > 519
+export const passes = ({ kind, status, retryAfterMs }) => kind === 'network' || [408, 502, 503, 504].includes(status) || status > 519
   || (status === 429 && retryAfterMs !== null)
 
 function pause(ms, signal) {

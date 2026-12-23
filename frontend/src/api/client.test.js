@@ -110,6 +110,32 @@ describe('API request headers', () => {
     expect(config.headers).not.toHaveProperty('Content-Type')
   })
 
+  it('waits for the job that saves a large file, and fails as a quick save does', async () => {
+    vi.useFakeTimers()
+    const later = (last) => {
+      const jobs = [{ status: 'publishing', overallProgress: 30 }, null, last]
+      return vi.fn(async (url, { body } = {}) => {
+        if (url === '/api/posts') return successfulResponse(JSON.parse(body).mayAnswerLater ? { job: { id: 'j1' } } : {})
+        if (url === '/api/posts/7') return successfulResponse({ id: 7, tags: ['a'] })
+        const job = jobs.shift()
+        return job ? successfulResponse(job) : { ok: false, status: 524, json: async () => ({}) }
+      })
+    }
+    const seen = []
+    vi.stubGlobal('fetch', later({ status: 'completed', resultPostId: 7, metrics: { tagging: 'waiting' } }))
+    const saved = api.createPost({ contentToken: 'tok' }, (percent) => seen.push(percent))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await saved).toEqual({ id: 7, tags: ['a'], tagging: 'waiting' })
+    expect(seen).toEqual([30])
+
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('fetch', later({ status: 'failed', error: { code: 'duplicate_post', message: 'x', postId: 7, deleted: false } }))
+    const known = api.createPost({ contentToken: 'tok' }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await known).toMatchObject({ status: 409, detail: { code: 'duplicate_post', postId: 7, post: { id: 7 } } })
+    vi.useRealTimers()
+  })
+
   it('says in words what the server refuses, and that the account has changed', async () => {
     const changed = vi.fn()
     vi.stubGlobal('window', new EventTarget())

@@ -532,7 +532,10 @@ export function useImportQueue({
       setStatus(item, 'saving', 'Saving post…')
       let created
       try {
-        created = await api.createPost(importPostBody(fresh, prepared, options, upload?.token, item.library))
+        created = await api.createPost(
+          importPostBody(fresh, prepared, options, upload?.token, item.library),
+          (percent) => setStatus(item, 'saving', `Saving post… ${percent}%`),
+        )
       } catch (error) {
         if (!isDuplicatePost(error)) throw error
         setStatus(item, 'merging', 'Already in NekoBooru · merging tags…')

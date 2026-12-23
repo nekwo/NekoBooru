@@ -293,7 +293,7 @@ describe('useImportQueue', () => {
       autoTag: true,
       autoTagProfile: 'booru_search',
       tagAfterwards: true,
-    })
+    }, expect.any(Function))
   })
 
   it('applies Danbooru spellings to Sankaku and e621 posts and aliases the source spelling', async () => {

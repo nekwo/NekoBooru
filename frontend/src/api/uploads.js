@@ -1,5 +1,5 @@
-import { sendInPieces } from './pieces.js'
-import { API_BASE, ApiError, errorText, request } from './request.js'
+import { passes, sendInPieces } from './pieces.js'
+import { API_BASE, ApiError, errorText, refused, request } from './request.js'
 import { sendBytes } from './sendBytes.js'
 
 // Up to here a file goes up in one request. As large as a piece is on the server.
@@ -8,6 +8,7 @@ const ONE_PIECE = 16 * 1024 * 1024
 const finishPieces = (id) => request(`/uploads/pieces/${encodeURIComponent(id)}/finish`, { method: 'POST' })
 
 const LOOK_AGAIN_MS = 1500
+const MOST_TRIES = 8
 
 const jobPath = (id) => `/upload-jobs/${encodeURIComponent(id)}`
 
@@ -22,8 +23,36 @@ async function giveToJob(id, what, signal) {
       if (now.status === 'content_ready') return now
       if (now.status === 'failed') throw new ApiError(errorText(now.error), { kind: 'http', detail: now.error })
       if (now.status !== 'uploading' || signal?.aborted) throw error
-      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
+      await pause(LOOK_AGAIN_MS)
     }
+  }
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// The job goes on without us: what is asked about it is asked again for some minutes.
+async function askAgain(path) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await request(path)
+    } catch (error) {
+      if (tries > MOST_TRIES || !passes(error)) throw error
+      await pause(Math.min(30_000, 1000 * 2 ** tries))
+    }
+  }
+}
+
+async function savedByJob(id, onProgress) {
+  for (;;) {
+    await pause(LOOK_AGAIN_MS)
+    const job = await askAgain(jobPath(id))
+    if (job.status === 'completed') return { ...await askAgain(`/posts/${job.resultPostId}`), ...job.metrics }
+    if (job.status !== 'publishing') {
+      const detail = job.error || { message: job.message }
+      if (detail.postId && !detail.deleted) detail.post = await askAgain(`/posts/${detail.postId}`)
+      throw refused('/posts', { status: detail.code === 'duplicate_post' ? 409 : 400, detail, retryAfterMs: null })
+    }
+    onProgress?.(job.overallProgress)
   }
 }
 
@@ -128,11 +157,11 @@ export const uploadsApi = {
     })
   },
 
-  async createPost(data) {
-    return request('/posts', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
+  // Resolves to the post. A large file is saved by a job, however long that takes;
+  // onProgress(percent) follows it. What it is refused with is the same either way.
+  async createPost(data, onProgress) {
+    const answer = await request('/posts', { method: 'POST', body: JSON.stringify({ ...data, mayAnswerLater: true }) })
+    return answer.job ? savedByJob(answer.job.id, onProgress) : answer
   },
 
   // The original of a post on a saved booru, fetched by our server: { token }.
