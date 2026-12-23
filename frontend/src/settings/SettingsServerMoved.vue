@@ -56,3 +56,17 @@ async function say(from) {
   }
 }
 </script>
+
+<style scoped>
+/* The buttons stand beside the field, not beside its name. */
+form {
+  align-items: flex-end;
+}
+
+label {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+</style>
