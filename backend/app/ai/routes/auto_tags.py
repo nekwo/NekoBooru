@@ -12,7 +12,7 @@ from ...accounts import get_current_admin, get_current_user, hide_server_paths, 
 from ...core import SettingsManager, get_db, settings as server_settings
 from ...models import AutoTagJob, User
 from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
-from .. import jobs
+from .. import jobs, runtime_installer
 from ..auto_tagger import (
     MIRRORED_MODEL_FLAGS,
     MODEL_FLAGS,
@@ -125,10 +125,11 @@ async def get_auto_tag_models(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/models/{model_id}/download")
-async def download_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
+async def download_one_auto_tag_model(
+    model_id: str, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
     try:
-        # Reads the model cache, and for a GGUF model runs a process to look for llama.cpp.
-        return await asyncio.to_thread(start_model_download, [model_id])
+        return await _download(db, admin, [model_id])
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:
@@ -136,12 +137,22 @@ async def download_one_auto_tag_model(model_id: str, current_user: User = Depend
 
 
 @router.post("/models/download-all")
-async def download_all_auto_tag_models(current_user: User = Depends(get_current_admin)):
+async def download_all_auto_tag_models(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     try:
-        ids = download_all_model_ids()
-        return await asyncio.to_thread(start_model_download, ids)
+        return await _download(db, admin, download_all_model_ids())
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+async def _download(db: AsyncSession, admin: User, model_ids: list[str]) -> dict:
+    before = runtime_installer.current_job() or {}
+    # Reads the model cache, and for a GGUF model runs a process to look for llama.cpp.
+    answer = await asyncio.to_thread(start_model_download, model_ids)
+    install = answer.get("runtimeInstallJob") or {}
+    if install.get("status") == "queued" and install["id"] != before.get("id"):  # not one that runs already
+        record_admin_action(db, admin, "ai_packages_install_started", "llama.cpp")
+        await db.commit()
+    return answer
 
 
 @router.get("/models/download-job")

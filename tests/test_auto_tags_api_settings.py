@@ -293,6 +293,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
 
     def test_the_admin_log_says_who_changed_the_ai_and_never_a_secret(self):
         from app.ai import runtime_installer
+        from app.ai.auto_tagger.local_models import downloads
 
         def log():
             return [(entry["action"], entry["about"]) for entry in self.client.get("/api/admin/log").json()["entries"]]
@@ -321,6 +322,13 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
         with patch.object(runtime_installer, "_run_install"):
             for _ in range(2):  # the second gets the first one's job
                 self.client.post("/api/runtime/ai/install", json={"profile": "cpu", "force": True})
+        runtime_installer._job = None
+        self.addCleanup(setattr, downloads, "_download_job", None)
+        with patch.object(downloads, "llama_cpp_importable", return_value=False), \
+                patch.object(runtime_installer, "_verify_llama_cpp_available", return_value=False), \
+                patch.object(runtime_installer, "_run_llama_cpp_install"), patch.object(downloads, "_run_model_download_job"):
+            for model_id in ("qwen_gguf_q4", "qwen_gguf_q8"):  # a GGUF model brings llama.cpp, once
+                self.assertEqual(self.client.post(f"{path}/models/{model_id}/download").status_code, 200)
 
         entries = log()
         ocr = "on" if changed["ocrEnabled"] else "off"
@@ -331,6 +339,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             ("gelbooru_key_set", ""), ("gelbooru_key_removed", ""),
             ("ai_model_deleted", "WD Tagger"),
             ("ai_packages_install_started", "Local CPU AI"),
+            ("ai_packages_install_started", "llama.cpp"),
         ])
         self.assertNotIn("secret", str(entries))
 
