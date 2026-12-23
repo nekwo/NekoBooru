@@ -16,8 +16,8 @@ android {
         applicationId = "com.nekobooru.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "4.7.0"
+        versionCode = 6
+        versionName = "4.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
