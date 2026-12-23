@@ -95,7 +95,8 @@ service `nekobooru`.
 Without HTTPS anyone on the way can read passwords. Caddy, in the Compose example, gets and renews the certificate; ports 80
 and 443 have to be reachable. Any other proxy will do if it
 
-- sends `X-Forwarded-For` and `X-Forwarded-Proto`,
+- sends `X-Forwarded-For` and `X-Forwarded-Proto`, and passes on `Host` as the browser sent it: that is
+  how changes that another website asks for are told apart and refused,
 - lets uploads through (4 GB unless you change the limit) and does not hold back answers, which
   carry the progress of uploads,
 - waits at least 100 seconds for an answer.

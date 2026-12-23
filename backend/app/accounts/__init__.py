@@ -8,7 +8,7 @@ from .booru_access import (
     require_booru_imports,
     require_booru_search,
 )
-from .current_user import for_signed_in_user, get_current_admin, get_current_user
+from .current_user import for_signed_in_user, get_current_admin, get_current_user, SESSION_COOKIE_NAME
 from .leaving import leaving_accounts, remove_account, start_leaving
 from .lookup_db import in_lookup_session
 from .passwords import hash_password, MIN_PASSWORD_LENGTH
@@ -51,6 +51,7 @@ __all__ = [
     "NotAllowed",
     "Refusal",
     "Rights",
+    "SESSION_COOKIE_NAME",
     "USE_AI",
     "allow_invites",
     "allow_publishing",

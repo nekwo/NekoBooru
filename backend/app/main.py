@@ -37,7 +37,7 @@ from .uploads.routes import files as upload_files, from_booru, jobs as upload_jo
 from .sync import router as sync_router
 from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
-from .web import AnswerHeaders, CompressJson, RequireOriginSecret, install_frontend
+from .web import AnswerHeaders, CompressJson, RefuseOtherSites, RequireOriginSecret, install_frontend
 from .startup import init_db
 
 # Configure logging
@@ -178,5 +178,6 @@ async def get_info():
 
 install_frontend(app)
 # The last one added is the outermost: what the layers inside refuse gets its headers too.
+app.add_middleware(RefuseOtherSites)
 app.add_middleware(RequireOriginSecret)
 app.add_middleware(AnswerHeaders)

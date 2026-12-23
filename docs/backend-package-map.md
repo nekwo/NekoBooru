@@ -79,7 +79,7 @@ stop reaching the sync log.
 | uploads | fetching with `ytdlp`; imports: `remote_files`, `booru_import`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `job_retry`; `pieces` (files sent in pieces), `unfinished` (how many uploads an account may have open); `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
-| web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN) |
+| web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN), `other_sites` (no change that another website asks for) |
 | top level | `main`, `startup`, `process_wait`, `ai_runtime_link`, `runtime_paths` |
 
 `process_wait`, `ai_runtime_link` and `runtime_paths` stay at the top of `app/`.

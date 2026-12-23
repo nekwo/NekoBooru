@@ -287,6 +287,31 @@ class SignInTests(ServerTestCase):
         self.assertEqual([visitor.get("/api/auth/me").status_code for visitor in (browser, phone)], [401, 401])
         self.assertEqual(self.sign_in("192.0.2.43", "uma", "the new password").status_code, 200)
 
+    def test_another_website_changes_nothing_with_the_cookie(self):
+        lena, browser = self.account("lena"), self.visitor()
+        browser.post("/api/auth/login", json=lena)
+        token = browser.post("/api/auth/token-login", json=lena).json()["token"]
+
+        def change(**headers):
+            headers = {name.replace("_", "-"): value for name, value in headers.items()}
+            return browser.put("/api/auth/shares", json={"granteeUsernames": []}, headers=headers).status_code
+
+        there = "https://elsewhere.test"
+        for headers in (
+            {"Sec_Fetch_Site": "cross-site", "Origin": there}, {"Sec_Fetch_Site": "same-site", "Origin": "http://testserver:3000"},
+            {"Sec_Fetch_Site": "cross-site"}, {"Origin": there}, {"Origin": "http://testserver:3000"}, {"Origin": "null"},
+            {"Origin": there, "Authorization": "Basic YTpi"},
+        ):
+            self.assertEqual(change(**headers), 403, headers)
+        for headers in (
+            {}, {"Origin": "http://testserver"}, {"Origin": "https://testserver"}, {"Origin": "http://localhost:5173"},
+            {"Sec_Fetch_Site": "same-origin", "Origin": "https://behind-a-proxy.test"},
+            # The extension: no page can send a token without being let in first.
+            {"Sec_Fetch_Site": "cross-site", "Origin": "chrome-extension://abc", "Authorization": f"Bearer {token}"},
+        ):
+            self.assertEqual(change(**headers), 200, headers)
+        self.assertEqual(browser.get("/api/auth/me", headers={"Origin": there}).status_code, 200)
+
     def test_the_cookie_only_travels_over_https_when_the_browser_came_that_way(self):
         tina = self.account("tina")
 
