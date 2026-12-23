@@ -152,9 +152,10 @@ it('goes on to the address of the browser extension once somebody has signed in'
   expect(router.currentRoute.value.query).toMatchObject({ q: 'cat', sources: 'nb1' })
 })
 
-it('is not there for an account that may not browse boorus', async () => {
-  useAuthStore().user = { id: 1, username: 'neko', canBrowseBoorus: false }
-  await visit(`/explore?add=${encodeURIComponent(LAKES)}`)
-  expect(router.currentRoute.value.name).toBe('home')
+it('asks nothing for an account that may not browse boorus, says why, and leaves an invite unused', async () => {
+  useAuthStore().user = { id: 1, username: 'neko', isAdmin: true, canBrowseBoorus: false }
+  await visit('/explore?add=https%3A%2F%2Flakes.example%2Finvite#s3cret')
+  expect(page().querySelector('.explore-off').textContent).toContain('Turn on “Enable booru search”')
+  expect(page().querySelector('.explore-off').textContent).toContain('It still works')
   expect(asked.filter(({ call }) => call.includes('/boorus'))).toEqual([])
 })

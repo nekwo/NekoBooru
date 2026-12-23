@@ -67,11 +67,11 @@ const routes = [
     meta: { requiresBooru: true },
   },
   {
-    // Other people's NekoBoorus: yours, more to find, what is new on them.
+    // Other people's NekoBoorus: yours, more to find, what is new on them. Links from
+    // other servers lead here, so the page itself says when boorus are turned off.
     path: '/explore/:part(find|new)?',
     name: 'explore',
     component: () => import('../explore/ExploreView.vue'),
-    meta: { requiresBooru: true },
   },
   {
     path: '/tags',

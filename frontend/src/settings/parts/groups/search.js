@@ -43,9 +43,9 @@ export const search = {
         {
           id: 'booru-search',
           title: 'Enable booru search',
-          description: 'Let every account search Danbooru, Gelbooru, Safebooru, e621 and Sankaku from the home page and import posts from them.',
+          description: 'Let every account search Danbooru, Gelbooru, Safebooru, e621, Sankaku and other people’s NekoBoorus, and import posts from them.',
           more: 'Searches for Danbooru, e621 and Sankaku go straight from each person’s browser to the site. Gelbooru and Safebooru searches go through this server. Gelbooru also needs the API credentials below. While this is off, nobody sees the source picker.',
-          words: 'danbooru gelbooru safebooru e621 sankaku import remote sites source picker online',
+          words: 'danbooru gelbooru safebooru e621 sankaku nekobooru invite import remote sites source picker online',
         },
         {
           id: 'booru-suggest',
