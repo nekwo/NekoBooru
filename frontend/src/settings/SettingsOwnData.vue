@@ -18,6 +18,14 @@
       </template>
     </SettingItem>
 
+    <SettingItem v-if="leftOver" id="left-over-uploads" kind="group" :status="clearStatus">
+      <p v-if="!leftOver.count" class="settings-note">There are none.</p>
+      <div v-else class="settings-inline">
+        <span>{{ leftOver.count }} {{ leftOver.count === 1 ? 'upload takes' : 'uploads take' }} <strong>{{ formatBytes(leftOver.bytes) }}</strong>.</span>
+        <button type="button" class="btn btn-danger btn-sm" :disabled="clearing" @click="deleteLeftOver">{{ clearing ? 'Deleting...' : 'Delete them...' }}</button>
+      </div>
+    </SettingItem>
+
     <SettingItem v-if="storage?.deleted !== undefined" id="own-deleted-posts" kind="group" :status="removeStatus">
       <p v-if="!storage.deleted" class="settings-note">They take no space.</p>
       <div v-else class="settings-inline">
@@ -73,6 +81,10 @@ const {
   removing,
   removeStatus,
   removeDeleted,
+  leftOver,
+  clearing,
+  clearStatus,
+  deleteLeftOver,
   leaving,
   password,
   deleting,

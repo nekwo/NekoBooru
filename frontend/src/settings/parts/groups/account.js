@@ -62,6 +62,12 @@ export const account = {
           words: 'storage limit quota full room size gb mb how much',
         },
         {
+          id: 'left-over-uploads',
+          title: 'Uploads without a post',
+          description: 'Files you uploaded but never saved as a post. They take space too, and go by themselves after a week at most.',
+          words: 'unfinished abandoned pending waiting temporary files free space delete clear remove',
+        },
+        {
           id: 'own-deleted-posts',
           title: 'Deleted posts',
           description: 'The files of posts you deleted still take space, until they are removed for good.',

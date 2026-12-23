@@ -12,6 +12,7 @@ const MODELS = [
 vi.mock('../api', () => {
   const api = {
     getStorage: vi.fn(async () => ({ used: 1536, limit: null })),
+    getLeftOverUploads: vi.fn(async () => ({ count: 0, bytes: 0 })),
     exportLibraryUrl: '/api/account/export',
     getDeletedPosts: vi.fn(async () => ({ days: null })),
     getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
@@ -385,6 +386,21 @@ describe('SettingsView', () => {
     expect(full.text()).toContain('Your space is full')
     api.getStorage.mockRejectedValueOnce(new Error('offline'))
     expect(setting(await mountSettings(), 'storage-used').text()).toContain('Could not load this.')
+  })
+
+  it('says what uploads without a post take, and deletes them only after asking with the number', async () => {
+    api.getLeftOverUploads.mockResolvedValueOnce({ count: 3, bytes: 4096 })
+    api.deleteLeftOverUploads = vi.fn(async () => ({ count: 0, bytes: 0 }))
+    const row = setting(await mountSettings({ isAdmin: false }), 'left-over-uploads')
+    expect(row.text()).toContain('3 uploads take 4.00 KB.')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    await row.get('button').trigger('click')
+    expect(ask.mock.calls[0][0]).toContain('Delete 3 uploads (4.00 KB)')
+    expect(api.deleteLeftOverUploads).not.toHaveBeenCalled()
+    await row.get('button').trigger('click')
+    await flushPromises()
+    expect(row.text()).toContain('You have 4.00 KB back.')
+    expect(row.text()).toContain('There are none.')
   })
 
   it('says what your deleted posts take, and removes them for good only after asking with the number', async () => {
