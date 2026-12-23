@@ -106,7 +106,7 @@ it('makes a sign-up code, shows it once, and withdraws it', async () => {
   await wrapper.get('.new-code').trigger('submit')
   await flushPromises()
   expect(api.createSignUpCode).toHaveBeenCalledWith({ label: 'Friends', uses: 3, days: null })
-  expect(wrapper.get('#fresh-code').element.value).toBe('NEKO-1234')
+  expect(wrapper.get('.fresh input').element.value).toBe('NEKO-1234')
   expect(wrapper.get('.codes').text()).toContain('Makes 3 more accounts, with no end')
 
   await button(wrapper, 'Done').trigger('click')

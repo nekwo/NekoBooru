@@ -32,12 +32,7 @@
           </div>
           <details class="settings-details">
             <summary>Install from a command line instead</summary>
-            <div class="settings-inline">
-              <code class="runtime-command">{{ aiSetupCommand }}</code>
-              <button type="button" class="btn btn-secondary btn-sm" @click="copyAiSetupCommand">
-                {{ aiSetupCopied ? 'Copied' : 'Copy' }}
-              </button>
-            </div>
+            <CopyField class="runtime-command" :value="aiSetupCommand" label="The command" />
           </details>
         </template>
         <div v-if="aiRuntimeJob" class="settings-progress">
@@ -83,6 +78,7 @@
 
 <script setup>
 import { SettingItem, SettingsSection } from '../parts'
+import { CopyField } from '../../ui'
 
 const props = defineProps({
   // The object returned by useSettingsRuntime().
@@ -107,7 +103,6 @@ const {
   aiRuntimeJob,
   aiRuntimeBusy,
   aiRuntimeMessage,
-  aiSetupCopied,
   recheckingRuntime,
   aiRuntimeProfileRows,
   aiRuntimeInstallProgress,
@@ -115,7 +110,6 @@ const {
   startAiRuntimeInstall,
   cancelAiRuntimeInstall,
   recheckAiRuntime,
-  copyAiSetupCommand,
 } = props.runtime
 
 const {
@@ -165,7 +159,7 @@ const names = (models) => models.map((model) => model.name).join(', ')
   font-size: 0.85rem;
 }
 
-.runtime-command {
-  overflow-wrap: anywhere;
+.runtime-command :deep(input) {
+  font-family: Consolas, 'Courier New', monospace;
 }
 </style>

@@ -40,7 +40,6 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     success: true,
     message: '',
   })
-  const aiSetupCopied = ref(false)
   const recheckingRuntime = ref(false)
   let aiRuntimePollTimer = null
 
@@ -301,16 +300,6 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     }
   }
 
-  async function copyAiSetupCommand() {
-    try {
-      await navigator.clipboard.writeText(aiSetupCommand.value)
-      aiSetupCopied.value = true
-      setTimeout(() => { aiSetupCopied.value = false }, 1500)
-    } catch (e) {
-      // Clipboard may be unavailable (e.g. non-secure context); leave the command
-      // visible for manual copy.
-    }
-  }
   onUnmounted(() => {
     if (aiRuntimePollTimer) clearInterval(aiRuntimePollTimer)
   })
@@ -328,7 +317,6 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     aiRuntimeMessage,
     restartBusy,
     restartMessage,
-    aiSetupCopied,
     recheckingRuntime,
     runtimeAiSummary,
     runtimeToolSummary,
@@ -344,6 +332,5 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     saveUpdateSettings,
     checkForUpdates,
     recheckAiRuntime,
-    copyAiSetupCommand,
   }
 }

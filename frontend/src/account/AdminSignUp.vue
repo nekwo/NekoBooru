@@ -18,12 +18,10 @@
 
       <template v-if="mode === 'code'">
         <div v-if="fresh" class="fresh" role="status">
-          <label for="fresh-code"><strong>Copy this code now.</strong> It is not shown again.</label>
-          <div class="row">
-            <input id="fresh-code" ref="freshInput" :value="fresh.code" readonly @focus="$event.target.select()" />
-            <button type="button" class="btn btn-secondary btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy' }}</button>
-            <button type="button" class="btn btn-secondary btn-sm" @click="fresh = null">Done</button>
-          </div>
+          <p><strong>Copy this code now.</strong> It is not shown again.</p>
+          <CopyField :value="fresh.code" label="The new code">
+            <button type="button" class="btn btn-secondary" @click="fresh = null">Done</button>
+          </CopyField>
         </div>
 
         <ul v-if="codes.length" class="codes">
@@ -47,7 +45,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { CollapsibleSection, serverTime } from '../ui'
+import { CollapsibleSection, CopyField, serverTime } from '../ui'
 import { useAdminSignUp } from './useAdminSignUp.js'
 
 const MODES = [
@@ -62,8 +60,6 @@ const open = ref(false)
 const label = ref('')
 const uses = ref('1')
 const days = ref('7')
-const copied = ref(false)
-const freshInput = ref(null)
 const nowText = computed(() => (state.value === 'ready' ? MODES.find((choice) => choice.mode === mode.value)?.short : ''))
 
 async function choose(next, event) {
@@ -74,19 +70,7 @@ async function choose(next, event) {
 const numberOrNone = (value) => (value === '' ? null : Number(value))
 
 async function make() {
-  copied.value = false
   if (await makeCode({ label: label.value, uses: numberOrNone(uses.value), days: numberOrNone(days.value) })) label.value = ''
-}
-
-async function copy() {
-  freshInput.value.select()
-  try {
-    // Browsers have this only on https and on this computer; there it stays selected to be copied by hand.
-    await navigator.clipboard.writeText(fresh.value.code)
-    copied.value = true
-  } catch {
-    copied.value = false
-  }
 }
 
 function leftOf({ usesLeft, expiresAt }) {
@@ -126,9 +110,7 @@ function leftOf({ usesLeft, expiresAt }) {
   background: var(--accent-soft);
 }
 
-.fresh input {
-  flex: 1 1 14rem;
-  min-width: 0;
+.fresh :deep(input) {
   font-family: Consolas, 'Courier New', monospace;
 }
 
