@@ -4,6 +4,13 @@ import { formatBytes } from '../ui'
 import { USER_TICKS } from './userTicks.js'
 
 const SIGN_UP = { off: 'only admins', code: 'people with a code', open: 'anyone' }
+const EXTENSION = {
+  saveTweetTag: 'post ID as a tag',
+  saveTweetUsername: 'username as a tag',
+  saveSourcePageUrl: 'page address',
+  saveMediaUrl: 'file address',
+  saveSemanticAnalysis: 'AI description',
+}
 
 const WORDS = {
   account_created: (about) => `added the account ${about}`,
@@ -64,6 +71,10 @@ const WORDS = {
   video_cookies_removed: () => 'removed the cookies for video sites',
   video_cookies_for_everyone: () => 'let everyone here use the saved cookies for video sites',
   video_cookies_for_admins: () => 'kept the saved cookies for video sites to admins',
+  extension_defaults_changed: (about) => `changed what the browser extension saves: ${about.replace(/\w+/g, (key) => EXTENSION[key] || key)}`,
+  ytdlp_updates_set: ytdlpUpdatesSet,
+  ytdlp_update_started: (about) => `started updating yt-dlp to ${about === 'latest' ? 'the latest version' : about}`,
+  server_address_changed: (about) => `changed the server’s network settings: ${about}`,
   data_folder_moved: (about) => `moved the data folder to ${about}`,
   ai_settings_changed: (about) => `changed the AI settings: ${about}`,
   ai_model_defaults_changed: () => 'changed which models each tagging style uses',
@@ -89,6 +100,14 @@ function mayChanged(about) {
   const [, name, key, allowed] = about.match(/^(.*): (\w+) ((?:not )?allowed)$/s) || []
   const tick = USER_TICKS.find((each) => each.key === key)
   return tick ? `changed what ${name} may do: “${tick.title}” is ${allowed}` : `changed what an account may do (${about})`
+}
+
+// "manual", "startup_latest" or "startup_pinned", and the fixed version if one is saved
+function ytdlpUpdatesSet(about) {
+  const [policy, version] = about.split(' ')
+  if (policy === 'startup_latest') return 'had yt-dlp updated to the latest version on startup'
+  if (policy === 'startup_pinned') return `had yt-dlp ${version || '(no version chosen)'} installed on startup`
+  return `turned off updating yt-dlp on startup${version ? ` (fixed version ${version})` : ''}`
 }
 
 // "alice: 5368709120 bytes" or "alice: none"

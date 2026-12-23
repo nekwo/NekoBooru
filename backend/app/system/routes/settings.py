@@ -97,7 +97,11 @@ async def get_settings(current_user: User = Depends(get_current_admin)):
 
 
 @router.put("/server")
-async def update_server_settings(request: ServerSettingsRequest, current_user: User = Depends(get_current_admin)):
+async def update_server_settings(
+    request: ServerSettingsRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Persist host/port/CORS settings for the next backend start."""
     refuse_when_managed("change its network address")
     host = str(request.host or "").strip() or "127.0.0.1"
@@ -121,7 +125,17 @@ async def update_server_settings(request: ServerSettingsRequest, current_user: U
         "frontendPort": int(request.frontend_port),
         "corsOrigins": cors,
     }
-    SettingsManager(settings.config_file).set_server_settings(server_settings)
+    manager = SettingsManager(settings.config_file)
+    before = {
+        "host": settings.host,
+        "port": settings.port,
+        "frontendPort": settings.frontend_port,
+        "corsOrigins": settings.cors_origins,
+        **manager.get_server_settings(),
+    }
+    manager.set_server_settings(server_settings)
+    if changed := _changed_address(before, server_settings):
+        record_admin_action(db, current_user, "server_address_changed", changed)
     return {
         **server_settings,
         "restartRequired": (
@@ -134,6 +148,18 @@ async def update_server_settings(request: ServerSettingsRequest, current_user: U
     }
 
 
+def _changed_address(before: dict, after: dict) -> str:
+    """What is different, in words. The websites themselves are left out: an address can hold a password."""
+    changed = []
+    if (before["host"], before["port"]) != (after["host"], after["port"]):
+        changed.append(f"{after['host']}:{after['port']}")
+    if before["frontendPort"] != after["frontendPort"]:
+        changed.append(f"development port {after['frontendPort']}")
+    if before["corsOrigins"] != after["corsOrigins"]:
+        changed.append("the other websites allowed to connect")
+    return ", ".join(changed)
+
+
 @router.get("/extension")
 async def get_extension_settings(current_user: User = Depends(get_current_user)):
     """Get defaults used by the browser extension upload popup."""
@@ -142,10 +168,22 @@ async def get_extension_settings(current_user: User = Depends(get_current_user))
 
 @router.put("/extension")
 async def update_extension_settings(
-    request: ExtensionSettingsRequest, current_user: User = Depends(get_current_admin)
+    request: ExtensionSettingsRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
 ):
     """Persist defaults used by the browser extension upload popup."""
-    return save_extension_settings(request.model_dump())
+    before, after = extension_settings(), save_extension_settings(request.model_dump())
+    if after["modelDefaults"] != before["modelDefaults"]:
+        record_admin_action(db, current_user, "ai_settings_changed", "the shared model choices")
+    switched = [
+        f"{key} {'on' if value else 'off'}"
+        for key, value in after.items()
+        if key != "modelDefaults" and value != before[key]
+    ]
+    if switched:
+        record_admin_action(db, current_user, "extension_defaults_changed", ", ".join(switched))
+    return after
 
 
 @router.get("/ai-model-defaults")
@@ -297,17 +335,33 @@ async def get_ytdlp_status(current_user: User = Depends(get_current_admin)):
 
 
 @router.put("/ytdlp")
-async def update_ytdlp_settings(request: YtdlpSettingsRequest, current_user: User = Depends(get_current_admin)):
+async def update_ytdlp_settings(
+    request: YtdlpSettingsRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Persist yt-dlp update policy."""
     refuse_when_managed("update yt-dlp")
-    return ytdlp_updates.save_settings(request.model_dump())
+    before, after = ytdlp_updates.load_settings(), ytdlp_updates.save_settings(request.model_dump())
+    if after != before:
+        about = " ".join(filter(None, (after["updatePolicy"], after["pinnedVersion"])))
+        record_admin_action(db, current_user, "ytdlp_updates_set", about)
+    return after
 
 
 @router.post("/ytdlp/update")
-async def update_ytdlp(request: YtdlpUpdateRequest, current_user: User = Depends(get_current_admin)):
+async def update_ytdlp(
+    request: YtdlpUpdateRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """Start a background yt-dlp pip update in the backend Python environment."""
     refuse_when_managed("update yt-dlp")
+    under_way = ytdlp_updates.update_under_way()  # then this one gets that one's job
     try:
-        return await ytdlp_updates.start_update(request.target)
+        job = await ytdlp_updates.start_update(request.target)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if not under_way:
+        record_admin_action(db, current_user, "ytdlp_update_started", job["target"])
+    return job

@@ -3,7 +3,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import auto_tag_support as support
 
@@ -118,12 +118,21 @@ class ServerOperationTests(support.AutoTagApiTestCase):
         self.assertNotIn("backgroundFailures", status.json())
 
     def test_what_admins_switch_for_everybody_is_in_their_log_without_secrets(self):
+        from app.system.ytdlp_updates import YtdlpUpdateJob
+
         def done():
             return [(entry["action"], entry["about"]) for entry in self.client.get("/api/admin/log").json()["entries"]]
 
         before = len(done())
         cookies = {"file": ("cookies.txt", b"video.test\tTRUE\t/\tTRUE\t0\tsid\tsecret-login")}
         booru_search, whose = "/api/settings/booru-search", "/api/settings/ytdlp-cookies"
+        extension, ytdlp = "/api/settings/extension", "/api/settings/ytdlp"
+        switched = {**self.client.get(extension).json(), "saveTweetTag": False, "saveMediaUrl": True}
+        address = {"host": "0.0.0.0", "port": 9999, "cors_origins": "http://me:secret-login@pics.test"}
+        for name, value in (("_job", YtdlpUpdateJob()), ("_run_update", AsyncMock())):  # nothing is installed
+            replaced = patch(f"app.system.ytdlp_updates.{name}", value)
+            replaced.start()
+            self.addCleanup(replaced.stop)
         for method, path, body in (
             ("PUT", booru_search, {"json": {"enabled": True}}),
             ("PUT", booru_search, {"json": {"enabled": True}}),
@@ -133,12 +142,25 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             ("PUT", whose, {"json": {"forEveryone": False}}),
             ("DELETE", whose, {}),
             ("PUT", "/api/settings/ai-model-defaults", {"json": {"modelDefaults": {"ocrEnabled": True}}}),
+            # Each of these twice: the second time there is nothing to change, or an update under way.
+            *[("PUT", extension, {"json": {**switched, "modelDefaults": {"ocrEnabled": False}}})] * 2,
+            *[("PUT", "/api/settings/server", {"json": address})] * 2,
+            *[("PUT", ytdlp, {"json": {"updatePolicy": "startup_pinned", "pinnedVersion": "2026.03.17"}})] * 2,
+            *[("POST", f"{ytdlp}/update", {"json": {"target": "2026.03.17"}})] * 2,
         ):
             self.assertEqual(self.client.request(method, path, **body).status_code, 200, path)
         entries = done()
-        self.assertEqual([action for action, _about in reversed(entries[: len(entries) - before])], [
+        new = entries[: len(entries) - before][::-1]
+        self.assertEqual([action for action, _about in new[:7]], [
             "booru_search_on", "booru_search_off", "video_cookies_saved", "video_cookies_for_everyone",
             "video_cookies_for_admins", "video_cookies_removed", "ai_settings_changed",
+        ])
+        self.assertEqual(new[7:], [
+            ("ai_settings_changed", "the shared model choices"),
+            ("extension_defaults_changed", "saveTweetTag off, saveMediaUrl on"),
+            ("server_address_changed", "0.0.0.0:9999, the other websites allowed to connect"),
+            ("ytdlp_updates_set", "startup_pinned 2026.03.17"),
+            ("ytdlp_update_started", "2026.03.17"),
         ])
         self.assertNotIn("secret-login", str(entries))
 

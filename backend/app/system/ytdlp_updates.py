@@ -121,13 +121,17 @@ async def update_ytdlp_if_due() -> None:
     await start_update(target, delay=STARTUP_UPDATE_DELAY_SECONDS)
 
 
+def update_under_way() -> bool:
+    return _job.status in {"queued", "running"}
+
+
 async def start_update(target: str = "latest", *, delay: float = 0) -> dict:
     if target != "latest":
         target = str(target or "").strip()
         if not target:
             raise ValueError("Pinned yt-dlp version is required")
     async with _lock:
-        if _job.status in {"queued", "running"}:
+        if update_under_way():
             return asdict(_job)
         _job.status = "queued"
         _job.target = target

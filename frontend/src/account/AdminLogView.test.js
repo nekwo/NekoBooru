@@ -15,6 +15,10 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
   api.getAdminLog = vi.fn(async (before) => (before
     ? { entries: [{ id: 1, admin: 'neko', action: 'account_created', about: 'bob', at }], more: false }
     : { entries: [
+        { id: 15, admin: 'neko', action: 'extension_defaults_changed', about: 'saveTweetTag off, saveMediaUrl on', at },
+        { id: 14, admin: 'neko', action: 'ytdlp_updates_set', about: 'startup_pinned 2026.03.17', at },
+        { id: 13, admin: 'neko', action: 'ytdlp_update_started', about: 'latest', at },
+        { id: 12, admin: 'neko', action: 'server_address_changed', about: '0.0.0.0:9999', at },
         { id: 11, admin: 'neko', action: 'password_set', about: 'alice', at },
         { id: 10, admin: 'neko', action: 'account_may_changed', about: 'alice: useAi not allowed', at },
         { id: 9, admin: 'neko', action: 'storage_limit_set', about: 'alice: 5368709120 bytes', at },
@@ -29,6 +33,10 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
   await flushPromises()
   const lines = () => wrapper.findAll('.log span').map((line) => line.text())
   expect(lines()).toEqual([
+    'neko changed what the browser extension saves: post ID as a tag off, file address on',
+    'neko had yt-dlp 2026.03.17 installed on startup',
+    'neko started updating yt-dlp to the latest version',
+    'neko changed the server’s network settings: 0.0.0.0:9999',
     'neko set a new password for alice',
     'neko changed what alice may do: “Use AI” is not allowed',
     'neko set the storage limit of alice to 5.00 GB',
