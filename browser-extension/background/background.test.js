@@ -8,7 +8,7 @@ const vm = require('node:vm')
 const root = path.join(__dirname, '..')
 const saved = { instanceUrl: 'https://neko.test/', apiToken: 'secret' }
 const asked = []
-let onMessage
+let onMessage, accessLevel
 
 const anyEvent = { addListener() {} }
 const area = { get: async () => ({}), set: async () => {}, remove: async () => {} }
@@ -33,6 +33,7 @@ const context = vm.createContext({
       sync: {
         ...area,
         get: (_names, done) => (done ? done(saved) : Promise.resolve(saved)),
+        setAccessLevel: async (level) => { accessLevel = level.accessLevel },
       },
       local: area, session: area, onChanged: anyEvent,
     },
@@ -55,6 +56,7 @@ const send = (message, url) => new Promise((resolve) => {
 ;(async () => {
   run('background/background.js')
   await new Promise((resolve) => setTimeout(resolve, 20)) // it draws its menu first
+  assert.strictEqual(accessLevel, 'TRUSTED_CONTEXTS')
   const paste = (url) => ({ type: 'nekobooru-paste-media-to-tab', tabId: 5, url })
   const file = 'https://neko.test/api/media/posts/ab/x.png'
   const picker = 'chrome-extension://ours/picker/picker.html'

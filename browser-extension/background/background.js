@@ -31,6 +31,10 @@ importScripts(
   '/picker/worker.js',
 )
 
+// The settings, with the account's token among them, are for our own pages and this worker, not for
+// our scripts in websites. Browsers that cannot do this for them yet leave them as they were.
+chrome.storage.sync.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch?.(() => {})
+
 // ---------------------------------------------------------------------------
 // Messages from the content scripts and the extension's pages
 // ---------------------------------------------------------------------------
