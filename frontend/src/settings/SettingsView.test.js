@@ -401,6 +401,15 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'ai-enabled').text()).toContain('Graphics card or processor')
   })
 
+  it('neither shows nor finds what is frozen until somebody needs it', async () => {
+    const wrapper = await mountSettings({ mayPublish: true })
+    for (const [id, words] of [['booru-apply', 'another server’s list'], ['server-moved', 'new address']]) {
+      expect(wrapper.find(`[data-setting="${id}"]`).exists()).toBe(false)
+      await wrapper.get('#settings-search').setValue(words)
+      expect(shownSettings(wrapper), words).toEqual([])
+    }
+  })
+
   it('does not find admin-only settings for a regular account', async () => {
     const wrapper = await mountSettings({ isAdmin: false })
     for (const word of ['port', 'restart', 'cookies', 'gpu', 'gelbooru', 'hugging face', 'threshold']) {

@@ -14,19 +14,14 @@ vi.mock('../api', () => ({
     getListSwitch: vi.fn(async () => ({ taking: true })),
     getListEntries: vi.fn(),
     decideOnEntry: vi.fn(async () => ({ ok: true })),
-    applyToList: vi.fn(),
-    getMoved: vi.fn(async () => ({ from: null, address: null })),
-    sayItMoved: vi.fn(),
   },
 }))
 
 import { useAuthStore } from '../account/auth.js'
 import { publishingApi } from '../api'
 import { settingsLayoutKey, settingsSearchKey, useSettingsSearch } from './parts'
-import SettingsBooruApply from './SettingsBooruApply.vue'
 import SettingsBooruList from './SettingsBooruList.vue'
 import SettingsInvites from './SettingsInvites.vue'
-import SettingsServerMoved from './SettingsServerMoved.vue'
 
 const show = async (component, props) => {
   const pinia = createPinia()
@@ -106,33 +101,5 @@ describe('settings for people on other servers', () => {
     await flushPromises()
     await button(changed, 'Take the adult mark off').trigger('click')
     expect(publishingApi.decideOnEntry).toHaveBeenLastCalledWith(1, 'listed', false)
-  })
-
-  it('says that this server moved, and which lists did not hear of it', async () => {
-    const wrapper = await show(SettingsServerMoved, { id: 'server-moved' })
-    const old = 'https://old.example'
-    publishingApi.sayItMoved.mockResolvedValueOnce({ from: old, address: 'https://new.example', told: ['https://a.example'], notTold: ['https://b.example'] })
-    await wrapper.get('input').setValue(old)
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(publishingApi.sayItMoved).toHaveBeenCalledWith(old)
-    expect(wrapper.text()).toContain('it moved from https://old.example to https://new.example')
-    expect(wrapper.text()).toContain('1 list told. These did not take it: https://b.example.')
-    publishingApi.sayItMoved.mockResolvedValueOnce({ from: null, address: null, told: [], notTold: [] })
-    await button(wrapper, 'Take it back').trigger('click')
-    await flushPromises()
-    expect(publishingApi.sayItMoved).toHaveBeenLastCalledWith(null)
-    expect(button(wrapper, 'Take it back')).toBeUndefined()
-  })
-
-  it('keeps what was written when asking another server fails', async () => {
-    publishingApi.applyToList.mockRejectedValueOnce(new Error('That server takes no applications.'))
-    const wrapper = await show(SettingsBooruApply, { id: 'booru-apply', library: 'mine', open: true })
-    await wrapper.get('input').setValue('https://neko.example')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(publishingApi.applyToList).toHaveBeenCalledWith({ server: 'https://neko.example', note: '', library: 'mine' })
-    expect(wrapper.text()).toContain('That server takes no applications.')
-    expect(wrapper.get('input').element.value).toBe('https://neko.example')
   })
 })

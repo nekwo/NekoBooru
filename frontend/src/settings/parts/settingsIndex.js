@@ -16,6 +16,7 @@
 //   inviting   the same for accounts that may invite people
 //   onManaged  'gone' on a section or a setting that a server run by a container
 //              refuses, 'only' on one that is there on such a server alone
+//   frozen     on a setting that is built but not offered to anyone until somebody needs it
 //   collapsed  starts closed: advanced, or long
 //   more       the longer explanation, behind "More detail"
 //   words      what people may type that the texts do not say
@@ -64,7 +65,8 @@ for (const group of SETTINGS_GROUPS) {
 export const allSettings = [...settings.values()]
 
 // Whether a section or setting is there at all, for this account on this server.
-export function isOffered({ adminOnly, publishing, inviting, onManaged }, { isAdmin, managed, user }) {
+export function isOffered({ frozen, adminOnly, publishing, inviting, onManaged }, { isAdmin, managed, user }) {
+  if (frozen) return false
   if (adminOnly && !isAdmin) return false
   if (publishing && user?.mayPublish !== true) return false
   if (inviting && user?.mayInvite !== true) return false

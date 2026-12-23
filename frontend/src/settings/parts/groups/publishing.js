@@ -74,6 +74,7 @@ function booruSettings(prefix, whose) {
     },
     {
       id: `${prefix}-apply`,
+      frozen: true,
       title: 'Ask to be on another server’s list',
       description: 'Its admin looks at your booru and decides. Everyone on that server then finds it.',
       words: 'apply application directory list other server recommend',
@@ -125,6 +126,7 @@ export const publishing = {
         },
         {
           id: 'server-moved',
+          frozen: true,
           title: 'This server has a new address',
           description: 'Tell other servers where it was before, so that boorus from here stay on their lists and with the people who added them.',
           more: 'Open this page at the new address first. The lists your boorus asked to be on are told at once. People who added a booru or were invited are taken along the next time their server asks, as long as the old address still leads here: keep it for a while. Whoever comes too late adds the booru again.',

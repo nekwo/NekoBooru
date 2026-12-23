@@ -2,6 +2,8 @@
 
 Status: written 2026-12-22. Built so far: A to D, and the server's half of stages 0 and 1. The owner answered the
 questions on 2026-12-22 (section 8); one is open, with the default this plan assumes.
+Frozen until somebody needs them (owner, 2026-12-23): applying to another server's list (`SettingsBooruApply.vue`) and
+telling others that a server moved (`SettingsServerMoved.vue`). Their code stays; `frozen` in `settingsIndex.js` hides them.
 
 ## 1. Goal
 

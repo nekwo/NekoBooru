@@ -2,13 +2,13 @@
   <SettingsSection id="publishing">
     <SettingsSwitch id="publishing-allowed" :how="PUBLISHING" />
     <SettingsSwitch id="invites-allowed" :how="INVITES" />
-    <SettingsServerMoved id="server-moved" />
+    <SettingsServerMoved v-if="!findSetting('server-moved').frozen" id="server-moved" />
   </SettingsSection>
 </template>
 
 <script setup>
 import { publishingApi } from '../api'
-import { SettingsSection } from './parts'
+import { SettingsSection, findSetting } from './parts'
 import SettingsServerMoved from './SettingsServerMoved.vue'
 import SettingsSwitch from './SettingsSwitch.vue'
 
