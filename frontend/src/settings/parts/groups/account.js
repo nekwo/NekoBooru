@@ -62,6 +62,12 @@ export const account = {
           words: 'storage limit quota full room size gb mb how much',
         },
         {
+          id: 'own-deleted-posts',
+          title: 'Deleted posts',
+          description: 'The files of posts you deleted still take space, until they are removed for good.',
+          words: 'trash bin purge erase free space empty remove permanently',
+        },
+        {
           id: 'export-library',
           title: 'Download my library',
           description: 'One ZIP with your files and their tags, ratings, sources, notes and pools.',

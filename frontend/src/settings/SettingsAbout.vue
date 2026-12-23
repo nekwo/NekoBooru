@@ -45,7 +45,7 @@
         {{ diskRoomText(runtimeStatus.disk) }}
         New uploads and downloads are refused below {{ formatBytes(runtimeStatus.disk.minFreeBytes) }}.
       </p>
-      <p v-if="runtimeStatus.disk.warning" class="settings-warning"><strong>{{ runtimeStatus.disk.warning }}</strong> {{ HOW_TO_MAKE_ROOM }} Deleting single posts frees nothing, as their files are kept.</p>
+      <p v-if="runtimeStatus.disk.warning" class="settings-warning"><strong>{{ runtimeStatus.disk.warning }}</strong> {{ HOW_TO_MAKE_ROOM }}</p>
     </SettingItem>
 
     <SettingItem v-if="runtimeStatus.backgroundFailures" id="background-failures" kind="group">

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { api } from '../api'
 import { signInError, useAuthStore } from '../account'
+import { formatBytes } from '../ui'
 
 // Why an account cannot go yet, and what to do about it.
 const CANNOT_GO = {
@@ -11,7 +12,7 @@ const CANNOT_GO = {
 
 export function useSettingsOwnData({ onLeft }) {
   const auth = useAuthStore()
-  const storage = ref(null) // { used, limit }
+  const storage = ref(null) // { used, limit, deleted }
   const storageState = ref('loading') // 'loading', 'ready' or 'failed'
   const share = computed(() => (storage.value?.limit > 0 ? Math.min(100, Math.round((storage.value.used / storage.value.limit) * 100)) : 0))
   const full = computed(() => storage.value?.limit != null && storage.value.used >= storage.value.limit)
@@ -23,6 +24,25 @@ export function useSettingsOwnData({ onLeft }) {
       storageState.value = 'ready'
     } catch {
       storageState.value = 'failed'
+    }
+  }
+
+  const removing = ref(false)
+  const removeStatus = ref(null)
+
+  async function removeDeleted() {
+    const size = formatBytes(storage.value.deleted)
+    if (!window.confirm(`Remove ${size} of deleted posts for good? They cannot be brought back, by nobody.`)) return
+    removing.value = true
+    removeStatus.value = null
+    try {
+      const { removed, bytes } = await api.removeDeletedPosts()
+      removeStatus.value = { show: true, success: true, message: `Removed ${removed} deleted ${removed === 1 ? 'post' : 'posts'}. You have ${formatBytes(bytes)} back.` }
+      storage.value = { ...storage.value, ...await api.getStorage() }
+    } catch (error) {
+      removeStatus.value = { show: true, success: false, message: `That did not work: ${error.message}` }
+    } finally {
+      removing.value = false
     }
   }
 
@@ -54,5 +74,8 @@ export function useSettingsOwnData({ onLeft }) {
     }
   }
 
-  return { storage, storageState, share, full, loadStorage, leaving, password, deleting, deleteStatus, askToLeave, deleteAccount }
+  return {
+    storage, storageState, share, full, loadStorage, removing, removeStatus, removeDeleted,
+    leaving, password, deleting, deleteStatus, askToLeave, deleteAccount,
+  }
 }

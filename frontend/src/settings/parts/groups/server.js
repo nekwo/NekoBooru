@@ -37,6 +37,28 @@ export const server = {
       ],
     },
     {
+      id: 'deleted-posts',
+      title: 'Deleted posts',
+      scope: 'server',
+      saves: 'button',
+      adminOnly: true,
+      collapsed: true,
+      settings: [
+        {
+          id: 'deleted-posts-removed',
+          title: 'Remove deleted posts for good after a while',
+          description: 'Off, the files of deleted posts stay on the disk and count for the space of whoever added them, until that person removes them for good.',
+          words: 'trash bin purge erase free disk space room cleanup clean up delete',
+        },
+        {
+          id: 'deleted-posts-days',
+          title: 'Days a deleted post is kept',
+          description: 'Until then, importing the same file again brings the post back with its tags.',
+          words: 'retention time how long trash bin restore undo',
+        },
+      ],
+    },
+    {
       id: 'updates',
       title: 'Updates and restart',
       scope: 'server',

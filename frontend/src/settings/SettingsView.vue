@@ -62,6 +62,7 @@
         </template>
         <template v-else-if="group.id === 'server'">
           <SettingsServerLibrary v-if="authStore.isAdmin" />
+          <SettingsDeletedPosts v-if="authStore.isAdmin" />
           <SettingsUpdates :runtime="runtime" />
           <SettingsTerms v-if="authStore.isAdmin" />
           <SettingsServer :server="server" />
@@ -99,6 +100,7 @@ import {
   useSettingsModels,
 } from './ai'
 import SettingsBooruList from './SettingsBooruList.vue'
+import SettingsDeletedPosts from './SettingsDeletedPosts.vue'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsImageCdn from './SettingsImageCdn.vue'
 import SettingsInvites from './SettingsInvites.vue'

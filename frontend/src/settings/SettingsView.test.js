@@ -13,6 +13,7 @@ vi.mock('../api', () => {
   const api = {
     getStorage: vi.fn(async () => ({ used: 1536, limit: null })),
     exportLibraryUrl: '/api/account/export',
+    getDeletedPosts: vi.fn(async () => ({ days: null })),
     getServerLibrary: vi.fn(async () => ({ name: null, everyoneShares: false, removeMetadata: true })),
     getUsers: vi.fn(async () => [{ id: 1, username: 'neko' }, { id: 2, username: 'gallery' }, { id: 3, username: 'gone', isActive: false }]),
     getSettings: vi.fn(async () => ({ data_dir: '/srv/neko', host: '127.0.0.1', port: 8000, database_path: '/srv/neko/db.sqlite', posts_dir: '', thumbs_dir: '' })),
@@ -104,6 +105,7 @@ describe('SettingsView', () => {
       'Where AI runs',
       'Models for each tagging style',
       'Server library',
+      'Deleted posts',
       'Updates and restart',
       'Sign-up and terms',
       'Storage folder',
@@ -366,6 +368,55 @@ describe('SettingsView', () => {
     expect(full.text()).toContain('Your space is full')
     api.getStorage.mockRejectedValueOnce(new Error('offline'))
     expect(setting(await mountSettings(), 'storage-used').text()).toContain('Could not load this.')
+  })
+
+  it('says what your deleted posts take, and removes them for good only after asking with the number', async () => {
+    api.getStorage.mockResolvedValueOnce({ used: 4096, limit: null, deleted: 2048 }).mockResolvedValueOnce({ used: 2048, limit: null, deleted: 0 })
+    api.removeDeletedPosts = vi.fn(async () => ({ removed: 3, bytes: 2048 }))
+    const row = setting(await mountSettings({ isAdmin: false }), 'own-deleted-posts')
+    expect(row.text()).toContain('They take 2.00 KB.')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    await row.get('button').trigger('click')
+    expect(ask.mock.calls[0][0]).toContain('Remove 2.00 KB of deleted posts for good?')
+    expect(api.removeDeletedPosts).not.toHaveBeenCalled()
+    await row.get('button').trigger('click')
+    await flushPromises()
+    expect(row.text()).toContain('Removed 3 deleted posts.')
+    expect(row.text()).toContain('They take no space.')
+  })
+
+  it('lets an admin have deleted posts removed only after showing how many go now and from then on', async () => {
+    api.previewDeletedPosts = vi.fn(async () => ({ posts: 12, bytes: 4096 }))
+    api.setDeletedPosts = vi.fn(async (days) => ({ days }))
+    const wrapper = await mountSettings()
+    const row = setting(wrapper, 'deleted-posts-days')
+    const save = button(wrapper, 'Save deleted posts')
+    vi.useFakeTimers()
+    try {
+      await setting(wrapper, 'deleted-posts-removed').get('input').setValue(true)
+      await row.get('input').setValue(14)
+      expect(save.element.disabled).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(api.previewDeletedPosts.mock.calls).toEqual([[14]])
+    expect(row.text()).toContain('Now: 12 deleted posts would go, which frees 4.00 KB.')
+    expect(row.text()).toContain('From then on: every deleted post, 14 days after it was deleted.')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    await save.trigger('click')
+    expect(api.setDeletedPosts).not.toHaveBeenCalled()
+    await save.trigger('click')
+    await flushPromises()
+    expect(ask.mock.calls[1][0]).toContain('This removes 12 deleted posts')
+    expect(api.setDeletedPosts).toHaveBeenCalledWith(14)
+
+    // Keeping them longer, or for good, takes nothing away.
+    await setting(wrapper, 'deleted-posts-removed').get('input').setValue(false)
+    await button(wrapper, 'Save deleted posts').trigger('click')
+    await flushPromises()
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(api.setDeletedPosts).toHaveBeenLastCalledWith(null)
   })
 
   it('deletes your account only with your password, and says why it cannot go', async () => {

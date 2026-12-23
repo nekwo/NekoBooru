@@ -14,8 +14,16 @@
         <div v-if="storage.limit != null" class="settings-progress">
           <progress max="100" :value="full ? 100 : share" aria-label="Space used"></progress>
         </div>
-        <p v-if="full" class="settings-warning">Your space is full, so you cannot add anything. Delete something, or ask an admin for more.</p>
+        <p v-if="full" class="settings-warning">Your space is full, so you cannot add anything. Delete something and then remove your deleted posts for good, or ask an admin for more.</p>
       </template>
+    </SettingItem>
+
+    <SettingItem v-if="storage?.deleted !== undefined" id="own-deleted-posts" kind="group" :status="removeStatus">
+      <p v-if="!storage.deleted" class="settings-note">They take no space.</p>
+      <div v-else class="settings-inline">
+        <span>They take <strong>{{ formatBytes(storage.deleted) }}</strong>.</span>
+        <button type="button" class="btn btn-danger btn-sm" :disabled="removing" @click="removeDeleted">{{ removing ? 'Removing...' : 'Remove them for good...' }}</button>
+      </div>
     </SettingItem>
 
     <SettingItem id="export-library" kind="group">
@@ -62,6 +70,9 @@ const {
   share,
   full,
   loadStorage,
+  removing,
+  removeStatus,
+  removeDeleted,
   leaving,
   password,
   deleting,

@@ -26,6 +26,11 @@ export const adminApi = {
   async getBlockedFiles() { return request('/admin/blocked-files') },
   async unblockFile(sha256) { return request(`/admin/blocked-files/${encodeURIComponent(sha256)}`, { method: 'DELETE' }) },
 
+  // After how many days a deleted post loses its file for good; null: never. The preview: { posts, bytes } that would go now.
+  async getDeletedPosts() { return request('/admin/deleted-posts') },
+  async setDeletedPosts(days) { return request('/admin/deleted-posts', send('PUT', { days })) },
+  async previewDeletedPosts(days) { return request(`/admin/deleted-posts/preview?days=${days}`) },
+
   // Who can make an account themselves, and the codes for it. A code is told once, when it is made.
   async getSignUp() { return request('/admin/sign-up') },
   async updateSignUp(mode) { return request('/admin/sign-up', send('PUT', { mode })) },
