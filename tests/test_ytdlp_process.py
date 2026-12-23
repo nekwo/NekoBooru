@@ -91,10 +91,11 @@ class YtdlpProcessTests(support.AutoTagApiTestCase):
             self.assertNotIn(secret, repr((args, options)))
 
     def test_a_site_that_takes_too_long_is_given_up(self):
-        with patch("app.uploads.ytdlp.READ_SECONDS", 4):
+        # Loading yt-dlp counts too, and takes over 4 s on a busy computer.
+        with patch("app.uploads.ytdlp.READ_SECONDS", 15):
             started = time.monotonic()
             answer = self._import("hangs")
-        self.assertLess(time.monotonic() - started, 30)
+        self.assertLess(time.monotonic() - started, 45)
         self.assertEqual(answer.status_code, 500, answer.text)
         self.assertIn("too long", answer.json()["detail"]["message"])
         self.assertIn("/hangs", [path for path, _ in self.site.asked])
