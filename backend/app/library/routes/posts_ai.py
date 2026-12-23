@@ -158,6 +158,7 @@ async def apply_auto_tags(
     try:
         await apply_post(
             post_id,
+            current_user.id,
             tags=body.get("tags"),
             safety=body.get("safety"),
             categories=body.get("categories") or {},

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal
+from ..accounts import Refusal, Rights, rights_now
 from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, has_file, post_by_sha256, restore
 from ..media import own_upload_path, remove_upload_token, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
@@ -107,7 +107,7 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             if exc.may_change:
                 if exc.post.deleted_at is not None:
                     await restore(db, exc.post)
-                await _merge_post_metadata(db, exc.post, ch, incoming_dt)
+                await _merge_post_metadata(db, exc.post, ch, incoming_dt, await rights_now(db, owner_id))
             return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
                     "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
         finally:
@@ -121,13 +121,13 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     if post is None or post.file_removed_at is not None:  # deleted for good
         return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
                 "status": "error", "message": "Post not found and no content token"}
-    status = await _merge_post_metadata(db, post, ch, incoming_dt)
+    status = await _merge_post_metadata(db, post, ch, incoming_dt, await rights_now(db, owner_id))
     return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
             "serverId": post.id, "status": status}
 
 
 async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
-                               incoming_dt: Optional[datetime]) -> str:
+                               incoming_dt: Optional[datetime], rights: Rights) -> str:
     """Apply tags/safety/source with last-write-wins. Returns status string."""
     if incoming_dt and post.updated_at and post.updated_at > incoming_dt:
         return "conflict"  # server is newer; keep it
@@ -139,7 +139,7 @@ async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,
         post.source = ch.source
         changed = True
     if ch.tags is not None:
-        await replace_tags_for_post(db, post, ch.tags)
+        await replace_tags_for_post(db, post, ch.tags, rights=rights)
         changed = True
     if changed:
         post.updated_at = datetime.utcnow()

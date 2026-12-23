@@ -203,7 +203,8 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
         await db.flush()
         # Nothing else can write from here on, so what holds now holds for the post: tagging may
         # have taken minutes, and an admin may have changed who can add, or the library itself.
-        if await _destination(db, new) != to:
+        now = await _destination(db, new)
+        if now != to:
             raise Refusal(403, "server_library_closed", "Who can add to the server library was changed meanwhile. Try again.")
         await require_storage(db, new.added_by_id)
         await process_tags_for_post(
@@ -211,6 +212,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
             post.id,
             tags,
             owner_id=to.owner_id,
+            rights=now.rights,
             # What the caller knows comes from the source site, so it outranks the models.
             categories={**categories, **new.tag_categories},
             display_names={**display_names, **new.tag_display_names},

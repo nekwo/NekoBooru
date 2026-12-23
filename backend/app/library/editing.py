@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import Refusal, record_admin_action, rights_of
+from ..accounts import Refusal, Rights, record_admin_action, rights_of
 from ..core import normalize_tag
 from ..models import Post, User
 from ..tags import replace_tags_for_post
@@ -27,7 +27,7 @@ async def delete_posts(db: AsyncSession, user: User, post_ids: list[int]) -> int
     The rows are kept, marked with ``deleted_at``, so the deletion can propagate as
     a tombstone through the sync change log. How long the files stay: deleted_posts.py.
     """
-    posts = await _live_posts(db, user, post_ids)
+    posts = await _live_posts(db, await rights_of(db, user), post_ids)
     now = datetime.utcnow()
     for post in posts:
         post.deleted_at = now
@@ -52,12 +52,14 @@ async def edit_posts(
     db: AsyncSession, user: User, post_ids: list[int], *, tag_mode: str, tags: list[str], safety: str | None
 ) -> int:
     """Change the tags, as ``tag_mode`` says ("": not at all), and the rating; returns how many posts it reached."""
-    posts = await _live_posts(db, user, post_ids, selectinload(Post.tags))
+    rights = await rights_of(db, user)
+    posts = await _live_posts(db, rights, post_ids, selectinload(Post.tags))
     given = list(dict.fromkeys(tag for tag in map(normalize_tag, tags) if tag))
     now = datetime.utcnow()
     for post in posts:
         if tag_mode:
-            await replace_tags_for_post(db, post, TAG_MODES[tag_mode]([tag.name for tag in post.tags], given))
+            changed = TAG_MODES[tag_mode]([tag.name for tag in post.tags], given)
+            await replace_tags_for_post(db, post, changed, rights=rights)
         if safety is not None:
             post.safety = safety
             post.updated_at = now
@@ -65,10 +67,8 @@ async def edit_posts(
     return len(posts)
 
 
-async def _live_posts(db: AsyncSession, user: User, post_ids: list[int], *options) -> list[Post]:
+async def _live_posts(db: AsyncSession, rights: Rights, post_ids: list[int], *options) -> list[Post]:
     result = await db.execute(
-        select(Post)
-        .options(*options)
-        .where(Post.id.in_(post_ids), Post.deleted_at.is_(None), (await rights_of(db, user)).posts)
+        select(Post).options(*options).where(Post.id.in_(post_ids), Post.deleted_at.is_(None), rights.posts)
     )
     return list(result.scalars().all())

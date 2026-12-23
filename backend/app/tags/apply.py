@@ -11,6 +11,7 @@ from datetime import datetime
 from sqlalchemy import Select, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..accounts import Rights
 from ..models import Tag, TagCategory, TagImplication, PostTag
 from ..core import normalize_tag, qualified_display_name
 from .lookup import alias_named, tag_named
@@ -33,10 +34,14 @@ async def process_tags_for_post(
     tag_names: list[str],
     *,
     owner_id: int,
+    rights: Rights | None = None,
     categories: dict[str, str] | None = None,
     display_names: dict[str, str] | None = None,
 ):
     """Append tags to a post using direct SQL inserts.
+
+    ``rights`` is what whoever adds them may change. Tags belong to the whole library, so a
+    tag that is there already gets a category or spelling only from who may change all of it.
 
     ``owner_id`` scopes every tag/category/alias lookup and new-row creation
     to this user's own library - tags are private per library, shared only
@@ -72,6 +77,8 @@ async def process_tags_for_post(
         tag = await tag_named(db, owner_id, tag_name)
 
         display_name = display_names.get(tag_name)
+        if normalize_tag(display_name) != tag_name:  # nor may a tag be shown as another
+            display_name = None
         # An alias's own spelling says nothing about the tag it stands for.
         if not display_name and normalize_tag(raw_name) == tag_name:
             display_name = qualified_display_name(raw_name)
@@ -79,7 +86,7 @@ async def process_tags_for_post(
             tag = Tag(owner_id=owner_id, name=tag_name, category_id=category_id, display_name=display_name)
             db.add(tag)
             await db.flush()
-        else:
+        elif rights is not None and owner_id in rights.libraries:
             if tag.category_id == default_cat_id and category_id != default_cat_id:
                 tag.category_id = category_id
             # Backfill older rows, but never overwrite a spelling already stored.
@@ -127,12 +134,19 @@ async def replace_tags_for_post(
     post,
     tag_names: list[str],
     *,
+    rights: Rights | None = None,
     categories: dict[str, str] | None = None,
     display_names: dict[str, str] | None = None,
 ):
-    """Replace a post's tag set and adjust usage counts."""
+    """Replace a post's tag set and adjust usage counts; ``rights`` as for process_tags_for_post()."""
     await take_tags_off(db, [post.id])
     await process_tags_for_post(
-        db, post.id, tag_names, owner_id=post.owner_id, categories=categories, display_names=display_names
+        db,
+        post.id,
+        tag_names,
+        owner_id=post.owner_id,
+        rights=rights,
+        categories=categories,
+        display_names=display_names,
     )
     post.updated_at = datetime.utcnow()

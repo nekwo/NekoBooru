@@ -15,7 +15,7 @@ from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import USE_AI, may_still, rights_of
+from ..accounts import USE_AI, may_still, rights_now, rights_of
 from ..core import async_session, record_failure
 from ..models import Post, PostTag, PostTagging, Tag, User
 from ..tags import process_tags_for_post
@@ -166,7 +166,13 @@ async def _add_to_post(db: AsyncSession, entry: PostTagging, result: AutoTagResu
     tags, categories = merge_with_existing(sorted(now), result, opts)
     added = [tag for tag in tags if tag not in now | taken_off]
     await process_tags_for_post(
-        db, post.id, added, owner_id=post.owner_id, categories=categories, display_names=result.display_names
+        db,
+        post.id,
+        added,
+        owner_id=post.owner_id,
+        rights=await rights_now(db, entry.user_id),
+        categories=categories,
+        display_names=result.display_names,
     )
     if post.safety == entry.safety_before:
         post.safety = promote_safety(post.safety, result.safety, opts)

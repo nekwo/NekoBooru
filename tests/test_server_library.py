@@ -334,6 +334,23 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual((new["addedBy"], new["tags"]), ("ben", []))
         self.assertEqual(self.ann.post(f"/api/posts/{hers['id']}/restore").status_code, 404)
 
+    def test_only_who_may_change_the_library_says_what_its_tags_are(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        self._added(self.gallery, tags=["plain_word_x"])
+
+        def shown_after(person, tag, spelling):
+            told = {"tagCategories": {tag: "artist"}, "tagDisplayNames": {tag: spelling}}
+            post = self._added(person, library="server", tags=[tag], **told)
+            self.assertEqual(person.put(f"/api/posts/{post['id']}", json={"tags": [tag], **told}).status_code, 200)
+            (shown,) = self.gallery.get(f"/api/posts/{post['id']}").json()["tagDetails"]
+            return shown["displayName"], shown["category"]
+
+        self.assertEqual(shown_after(self.ann, "plain_word_x", "plain word (x)"), ("plain word x", "general"))
+        self.assertEqual(shown_after(self.ann, "new_word_x", "new word (x)"), ("new word (x)", "artist"))
+        self.assertEqual(shown_after(self.client, "plain_word_x", "another word"), ("plain word x", "artist"))
+        self.assertEqual(shown_after(self.client, "plain_word_x", "plain word (x)"), ("plain word (x)", "artist"))
+
     def test_its_tags_and_pools_are_the_admins(self):
         self._allow(self.ann)
         self.addCleanup(self._allow, self.ann, False)

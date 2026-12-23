@@ -82,6 +82,7 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
                 db,
                 post,
                 list(tags),
+                rights=to.rights,
                 categories={name: category for name, (_, category) in tags.items() if category},
                 display_names={name: spelling for name, (spelling, _) in tags.items() if spelling},
             )

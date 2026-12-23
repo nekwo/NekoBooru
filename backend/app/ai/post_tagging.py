@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from ..accounts import rights_now
 from ..core import async_session
 from ..media import original
 from ..models import Post, Tag
@@ -63,6 +64,7 @@ async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
 
 async def apply_post(
     post_id: int,
+    user_id: int,
     tags: list[str] | None = None,
     safety: str | None = None,
     categories: dict | None = None,
@@ -85,7 +87,12 @@ async def apply_post(
             categories = generated_preview["categories"]
             display_names = generated_preview.get("displayNames") or {}
         await replace_tags_for_post(
-            db, post, tags, categories=categories or {}, display_names=display_names or {}
+            db,
+            post,
+            tags,
+            rights=await rights_now(db, user_id),
+            categories=categories or {},
+            display_names=display_names or {},
         )
         if safety in {"safe", "sketchy", "unsafe"}:
             post.safety = promote_safety(post.safety or "safe", safety, opts)

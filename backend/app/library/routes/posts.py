@@ -281,8 +281,8 @@ async def update_post(
     """Update a post."""
     _require_safety(request.safety)
     # Without its tags: once loaded here, the answer would keep the old ones.
-    may_change = (await rights_of(db, current_user)).posts
-    result = await db.execute(select(Post).where(Post.id == post_id, has_file(), may_change))
+    rights = await rights_of(db, current_user)
+    result = await db.execute(select(Post).where(Post.id == post_id, has_file(), rights.posts))
     post = result.scalars().first()
 
     if not post:
@@ -299,6 +299,7 @@ async def update_post(
             db,
             post,
             request.tags,
+            rights=rights,
             categories=request.tagCategories or None,
             display_names=request.tagDisplayNames or None,
         )

@@ -452,7 +452,14 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
     db.add(suggestion)
 
     if not dry_run and changed:
-        await replace_tags_for_post(db, post, merged_tags, categories=categories, display_names=result.display_names)
+        await replace_tags_for_post(
+            db,
+            post,
+            merged_tags,
+            rights=await rights_now(db, job.owner_id) if job else None,
+            categories=categories,
+            display_names=result.display_names,
+        )
         post.safety = suggested_safety
     # The description is worth keeping even when the post already had every tag.
     if not dry_run and opts.saveSemanticAnalysis:
@@ -522,6 +529,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"could not create pre-apply backup: {exc}")
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
+        rights = await rights_now(db, job.owner_id)
         applied = 0
         for suggestion in suggestions:
             changeable = await changeable_among(db, job.owner_id, [suggestion.post_id])
@@ -539,7 +547,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
                 categories = {}
                 display_names = {}
             await replace_tags_for_post(
-                db, post, tags, categories=categories, display_names=display_names
+                db, post, tags, rights=rights, categories=categories, display_names=display_names
             )
             post.safety = promote_safety(post.safety or "safe", suggestion.suggested_safety, opts)
             if opts.saveSemanticAnalysis:
