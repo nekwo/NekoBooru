@@ -7,4 +7,4 @@ the row. Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **`transformers` stays below 5, where all fixes of its known holes (three of them serious) are; target: version 5 with the Qwen, OCR and Whisper taggers tried on it, or a note which holes do not matter here because only listed models are loaded** · AI packages · `backend/requirements-tagger*.txt`, report of known holes 2026-12-23 · UNCLAIMED
+- [ ] **`transformers` stays below 5, where all fixes of its known holes (three of them serious) are; target: version 5 with the Qwen, OCR and Whisper taggers tried on it, or a note which holes do not matter here because only listed models are loaded** · AI packages · `backend/requirements-tagger*.txt`, report of known holes 2026-12-23 · **TAKEN 2026-12-23 L3-ai**
