@@ -9,7 +9,6 @@ vi.mock('../../api', () => ({
     getAiModelDefaults: vi.fn(async () => ({})),
     getAutoTagRegistry: vi.fn(async () => ({})),
     applyAutoTags: vi.fn(),
-    getPost: vi.fn(),
     getAutoTagStatus: vi.fn(),
     loadAutoTagModelById: vi.fn(),
     previewAutoTags: vi.fn(),
@@ -22,9 +21,8 @@ import { usePostPageAutoTag } from './usePostPageAutoTag.js'
 describe('usePostPageAutoTag', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('applies what the reviewed preview changes to the tags the post has by then', async () => {
+  it('applies what the reviewed preview changes and no other tag', async () => {
     const post = ref({ id: 7, tags: ['cat', 'sofa'], safety: 'safe' })
-    api.getPost.mockResolvedValue({ id: 7, tags: ['cat', 'sofa', 'added_meanwhile'] })
     api.applyAutoTags.mockResolvedValue({ id: 7, tags: ['cat'], safety: 'safe' })
     const autoTag = usePostPageAutoTag({
       post,
@@ -43,7 +41,8 @@ describe('usePostPageAutoTag', () => {
     await autoTag.applyAutoTags()
 
     const body = api.applyAutoTags.mock.calls[0][1]
-    expect(body.tags).toEqual(['cat', 'added_meanwhile', 'tokai_teio_peak_joy_umamusume'])
+    expect(body).toMatchObject({ addTags: ['tokai_teio_peak_joy_umamusume'], removeTags: ['sofa'] })
+    expect(body.tags).toBeUndefined()
     expect(body.categories).toEqual({ tokai_teio_peak_joy_umamusume: 'character' })
     expect(body.displayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
   })

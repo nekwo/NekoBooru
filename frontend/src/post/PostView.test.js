@@ -498,7 +498,7 @@ describe('PostView', () => {
 
     await wrapper.findAll('.modal-actions button').find((b) => b.text() === 'Save').trigger('click')
     await flushPromises()
-    expect(api.updatePost).toHaveBeenCalledWith(7, { tags: ['cat', 'new_tag'], tagCategories: {}, tagDisplayNames: {} })
+    expect(api.updatePost).toHaveBeenCalledWith(7, { addTags: ['new_tag'], removeTags: [], tagCategories: {}, tagDisplayNames: {} })
     expect(wrapper.find('.raw-tag-editor').exists()).toBe(false)
   })
 
@@ -507,20 +507,18 @@ describe('PostView', () => {
       await wrapper.get('.modal .remove-tag').trigger('click')
       await wrapper.get('.modal .tag-input input').setValue('dog')
       await wrapper.get('.modal .tag-input input').trigger('keydown.enter')
-    }, ['cushion', 'dog']],
-    ['Text', (wrapper) => wrapper.get('.raw-tag-editor textarea').setValue('cat dog'), ['cat', 'cushion', 'dog']],
-    ['Clear', (wrapper) => wrapper.get('.clear-tags-btn').trigger('click'), ['cushion']],
-  ])('keeps the tags the AI added while Edit Tags was open (%s)', async (way, edit, saved) => {
+    }, ['dog'], ['cat']],
+    ['Text', (wrapper) => wrapper.get('.raw-tag-editor textarea').setValue('cat dog'), ['dog'], []],
+    ['Clear', (wrapper) => wrapper.get('.clear-tags-btn').trigger('click'), [], ['cat']],
+  ])('saves only what was changed in Edit Tags, so other tags added meanwhile stay (%s)', async (way, edit, addTags, removeTags) => {
     const { api } = await import('../api')
     const wrapper = await mountPost()
     await wrapper.get('.edit-tags-btn').trigger('click')
     if (way === 'Text') await wrapper.findAll('.segmented-control button')[1].trigger('click')
-    api.getPost.mockImplementation(async () => ({ ...POST, tags: ['cat', 'cushion'] }))
     await edit(wrapper)
     await wrapper.findAll('.modal-actions button').find((b) => b.text() === 'Save').trigger('click')
     await flushPromises()
-    expect(api.updatePost.mock.lastCall[1].tags).toEqual(saved)
-    api.getPost.mockImplementation(async () => structuredClone(POST))
+    expect(api.updatePost).toHaveBeenLastCalledWith(7, { addTags, removeTags, tagCategories: {}, tagDisplayNames: {} })
   })
 
   it('replaces the file with exactly the smaller copy that was previewed', async () => {

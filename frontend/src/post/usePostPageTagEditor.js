@@ -2,7 +2,7 @@
 // autocomplete, and saving.
 import { ref } from 'vue'
 import api from '../api'
-import { useTagsStore, withTagChanges } from '../tags'
+import { tagChanges, useTagsStore } from '../tags'
 
 export function usePostPageTagEditor({ post, loadPost }) {
   const tagsStore = useTagsStore()
@@ -160,7 +160,7 @@ export function usePostPageTagEditor({ post, loadPost }) {
   }
 
   // The AI or another device may have changed the tags since the dialog opened, so
-  // what was done here is done to the tags the post has now.
+  // only what was done here is sent.
   async function saveTags() {
     const { id } = post.value
     try {
@@ -169,10 +169,10 @@ export function usePostPageTagEditor({ post, loadPost }) {
       }
       // Carry the category/spelling of any tag picked from a remote booru
       // suggestion; the library has never seen it, so nothing else can.
-      const meta = tagsStore.tagMetadataFor(editedTags.value)
-      const { tags: current } = await api.getPost(id)
+      const changes = tagChanges(openedTags, editedTags.value)
+      const meta = tagsStore.tagMetadataFor(changes.addTags)
       await api.updatePost(id, {
-        tags: withTagChanges(current, openedTags, editedTags.value),
+        ...changes,
         tagCategories: meta.categories,
         tagDisplayNames: meta.displayNames,
       })
