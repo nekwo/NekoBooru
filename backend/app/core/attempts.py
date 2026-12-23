@@ -1,4 +1,6 @@
-"""Limits on guessing: repeated failures first get slow, then are refused, then forgotten.
+"""Limits on guessing, and on how much one visitor asks for.
+
+Repeated failures first get slow, then are refused, then forgotten.
 
 An attempt is counted before it is judged, so that many at once cannot slip past, and
 taken back when it turns out right:
@@ -6,6 +8,8 @@ taken back when it turns out right:
     attempt = await take_turn((BY_ADDRESS, visitor_network(request)), (BY_NAME, name))
     ...
     attempt.succeeded()
+
+What is no guess, only limited in number, is counted with count_request().
 
 Kept in memory, for the one process the server is.
 """
@@ -26,12 +30,12 @@ _LONGEST_WAIT = 4.0
 class TooManyAttempts(HTTPException):
     """Refused without being judged. Every route answers it the same way: 429 and when to try again."""
 
-    def __init__(self, retry_after: int):
+    def __init__(self, retry_after: int, what: str = "attempts"):
         super().__init__(
             status_code=429,
             detail={
                 "code": "too_many_attempts",
-                "message": f"Too many attempts. Try again in {retry_after} second{'' if retry_after == 1 else 's'}.",
+                "message": f"Too many {what}. Try again in {retry_after} second{'' if retry_after == 1 else 's'}.",
                 "retryAfter": retry_after,
             },
             headers={"Retry-After": str(retry_after)},
@@ -99,3 +103,12 @@ async def take_turn(*counted: tuple[AttemptLimit, Hashable]) -> Attempt:
     if wait:
         await sleep(wait)
     return Attempt(counted)
+
+
+def count_request(limit: AttemptLimit, key: Hashable) -> None:
+    """Count a request that is fine in itself: never slowed, and refused with TooManyAttempts past the limit."""
+    now = monotonic()
+    refused_for = limit.refused_for(key, now)
+    if refused_for > 0:
+        raise TooManyAttempts(ceil(refused_for), "requests")
+    limit.count(key, now)

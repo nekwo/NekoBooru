@@ -1,5 +1,5 @@
 """What every other package stands on: settings, the database, and text and file basics."""
-from .attempts import AttemptLimit, take_turn
+from .attempts import AttemptLimit, count_request, take_turn
 from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
@@ -42,6 +42,7 @@ __all__ = [
     "came_over_https",
     "came_through_a_proxy",
     "check_public_url",
+    "count_request",
     "create_backup",
     "disk_status",
     "get_bundle_dir",
