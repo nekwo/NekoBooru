@@ -6,29 +6,24 @@ import com.nekobooru.app.data.db.PostEntity
 /**
  * The server's search (`backend/app/library/query.py`) over the offline cache.
  *
- * Whitespace-separated terms must all match, `OR` joins the tag or filter after
- * it to the one before, and `-` excludes; an excluded term stands alone, on
- * either side of an OR. A filter with a value it cannot read filters nothing. Unlike the
- * server, letter case never matters, because phone keyboards capitalize.
+ * Whitespace-separated terms must all match, `OR` joins the term after it to the
+ * one before, and `-` excludes: `-cat OR dog` finds what is no cat, and every dog.
+ * A filter with a value it cannot read filters nothing. Unlike the server, letter
+ * case never matters, because phone keyboards capitalize.
  */
 fun searchLibrary(posts: List<PostEntity>, pools: List<PoolEntity>, query: String): List<PostEntity> {
     val parts = query.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
     val groups = mutableListOf<MutableList<Condition>>()
-    var joinable = false
     var joining = false
     for ((i, part) in parts.withIndex()) {
         if (part == "or" && i > 0 && i < parts.lastIndex) {
-            joining = joinable
+            joining = groups.isNotEmpty()
             continue
         }
         val negated = part.startsWith("-")
         val condition = conditionFor(part.removePrefix("-"), negated, pools) ?: continue
-        when {
-            negated -> groups += mutableListOf<Condition>({ post -> condition(post)?.not() })
-            joining -> groups.last() += condition
-            else -> groups += mutableListOf(condition)
-        }
-        joinable = !negated
+        val wanted: Condition = if (negated) { post -> condition(post)?.not() } else condition
+        if (joining) groups.last() += wanted else groups += mutableListOf(wanted)
         joining = false
     }
     return posts.filter { post -> groups.all { group -> group.any { it(post) == true } } }

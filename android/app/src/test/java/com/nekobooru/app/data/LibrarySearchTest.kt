@@ -34,10 +34,12 @@ class LibrarySearchTest {
     )
 
     @Test
-    fun `a negated term stands alone on either side of an OR`() = assertFinds(
-        "or_a OR -safety:safe" to "",
-        "-or_a OR or_b" to "b",
-        "or_a OR -or_b OR or_c" to "",
+    fun `OR joins negated terms like any other`() = assertFinds(
+        "or_a OR -safety:safe" to "abd",
+        "-or_a OR or_b" to "bcd",
+        "-or_b OR or_b" to "abcd",
+        "or_a OR -or_b OR or_c" to "acd",
+        "-or_a OR or_b type:gif" to "c",
     )
 
     @Test
