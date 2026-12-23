@@ -108,14 +108,11 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     if (restartBusy.value || !runtimeStatus.value.restart?.available) return
     if (!window.confirm('Restart NekoBooru now? Everyone is disconnected for a moment, and running jobs stop.')) return
     restartBusy.value = true
-    restartMessage.value = {
-      show: true,
-      success: true,
-      message: 'Restart requested. Waiting for NekoBooru to come back online...',
-    }
+    const say = (message) => { restartMessage.value = { show: true, success: true, waiting: true, message } }
+    say('Asking NekoBooru to restart...')
     try {
       const { instance } = await api.restartApp()
-      await waitForRestart(instance)
+      await waitForRestart(instance, say)
       restartMessage.value = {
         show: true,
         success: true,

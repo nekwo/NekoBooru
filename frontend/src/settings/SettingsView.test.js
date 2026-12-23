@@ -678,6 +678,20 @@ describe('SettingsView', () => {
     expect(setting(wrapper, 'managed-server').text()).toContain('updated and restarted by whoever runs it, who also sets its network address')
   })
 
+  it('says while a restart goes on that NekoBooru can still be used, and what came of it', async () => {
+    api.getRuntimeStatus.mockResolvedValueOnce({ app: { version: '4.1.0' }, restart: { available: true, message: '' } })
+    api.restartApp = vi.fn(async () => ({ instance: 'old' }))
+    let restarting = true
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ status: 'ok', instance: 'old', restarting }) })))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = await mountSettings()
+    await button(wrapper, 'Restart NekoBooru').trigger('click')
+    await vi.waitFor(() => expect(setting(wrapper, 'restart').get('[role=status]').text()).toContain('You can keep using it'))
+    restarting = false
+    await vi.waitFor(() => expect(setting(wrapper, 'restart').get('[role=alert]').text()).toContain('it goes on without a restart'))
+    vi.unstubAllGlobals()
+  })
+
   it('offers a text for the terms, and shows them only once it says who to ask', async () => {
     api.getAuthStatus = vi.fn(async () => ({ hasUsers: true, hasTerms: true }))
     api.getAdminTerms = vi.fn(async () => ({ enabled: false, text: '' }))
