@@ -13,7 +13,7 @@ from ...core import get_db
 from ...accounts import check_may, get_current_user, require_storage_left
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
-from ..file_jobs import content_from_pieces, create_ingest_job, store_local_content
+from ..file_jobs import content_from_pieces, content_from_upload, create_ingest_job, store_local_content
 from ..job_retry import retry
 from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
 from ..publish import PublishRequest, start_publishing
@@ -61,7 +61,8 @@ class SampleRequest(SelectionRequest):
 
 
 class ContentFromRequest(BaseModel):
-    piecesId: str
+    piecesId: str = ""  # what came through /api/uploads/pieces
+    token: str = ""  # or any finished upload
 
 
 class RenderRequest(BaseModel):
@@ -75,6 +76,7 @@ _STATUS_CODES = {
     "file_blocked": 403,
     "job_not_found": 404,
     "artifact_not_found": 404,
+    "upload_not_found": 404,
     "job_busy": 409,
     "stale_revision": 409,
     "preview_required": 409,
@@ -142,8 +144,10 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
 async def take_upload_job_content(
     job_id: str, request: ContentFromRequest, current_user: User = Depends(get_current_user)
 ):
-    """Give a local job the file that came through /api/uploads/pieces, in place of sending it here."""
+    """Give a local job a file that the server has already, in place of sending it here."""
     try:
+        if request.token:
+            return await content_from_upload(job_id, request.token)
         return await content_from_pieces(job_id, request.piecesId)
     except JobError as exc:
         raise _http_error(exc)

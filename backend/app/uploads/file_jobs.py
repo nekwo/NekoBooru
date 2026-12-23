@@ -18,7 +18,9 @@ from ..media import (
     content_type,
     get_upload_path,
     normalize_upload_extension,
+    own_upload_path,
     remove_upload_token,
+    upload_name,
 )
 from ..models import UploadJob
 from .fediverse_import import import_fediverse_post
@@ -177,10 +179,29 @@ async def content_from_pieces(job_id: str, pieces_id: str) -> dict:
     job = await _waiting_for_content(job_id)
     metadata = json.loads(job.source_metadata_json or "{}")
     part = job_dir(job_id) / f"source.part{_extension(metadata.get('filename'), metadata.get('mimeType'))}"
-    size = await take_whole_file(pieces_id, job.owner_id, part)
+    await take_whole_file(pieces_id, job.owner_id, part)
+    return await _content_taken(job_id, part, metadata)
+
+
+async def content_from_upload(job_id: str, token: str) -> dict:
+    """The same with a file that is an upload already: the AI has looked at it, or yt-dlp brought it."""
+    job = await _waiting_for_content(job_id)
+    path = own_upload_path(token, job.owner_id)
+    if path is None:
+        raise JobError("upload_not_found", "The server no longer has this file. Add it again.")
+    metadata = {**json.loads(job.source_metadata_json or "{}"), "filename": upload_name(token)}
+    result = await _content_taken(job_id, job_dir(job_id) / f"source.part{path.suffix}", metadata, still_at=path)
+    remove_upload_token(token)
+    return result
+
+
+async def _content_taken(job_id: str, part: Path, metadata: dict, *, still_at: Path | None = None) -> dict:
+    """Check the file and have it as the job's; ``still_at``: move it from there first."""
     try:
-        await update_job(job_id, status="uploading", operation="upload", ready_for=None, stages=new_stages("upload"), overall_progress=0, message="Checking local file", error=None)
-        await _content_arrived(job_id, part, metadata, size)
+        await update_job(job_id, status="uploading", operation="upload", ready_for=None, stages=new_stages("upload"), overall_progress=0, message="Checking local file", error=None, source_metadata=metadata)
+        if still_at is not None:
+            await asyncio.to_thread(shutil.move, still_at, part)  # the cache may be on another disk
+        await _content_arrived(job_id, part, metadata, part.stat().st_size)
     except Exception as exc:
         raise await _content_failed(job_id, part, exc) from exc
     return await snapshot(job_id)

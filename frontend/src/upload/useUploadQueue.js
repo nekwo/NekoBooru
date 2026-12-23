@@ -98,7 +98,8 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
-  // Leaves the upload with an artifact of its job.
+  // Leaves the upload with an artifact of its job. What the server has already (the AI
+  // looked at it, or yt-dlp brought it) is not sent again.
   async function sendFile(upload) {
     const { file } = upload
     const job = await api.createUploadJob({
@@ -120,7 +121,10 @@ export function useUploadQueue({ autoTagUploads }) {
       onWaiting: (waiting) => showSending(upload, { sent, waiting }),
     }
     try {
-      upload.job = await api.uploadJobContent(job.id, file, how)
+      upload.job = upload.token
+        ? await api.uploadJobContentFrom(job.id, upload.token)
+        : await api.uploadJobContent(job.id, file, how)
+      upload.token = null
       upload.artifactId = upload.job.artifacts.find((item) => item.role === 'source')?.id
       if (!upload.artifactId) throw new Error('Local upload completed without an artifact.')
     } catch (error) {
@@ -295,35 +299,21 @@ export function useUploadQueue({ autoTagUploads }) {
       uploadProgress.current++
 
       try {
-        let created = null
-        if (!upload.artifactId && !upload.token) await sendFile(upload)
-        if (upload.artifactId && upload.job?.id) {
-          upload.job = await api.publishUploadJob(upload.job.id, {
-            artifactId: upload.artifactId,
-            revision: upload.job.revision,
-            tags: upload.tags,
-            safety: upload.safety,
-            source: upload.source || upload.job.source?.canonicalUrl || null,
-            ...aiTags(upload),
-            library,
-            ...tagMetadata(upload),
-          }, crypto.randomUUID())
-          upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
-        } else {
-          created = await api.createPost({
-            contentToken: upload.token,
-            tags: upload.tags,
-            safety: upload.safety,
-            source: upload.source || null,
-            ...aiTags(upload),
-            library,
-            ...tagMetadata(upload),
-          })
-          upload.postId = created?.id
-        }
+        if (!upload.artifactId) await sendFile(upload)
+        upload.job = await api.publishUploadJob(upload.job.id, {
+          artifactId: upload.artifactId,
+          revision: upload.job.revision,
+          tags: upload.tags,
+          safety: upload.safety,
+          source: upload.source || upload.job.source?.canonicalUrl || null,
+          ...aiTags(upload),
+          library,
+          ...tagMetadata(upload),
+        }, crypto.randomUUID())
+        upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
 
         upload.completed = true
-        tagging.follow(upload.postId, (created || upload.job)?.tagging)
+        tagging.follow(upload.postId, upload.job.tagging)
         successCount++
 
       } catch (e) {

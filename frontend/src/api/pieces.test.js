@@ -10,6 +10,7 @@ function pretendServer() {
   const answer = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body })
   vi.stubGlobal('fetch', vi.fn(async (url, { method = 'GET', body } = {}) => {
     server.asked.push(`${method} ${url}`)
+    if (url.includes('/upload-jobs/')) return server.job(url)
     const [, id, finish] = url.match(/\/uploads\/pieces\/?([^/]*)(\/finish)?$/)
     if (!id) {
       server.begun += 1
@@ -93,6 +94,20 @@ describe('uploading a large file', () => {
     await vi.advanceTimersByTimeAsync(0)
     server.uploads = {}
     expect(await uploadsApi.uploadFile(bigFile())).toEqual({ token: 'u3' })
+  })
+
+  it('waits for a job that has the file when a proxy did not wait for its answer', async () => {
+    const answer = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    const said = [{ status: 'uploading' }, { status: 'uploading' }, { status: 'content_ready' }]
+    server.job = (url) => (url.endsWith('/content-from') ? answer(524, {}) : answer(200, said.shift()))
+    const done = uploadsApi.uploadJobContent('j1', bigFile())
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await done).toEqual({ status: 'content_ready' })
+    expect(server.asked.filter((one) => one.endsWith('/content-from'))).toHaveLength(1)
+
+    server.job = (url) => (url.endsWith('/content-from') ? answer(524, {})
+      : answer(200, { status: 'failed', error: { code: 'unsupported_file_type', message: 'This is no video.' } }))
+    await expect(uploadsApi.uploadJobContentFrom('j2', 'tok')).rejects.toThrow('This is no video.')
   })
 
   it('is given up here and on the server when it is cancelled', async () => {

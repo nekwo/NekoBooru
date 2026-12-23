@@ -173,6 +173,25 @@ class UploadPiecesTests(ServerLibraryTestCase):
         self.assertEqual(self.ann.get(ready["artifacts"][0]["contentUrl"]).content, content)
         self.assertEqual(self._refused(self.ann.get(upload)), (404, "upload_not_found"))
 
+    def test_a_job_takes_an_upload_of_its_own_account(self):
+        content = picture(next(self.colors))
+        token = self.ann.post("/api/uploads", files={"content": ("My cat.png", content)}).json()["token"]
+
+        def job_with_it(person):
+            job = person.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
+            path = f"/api/upload-jobs/{job['id']}"
+            return path, person.post(f"{path}/content-from", json={"token": token})
+
+        self.assertEqual(self._refused(job_with_it(self.ben)[1]), (404, "upload_not_found"))
+        path, taken = job_with_it(self.ann)
+        ready = taken.json()
+        self.assertEqual(self.ann.get(f"/api/uploads/{token}/content").status_code, 404)
+        self.ann.post(
+            f"{path}/publish", json={"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"], "library": "mine"}
+        )
+        post = self.ann.get(f"/api/posts/{self._wait_for_job(self.ann, path)['resultPostId']}").json()
+        self.assertEqual((self.ann.get(post["contentUrl"]).content, post["originalName"]), (content, "My cat.png"))
+
 
 if __name__ == "__main__":
     unittest.main()

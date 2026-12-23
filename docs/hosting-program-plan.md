@@ -199,7 +199,7 @@ The local folder is the default; `NEKO_S3_*` choose object storage.
 
 - In pieces: `POST /api/uploads/pieces` `{ name, size }` -> `{ id, pieceSize, received }`; `PUT /api/uploads/pieces/{id}?offset=` with the bytes ->
   `{ received }`, 409 `wrong_offset` with `received`; `GET` and `DELETE /api/uploads/pieces/{id}`; `POST .../finish` -> `{ token }`, as `POST /api/uploads`
-  gives. `POST /api/upload-jobs/{id}/content-from` `{ piecesId }` for a job. Clients use it for files larger than one piece.
+  gives. `POST /api/upload-jobs/{id}/content-from` `{ piecesId }`, or `{ token }` of any upload, for a job. Clients use it for files larger than one piece.
 - Tagging after saving: `POST /api/posts`, publishing a job and sync push take `tagAfterwards: true` and answer at once with `tagging: "waiting"`.
   `GET /api/posts/tagging?ids=` -> `{ posts: { <id>: { state: "waiting" | "running" | "done" | "failed", message } } }`. It survives a restart. Without the
   field all is as before.

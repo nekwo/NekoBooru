@@ -1,11 +1,31 @@
 import { sendInPieces } from './pieces.js'
-import { API_BASE, request } from './request.js'
+import { API_BASE, ApiError, errorText, request } from './request.js'
 import { sendBytes } from './sendBytes.js'
 
 // Up to here a file goes up in one request. As large as a piece is on the server.
 const ONE_PIECE = 16 * 1024 * 1024
 
 const finishPieces = (id) => request(`/uploads/pieces/${encodeURIComponent(id)}/finish`, { method: 'POST' })
+
+const LOOK_AGAIN_MS = 1500
+
+const jobPath = (id) => `/upload-jobs/${encodeURIComponent(id)}`
+
+// Has a job take a file that the server has already. Checking a large one can take
+// longer than a proxy waits for the answer: the job says then how it went.
+async function giveToJob(id, what, signal) {
+  try {
+    return await request(`${jobPath(id)}/content-from`, { method: 'POST', body: JSON.stringify(what) })
+  } catch (error) {
+    for (;;) {
+      const now = await request(jobPath(id))
+      if (now.status === 'content_ready') return now
+      if (now.status === 'failed') throw new ApiError(errorText(now.error), { kind: 'http', detail: now.error })
+      if (now.status !== 'uploading' || signal?.aborted) throw error
+      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
+    }
+  }
+}
 
 // Uploads, upload jobs, post creation and server-side URL fetches.
 export const uploadsApi = {
@@ -56,19 +76,13 @@ export const uploadsApi = {
 
   // Gives a local job its file; `how` as for uploadFile().
   async uploadJobContent(id, file, how) {
-    const job = `/upload-jobs/${encodeURIComponent(id)}`
-    if (file.size <= ONE_PIECE) return sendBytes(`${job}/content`, file, how)
-    return sendInPieces(file, async (piecesId) => {
-      try {
-        return await request(`${job}/content-from`, { method: 'POST', body: JSON.stringify({ piecesId }) })
-      } catch (error) {
-        if (error.detail?.code !== 'upload_not_found') throw error
-        // The job may have it already, and only the answer got lost.
-        const now = await request(job)
-        if (now.status !== 'content_ready') throw error
-        return now
-      }
-    }, how)
+    if (file.size <= ONE_PIECE) return sendBytes(`${jobPath(id)}/content`, file, how)
+    return sendInPieces(file, (piecesId) => giveToJob(id, { piecesId }, how?.signal), how)
+  },
+
+  // The same with a file that was uploaded before: `token` is used up.
+  async uploadJobContentFrom(id, token) {
+    return giveToJob(id, { token })
   },
 
   async sampleUploadJob(id, data) {

@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../api', () => {
   const ready = { id: 'job', revision: 1, artifacts: [{ id: 'art', role: 'source' }] }
   const api = {
-    createPost: vi.fn(async () => ({ id: 9 })),
     deleteUploadJob: vi.fn(async () => null),
     createUploadJob: vi.fn(async () => ready),
     uploadJobContent: vi.fn(async () => ready),
+    uploadJobContentFrom: vi.fn(async () => ready),
     publishUploadJob: vi.fn(async () => ready),
     getUploadJob: vi.fn(async () => ({ ...ready, status: 'completed', resultPostId: 9 })),
   }
@@ -26,10 +26,11 @@ describe('useUploadQueue', () => {
     vi.clearAllMocks()
   })
 
-  it('carries the AI preview categories and display names onto the created post', async () => {
+  it('publishes what the server has already without sending it, with what the AI preview said of its tags', async () => {
     const queue = useUploadQueue({ autoTagUploads: ref(false) })
     queue.uploads.value.push(reactive({
       id: 1,
+      file: { name: 'a.mp4', size: 0, type: 'video/mp4' },
       token: 'tok',
       tags: ['tokai_teio_peak_joy_umamusume', 'smile'],
       safety: 'safe',
@@ -45,7 +46,9 @@ describe('useUploadQueue', () => {
 
     await queue.uploadAll()
 
-    const body = api.createPost.mock.calls[0][0]
+    expect(api.uploadJobContentFrom).toHaveBeenCalledWith('job', 'tok')
+    expect(api.uploadJobContent).not.toHaveBeenCalled()
+    const body = api.publishUploadJob.mock.calls[0][1]
     expect(body.tagCategories).toEqual({ tokai_teio_peak_joy_umamusume: 'character' })
     // Only tags still on the upload: the user removed "removed_tag".
     expect(body.tagDisplayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
