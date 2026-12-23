@@ -40,7 +40,6 @@ function ratioOf({ width, height }) {
   height: clamp(96px, 14vw, 168px);
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
   list-style: none;
 }
 

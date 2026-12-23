@@ -3,11 +3,12 @@
     <template #default="{ control }">
       <input v-bind="control" type="checkbox" :checked="enabled" :disabled="state !== 'ready' || saving" @change="change" />
     </template>
-    <template v-if="state === 'failed'" #after>
-      <div class="settings-inline">
+    <template v-if="state === 'failed' || $slots.default" #after>
+      <div v-if="state === 'failed'" class="settings-inline">
         <p class="settings-note" role="alert">Could not load this.</p>
         <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
       </div>
+      <slot v-else />
     </template>
   </SettingItem>
 </template>

@@ -1,7 +1,8 @@
 <template>
   <SettingsSection id="booru-list">
-    <SettingsSwitch id="booru-list-taking" :how="TAKING" />
-    <p v-if="appliedAt" class="settings-note">Others apply at <strong>{{ appliedAt }}</strong>. If they reach this server at another address, open this page there, then turn this off and on.</p>
+    <SettingsSwitch id="booru-list-taking" :how="TAKING">
+      <p v-if="appliedAt" class="settings-note">Others apply at <strong>{{ appliedAt }}</strong>. If they reach this server at another address, open this page there, then turn this off and on.</p>
+    </SettingsSwitch>
     <SettingItem id="booru-list-entries" kind="group" :status="status">
       <p v-if="state === 'loading'" class="settings-note" role="status">Loading...</p>
       <div v-else-if="state === 'failed'" class="settings-inline">
