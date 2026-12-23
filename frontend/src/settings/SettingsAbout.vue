@@ -69,6 +69,7 @@
           <dd v-else><code>{{ path || 'unknown' }}</code></dd>
         </div>
       </dl>
+      <p v-if="folders.some(([, path]) => path === '')" class="settings-note">Object storage is experimental: not tried with a real provider yet.</p>
     </SettingItem>
   </SettingsSection>
 </template>

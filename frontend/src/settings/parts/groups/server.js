@@ -186,7 +186,7 @@ export const server = {
       saves: 'button',
       adminOnly: true,
       collapsed: true,
-      intro: 'For a busy server that can be reached from the internet. A CDN keeps copies of pictures near the people who look at them.',
+      intro: 'Experimental: not tried with a real provider yet. For a busy server that can be reached from the internet. A CDN keeps copies of pictures near the people who look at them.',
       settings: [
         {
           id: 'cdn-enabled',
