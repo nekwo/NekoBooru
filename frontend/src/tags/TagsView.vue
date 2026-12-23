@@ -315,19 +315,27 @@ async function updateCategory(tag, category) {
   }
 }
 
+// Deletes, and asks first when that closes a public booru. False when the answer was no.
+async function deleteAsking(remove, thing, why) {
+  try {
+    await remove()
+  } catch (e) {
+    if (e.detail?.code !== 'closes_booru') throw e
+    const question = `The public booru “${e.detail.booru?.title}” ${why}. Without the ${thing}, `
+      + `visitors see nothing there until you save it again in Settings.\n\nDelete the ${thing} anyway?`
+    if (!confirm(question)) return false
+    await remove({ closeBooru: true })
+  }
+  return true
+}
+
 async function deleteTag(tag) {
   if (!confirm(`Delete tag "${tag.name}"? This will remove it from all posts.`)) return
+  const asked = library.value
   try {
-    try {
-      await api.deleteTag(tag.name, library.value)
-    } catch (e) {
-      if (e.detail?.code !== 'closes_booru') throw e
-      const question = `The public booru “${e.detail.booru?.title}” leaves out posts with this tag. Without the tag, `
-        + 'visitors see nothing there until you save it again in Settings.\n\nDelete the tag anyway?'
-      if (!confirm(question)) return
-      await api.deleteTag(tag.name, library.value, { closeBooru: true })
+    if (await deleteAsking((sure) => api.deleteTag(tag.name, asked, sure), 'tag', 'leaves out posts with this tag')) {
+      tags.value = tags.value.filter(t => t.id !== tag.id)
     }
-    tags.value = tags.value.filter(t => t.id !== tag.id)
   } catch (e) {
     alert('Failed to delete tag: ' + e.message)
   }
@@ -427,9 +435,11 @@ async function onAliasSyncApplied() {
 }
 
 async function deleteAlias(id) {
+  const asked = library.value
   try {
-    await api.deleteAlias(id, library.value)
-    aliases.value = aliases.value.filter(a => a.id !== id)
+    if (await deleteAsking((sure) => api.deleteAlias(id, asked, sure), 'alias', 'leaves out the posts of the tag that became this alias')) {
+      aliases.value = aliases.value.filter(a => a.id !== id)
+    }
   } catch (e) {
     alert('Failed to delete alias: ' + e.message)
   }

@@ -1,7 +1,7 @@
 """One tag, alias or category of a library, by its stored name."""
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, String, cast, select
+from sqlalchemy import ColumnElement, Select, String, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -44,15 +44,25 @@ async def booru_closed_without(db: AsyncSession, tag: Tag) -> PublishedBooru | N
     It leaves out the posts with this tag, or with one that was merged into it, and could
     no longer tell which those are (publishing/visibility.py).
     """
+    itself = select(Tag.id, when_made()).where(Tag.id == tag.id)
+    return await _booru_excluding(db, tag.owner_id, itself, _merged_by(TagAlias.target_id == tag.id))
+
+
+async def booru_closed_without_alias(db: AsyncSession, alias: TagAlias) -> PublishedBooru | None:
+    """The same for an alias: it alone still tells what became of the tag that was merged into its target."""
+    return await _booru_excluding(db, alias.owner_id, _merged_by(TagAlias.id == alias.id))
+
+
+def _merged_by(which: ColumnElement[bool]) -> Select:
+    return select(TagAlias.replaced_tag_id, TagAlias.replaced_tag_made).where(which, TagAlias.replaced_tag_id.is_not(None))
+
+
+async def _booru_excluding(db: AsyncSession, owner_id: int, *going: Select) -> PublishedBooru | None:
+    """The library's open booru, if it leaves out one of the tags selected as (id, when_made())."""
     booru = await db.scalar(
-        select(PublishedBooru).where(PublishedBooru.owner_id == tag.owner_id, PublishedBooru.enabled.is_(True))
+        select(PublishedBooru).where(PublishedBooru.owner_id == owner_id, PublishedBooru.enabled.is_(True))
     )
     if booru is None:
         return None
-    itself = await db.execute(select(Tag.id, when_made()).where(Tag.id == tag.id))
-    merged = await db.execute(
-        select(TagAlias.replaced_tag_id, TagAlias.replaced_tag_made)
-        .where(TagAlias.target_id == tag.id, TagAlias.replaced_tag_id.is_not(None))
-    )
-    going = {*itself.tuples(), *merged.tuples()}
-    return booru if any((tag_id, made) in going for tag_id, made, _name in booru.excluded_tags) else None
+    tags = {tag for each in going for tag in (await db.execute(each)).tuples()}
+    return booru if any((tag_id, made) in tags for tag_id, made, _name in booru.excluded_tags) else None

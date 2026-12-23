@@ -96,8 +96,9 @@ export const tagsApi = {
     })
   },
 
-  async deleteAlias(id, library) {
-    return request(`/tag-aliases/${id}${forLibrary(library)}`, { method: 'DELETE' })
+  // Refused as deleteTag() is, when the alias tells such a booru what became of a merged tag.
+  async deleteAlias(id, library, { closeBooru } = {}) {
+    return request(`/tag-aliases/${id}${forLibrary(library, closeBooru ? { closeBooru } : {})}`, { method: 'DELETE' })
   },
 
   // What Danbooru's current aliases would merge, rename or add here; changes nothing.

@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   getAliases: vi.fn(),
   createAlias: vi.fn(),
   deleteTag: vi.fn(),
+  deleteAlias: vi.fn(),
 }))
 
 vi.mock('../api', () => ({ default: api }))
@@ -117,7 +118,7 @@ it('lets only an admin look after the server library\'s tags', async () => {
 
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   await view.findAll('button').find((node) => node.text() === 'Delete').trigger('click')
-  expect(api.deleteTag).toHaveBeenCalledWith('honoka_dead_or_alive', 'server')
+  expect(api.deleteTag).toHaveBeenCalledWith('honoka_dead_or_alive', 'server', undefined)
 })
 
 it('asks again before it deletes a tag that keeps posts out of a public booru', async () => {
@@ -137,4 +138,22 @@ it('asks again before it deletes a tag that keeps posts out of a public booru', 
   await remove()
   expect(api.deleteTag).toHaveBeenLastCalledWith('honoka_dead_or_alive', 'mine', { closeBooru: true })
   expect(view.text()).not.toContain('honoka_dead_or_alive')
+})
+
+it('asks before it deletes an alias that keeps posts out of a public booru', async () => {
+  const detail = { code: 'closes_booru', booru: { name: 'lakes', title: 'Lakes' } }
+  api.getAliases.mockResolvedValue([{ id: 3, aliasName: 'uncles', targetName: 'clan' }])
+  api.deleteAlias.mockImplementation(async (id, library, sure) => {
+    if (!sure?.closeBooru) throw Object.assign(new Error('closes'), { status: 409, detail })
+  })
+  const ask = vi.spyOn(window, 'confirm').mockReset().mockReturnValueOnce(false).mockReturnValue(true)
+  const view = await mountView()
+  await view.get('.alias-item button').trigger('click')
+  await flushPromises()
+  expect(ask.mock.calls[0][0]).toContain('“Lakes” leaves out the posts of the tag that became this alias')
+  expect(view.find('.alias-item').exists()).toBe(true)
+  await view.get('.alias-item button').trigger('click')
+  await flushPromises()
+  expect(api.deleteAlias).toHaveBeenLastCalledWith(3, 'mine', { closeBooru: true })
+  expect(view.find('.alias-item').exists()).toBe(false)
 })

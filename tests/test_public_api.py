@@ -90,6 +90,9 @@ class PublicApiTests(PublishingTestCase):
         for tag in ("secret", "kin"):  # "old" was merged into it
             asked = self.ann.delete(f"/api/tags/{tag}")
             self.assertEqual((asked.status_code, asked.json()["detail"]["booru"]), (409, {"name": "cats", "title": "cats"}))
+        alias = f"/api/tag-aliases/{merged.json()['id']}"
+        asked = self.ann.delete(alias)
+        self.assertEqual((asked.status_code, asked.json()["detail"]["code"], self._seen()["total"]), (409, "closes_booru", 1))
         self.ann.delete("/api/tags/secret?closeBooru=true")
         self.assertEqual(self._seen()["total"], 0)
         # SQLite gives the id of the newest tag, once deleted, to the next one.
@@ -108,6 +111,7 @@ class PublicApiTests(PublishingTestCase):
         self.ann.delete("/api/tags/secret?closeBooru=true")
         self.ann.post("/api/tag-aliases", json={"alias": "secret", "target": "unrelated"})
         self.assertEqual(self._seen()["total"], 0)
+        self.assertEqual(self.ann.delete(f"{alias}?closeBooru=true").status_code, 200)
 
     def test_an_excluded_tag_that_was_renamed_and_then_merged_still_keeps_its_posts_in(self):
         for tags in (["public"], ["public", "cousins"], ["clan"]):
