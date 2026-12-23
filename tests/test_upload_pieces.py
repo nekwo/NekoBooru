@@ -1,0 +1,165 @@
+"""Files sent in pieces: they survive broken connections, belong to one account and count from the start."""
+import time
+import unittest
+from unittest.mock import patch
+
+from media_files import picture
+from server_library_support import ServerLibraryTestCase
+from test_disk_room import GB, disk_with
+
+PIECES = "/api/uploads/pieces"
+
+
+class UploadPiecesTests(ServerLibraryTestCase):
+    def _begin(self, person, size, name="My cat.png"):
+        begun = person.post(PIECES, json={"name": name, "size": size})
+        self.assertEqual(begun.status_code, 200, begun.text)
+        return f"{PIECES}/{begun.json()['id']}"
+
+    def _put(self, person, upload, offset, content):
+        answer = person.put(f"{upload}?offset={offset}", content=content)
+        return answer.json()["received"] if answer.status_code == 200 else self._refused(answer)
+
+    def _refused(self, answer):
+        detail = answer.json()["detail"]
+        return (answer.status_code, detail["code"], *([detail["received"]] if "received" in detail else []))
+
+    def _put_and_break_off(self, person, upload, offset, content):
+        """The connection ends in the middle of the body."""
+        arriving = [
+            {"type": "http.request", "body": content, "more_body": True},
+            {"type": "http.disconnect"},
+        ]
+
+        async def receive():
+            return arriving.pop(0)
+
+        async def send(_message):
+            pass
+
+        cookie = "; ".join(f"{name}={value}" for name, value in person.cookies.items())
+        scope = {
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "PUT", "scheme": "http",
+            "path": upload, "raw_path": upload.encode(), "query_string": f"offset={offset}".encode(), "root_path": "",
+            "headers": [(b"host", b"testserver"), (b"cookie", cookie.encode()), (b"content-length", b"%d" % (len(content) + 50))],
+            "client": ("testclient", 50000), "server": ("testserver", 80),
+        }
+        person.portal.call(person.app, scope, receive, send)
+
+    def _uploads(self):
+        from app.core import settings
+
+        return {path.name for path in settings.uploads_dir.iterdir()}
+
+    def test_a_file_arrives_whole_over_a_bad_connection(self):
+        content = picture(next(self.colors), (300, 300))
+        upload = self._begin(self.ann, len(content))
+        self.assertEqual(self._put(self.ann, upload, 0, content[:100]), 100)
+        self._put_and_break_off(self.ann, upload, 100, content[100:250])
+        self.assertEqual(self.ann.get(upload).json()["received"], 250)
+        # What is there already is not written again, whoever sends it.
+        self.assertEqual(self._put(self.ann, upload, 100, content[100:400]), (409, "wrong_offset", 250))
+        self.assertEqual(self._put(self.ann, upload, 300, content[300:]), (409, "wrong_offset", 250))
+        self.assertEqual(self._refused(self.ann.post(f"{upload}/finish")), (409, "wrong_offset", 250))
+        self.assertEqual(self._put(self.ann, upload, 250, content[250:]), len(content))
+        token = self.ann.post(f"{upload}/finish").json()["token"]
+        self.assertEqual(self.ann.post(f"{upload}/finish").json()["token"], token)  # the first answer got lost
+        post = self.ann.post("/api/posts", json={"contentToken": token, "autoTag": False}).json()
+        self.assertEqual((self.ann.get(post["contentUrl"]).content, post["originalName"]), (content, "My cat.png"))
+
+    def test_two_writers_do_not_mix(self):
+        """Both were at the same place when they began; the slower one finds that it was taken."""
+        from app.uploads import pieces
+
+        content = picture(next(self.colors), (300, 300))
+        upload = self._begin(self.ann, len(content))
+        append = pieces._append
+
+        def after_the_other(*args):
+            with patch.object(pieces, "_append", append):
+                self.assertEqual(self._put(self.ann, upload, 0, content[:300]), 300)
+            return append(*args)
+
+        with patch.object(pieces, "_append", after_the_other):
+            self.assertEqual(self._put(self.ann, upload, 0, b"x" * 200), (409, "wrong_offset", 300))
+        self.assertEqual(self._put(self.ann, upload, 300, content[300:]), len(content))
+        self.assertEqual(self.ann.post(f"{upload}/finish").status_code, 200)
+
+    def test_an_upload_belongs_to_one_account(self):
+        content = picture(next(self.colors))
+        upload = self._begin(self.ann, len(content))
+        token = upload.rpartition("/")[2]
+        self._put(self.ann, upload, 0, content)
+        job = self.ben.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
+        for answer in (
+            self.ben.get(upload), self.ben.put(f"{upload}?offset={len(content)}", content=b""), self.ben.delete(upload),
+            self.ben.post(f"{upload}/finish"),
+            self.ben.post(f"/api/upload-jobs/{job['id']}/content-from", json={"piecesId": token}),
+        ):
+            self.assertEqual(self._refused(answer), (404, "upload_not_found"))
+        # Nor does its owner get around the check of the whole file.
+        for person in (self.ann, self.ben):
+            self.assertEqual(person.get(f"/api/uploads/{token}/content").status_code, 404)
+        self.assertEqual(type(self.client)(self.client.app).get(upload).status_code, 401)
+        self.assertEqual(self.ann.delete(upload).status_code, 204)
+        self.assertEqual(self._refused(self.ann.get(upload)), (404, "upload_not_found"))
+
+    def test_what_was_declared_counts_from_the_start(self):
+        from app.core import settings
+
+        def begin(size, name="a.png"):
+            answer = self.ann.post(PIECES, json={"name": name, "size": size})
+            return 200 if answer.status_code == 200 else self._refused(answer)
+
+        before = self._uploads()
+        self.assertEqual(begin(10, "a.exe"), (400, "unsupported_file_type"))
+        self.assertEqual(begin(settings.max_direct_upload_size + 1), (413, "upload_too_large"))
+        with disk_with(3 * GB):  # of which one stays free
+            self.assertEqual(begin(GB), 200)
+            self.assertEqual(begin(GB + 1), (507, "disk_full"))
+        with patch.object(settings, "max_unfinished_upload_jobs", 1):
+            self.assertEqual(begin(10), (429, "too_many_uploads"))
+            job = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"})
+            self.assertEqual(self._refused(job), (429, "too_many_jobs"))
+        self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"storageLimit": 2 * GB})
+        self.addCleanup(self.client.patch, f"/api/auth/users/{self.ann.user_id}", json={"storageLimit": None})
+        self.assertEqual(begin(GB + 1), (403, "storage_limit_reached"))
+        self.assertEqual(len(self._uploads() - before), 1)
+
+        with patch("app.uploads.pieces.PIECE_BYTES", 100):
+            upload = self._begin(self.ben, 150)
+            self.assertEqual(self._put(self.ben, upload, 0, b"x" * 101), (413, "piece_too_large"))
+            self.assertEqual(self._put(self.ben, upload, 0, b"x" * 100), 100)
+            self.assertEqual(self._put(self.ben, upload, 100, b"x" * 51), (413, "upload_too_large"))
+            self.assertEqual(self._put(self.ben, upload, 100, b"x" * 50), 150)
+        self.assertEqual(self._refused(self.ben.post(f"{upload}/finish")), (400, "unsupported_file_type"))
+        self.assertEqual(self._refused(self.ben.get(upload)), (404, "upload_not_found"))
+
+        from app.uploads import recover_and_cleanup
+
+        self.client.portal.call(recover_and_cleanup)
+        self.assertEqual(len(self._uploads() - before), 1)
+        with patch("app.uploads.pieces.time.time", return_value=time.time() + 25 * 3600):
+            self.client.portal.call(recover_and_cleanup)
+        self.assertEqual(self._uploads() - before, set())
+
+    def test_a_job_takes_a_file_that_came_in_pieces(self):
+        content = picture(next(self.colors))
+
+        def job(size):
+            made = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png", "size": size}).json()
+            return f"/api/upload-jobs/{made['id']}"
+
+        upload = self._begin(self.ann, len(content))
+        pieces = {"piecesId": upload.rpartition("/")[2]}
+        path = job(len(content))
+        self.assertEqual(self._refused(self.ann.post(f"{path}/content-from", json=pieces)), (409, "wrong_offset", 0))
+        self._put(self.ann, upload, 0, content)
+        ready = self.ann.post(f"{path}/content-from", json=pieces).json()
+        self.assertEqual(ready["status"], "content_ready", ready)
+        self.assertEqual(self.ann.get(ready["artifacts"][0]["contentUrl"]).content, content)
+        self.assertEqual(self._refused(self.ann.get(upload)), (404, "upload_not_found"))
+
+
+if __name__ == "__main__":
+    unittest.main()

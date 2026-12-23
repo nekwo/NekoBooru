@@ -13,7 +13,7 @@ from ...core import get_db
 from ...accounts import check_may, get_current_user, require_storage_left
 from ...models import UploadArtifact, UploadJob, User
 from ..clip_jobs import create_remote_job, request_render, request_sample
-from ..file_jobs import create_ingest_job, store_local_content
+from ..file_jobs import content_from_pieces, create_ingest_job, store_local_content
 from ..job_retry import retry
 from ..job_state import ACTIVE_STATES, JobError, artifact_path, cancel, delete_job, snapshot, subscribe
 from ..publish import PublishRequest, start_publishing
@@ -58,6 +58,10 @@ class CreateUploadJobRequest(BaseModel):
 
 class SampleRequest(SelectionRequest):
     revision: int
+
+
+class ContentFromRequest(BaseModel):
+    piecesId: str
 
 
 class RenderRequest(BaseModel):
@@ -129,6 +133,17 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
         raise HTTPException(status_code=400, detail={"code": "invalid_content_length", "message": "Content-Length is invalid."})
     try:
         return await store_local_content(job_id, request.stream(), content_length)
+    except JobError as exc:
+        raise _http_error(exc)
+
+
+@router.post("/upload-jobs/{job_id}/content-from", dependencies=OWN_JOB)
+async def take_upload_job_content(
+    job_id: str, request: ContentFromRequest, current_user: User = Depends(get_current_user)
+):
+    """Give a local job the file that came through /api/uploads/pieces, in place of sending it here."""
+    try:
+        return await content_from_pieces(job_id, request.piecesId)
     except JobError as exc:
         raise _http_error(exc)
 

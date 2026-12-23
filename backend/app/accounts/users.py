@@ -11,6 +11,7 @@ from ..models import (
     BooruGrant,
     Favorite,
     HiddenBooru,
+    PieceUpload,
     Pool,
     Post,
     PublishedBooru,
@@ -31,6 +32,7 @@ from .usernames import UsernameTaken, clean_username, refuse_taken
 # What names another of these comes before it, so that they can be deleted in this order.
 OWNER_COLUMNS = (
     UploadJob.owner_id,
+    PieceUpload.owner_id,
     AutoTagJob.owner_id,
     Favorite.user_id,
     Pool.owner_id,

@@ -19,7 +19,7 @@ from .booru_grant import BooruGrant
 from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis, searchable_words
 from .sign_up_code import SignUpCode
-from .upload_job import UploadJob, UploadArtifact
+from .upload_job import PieceUpload, UploadJob, UploadArtifact
 from .user import User, Session, ApiToken, LibraryShare
 from .data_repairs import SIZES_UPRIGHT, data_repair_done, mark_data_repair_done
 from .default_categories import ensure_default_categories
@@ -43,6 +43,7 @@ __all__ = [
     "HiddenBooru",
     "LibraryShare",
     "Note",
+    "PieceUpload",
     "Pool",
     "PoolPost",
     "Post",

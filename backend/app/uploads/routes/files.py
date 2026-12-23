@@ -15,7 +15,7 @@ from ...accounts import get_current_user, require_ai, require_storage_left
 from ...models import User
 from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
 from ..tag_preview import model_tags, preview_job, preview_tags, start_preview
-from . import imports
+from . import imports, pieces
 
 
 class UploadAutoTagPreviewRequest(BaseModel):
@@ -184,3 +184,4 @@ async def get_preview_auto_tags_job(job_id: str, current_user: User = Depends(ge
 
 # Route order is part of matching: these come after the token routes.
 router.include_router(imports.router)
+router.include_router(pieces.router)

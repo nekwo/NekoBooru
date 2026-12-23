@@ -84,6 +84,7 @@ class LeavingTests(support.AutoTagApiTestCase):
         theirs.put("/api/auth/shares", json={"granteeUsernames": ["test-admin"]})
         token = theirs.post("/api/auth/tokens", json={}).json()["token"]
         self._upload(theirs, THIRD)
+        self.assertEqual(theirs.post("/api/uploads/pieces", json={"name": "a.png", "size": 9}).status_code, 200)
         job = theirs.post("/api/upload-jobs", json={"kind": "local", "filename": "b.png"}).json()
         theirs.put(f"/api/upload-jobs/{job['id']}/content", content=picture(THIRD))
 

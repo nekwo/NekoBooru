@@ -11,7 +11,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,13 +21,14 @@ from ..library import destination_of
 from ..models import UploadArtifact, UploadJob
 from ..media import remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
+from .pieces import remove_old_pieces
 from .remote_files import tick_for
+from .unfinished import TERMINAL_STATES, TooManyUploads, refuse_too_many
 
 
 JOB_TTL = timedelta(hours=24)
 CLEAN_UP_EVERY_SECONDS = 60 * 60
 ACTIVE_STATES = {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"}
-TERMINAL_STATES = {"completed", "failed", "cancelled", "interrupted"}
 _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
 # Those of them that wait for a slot, where they would not see the event.
@@ -146,16 +147,11 @@ async def create_job(
 
 
 async def _refuse_too_many(session: AsyncSession, owner_id: int, about_to_add: int = 0) -> None:
-    """Raise when this account has more unfinished jobs than it may."""
-    unfinished = await session.scalar(
-        select(func.count(UploadJob.id)).where(UploadJob.owner_id == owner_id, UploadJob.status.not_in(TERMINAL_STATES))
-    )
-    if unfinished + about_to_add > settings.max_unfinished_upload_jobs:
-        raise JobError(
-            "too_many_jobs",
-            f"You already have {settings.max_unfinished_upload_jobs} unfinished uploads. "
-            "Publish or remove some of them first.",
-        )
+    """Fail the job when its account has more unfinished uploads than it may."""
+    try:
+        await refuse_too_many(session, owner_id, about_to_add)
+    except TooManyUploads as exc:
+        raise JobError("too_many_jobs", str(exc)) from exc
 
 
 async def refuse_another_job(owner_id: int) -> None:
@@ -460,6 +456,7 @@ async def register_artifact(job_id: str, role: str, path: Path, filename: str, m
 
 async def recover_and_cleanup(*, recover_active: bool = True) -> None:
     await asyncio.to_thread(remove_abandoned_uploads)
+    await remove_old_pieces()
     now = datetime.utcnow()
     interrupted_ids: list[str] = []
     async with async_session() as session:

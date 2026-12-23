@@ -85,6 +85,18 @@ class UploadJob(Base):
         }
 
 
+class PieceUpload(Base):
+    """A file that is arriving in pieces, until it is complete and becomes an upload like any other."""
+
+    __tablename__ = "piece_uploads"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    extension = Column(String(10), nullable=False)
+    size = Column(Integer, nullable=False)  # as it was declared
+
+
 class UploadArtifact(Base):
     __tablename__ = "upload_artifacts"
 

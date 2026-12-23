@@ -20,6 +20,7 @@ from ..media import (
     normalize_upload_extension,
     remove_upload_token,
 )
+from ..models import UploadJob
 from .fediverse_import import import_fediverse_post
 from .job_stages import completed_stages, new_stages
 from .job_state import (
@@ -43,6 +44,7 @@ from .job_state import (
     track_cancellable,
     update_job,
 )
+from .pieces import take_whole_file
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url
 
 
@@ -113,10 +115,15 @@ async def _register_source(job_id: str, part: Path, name: str, fallback: str, me
     return filename, content_type(extension)
 
 
-async def store_local_content(job_id: str, stream, content_length: int | None) -> dict:
+async def _waiting_for_content(job_id: str) -> UploadJob:
     job = await require_job(job_id)
     if job.kind != "local" or job.status != "created":
         raise JobError("content_not_allowed", "This job is not waiting for local file content.")
+    return job
+
+
+async def store_local_content(job_id: str, stream, content_length: int | None) -> dict:
+    job = await _waiting_for_content(job_id)
     metadata = json.loads(job.source_metadata_json or "{}")
     expected_size = int(metadata.get("size") or 0)
     if content_length is not None and content_length > settings.max_upload_size:
@@ -157,22 +164,46 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
                     )
         if transferred == 0:
             raise JobError("empty_upload", "The uploaded file is empty.")
-        if expected_size and transferred != expected_size:
-            raise JobError("upload_size_mismatch", "The uploaded byte count does not match the declared file size.", retryable=True)
-        await set_progress(job_id, "upload", "register", 95, "Registering local upload")
-        await _register_source(job_id, part, metadata.get("filename") or "", "upload", {})
-        await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Local file ready", stages=completed_stages("upload"), metrics={"downloadedBytes": transferred, "totalBytes": transferred})
+        await _content_arrived(job_id, part, metadata, transferred)
     except Exception as exc:
-        part.unlink(missing_ok=True)
-        await fail(job_id, exc)
-        if isinstance(exc, JobError):
-            raise
-        if isinstance(exc, JobCancelled):
-            raise JobError("cancelled", "Upload was cancelled.") from exc
-        raise JobError("upload_failed", str(exc), retryable=True) from exc
+        raise await _content_failed(job_id, part, exc) from exc
     finally:
         end_cancellable(job_id)
     return await snapshot(job_id)
+
+
+async def content_from_pieces(job_id: str, pieces_id: str) -> dict:
+    """The same with a file that has arrived in pieces."""
+    job = await _waiting_for_content(job_id)
+    metadata = json.loads(job.source_metadata_json or "{}")
+    part = job_dir(job_id) / f"source.part{_extension(metadata.get('filename'), metadata.get('mimeType'))}"
+    size = await take_whole_file(pieces_id, job.owner_id, part, most=settings.max_upload_size)
+    try:
+        await update_job(job_id, status="uploading", operation="upload", ready_for=None, stages=new_stages("upload"), overall_progress=0, message="Checking local file", error=None)
+        await _content_arrived(job_id, part, metadata, size)
+    except Exception as exc:
+        raise await _content_failed(job_id, part, exc) from exc
+    return await snapshot(job_id)
+
+
+async def _content_arrived(job_id: str, part: Path, metadata: dict, size: int) -> None:
+    expected_size = int(metadata.get("size") or 0)
+    if expected_size and size != expected_size:
+        raise JobError("upload_size_mismatch", "The uploaded byte count does not match the declared file size.", retryable=True)
+    await set_progress(job_id, "upload", "register", 95, "Registering local upload")
+    await _register_source(job_id, part, metadata.get("filename") or "", "upload", {})
+    await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Local file ready", stages=completed_stages("upload"), metrics={"downloadedBytes": size, "totalBytes": size})
+
+
+async def _content_failed(job_id: str, part: Path, exc: Exception) -> JobError:
+    """End the job; returns what whoever sent the content is told."""
+    part.unlink(missing_ok=True)
+    await fail(job_id, exc)
+    if isinstance(exc, JobError):
+        return exc
+    if isinstance(exc, JobCancelled):
+        return JobError("cancelled", "Upload was cancelled.")
+    return JobError("upload_failed", str(exc), retryable=True)
 
 
 async def run_direct(job_id: str, cancel: threading.Event) -> None:
