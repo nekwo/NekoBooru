@@ -216,6 +216,19 @@ describe('useImportQueue', () => {
     expect(queue.items[0].status).toBe('done')
   })
 
+  it('waits and tries again when our own server is busy, and does not blame the booru', async () => {
+    const busy = httpError(503, 'The server is busy.', { code: 'server_busy', message: 'The server is busy.', retryAfter: 15 })
+    const api = fakeApi({ fetchFromUrl: vi.fn(async () => ({ token: 'ok' })).mockRejectedValueOnce(busy) })
+    const queue = useImportQueue({ api, inLibrary: notInLibrary() })
+    queue.enqueue([remotePost('danbooru', 1)])
+    const run = queue.start()
+    await settle()
+    expect(queue.items[0]).toMatchObject({ status: 'retrying', message: 'NekoBooru asked to slow down · retrying in 15 s…' })
+    await vi.advanceTimersByTimeAsync(15000)
+    await run
+    expect(queue.items[0].status).toBe('done')
+  })
+
   it('waits 5 s once when the same file is already downloading, then fails', async () => {
     const busy = () => httpError(409, 'This file is already downloading. Wait for that import to finish.')
     let first = true

@@ -434,7 +434,8 @@ export function useImportQueue({
           attempt += 1
           item.attempt = attempt
           item.retryAt = Date.now() + delay
-          setStatus(item, 'retrying', slowDownText(label, delay))
+          // It can be our own server that has no room for another download right now.
+          setStatus(item, 'retrying', slowDownText(error.detail?.code === 'server_busy' ? 'NekoBooru' : label, delay))
           await pause(delay, generation)
           continue
         }
