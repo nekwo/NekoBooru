@@ -231,29 +231,37 @@ def searched_hashes(tokens: list[Token]) -> set[tuple[str, str]]:
 
 
 def posts_with_hash(
-    kind: str, digits: str, *, named: bool = True, own_names: ColumnElement[bool] | None = None
+    kind: str, digits: str, *, named: bool = True, changeable: ColumnElement[bool] | None = None
 ):
     """SELECT the ids of the posts with this hash, their file's own or, if ``named``, one they came with.
 
-    ``own_names``: the posts whose original name may be searched too, those the user may change.
-    A name is not shown to anybody else (``Post.original_name``), and a search must not tell it either.
+    ``changeable``: the posts the user may change. Only of those are the original name and the hashes from
+    before the hidden details were taken out searched too: nobody else is shown them, and a search must not tell.
     """
     own = []
     if kind in ("hash", "md5") and len(digits) == 32:
         own.append(Post.md5 == digits)
-    if kind in ("hash", "sha256"):  # a prefix; "g" comes after every digit
-        own.append(and_(Post.sha256 >= digits, Post.sha256 < f"{digits}g"))
+        if changeable is not None:
+            own.append(and_(Post.original_md5 == digits, changeable))
+    if kind in ("hash", "sha256"):
+        own.append(_starts_with(Post.sha256, digits))
+        if changeable is not None:
+            own.append(and_(_starts_with(Post.original_sha256, digits), changeable))
     # Booru downloads commonly keep the hash of the original in sample_<md5>.jpg or the source
     # URL. No index helps to find it there, so this reads every post - also when the file's own
     # hash matched, for another post may be a copy of that one.
     if named:
         pattern = f"%{digits}%"
         came_with = [Post.filename.like(pattern), Post.source.like(pattern)]
-        if own_names is not None:
-            came_with.append(and_(Post.original_name.like(pattern), own_names))
+        if changeable is not None:
+            came_with.append(and_(Post.original_name.like(pattern), changeable))
         own.append(or_(*came_with))
     # One SELECT each, so that every hash is found through its own index.
     return union(*(select(Post.id).where(condition) for condition in own or [false()]))
+
+
+def _starts_with(column, digits: str) -> ColumnElement[bool]:
+    return and_(column >= digits, column < f"{digits}g")  # "g" comes after every digit
 
 
 def safety_filters(query: str) -> str:

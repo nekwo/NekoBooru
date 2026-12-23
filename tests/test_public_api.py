@@ -205,6 +205,7 @@ class PublicApiTests(PublishingTestCase):
         self.assertEqual(made["originalName"], "private name.png")
         for column in ("filename", "original_name"):
             self._database(f"UPDATE posts SET {column} = ? WHERE id = ?", f"private_name_{digits}.png", made["id"])
+        self._database("UPDATE posts SET original_md5 = ?, original_sha256 = ? WHERE id = ?", digits, digits * 2, made["id"])
         self.ann.post(f"/api/posts/{made['id']}/notes", json={"x": 0, "y": 0, "width": 1, "height": 1, "text": "private note"})
         self.ann.post(f"/api/posts/{made['id']}/comments", json={"text": "private comment"})
         self._publish(contact="me@example.com", description="Cats")
@@ -224,7 +225,7 @@ class PublicApiTests(PublishingTestCase):
         for secret in ("private", "example.com/art", '"ann"', digits):
             self.assertNotIn(secret, everything)
         # Nor is it told by what a search finds.
-        for query in (digits, f"hash:{digits}"):
+        for query in (digits, f"hash:{digits}", f"md5:{digits}", digits * 2):
             self.assertEqual((self._seen(q=query)["total"], self.ann.get("/api/posts", params={"q": query}).json()["total"]), (0, 1))
         for query in ("fav:true", "-FAV:yes", "public OR pool:1", " ".join("a" * 40)):
             answer = self.stranger.get(f"{API}/boorus/cats/posts", params={"q": query})

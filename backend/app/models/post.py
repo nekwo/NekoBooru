@@ -73,6 +73,8 @@ class Post(Base):
     sha256 = Column(String(64), nullable=False)
     # The hash of the file as it was sent, when its metadata was taken out before it was stored.
     original_sha256 = Column(String(64), nullable=True, index=True)
+    # And its MD5, by which a booru knows it; null as well for files from before this was kept.
+    original_md5 = Column(String(32), nullable=True, index=True)
     filename = Column(String(255), nullable=False)
     # What the file was called when it was uploaded. Names tell things about people, so only who may
     # change the post is told; null when nobody said.

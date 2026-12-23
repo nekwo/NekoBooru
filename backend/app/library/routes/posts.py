@@ -270,9 +270,11 @@ async def get_post_online_matches(
 ):
     """Look for byte-exact copies without uploading the post anywhere."""
     post = await visible_post(db, current_user, post_id)
+    may_change = (await rights_of(db, current_user)).may_change(post)
     try:
         async with original(post.sha256, post.extension).local_async() as file_path:
-            return await find_exact_online_matches(file_path)
+            # The answer names the MD5, and that of the original is not for everybody who sees the post.
+            return await find_exact_online_matches(file_path, original_md5=post.original_md5 if may_change else None)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Post file not found") from exc
 

@@ -47,6 +47,7 @@ class FileFacts:
     duration: float | None
     # What the file was before its metadata was taken out; None when nothing was.
     original_sha256: str | None = None
+    original_md5: str | None = None
 
 
 async def inspect_in_turn(user_id: int, path: Path) -> FileFacts:
@@ -82,7 +83,7 @@ def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:
             return facts
         path.unlink()  # not written over: an upload job may have the same file under another name
         shutil.move(cleaned, path)
-        return replace(after, original_sha256=facts.sha256)
+        return replace(after, original_sha256=facts.sha256, original_md5=facts.md5)
     finally:
         cleaned.unlink(missing_ok=True)
 

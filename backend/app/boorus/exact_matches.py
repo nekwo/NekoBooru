@@ -119,11 +119,15 @@ def _gelbooru_post_query(md5: str, limit: int) -> dict[str, str | int]:
 async def find_exact_online_matches(
     file_path: Path,
     *,
+    original_md5: str | None = None,
     limit: int = 10,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> dict:
-    """Return byte-exact Danbooru/Gelbooru/Sankaku matches for a stored post."""
-    md5 = await asyncio.to_thread(calculate_md5, file_path)
+    """Return byte-exact Danbooru/Gelbooru/Sankaku matches for a stored post.
+
+    ``original_md5``: what the file came with; without its hidden details no booru has it.
+    """
+    md5 = original_md5 or await asyncio.to_thread(calculate_md5, file_path)
     cached = _cache.get(md5)
     if cached and cached[0] > time.monotonic():
         return cached[1]

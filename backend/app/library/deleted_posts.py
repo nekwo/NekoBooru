@@ -119,7 +119,8 @@ async def _empty(db: AsyncSession, posts: list[Row]) -> None:
                 changes.append(delete(table).where(key.parent.in_(among(ids))))
     changes.append(update(Post.__table__).where(Post.id.in_(among(ids))).values(
         file_removed_at=datetime.utcnow(), updated_at=Post.updated_at, file_size=0, filename="",
-        original_name=None, original_sha256=None, source=None, md5=None, phash=None, width=None, height=None, duration=None,
+        original_name=None, original_sha256=None, original_md5=None, source=None, md5=None, phash=None,
+        width=None, height=None, duration=None,
     ))
     for change in changes:
         await db.execute(change)

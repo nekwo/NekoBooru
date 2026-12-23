@@ -196,6 +196,7 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
             added_by_id=new.added_by_id,
             sha256=facts.sha256,
             original_sha256=facts.original_sha256,
+            original_md5=facts.original_md5,
             filename=new.filename or new.source_file.name,
             original_name=name_as_sent(new.original_name),
             extension=facts.extension,
@@ -260,6 +261,7 @@ async def record_file(db: AsyncSession, post: Post, facts: FileFacts, phash: str
         post.extension = facts.extension
     post.sha256 = facts.sha256
     post.original_sha256 = facts.original_sha256
+    post.original_md5 = facts.original_md5
     post.md5 = facts.md5
     post.file_size = facts.file_size
     post.width = facts.width

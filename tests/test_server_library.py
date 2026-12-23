@@ -10,7 +10,7 @@ import time
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
 from PIL import Image
@@ -214,6 +214,18 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual((shown["width"], shown["height"]), (20, 40))
         for again in (photo, stored):
             self.assertEqual(self._add(self.ann, again, library="server").json()["detail"]["postId"], shown["id"])
+
+        # What it was before finds it, but only for who may change it: the others are not told that this was it.
+        md5, sha256 = hashlib.md5(photo).hexdigest(), hashlib.sha256(photo).hexdigest()
+        for query in (md5, f"md5:{md5}", sha256, f"sha256:{sha256[:16]}"):
+            for person, found in ((self.ann, [shown["id"]]), (self.client, [shown["id"]]), (self.ben, [])):
+                page = person.get("/api/posts", params={"q": query, "library": "user:gallery"}).json()["results"]
+                self.assertEqual([post["id"] for post in page], found, query)
+        self.client.put("/api/settings/booru-search", json={"enabled": True})
+        self.addCleanup(self.client.put, "/api/settings/booru-search", json={"enabled": False})
+        with patch("app.boorus.exact_matches.get_json", AsyncMock(return_value=None)):
+            looked_for = [person.get(f"/api/posts/{shown['id']}/online-matches").json()["md5"] for person in (self.ann, self.ben)]
+        self.assertEqual(looked_for, [md5, hashlib.md5(stored).hexdigest()])
 
         # An upload job keeps what it was sent: publishing it can be tried again.
         sent = self._photo("Anns gate")

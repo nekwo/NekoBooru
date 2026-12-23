@@ -114,7 +114,9 @@ async def lookup_in_library(
     import_into = library_for_new_post(current_user, libraries.server, request.library)
     owner_ids = sorted(libraries, key=lambda owner_id: owner_id != import_into)
     try:
-        return await in_library_lookup(db, request.keys, owner_ids, md5s=request.md5s, sha256s=request.sha256s)
+        return await in_library_lookup(
+            db, request.keys, owner_ids, libraries.rights.posts, md5s=request.md5s, sha256s=request.sha256s
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

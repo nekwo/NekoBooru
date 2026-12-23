@@ -151,7 +151,7 @@ def _matching_conditions(
         tag_ids = _matching_tag_ids(session, names, alias_map, *visible)
         # Read once too: each of these looks at every post.
         hash_ids = {
-            searched: list(session.execute(posts_with_hash(*searched, own_names=changeable)).scalars())
+            searched: list(session.execute(posts_with_hash(*searched, changeable=changeable)).scalars())
             for searched in searched_hashes(tokens)
         }
         conditions = build_conditions(query, tag_ids, hash_ids, current_user_id)
@@ -235,7 +235,8 @@ async def search_posts(
     ``owner_ids`` restricts results to posts owned by the caller or shared
     with them; ``None`` means unrestricted (only used by internal/maintenance
     callers, never a user-facing endpoint). ``changeable`` is ``Rights.posts``:
-    what those are called on the caller's own computer is searched for hashes too.
+    what those are called on the caller's own computer, and the hashes they had before
+    their hidden details were taken out, are searched for hashes too.
 
     The posts come without their tags and favorites; the list endpoint reads
     those itself with two flat queries instead of hydrating thousands of ORM

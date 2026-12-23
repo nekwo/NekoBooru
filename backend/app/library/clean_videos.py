@@ -125,7 +125,9 @@ def _write_cleaned(post: Post, target: Path) -> FileFacts | None:
             write_without_metadata(source, target, post.extension)
             if video_tracks(target).kept != before.kept:
                 raise MediaRefused("The new file is not complete.")
-            return replace(inspect_file(target), original_sha256=post.original_sha256)
+            return replace(
+                inspect_file(target), original_sha256=post.original_sha256, original_md5=post.original_md5
+            )
         except BaseException:
             target.unlink(missing_ok=True)
             raise
@@ -147,7 +149,9 @@ async def _give(db: AsyncSession, cleaned: Post, path: Path, facts: FileFacts) -
         # Copies in other libraries stay as they are, and stay known as the same file.
         await db.execute(
             update(Post).where(Post.sha256 == cleaned.sha256, Post.original_sha256.is_(None))
-            .values(original_sha256=post.original_sha256, updated_at=Post.updated_at)
+            .values(
+                original_sha256=post.original_sha256, original_md5=post.original_md5, updated_at=Post.updated_at
+            )
         )
         edited = post.updated_at
         await record_file(db, post, facts, phash)

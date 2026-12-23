@@ -82,6 +82,7 @@ def _migrate(conn) -> None:
     _add_column(conn, "posts", "added_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
     _add_column(conn, "posts", "deleted_by_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
     _add_column(conn, "posts", "original_sha256", "VARCHAR(64)", index=True)
+    _add_column(conn, "posts", "original_md5", "VARCHAR(32)", index=True)
     _add_column(conn, "posts", "original_name", "VARCHAR(255)")
     _add_column(conn, "posts", "file_removed_at", "DATETIME")
     _add_column(conn, "upload_jobs", "library", "VARCHAR(10)")

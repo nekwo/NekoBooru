@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import normalize_tag
@@ -43,6 +43,7 @@ async def in_library_lookup(
     db: AsyncSession,
     keys: list[str],
     owner_ids: list[int],
+    changeable: ColumnElement[bool],
     *,
     md5s: dict[str, str] | None = None,
     sha256s: dict[str, str] | None = None,
@@ -53,7 +54,8 @@ async def in_library_lookup(
 
     ``owner_ids`` has the library an import would go into first: its post is given when
     several have one. ``shared`` says that only another library has it, so that importing
-    makes a post of its own."""
+    makes a post of its own. The MD5 a file came with before its hidden details were
+    taken out is told only of ``changeable`` posts, those the user may change."""
     if not keys:
         raise ValueError("No keys to look up")
     if len(keys) > MAX_LOOKUP_KEYS:
@@ -84,7 +86,10 @@ async def in_library_lookup(
                 found[key] = hit
 
     # What was stored without its metadata is known by the hash it came with as well.
-    by_file = (((Post.sha256, Post.original_sha256), sha256s, _SHA256), ((Post.md5,), md5s, _MD5))
+    by_file = (
+        (((Post.sha256, true()), (Post.original_sha256, true())), sha256s, _SHA256),
+        (((Post.md5, true()), (Post.original_md5, changeable)), md5s, _MD5),
+    )
     for columns, hashes, pattern in by_file:
         keys_by_hash: dict[str, list[str]] = {}
         for key in keys:
@@ -94,13 +99,14 @@ async def in_library_lookup(
         wanted = list(keys_by_hash)
         for offset in range(0, len(wanted), LOOKUP_CHUNK):
             rows = []
-            for column in columns:
+            for column, allowed in columns:
                 result = await db.execute(
                     select(column, Post.owner_id, func.min(Post.id))
                     .where(
                         column.in_(wanted[offset:offset + LOOKUP_CHUNK]),
                         Post.owner_id.in_(owner_ids),
                         Post.deleted_at.is_(None),
+                        allowed,
                     )
                     .group_by(column, Post.owner_id)
                 )

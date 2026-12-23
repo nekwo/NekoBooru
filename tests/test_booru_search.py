@@ -146,6 +146,7 @@ class BooruSearchTests(unittest.TestCase):
                         deleted_at=datetime.utcnow() if deleted else None,
                         md5=cls.SEED_MD5S.get(label),
                         original_sha256="c" * 64 if label == "a_danbooru" else None,
+                        original_md5="9" * 32 if label == "a_danbooru" else None,
                     )
                     session.add(post)
                     await session.flush()
@@ -432,18 +433,20 @@ class BooruSearchTests(unittest.TestCase):
             self.member.put("/api/auth/shares", json={"granteeUsernames": []})
 
     def test_in_library_lookup_matches_another_booru_copy_by_md5(self):
-        keys = ["gelbooru:77", "gelbooru:78", "gelbooru:79", "safebooru:80", "danbooru:1"]
+        keys = ["gelbooru:77", "gelbooru:78", "gelbooru:79", "safebooru:80", "gelbooru:81", "danbooru:1"]
         md5s = {
             "gelbooru:77": "D" * 32,      # a_danbooru's file, upper-cased by the booru
             "gelbooru:78": "e" * 32,      # the member's file: not visible to admin
             "gelbooru:79": "f" * 32,      # a deleted post's file
             "safebooru:80": "not-a-md5",
+            "gelbooru:81": "9" * 32,      # a_danbooru's file as it was before its metadata went
             "danbooru:1": "0" * 32,       # its own id tag already answers
         }
         resp = self.admin.post("/api/booru-search/in-library", json={"keys": keys, "md5s": md5s})
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json(), {"found": {
             "gelbooru:77": {"postId": self.posts["a_danbooru"], "shared": False},
+            "gelbooru:81": {"postId": self.posts["a_danbooru"], "shared": False},
             "danbooru:1": {"postId": self.posts["a_danbooru"], "shared": False},
         }})
 
@@ -462,13 +465,14 @@ class BooruSearchTests(unittest.TestCase):
         }})
 
     def test_in_library_lookup_prefers_your_own_copy(self):
-        lookup = {"keys": ["gelbooru:77", "danbooru:1"], "md5s": {"gelbooru:77": "d" * 32}}
+        lookup = {"keys": ["gelbooru:77", "gelbooru:81", "danbooru:1"], "md5s": {"gelbooru:77": "d" * 32, "gelbooru:81": "9" * 32}}
         shared = self.admin.put("/api/auth/shares", json={"granteeUsernames": [MEMBER["username"]]})
         self.assertEqual(shared.status_code, 200, shared.text)
         try:
             found = self.member.post("/api/booru-search/in-library", json=lookup).json()["found"]
             self.assertEqual(found["gelbooru:77"], {"postId": self.posts["b_danbooru"], "shared": False})
             self.assertEqual(found["danbooru:1"], {"postId": self.posts["a_danbooru"], "shared": True})
+            self.assertNotIn("gelbooru:81", found)  # what a file was before is for who may change its post
         finally:
             self.admin.put("/api/auth/shares", json={"granteeUsernames": []})
 
