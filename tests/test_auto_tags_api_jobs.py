@@ -278,6 +278,103 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertIn("kept_0", inherits["tags"])
         self.assertNotIn("highres", inherits["tags"])
 
+    def _tagged_while(self, dry_run, change, tags=("kept", "taken_off")):
+        """A post that ``change`` edits while the models look at it, and its finished job."""
+        from app.ai.auto_tagger import AutoTagResult
+
+        self._enable_auto_tags()
+        post = self._upload_image_post(tags=list(tags))
+        found = AutoTagResult(
+            tags=["taken_off", "other_name", "red_eyes"], categories={"red_eyes": "general", "taken_off": "general"},
+            safety="unsafe", model="fake-wd", enabled=True,
+        )
+
+        def tag(_path, _opts):
+            change(post["id"])
+            return found
+
+        with patch("app.ai.post_tagging.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
+            started = self.client.post("/api/auto-tags/jobs", json={
+                "mode": "selected", "dryRun": dry_run, "postIds": [post["id"]],
+                "settings": {"inheritSimilarTags": False, "addProvenanceTag": False},
+            })
+            self.assertEqual(started.status_code, 200, started.text)
+            job = self._wait_for_job(started.json()["id"])
+        self.assertEqual(job["status"], "completed", job)
+        return post["id"], job["id"]
+
+    def _edit(self, post_id, tags=("kept", "added"), safety="sketchy"):
+        edited = self.client.put(f"/api/posts/{post_id}", json={"tags": list(tags), "safety": safety})
+        self.assertEqual(edited.status_code, 200, edited.text)
+
+    def _tags_and_rating(self, post_id):
+        post = self.client.get(f"/api/posts/{post_id}").json()
+        return set(post["tags"]), post["safety"]
+
+    def _apply(self, job_id):
+        applied = self.client.post(f"/api/auto-tags/jobs/{job_id}/apply")
+        self.assertEqual((applied.status_code, applied.json().get("applied")), (200, 1), applied.text)
+
+    def test_a_job_keeps_what_somebody_changed_while_it_ran_or_waited_to_be_applied(self):
+        self._upload_image_post(tags=["taken_off"])
+        alias = self.client.post("/api/tag-aliases", json={"alias": "other_name", "target": "taken_off"})
+        self.assertEqual(alias.status_code, 200, alias.text)
+        theirs = ({"kept", "added", "red_eyes"}, "sketchy")
+
+        live, _ = self._tagged_while(False, self._edit)
+        self.assertEqual(self._tags_and_rating(live), theirs)
+
+        changed_before, job = self._tagged_while(True, self._edit)
+        self._apply(job)
+        self.assertEqual(self._tags_and_rating(changed_before), theirs)
+
+        changed_after, job = self._tagged_while(True, lambda _post_id: None)
+        (suggestion,) = self.client.get(f"/api/auto-tags/jobs/{job}/suggestions").json()
+        self.assertEqual((set(suggestion["suggestedTags"]), suggestion["suggestedSafety"]),
+                         ({"kept", "taken_off", "red_eyes"}, "unsafe"))
+        self._edit(changed_after)
+        self._apply(job)
+        self.assertEqual(self._tags_and_rating(changed_after), theirs)
+
+    def test_suggestions_of_an_older_version_only_add_what_the_models_named(self):
+        import json
+        import sqlite3
+        from contextlib import closing
+
+        from app.core import settings
+
+        def as_stored_before(job_id):
+            """The whole merged list, and nothing about the post as it was."""
+            with closing(sqlite3.connect(settings.database_path)) as database:
+                evidence = {"categories": {"red_eyes": "general"}, "displayNames": {}}
+                database.execute(
+                    "UPDATE auto_tag_suggestions SET suggested_tags = ?, evidence = ? WHERE job_id = ?",
+                    (json.dumps(["kept", "taken_off", "red_eyes", "no_category"]), json.dumps(evidence), job_id),
+                )
+                database.commit()
+
+        untouched, job = self._tagged_while(True, lambda _post_id: None)
+        as_stored_before(job)
+        self._apply(job)
+        self.assertEqual(self._tags_and_rating(untouched), ({"kept", "taken_off", "red_eyes", "no_category"}, "unsafe"))
+
+        edited, job = self._tagged_while(True, lambda _post_id: None)
+        as_stored_before(job)
+        self._edit(edited, safety="safe")
+        self._apply(job)
+        self.assertEqual(self._tags_and_rating(edited), ({"kept", "added", "red_eyes"}, "safe"))
+
+    def test_a_job_files_a_tag_the_post_has_already_under_what_the_models_know(self):
+        self._enable_auto_tags()
+        post = self._upload_image_post(tags=["typed_by_hand"])
+        result = self._fake_result()
+        result.character_tags, result.categories = ["typed_by_hand"], {"typed_by_hand": "character"}
+        with patch("app.ai.post_tagging.tag_media", return_value=result), \
+                patch("app.ai.jobs._model_unready", return_value=None):
+            self._wait_for_job(self._start_job([post["id"]]).json()["id"])
+        details = self.client.get(f"/api/posts/{post['id']}").json()["tagDetails"]
+        self.assertIn("character", [tag["category"] for tag in details if tag["name"] == "typed_by_hand"])
+
     def test_a_post_that_gains_no_tag_still_keeps_its_description(self):
         from app.ai.auto_tagger import AutoTagResult
 
@@ -291,7 +388,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
                 patch("app.ai.jobs._model_unready", return_value=None):
             response = self.client.post("/api/auto-tags/jobs", json={
                 "mode": "selected", "dryRun": False, "postIds": [post["id"]],
-                "settings": {"saveSemanticAnalysis": True, "provenanceTag": "auto_tagged"},
+                "settings": {"saveSemanticAnalysis": True, "provenanceTag": "auto_tagged", "inheritSimilarTags": False},
             })
             job = self._wait_for_job(response.json()["id"])
 

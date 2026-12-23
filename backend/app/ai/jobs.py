@@ -8,12 +8,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import case, desc, func, select, update
-from sqlalchemy.orm import selectinload
 
 from ..accounts import USE_AI, may_still, rights_now
 from ..core import async_session, backup_before_job, unexpected
-from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
-from ..tags import replace_tags_for_post
+from ..models import AutoTagJob, AutoTagSuggestion, Post, PostTag
+from .adding import add_to_post, hold_writes, tag_names, what_is_new
 from .analysis import save_analysis_from_result
 from .auto_tagger import (
     MODEL_REGISTRY,
@@ -25,7 +24,6 @@ from .auto_tagger import (
     merge_with_existing,
     model_cache_status,
     options_for_request,
-    promote_safety,
     runtime_available,
     semantic_model_id,
     validate_options,
@@ -150,8 +148,8 @@ def _enabled_models(opts: AutoTagOptions) -> list[str]:
 def everything_overrides(opts: AutoTagOptions) -> dict:
     """Option overrides for the "everything" target: every post, every model
     that can run here, ratings applied, similar posts' tags inherited, and the
-    semantic analysis saved. Tags are still only ever added (merge_with_existing
-    keeps every existing tag and dedupes), so nothing is removed or doubled."""
+    semantic analysis saved. Tags are still only ever added (adding.py), so
+    nothing is removed or doubled."""
     overrides = {
         "enabled": True,
         "tagImages": True,
@@ -362,12 +360,8 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
             opts = validate_options(json.loads(job.settings_snapshot or "{}"))
             try:
                 post = (
-                    await db.execute(
-                        select(Post)
-                        .options(selectinload(Post.tags).selectinload(Tag.category))
-                        .where(Post.id.in_(await changeable_among(db, job.owner_id, [post_id])))
-                    )
-                ).scalars().first()
+                    await db.scalars(select(Post).where(Post.id.in_(await changeable_among(db, job.owner_id, [post_id]))))
+                ).first()
                 if not post:
                     job.skipped += 1
                 else:
@@ -409,19 +403,19 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
             await db.commit()
 
 
-async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: AutoTagJob | None = None, dry_run: bool = True) -> bool:
+async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: AutoTagJob, dry_run: bool = True) -> bool:
+    tags_before, safety_before = await tag_names(db, post.id), post.safety
     result = await tag_post(post, opts)
-    existing_tags = [tag.name for tag in (post.tags or [])]
 
     if no_model_output(result):
         # Writing now would stamp only the media-type and provenance tags and
         # mark the post done. Record the failure and leave the post alone.
         db.add(AutoTagSuggestion(
-            job_id=job.id if job else None,
+            job_id=job.id,
             post_id=post.id,
             status="failed",
-            suggested_tags=json.dumps(existing_tags),
-            suggested_safety=post.safety,
+            suggested_tags=json.dumps(sorted(tags_before)),
+            suggested_safety=safety_before,
             evidence=json.dumps(result.evidence or {"error": result.error}),
             model=result.model,
             error=result.error,
@@ -432,39 +426,45 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
         db, result, post.phash, post.id, opts, owner_id=post.owner_id, size=(post.width, post.height)
     )
 
-    merged_tags, categories = merge_with_existing(existing_tags, result, opts)
-    suggested_safety = promote_safety(post.safety or "safe", result.safety, opts)
-    changed = set(merged_tags) != set(existing_tags) or suggested_safety != post.safety
+    # The models may have taken minutes.
+    await hold_writes(db)
+    if not await changeable_among(db, job.owner_id, [post.id]):
+        return False
+    await db.refresh(post)
+    now = await tag_names(db, post.id)
+    found, categories = merge_with_existing([], result, opts)
+    added, safety = await what_is_new(
+        db, post, found, result.safety, opts, tags_before=tags_before, safety_before=safety_before
+    )
+    changed = bool(added) or safety != post.safety
 
     evidence = dict(result.evidence or {})
     evidence["categories"] = categories
     evidence["displayNames"] = result.display_names
+    # For applying it later: what the post has no more by then was taken off by somebody.
+    evidence["tagsBefore"] = sorted(tags_before | now)
+    evidence["safetyBefore"] = safety_before
     suggestion = AutoTagSuggestion(
-        job_id=job.id if job else None,
+        job_id=job.id,
         post_id=post.id,
         status="suggested" if dry_run else ("applied" if changed else "skipped"),
-        suggested_tags=json.dumps(merged_tags),
-        suggested_safety=suggested_safety,
-        evidence=json.dumps(evidence or {"error": result.error}),
+        suggested_tags=json.dumps([*sorted(now), *added]),
+        suggested_safety=safety,
+        evidence=json.dumps(evidence),
         model=result.model,
         error=result.error,
         applied_at=datetime.utcnow() if changed and not dry_run else None,
     )
     db.add(suggestion)
 
-    if not dry_run and changed:
-        await replace_tags_for_post(
-            db,
-            post,
-            merged_tags,
-            rights=await rights_now(db, job.owner_id) if job else None,
-            categories=categories,
-            display_names=result.display_names,
+    if not dry_run:
+        await add_to_post(
+            db, post, found, added, safety,
+            user_id=job.owner_id, categories=categories, display_names=result.display_names,
         )
-        post.safety = suggested_safety
-    # The description is worth keeping even when the post already had every tag.
-    if not dry_run and opts.saveSemanticAnalysis:
-        await save_analysis_from_result(db, post.id, result, opts=opts, profile=f"bulk:{job.mode}" if job else "bulk")
+        # The description is worth keeping even when the post already had every tag.
+        if opts.saveSemanticAnalysis:
+            await save_analysis_from_result(db, post.id, result, opts=opts, profile=f"bulk:{job.mode}")
     return changed
 
 
@@ -514,57 +514,66 @@ async def apply_job_suggestions(job_id: int) -> dict:
         job = await db.get(AutoTagJob, job_id)
         if not job:
             raise ValueError("job not found")
-        result = await db.execute(
-            select(AutoTagSuggestion).where(
-                AutoTagSuggestion.job_id == job_id,
-                AutoTagSuggestion.status == "suggested",
-                AutoTagSuggestion.error.is_(None),
-            )
+        to_apply = select(AutoTagSuggestion).where(
+            AutoTagSuggestion.job_id == job_id,
+            AutoTagSuggestion.status == "suggested",
+            AutoTagSuggestion.error.is_(None),
         )
-        suggestions = list(result.scalars().all())
-        # Applying a whole job's suggestions rewrites tags across many posts;
+        # Applying a whole job's suggestions changes tags across many posts;
         # back up first so the bulk change can be rolled back if needed.
-        if suggestions:
+        if (await db.scalars(to_apply.with_only_columns(AutoTagSuggestion.id).limit(1))).first() is not None:
             try:
                 await backup_before_job(f"pre-apply-job-{job_id}")
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
-        rights = await rights_now(db, job.owner_id)
         applied = 0
-        for suggestion in suggestions:
+        await hold_writes(db)
+        for suggestion in (await db.scalars(to_apply)).all():
             changeable = await changeable_among(db, job.owner_id, [suggestion.post_id])
             post = await db.get(Post, suggestion.post_id) if changeable else None
             if not post:
                 suggestion.status = "skipped"
                 continue
-            try:
-                tags = json.loads(suggestion.suggested_tags or "[]")
-                evidence = json.loads(suggestion.evidence or "{}")
-                categories = evidence.get("categories") or {}
-                display_names = evidence.get("displayNames") or {}
-            except Exception:
-                tags = []
-                categories = {}
-                display_names = {}
-            await replace_tags_for_post(
-                db, post, tags, rights=rights, categories=categories, display_names=display_names
-            )
-            post.safety = promote_safety(post.safety or "safe", suggestion.suggested_safety, opts)
-            if opts.saveSemanticAnalysis:
-                await save_analysis_from_result(
-                    db,
-                    post.id,
-                    {
-                        "evidence": evidence,
-                        "model": suggestion.model,
-                        "durationMs": evidence.get("durationMs"),
-                    },
-                    opts=opts,
-                    profile=f"bulk:{job.mode}",
-                )
+            await _apply_suggestion(db, post, suggestion, opts, job)
             suggestion.status = "applied"
             suggestion.applied_at = datetime.utcnow()
             applied += 1
         await db.commit()
         return {"jobId": job_id, "applied": applied}
+
+
+async def _apply_suggestion(
+    db, post: Post, suggestion: AutoTagSuggestion, opts: AutoTagOptions, job: AutoTagJob
+) -> None:
+    try:
+        found = json.loads(suggestion.suggested_tags or "[]")
+        evidence = json.loads(suggestion.evidence or "{}")
+    except ValueError:
+        found, evidence = [], {}
+    categories = evidence.get("categories") or {}
+    verdict = suggestion.suggested_safety
+    if "tagsBefore" in evidence:
+        tags_before, safety_before = set(evidence.pop("tagsBefore")), evidence.pop("safetyBefore")
+    elif post.updated_at and suggestion.created_at and post.updated_at > suggestion.created_at:
+        # Suggested by a version that did not store the post as it was, and somebody changed the post
+        # since. What no model gave a category was most likely the post's own tag, so where it is
+        # missing it was taken off; and whether the rating is still the one of then nobody knows.
+        tags_before, safety_before, verdict = set(found) - set(categories), post.safety, None
+    else:
+        tags_before, safety_before = set(), post.safety
+    added, safety = await what_is_new(
+        db, post, found, verdict, opts, tags_before=tags_before, safety_before=safety_before
+    )
+    await add_to_post(
+        db, post, found, added, safety,
+        user_id=job.owner_id, categories=categories, display_names=evidence.get("displayNames") or {},
+    )
+    if opts.saveSemanticAnalysis:
+        await save_analysis_from_result(
+            db,
+            post.id,
+            {"evidence": evidence, "model": suggestion.model, "durationMs": evidence.get("durationMs")},
+            opts=opts,
+            profile=f"bulk:{job.mode}",
+        )

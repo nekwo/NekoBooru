@@ -14,12 +14,12 @@ from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import USE_AI, may_still, rights_now, rights_of
+from ..accounts import USE_AI, may_still, rights_of
 from ..core import async_session, record_failure, unexpected
-from ..models import Post, PostTag, PostTagging, Tag, User
-from ..tags import process_tags_for_post
+from ..models import Post, PostTagging, User
+from .adding import add_to_post, hold_writes, tag_names, what_is_new
 from .analysis import save_analysis_from_result
-from .auto_tagger import AutoTagOptions, AutoTagResult, load_options, merge_with_existing, promote_safety
+from .auto_tagger import AutoTagOptions, AutoTagResult, load_options, merge_with_existing
 from .jobs import changeable_among, no_model_output, preflight_error
 from .post_tagging import tag_post
 
@@ -37,7 +37,7 @@ async def tag_afterwards(db: AsyncSession, post: Post, user_id: int, profile: st
     """
     entry = {
         "user_id": user_id, "profile": profile, "state": "waiting", "message": None, "updated_at": datetime.utcnow(),
-        "safety_before": post.safety, "tags_before": json.dumps(sorted(await _tag_names(db, post.id))),
+        "safety_before": post.safety, "tags_before": json.dumps(sorted(await tag_names(db, post.id))),
     }
     over = PostTagging.state.in_(("done", "failed"))
     await db.execute(
@@ -48,8 +48,7 @@ async def tag_afterwards(db: AsyncSession, post: Post, user_id: int, profile: st
 
 async def queue_posts(db: AsyncSession, user: User, post_ids: list[int], profile: str | None) -> dict[int, dict]:
     """tag_afterwards() for those of these posts the user may change, new or not; returns tagging_states()."""
-    # Takes SQLite's write lock although it matches nothing: the tags are as they are when it is queued.
-    await db.execute(update(PostTagging).where(PostTagging.id < 0).values(state="waiting"))
+    await hold_writes(db)  # the tags are as they are when it is queued
     changeable = await changeable_among(db, user.id, post_ids)
     for post in (await db.scalars(select(Post).where(Post.id.in_(changeable)))).all():
         await tag_afterwards(db, post, user.id, profile)
@@ -157,32 +156,19 @@ async def _add_to_post(db: AsyncSession, entry: PostTagging, result: AutoTagResu
     if post is None:  # nothing is written then, and the entry goes on waiting or is gone with the post
         await db.execute(update(PostTagging).where(PostTagging.id == entry.id).values(state="waiting"))
         return
-    now = await _tag_names(db, post.id)
-    taken_off = set(json.loads(entry.tags_before)) - now
-    tags, categories = merge_with_existing(sorted(now), result, opts)
-    added = [tag for tag in tags if tag not in now | taken_off]
-    await process_tags_for_post(
-        db,
-        post.id,
-        added,
-        owner_id=post.owner_id,
-        rights=await rights_now(db, entry.user_id),
-        categories=categories,
-        display_names=result.display_names,
+    found, categories = merge_with_existing([], result, opts)
+    added, safety = await what_is_new(
+        db, post, found, result.safety, opts,
+        tags_before=set(json.loads(entry.tags_before)), safety_before=entry.safety_before,
     )
-    if post.safety == entry.safety_before:
-        post.safety = promote_safety(post.safety, result.safety, opts)
+    await add_to_post(
+        db, post, found, added, safety,
+        user_id=entry.user_id, categories=categories, display_names=result.display_names,
+    )
     if opts.saveSemanticAnalysis:
         await save_analysis_from_result(db, post.id, result, opts=opts, profile=entry.profile or "upload")
-    if added:
-        post.updated_at = datetime.utcnow()
 
 
 async def _failed(entry: PostTagging, message: str | None) -> None:
     values = {"state": "failed", "message": message, "updated_at": datetime.utcnow()}
     await _change(update(PostTagging).where(PostTagging.id == entry.id).values(values))
-
-
-async def _tag_names(db: AsyncSession, post_id: int) -> set[str]:
-    names = select(Tag.name).join(PostTag, PostTag.c.tag_id == Tag.id).where(PostTag.c.post_id == post_id)
-    return set(await db.scalars(names))
