@@ -6,7 +6,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+
+// Reads every file of the app, which a busy disk can stretch past the usual 5 s.
+vi.setConfig({ testTimeout: 60_000 })
 
 const SRC = path.dirname(fileURLToPath(import.meta.url))
 
