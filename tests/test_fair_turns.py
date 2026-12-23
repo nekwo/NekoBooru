@@ -47,7 +47,7 @@ class FairTurnTests(support.AutoTagApiTestCase):
         other = self._other_account("importer")
         with patch("app.uploads.routes.imports.network_slots", FairSlots(2, each=1)), \
                 patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.3), \
-                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(site)), \
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)), \
                 ThreadPoolExecutor() as pool:
             slow = pool.submit(fetch, self.client, "slow")
             while not asked:
@@ -83,7 +83,7 @@ class FairTurnTests(support.AutoTagApiTestCase):
                 patch("app.core.turns._REQUEST_WAIT_SECONDS", 0.3), \
                 patch("app.uploads.pixiv_ugoira.check_ffmpeg_available", return_value=True), \
                 patch("app.uploads.pixiv_ugoira.convert_ugoira_zip_to_mp4", side_effect=convert), \
-                patch("app.uploads.public_fetch._test_transport", httpx.MockTransport(lambda _: httpx.Response(200, content=b"zip"))), \
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(lambda _: httpx.Response(200, content=b"zip"))), \
                 read_as_a_video(), ThreadPoolExecutor() as pool:
             first = pool.submit(fetch, self.client)
             while not converting:
