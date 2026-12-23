@@ -82,7 +82,7 @@ def refused_by_site(code: str, what: str, exc: YtdlpFailed, *, signed_in: bool) 
             "javascript_missing",
             said,
             retryable=True,
-            remediation="Install Node.js 22 or newer from nodejs.org on the computer NekoBooru runs on, then press Retry. "
+            remediation="Install Deno from deno.com, or Node.js 22 or newer, on the computer NekoBooru runs on, then press Retry. "
             "If it still says this, close NekoBooru and start it again.",
         )
     if wanted := _WANTS_SIGN_IN.match(said):
