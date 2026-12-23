@@ -1,8 +1,12 @@
 """Boorus of other servers: adding one, looking at it and importing from it, and what is refused on the way."""
+import asyncio
 import gzip
 import json
 import socket
+import threading
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import httpx
@@ -191,6 +195,38 @@ class SavedBooruTests(OtherServersTestCase):
             for path in (f"posts/{file}.svg", f"thumbs/{file}.png", "posts/..%2F..%2Fserver", f"other/{file}.jpg"):
                 self.assertEqual(self.ben.get(f"{booru}/media/{path}").status_code, 404)
             self.assertEqual(len(self.asked), asked)
+
+    def test_one_account_takes_neither_all_connections_nor_all_memory(self):
+        from app.boorus import saved
+        from app.core import FairSlots
+
+        self._publish()
+        mine, theirs = (f"/api/boorus/{self._save(person)['id']}/tags" for person in (self.ben, self.client))
+        go_on, waiting = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        def answer(request):
+            async def once_told():
+                waiting.append(request.url.params["q"])
+                await asyncio.to_thread(go_on.wait, 10)
+                return httpx.Response(200, stream=httpx.ByteStream(b'{"tags": [{"name": "cat"}]}'))
+            return once_told()
+
+        with self._ask_there(answer), patch.object(saved, "_questions", FairSlots(3, each=2)), \
+                patch.object(saved, "_MOST_KEPT_BYTES", 200), ThreadPoolExecutor() as pool:
+            answers = [pool.submit(self.ben.get, mine, params={"q": f"mine{each}"}) for each in range(4)]
+            while len(waiting) < 2:
+                time.sleep(0.01)
+            answers.append(pool.submit(self.client.get, theirs, params={"q": "theirs"}))
+            while "theirs" not in waiting:
+                time.sleep(0.01)
+            self.assertEqual(len(waiting), 3)
+            go_on.set()
+            self.assertEqual([each.result().status_code for each in answers], [200] * 5)
+            # An answer is about a hundred bytes, so most are not there any more.
+            for each in range(4):
+                self.ben.get(mine, params={"q": f"mine{each}"})
+            self.assertGreaterEqual(len(waiting), 5 + 3)
 
     def test_a_server_that_asks_to_slow_down_is_left_alone(self):
         self._publish()
