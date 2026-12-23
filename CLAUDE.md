@@ -174,7 +174,8 @@ frontend/src/
   api/               every call to our own server
   ui/ media/         shared pieces, the viewer
   account/ boorus/ tags/ ai/ posts/ pools/   what the screens build on
-  post/ upload/ gallery/ stats/ settings/    one screen each (gallery is the home grid)
+  post/ upload/ gallery/ explore/ stats/ settings/ visitor/    one screen each (gallery is the home grid,
+                     explore other people's NekoBoorus, visitor what somebody without an account sees)
   app/               header and router; main.js starts it
 frontend/dist/       COMMITTED build output
 browser-extension/   MV3 extension, plain scripts in one folder per feature
@@ -244,6 +245,8 @@ Three separate mechanisms, easy to conflate:
 - **Model loads** are a `_load_queue` drained by a single worker thread. `start_model_load()` for a second model queues it; it must never return the in-flight job for a different model, which is what used to leave the UI polling a load that would never happen.
 
 Bulk auto-tag jobs (`create_job` in [backend/app/ai/jobs.py](backend/app/ai/jobs.py)) run one at a time from their own queue, one unfinished job per account (a second gets a 409). The queue lives in the process: a restart ends what was waiting.
+
+Posts saved with `tagAfterwards` wait in the table `post_tagging`, worked off one post at a time with turns between accounts ([backend/app/ai/tag_later.py](backend/app/ai/tag_later.py)); a restart goes on with them.
 
 **ONNX helper toolkit** (reuse these rather than writing new preprocessing): `create_onnx_session`, `_onnx_input_image_size`, `_generic_onnx_image_tensor`, `_imagenet_tensor`, `_flatten_onnx_scores`, `_cached_file`, `_cached_file_by_suffix`, `_cached_tag_metadata_file`, `_read_tag_rows_from_csv`, `_read_tag_rows_from_json`, `normalize_tag`, `safety_from_rating`.
 
