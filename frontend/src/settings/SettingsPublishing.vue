@@ -1,25 +1,20 @@
 <template>
   <SettingsSection id="publishing">
-    <div v-if="state === 'failed'" class="settings-inline">
-      <p class="settings-note" role="alert">Could not load this.</p>
-      <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
-    </div>
-    <SettingItem id="publishing-allowed" :status="status" v-slot="{ control }">
-      <input v-bind="control" type="checkbox" :checked="enabled" :disabled="state !== 'ready' || saving" @change="change" />
-    </SettingItem>
+    <SettingsSwitch id="publishing-allowed" :how="PUBLISHING" />
   </SettingsSection>
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
-import { SettingItem, SettingsSection } from './parts'
-import { useSettingsPublishing } from './useSettingsPublishing.js'
+import { publishingApi } from '../api'
+import { SettingsSection } from './parts'
+import SettingsSwitch from './SettingsSwitch.vue'
 
-const { state, enabled, saving, status, load, set } = useSettingsPublishing()
-
-async function change({ target }) {
-  target.checked = await set(target.checked)
+// What accounts here may show to people without an account on this server.
+const isOn = ({ enabled }) => enabled === true
+const PUBLISHING = {
+  read: async () => isOn(await publishingApi.getSwitch()),
+  write: async (wanted) => isOn(await publishingApi.setSwitch(wanted)),
+  question: 'Close every public booru on this server? Their addresses stop working at once. Their settings are kept.',
+  done: (on) => (on ? 'Accounts may publish now.' : 'Every public booru here is closed.'),
 }
-
-onMounted(load)
 </script>
