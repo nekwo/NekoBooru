@@ -57,6 +57,7 @@ const authStore = useAuthStore()
 
 const links = computed(() => [
   { to: '/', label: 'Posts' },
+  ...(authStore.canBrowseBoorus ? [{ to: '/explore', label: 'Boorus' }] : []),
   { to: '/tags', label: 'Tags' },
   { to: '/pools', label: 'Pools' },
   { to: '/upload', label: 'Upload' },
@@ -339,16 +340,16 @@ function closeMobileMenu() {
 }
 
 /* The full header (an admin's nav, search, booru picker,
-   user name, Log out, theme toggle) needs ~1460px: first the user name (and
+   user name, Log out, theme toggle) needs ~1550px: first the user name (and
    the picker's label) go, then the nav and account buttons move into the
    menu, so the header never makes the page scroll sideways. */
-@media (max-width: 1500px) {
+@media (max-width: 1600px) {
   .current-user {
     display: none;
   }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1370px) {
   .hamburger-btn {
     display: flex;
   }

@@ -15,9 +15,9 @@ const SRC = path.dirname(fileURLToPath(import.meta.url))
 
 // Lowest first: a package may import itself and the ones before it.
 const PACKAGES = ['api', 'ui', 'account', 'media', 'boorus', 'tags', 'ai', 'posts', 'pools',
-  'post', 'upload', 'gallery', 'stats', 'settings', 'visitor', 'app']
+  'post', 'upload', 'gallery', 'explore', 'stats', 'settings', 'visitor', 'app']
 // Whole screens: none of them may lean on another.
-const SCREENS = ['post', 'upload', 'gallery', 'stats', 'settings', 'visitor']
+const SCREENS = ['post', 'upload', 'gallery', 'explore', 'stats', 'settings', 'visitor']
 // Folders inside a package with a door of their own, lowest first. All of them are
 // below the package's loose files, which are the only ones that put them together.
 const INNER = {

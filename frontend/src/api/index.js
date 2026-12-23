@@ -12,6 +12,7 @@ import { serverLibraryApi } from './serverLibrary.js'
 export { imageCdnApi } from './imageCdn.js'
 export { publicBooruApi } from './publicBooru.js'
 export { publishingApi } from './publishing.js'
+export { savedBoorusApi } from './savedBoorus.js'
 
 // Every call to our own server, as one object over the per-area files. This is
 // the package's door: other packages import from here only.

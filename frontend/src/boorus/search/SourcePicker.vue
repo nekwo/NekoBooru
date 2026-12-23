@@ -358,7 +358,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1500px) {
+@media (max-width: 1600px) {
   .source-label {
     display: none;
   }

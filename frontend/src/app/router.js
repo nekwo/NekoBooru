@@ -60,6 +60,13 @@ const routes = [
     meta: { requiresBooru: true },
   },
   {
+    // Other people's NekoBoorus: yours, more to find, what is new on them.
+    path: '/explore/:part(find|new)?',
+    name: 'explore',
+    component: () => import('../explore/ExploreView.vue'),
+    meta: { requiresBooru: true },
+  },
+  {
     path: '/tags',
     name: 'tags',
     component: () => import('../tags/TagsView.vue'),

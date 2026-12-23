@@ -1,6 +1,6 @@
 <template>
   <ul class="wall">
-    <li v-for="(post, index) in posts" :key="post.id" class="tile" :style="{ '--ratio': ratioOf(post) }">
+    <li v-for="(post, index) in posts" :key="post.fileUrl || post.id" class="tile" :style="{ '--ratio': ratioOf(post) }">
       <component
         :is="addressOf ? 'a' : 'button'"
         :type="addressOf ? undefined : 'button'"

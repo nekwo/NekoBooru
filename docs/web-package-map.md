@@ -1,6 +1,6 @@
 # Web app package map
 
-Every file under `frontend/src/` is in one of sixteen packages, one folder each,
+Every file under `frontend/src/` is in one of seventeen packages, one folder each,
 grouped by what it is for rather than by file type. A package's `index.js` is its
 door: other packages import only from there, and only from packages below their own.
 `frontend/src/packageBoundaries.test.js` holds the order and fails on an import that
@@ -25,22 +25,24 @@ below it.
 | 10 | `post` | one post: the library's and a booru's | api, ui, account, media, boorus, tags, ai, posts, pools |
 | 11 | `upload` | the Upload screen, video clips | api, ui, account, tags, ai, posts |
 | 12 | `gallery` | the home grid, its booru results and batch tools | api, ui, account, media, boorus, tags, ai, posts, pools |
-| 13 | `stats` | the Statistics screen | api, ui, account |
-| 14 | `settings` | the Settings screen, setting up a public booru included | api, ui, account, ai, posts |
-| 15 | `visitor` | somebody's public booru, for anyone with its address; asks only the public API | api, ui, boorus, tags, posts |
-| 16 | `app` | header, addresses, what stays open while you look at a post | everything |
+| 13 | `explore` | the Boorus screen: other people's NekoBoorus you added, finding more, what is new on them | api, ui, account, boorus, posts |
+| 14 | `stats` | the Statistics screen | api, ui, account |
+| 15 | `settings` | the Settings screen, setting up a public booru included | api, ui, account, ai, posts |
+| 16 | `visitor` | somebody's public booru, for anyone with its address, and what an invite link opens; asks only the public API | api, ui, boorus, tags, posts |
+| 17 | `app` | header, addresses, what stays open while you look at a post | everything |
 | - | `main.js` | starting it all | app, account, boorus |
 
-`post`, `upload`, `gallery`, `stats`, `settings` and `visitor` are whole screens. None of them
+`post`, `upload`, `gallery`, `explore`, `stats`, `settings` and `visitor` are whole screens. None of them
 imports another; what two of them share sits in a package below.
 
 ```mermaid
 flowchart TD
-  app --> gallery & post & upload & stats & settings & visitor
+  app --> gallery & post & upload & explore & stats & settings & visitor
   gallery --> pools & media & boorus & tags & ai
   post --> pools & media & boorus & tags & ai
   upload --> posts & tags & ai
   settings --> posts & ai & ui
+  explore --> posts & boorus
   stats --> account & ui
   visitor --> posts & boorus
   pools --> posts
@@ -96,11 +98,14 @@ The other packages are small enough to stay flat.
 - **`boorus` is below `tags`.** The tag menu links to booru searches. The booru
   results and the Import card, which use tag inputs and post cards, are in `gallery`.
 - **The booru adapters are not in the first download.** The door hands out
-  `loadAdapters()` and `loadAdapter(site)`, which fetch `boorus/adapters/registry.js` when a
-  booru is first searched, imported from or opened. Importing an adapter any other way
+  `loadAdapter(site)`, which fetches `boorus/adapters/registry.js` when a booru is first
+  searched, imported from or opened. Importing an adapter any other way
   puts all of them back into the home grid's download.
 - **`boorus` does not import the router.** `main.js` hands it over
   (`mirrorSourcesInto`), so the ticked sources can be kept in the address.
+- **The boorus an account saved are sources like the built-in ones.** `useSavedBoorusStore`
+  in `boorus/search` loads the list with the account and hands it to `setAddedSites()`;
+  nothing else keeps it. A screen waits for it only when its address or a kept tick names one.
 - **The library search's address is in `posts`.** The grid in `gallery` uses it, and so
   does `app/openingRoute.js`, which sends the first request while the grid still loads.
   Whose library is searched is part of it; `tags` is below `posts` and is handed it.
@@ -109,8 +114,8 @@ The other packages are small enough to stay flat.
   included, are in `settings`.
 - **What a visitor sees is drawn in `posts`.** The public page and the preview in the settings
   show the same `PublishedGrid` and `PublishedPost`, so the preview cannot differ.
-- **`publicBooruApi`, `publishingApi` and `imageCdnApi` are not part of `api`.** One screen each
-  uses them, and that way only it downloads them.
+- **`publicBooruApi`, `publishingApi`, `savedBoorusApi` and `imageCdnApi` are not part of `api`.**
+  One screen each uses them, and that way only it downloads them.
 - **A page for anyone does not ask who is there** (`forAnyone` in `app/router.js`): `main.js` skips
   the sign-in check, and `publicBooruApi` leaves out the cookie.
 - **`AdminNotices` is fetched only for an admin.** The door hands out a component that
