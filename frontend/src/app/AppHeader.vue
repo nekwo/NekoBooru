@@ -339,9 +339,9 @@ function closeMobileMenu() {
   color: var(--accent);
 }
 
-/* The full header (an admin's nav, search, booru picker,
-   user name, Log out, theme toggle) needs ~1550px: first the user name (and
-   the picker's label) go, then the nav and account buttons move into the
+/* The full header (an admin's nav, search, booru picker, user name, Log out,
+   theme toggle) needs ~1550px: first the user name (and the picker's label) go,
+   then the links move together, then the nav and account buttons move into the
    menu, so the header never makes the page scroll sideways. */
 @media (max-width: 1600px) {
   .current-user {
@@ -349,7 +349,21 @@ function closeMobileMenu() {
   }
 }
 
-@media (max-width: 1370px) {
+@media (min-width: 1281px) and (max-width: 1400px) {
+  .header-left {
+    gap: 1rem;
+  }
+
+  .main-nav {
+    gap: 0;
+  }
+
+  .main-nav a {
+    padding: 0.5rem 0.6rem;
+  }
+}
+
+@media (max-width: 1280px) {
   .hamburger-btn {
     display: flex;
   }
