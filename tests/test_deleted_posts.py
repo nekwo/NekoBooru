@@ -150,6 +150,23 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.assertEqual((self._restore(self.ann, post), self._restore(self.ben, others)), ((410, "file_gone"), 200))
         self._added(self.ann, token)
 
+    def test_what_an_admin_deleted_is_not_erased_by_adding_the_file_again(self):
+        self._allow(self.ann)
+        self.addCleanup(self._allow, self.ann, False)
+        content = picture(next(self.colors))
+        post = self._added(self.ann, content, library="server", tags=["kept"])
+        mine = self._added(self.ann, content)
+        self._delete(self.client, post)
+        for how, add in self._every_way_to_add(self.ann, content):
+            self.assertEqual(add(library="server"), (None, "deleted_by_admin"), how)
+        moved = self.ann.post("/api/posts/to-server-library", json={"postIds": [mine["id"]]}).json()
+        self.assertEqual(moved, {"moved": 0, "skipped": [{"postId": mine["id"], "reason": "deleted_by_admin"}]})
+        # Whoever may restore it is told that it is there.
+        asked = self._add(self.client, content, library="server")
+        self.assertEqual((asked.status_code, asked.json()["detail"]["postId"]), (409, post["id"]))
+        self.assertEqual(self._restore(self.client, post), 200)
+        self.assertEqual(self.ann.get(f"/api/posts/{post['id']}").json()["tags"], ["kept"])
+
     def test_what_somebody_else_deleted_is_not_a_contributors_to_restore_or_remove(self):
         self._allow(self.ann)
         self.addCleanup(self._allow, self.ann, False)

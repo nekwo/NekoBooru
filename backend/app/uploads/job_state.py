@@ -44,6 +44,7 @@ _HTTP_STATUS = {
     "must_share": 403,
     "server_library_closed": 403,
     "file_blocked": 403,
+    "deleted_by_admin": 403,
     "storage_limit_reached": 403,
     "job_not_found": 404,
     "artifact_not_found": 404,

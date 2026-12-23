@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -109,19 +110,27 @@ async def _destination(db: AsyncSession, new: NewPost) -> Destination:
 
 
 async def refuse_known_file(db: AsyncSession, facts: FileFacts, to: Destination) -> None:
-    """Raise if this library has the file. That another one has it is nobody's business.
-
-    Nor is it that somebody deleted it from the server library: who may not
-    restore that post may add the file, which then takes its place.
+    """Raise if this library has the file, or an admin deleted it there. That another one has it is nobody's business.
 
     A file an admin blocked is refused for everybody, whatever is here already.
     """
     await refuse_blocked_file(db, facts.sha256, facts.original_sha256)
     post = await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id)
-    if post is None or post.file_removed_at is not None:  # a mark makes way for the file
+    if post is not None:
+        await _refuse_unless_it_makes_way(db, post, facts, to)
+
+
+async def _refuse_unless_it_makes_way(db: AsyncSession, post: Post, facts: FileFacts, to: Destination) -> None:
+    """A mark does, and what a contributor deleted themself when somebody else adds the file."""
+    if post.file_removed_at is not None:
         return
     if post.deleted_at is None or to.rights.may_restore(post):
         raise DuplicatePost(facts.original_sha256 or facts.sha256, post, to.rights.may_restore(post))
+    by_whoever_added_it = post.deleted_by_id is not None and post.deleted_by_id == post.added_by_id
+    if not by_whoever_added_it or await db.scalar(select(User.is_admin).where(User.id == post.deleted_by_id)):
+        raise Refusal(
+            403, "deleted_by_admin", "An admin deleted this file from the server library. Ask an admin to restore it."
+        )
 
 
 async def ready_for(db: AsyncSession, to: Destination, source: Path, facts: FileFacts) -> FileFacts:
@@ -271,7 +280,8 @@ async def store_file(
 ) -> None:
     """Write the rows, move the file into storage, commit; on failure undo all of it.
 
-    A deleted post that has the file makes room: refuse_known_file() has let it through.
+    A mark, or a deleted post that may go, makes room; one that was deleted since
+    refuse_known_file() asked, and may not go, is refused here.
 
     The rows go first. SQLite has one writer at a time, so from then until the
     commit no other request can store or remove this file, and a file that some
@@ -287,8 +297,9 @@ async def store_file(
             await asyncio.to_thread(send_ahead, source, thumb, facts)
         # A deleted post, a mark, or both.
         while in_the_way := await post_of_file(db, facts.sha256, facts.original_sha256, to.owner_id):
-            if in_the_way.deleted_at is None:
+            if in_the_way.deleted_at is None:  # the post this file is for, or the database refuses the second one
                 break
+            await _refuse_unless_it_makes_way(db, in_the_way, facts, to)
             freed.append((in_the_way.sha256, in_the_way.extension))
             await erase_post(db, in_the_way)
         await write_rows(phash)

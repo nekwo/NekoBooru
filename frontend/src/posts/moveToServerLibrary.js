@@ -5,6 +5,7 @@ const REASONS = {
   already_there: 'already there',
   not_found: 'not yours, or deleted',
   file_blocked: 'blocked by an admin',
+  deleted_by_admin: 'deleted there by an admin, who can restore it',
   file_refused: 'the file could not be prepared',
   server_library_closed: 'you may not add there any more',
   storage_limit_reached: 'no room left in the storage limit',
