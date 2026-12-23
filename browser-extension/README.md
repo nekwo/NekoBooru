@@ -217,7 +217,8 @@ the extension needs to be signed/packaged.
 - **Instance URL** — the base URL of your NekoBooru server (where you open the
   gallery). Saved with `chrome.storage.sync`.
 - **Log in** — with your username and password, or with an API token made in the web
-  app. Every request to your instance needs it.
+  app. Every request to your instance needs it, and it is sent nowhere else. Saving
+  another address logs you out: log in again on that server.
 - The last rating you used is remembered for the next upload.
 - On an instance with a server library, the upload popup and the import page ask
   where a post goes and remember it. If everyone has to share there, they say so

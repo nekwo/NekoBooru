@@ -88,10 +88,8 @@
     }
     const upload = `${pieces}/${encodeURIComponent(started.id)}`
     // What is left of an unfinished upload takes room on the server for a day.
-    const token = await NekoAuth.getApiToken()
-    const drop = () => fetch(upload, {
-      method: 'DELETE', keepalive: true, headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => {})
+    const headers = await NekoAuth.headersFor(upload) // now: a page that closes waits for nothing
+    const drop = () => fetch(upload, { method: 'DELETE', keepalive: true, headers }).catch(() => {})
     root.addEventListener('pagehide', drop)
     try {
       let received = Number(started.received) || 0

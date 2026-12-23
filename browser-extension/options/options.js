@@ -120,18 +120,24 @@ async function logout() {
   setStatus('Logged out.', 'success')
 }
 
+// The address in the field may be typed, not saved: only the saved one knows the account.
 async function loadInstanceOptions() {
   const url = normalize(instanceInput.value)
   booruSuggestLoaded = null
   booruSuggestInput.disabled = true
+  const { instanceUrl } = await chrome.storage.sync.get('instanceUrl')
   if (!url) {
     booruSuggestState.textContent = 'Set your instance URL to change this.'
+    return
+  }
+  if (!NekoAuth.isOn(instanceUrl, url)) {
+    booruSuggestState.textContent = 'Save this address and log in to change this.'
     return
   }
   booruSuggestState.textContent = 'Reading this setting from your instance…'
   try {
     const res = await NekoAuth.authFetch(`${url}/api/auto-tags/settings`)
-    if (res.status === 401) throw new Error('set your API token below first')
+    if (res.status === 401) throw new Error('log in first')
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const settings = await res.json()
     booruSuggestLoaded = settings.booruSuggestEnabled === true
@@ -144,7 +150,7 @@ async function loadInstanceOptions() {
       : 'Off. The popup can only suggest tags already in your library.')
       + (isAdmin ? '' : ' Only an admin of the instance can change this.')
   } catch (e) {
-    booruSuggestState.textContent = `Could not read it from the instance (${e.message}). Save your instance URL first, or change this in the web UI.`
+    booruSuggestState.textContent = `Could not read it from the instance (${e.message}). You can also change this in the web UI.`
   }
 }
 
@@ -186,8 +192,14 @@ async function save() {
     setStatus('URL must start with http:// or https://', 'error')
     return
   }
+  const prior = await chrome.storage.sync.get(['instanceUrl', 'apiToken', 'accountUsername'])
+  // A token belongs to the server that made it. Another server gets none of it, only
+  // what was put in for it.
+  const moved = Boolean(prior.instanceUrl) && !NekoAuth.isOn(prior.instanceUrl, url)
+  const leftBehind = moved && Boolean(prior.apiToken) && apiTokenInput.value.trim() === prior.apiToken
+  if (leftBehind) apiTokenInput.value = ''
+  if (moved) booruSuggestLoaded = null
   const newToken = apiTokenInput.value.trim()
-  const prior = await chrome.storage.sync.get(['apiToken', 'accountUsername'])
   // If the token field was hand-edited (pasted, cleared) rather than left as
   // whatever login()/init() put there, the username label attached to the
   // old token no longer applies to it.
@@ -203,6 +215,11 @@ async function save() {
   })
   await NekoBooruLibraryPicker.forget()
   refreshLoginView(newToken, accountUsername)
+  if (leftBehind) {
+    loadInstanceOptions()
+    setStatus('Saved. This is another server, so you are logged out here. Log in above, or paste an API token made on this server.', 'error')
+    return
+  }
   // The browser-side options are saved either way; only the instance one can
   // fail here, so it reports itself without taking the rest down with it.
   try {
@@ -213,6 +230,7 @@ async function save() {
     return
   }
   setStatus('Saved! You can now right-click images to upload them.', 'success')
+  if (booruSuggestLoaded === null) loadInstanceOptions()
 }
 
 async function testConnection() {

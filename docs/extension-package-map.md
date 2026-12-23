@@ -55,7 +55,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 
 | `shared` file | Object |
 |---|---|
-| `neko-auth` | `NekoAuth`: requests to the instance with the user's token |
+| `neko-auth` | `NekoAuth`: requests with the user's token, which only the saved instance gets |
 | `notify` | `NekoBooruNotify`: a system notification |
 | `html-entities` | `NekoBooruEntities` |
 | `booru-tags` | `NekoBooruBooruTags`: recognising a booru post and reading its tags |

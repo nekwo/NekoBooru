@@ -126,7 +126,7 @@ async function runImport(job, routes, { fetch, tabs, scripting, stored = {} } = 
     addEventListener() {},
     removeEventListener() {},
     NekoAuth: {
-      getApiToken: async () => '',
+      headersFor: async () => ({}),
       authFetch: async (url, options = {}) => {
         const method = options.method || 'GET'
         const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body instanceof Blob ? options.body : null

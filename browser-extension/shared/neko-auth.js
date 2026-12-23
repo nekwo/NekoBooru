@@ -9,21 +9,37 @@
 // Account) and pastes it in here once. authFetch() attaches it as a bearer
 // token; callers that used to do a plain fetch(url, opts) should do
 // NekoAuth.authFetch(url, opts) instead - same signature, same Response.
+//
+// The token goes to the saved instance and nowhere else, whatever address
+// authFetch() is given. A redirect to another server is the browser's part: it
+// leaves the Authorization header out there.
 (function (root) {
-  async function getApiToken() {
-    const stored = await chrome.storage.sync.get(['apiToken'])
-    return stored.apiToken || null
+  // Whether an address is on that instance. As the browser reads both: a default
+  // port, capitals or a slash at the end make no other server; https is another
+  // one than http.
+  function isOn(instanceUrl, url) {
+    try {
+      const { origin, pathname } = new URL(`${String(instanceUrl).trim().replace(/\/+$/, '')}/`)
+      const asked = new URL(url)
+      return asked.origin === origin && `${asked.pathname}/`.startsWith(pathname)
+    } catch {
+      return false // One of the two is no address.
+    }
+  }
+
+  // The token as a header for this address; {} for any that is not on the saved instance.
+  async function headersFor(url) {
+    const { instanceUrl, apiToken } = await chrome.storage.sync.get(['instanceUrl', 'apiToken'])
+    return apiToken && isOn(instanceUrl, url) ? { Authorization: `Bearer ${apiToken}` } : {}
   }
 
   async function authFetch(url, options = {}) {
-    const token = await getApiToken()
-    if (!token) return fetch(url, options)
+    const { Authorization } = await headersFor(url)
+    if (!Authorization) return fetch(url, options)
     const headers = new Headers(options.headers || {})
-    if (!headers.has('Authorization')) {
-      headers.set('Authorization', `Bearer ${token}`)
-    }
+    if (!headers.has('Authorization')) headers.set('Authorization', Authorization)
     return fetch(url, { ...options, headers })
   }
 
-  root.NekoAuth = { authFetch, getApiToken }
+  root.NekoAuth = { authFetch, headersFor, isOn }
 })(typeof self !== 'undefined' ? self : this)
