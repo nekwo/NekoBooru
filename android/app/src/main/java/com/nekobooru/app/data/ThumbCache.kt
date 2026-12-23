@@ -32,6 +32,9 @@ class ThumbCache(private val dir: File) {
         olderFiles(post).forEach { it.delete() }
     }
 
+    /** Forget the post's thumbnail, however old. */
+    fun remove(post: PostEntity) = (version(post) downTo 0).forEach { file(post, it).delete() }
+
     private fun version(post: PostEntity): Int =
         post.thumbUrl.substringAfter("?v=", "").toIntOrNull()?.coerceAtLeast(0) ?: 0
 

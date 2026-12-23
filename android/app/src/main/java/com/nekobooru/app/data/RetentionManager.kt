@@ -2,12 +2,16 @@ package com.nekobooru.app.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.PostEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.security.MessageDigest
 
 /**
  * Mirrors the library offline per the [OfflinePolicy]. Thumbnails for every
@@ -16,12 +20,19 @@ import java.io.File
  * them, for EVERYTHING) under ``filesDir/originals``, evicting the rest.
  * Best-effort: failures are swallowed so a flaky download never breaks a sync.
  */
-class RetentionManager(context: Context) {
+class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(context)) {
     private val appContext = context.applicationContext
-    private val db = NekoDatabase.get(appContext)
     private val postDao = db.postDao()
     private val originalsDir = MediaPaths.originalsDir(appContext)
     private val thumbs = MediaPaths.thumbs(appContext)
+
+    /** Remove the thumbnail and the original of every post that was deleted. */
+    suspend fun removeDeleted() = withContext(Dispatchers.IO) {
+        for (post in postDao.allDeleted()) {
+            thumbs.remove(post)
+            if (post.localOriginalPath != null) evict(post)
+        }
+    }
 
     /**
      * Run the offline-cache pass after a successful pull.
@@ -145,11 +156,23 @@ class RetentionManager(context: Context) {
 
     private suspend fun evict(post: PostEntity) {
         val p = post.localOriginalPath ?: return
-        runCatching {
-            if (p.startsWith("content://")) DocumentFile.fromSingleUri(appContext, Uri.parse(p))?.delete()
-            else File(p).delete()
-        }
-        postDao.setLocalOriginal(post.sha256, null)
+        val gone = if (p.startsWith("content://")) removeFromFolder(Uri.parse(p), post.sha256)
+        else !File(p).exists() || File(p).delete()
+        if (gone) postDao.setLocalOriginal(post.sha256, null)
+    }
+
+    /**
+     * Delete the original we wrote into the folder the user chose. It is their folder: they may have
+     * put a file of their own in its place since, so only the very same file goes. False when it is
+     * still there and could not be removed.
+     */
+    private fun removeFromFolder(file: Uri, sha256: String): Boolean = try {
+        val ours = appContext.contentResolver.openInputStream(file)?.use { sha256Of(it) } == sha256
+        !ours || DocumentsContract.deleteDocument(appContext.contentResolver, file)
+    } catch (e: FileNotFoundException) {
+        true
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -212,4 +235,15 @@ class RetentionManager(context: Context) {
         ".webm" -> "video/webm"
         else -> "application/octet-stream"
     }
+}
+
+internal fun sha256Of(content: InputStream): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(256 * 1024)
+    while (true) {
+        val read = content.read(buffer)
+        if (read < 0) break
+        digest.update(buffer, 0, read)
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }

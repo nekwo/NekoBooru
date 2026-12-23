@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** The library on the phone after a sync with a server that answers as these tests say. */
 @RunWith(AndroidJUnit4::class)
@@ -65,6 +66,35 @@ class SyncTest {
         // What the server has not heard of yet still shows.
         assertEquals("mine" to "unsafe", db.postDao().getBySha(OLD)?.let { it.tags to it.safety })
         assertEquals(listOf(8, 0, 9), asked.map { it.substringAfter("since=").substringBefore("&").toInt() })
+    }
+
+    @Test
+    fun aDeletedPostTakesItsFilesAlong() = runBlocking<Unit> {
+        val folder = File(context.cacheDir, "sync-test").apply { deleteRecursively(); mkdirs() }
+        val thumbs = MediaPaths.thumbs(context)
+        val original = { sha: String -> File(folder, "$sha.png") }
+        // OLD is deleted on the server, NEW only here so far.
+        for (sha in listOf(OLD, NEW)) {
+            original(sha).writeText("picture")
+            val post = post(sha).copy(thumbUrl = "/thumbs/$sha.jpg?v=1", localOriginalPath = original(sha).path)
+            thumbs.save(post, "small".byteInputStream())
+            db.postDao().upsertOne(post)
+        }
+        library.enqueueDelete(NEW)
+        answer = {
+            val gone = change(OLD, """"thumbUrl":"/thumbs/$OLD.jpg?v=1","deletedAt":"2026-12-23T00:00:00"""")
+            json("""{"cursor":9,"hasMore":false,"changes":[$gone]}""")
+        }
+
+        SyncPull(db, api).pull()
+        RetentionManager(context, db).removeDeleted()
+
+        val kept = listOf(OLD, NEW).map { sha ->
+            val post = db.postDao().getBySha(sha)!!
+            listOf(original(sha).exists(), post.localOriginalPath != null, thumbs.current(post) != null)
+        }
+        assertEquals(listOf(listOf(false, false, false), listOf(true, true, true)), kept)
+        thumbs.remove(post(NEW).copy(thumbUrl = "?v=1"))
     }
 
     private fun change(sha256: String, more: String) =

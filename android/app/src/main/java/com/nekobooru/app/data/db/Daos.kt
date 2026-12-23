@@ -51,6 +51,13 @@ interface PostDao {
     @Query("SELECT * FROM posts WHERE deleted = 0 AND deletedAt IS NULL")
     suspend fun allVisible(): List<PostEntity>
 
+    /** What is deleted on the server as well; a deletion made here first has to be sent. */
+    @Query(
+        "SELECT * FROM posts WHERE (deleted = 1 OR deletedAt IS NOT NULL) " +
+            "AND sha256 NOT IN (SELECT sha256 FROM pending_changes WHERE sha256 IS NOT NULL)"
+    )
+    suspend fun allDeleted(): List<PostEntity>
+
     @Query("SELECT * FROM posts WHERE sha256 = :sha")
     suspend fun getBySha(sha: String): PostEntity?
 

@@ -2,6 +2,8 @@ package com.nekobooru.app.data
 
 import android.content.Context
 import com.nekobooru.app.data.db.NekoDatabase
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * One entry point for a full sync cycle: push queued offline changes, pull
@@ -10,6 +12,7 @@ import com.nekobooru.app.data.db.NekoDatabase
  * background [SyncWorker].
  */
 object SyncManager {
+    private val pulling = Mutex()
 
     /**
      * Run a full sync against the configured server. Returns a [Result]; on
@@ -27,11 +30,16 @@ object SyncManager {
         return runCatching {
             val api = ApiFactory.create(url, settings.apiToken)
             SyncPush(db, api).push()
-            SyncPull(db, api).pull()
+            val kept = RetentionManager(appContext)
+            // One at a time: half way through asking for everything, a post can look deleted that is not.
+            pulling.withLock {
+                SyncPull(db, api).pull()
+                runCatching { kept.removeDeleted() }
+            }
             settings.lastSyncedAt = System.currentTimeMillis()
             // Offline caching is best-effort and must not fail the sync.
             runCatching {
-                RetentionManager(appContext).run(url, settings.offlinePolicy, downloadOriginals)
+                kept.run(url, settings.offlinePolicy, downloadOriginals)
             }
         }
     }
