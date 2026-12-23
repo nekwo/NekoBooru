@@ -1,6 +1,7 @@
 package com.nekobooru.app.data
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -75,15 +76,19 @@ interface NekoBooruApi {
 
     /** Server downloads a direct image/video link and returns an upload token. */
     @POST("api/uploads/from-url")
-    suspend fun uploadFromUrl(@Body body: UrlFetchDto): UrlUploadResultDto
+    suspend fun uploadFromUrl(@Body body: UrlFetchDto): JsonObject
 
     /** Server downloads a video-platform link via yt-dlp (using its cookies) and returns a token. */
     @POST("api/uploads/from-ytdlp")
-    suspend fun uploadFromYtdlp(@Body body: UrlFetchDto): UrlUploadResultDto
+    suspend fun uploadFromYtdlp(@Body body: UrlFetchDto): JsonObject
 
     /** Server fetches all media from a Pleroma/Misskey post and returns a token per attachment. */
     @POST("api/uploads/from-fediverse")
-    suspend fun uploadFromFediverse(@Body body: UrlFetchDto): FediverseUploadResultDto
+    suspend fun uploadFromFediverse(@Body body: UrlFetchDto): JsonObject
+
+    /** How a fetch went that was answered with its id. */
+    @GET("api/uploads/imports/{id}")
+    suspend fun importOutcome(@Path("id") id: String): ImportOutcomeDto
 
     @POST("api/sync/push")
     suspend fun push(@Body body: PushRequestDto): PushResponseDto

@@ -72,11 +72,11 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val appSettings = AppSettings(getApplication())
-                val created = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     LinkImport(ApiFactory.create(appSettings.serverUrl, appSettings.apiToken))
                         .submitUrlPost(url, cur.tags, cur.safety)
                 }
-                if (created == 0) {
+                if (result.added == 0) {
                     _state.value = _state.value.copy(
                         fetching = false,
                         error = "The server couldn't fetch any media from that link",
@@ -86,7 +86,11 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                 // Bring the freshly-created post(s) down into the local library.
                 SyncManager.sync(getApplication())
                 SyncScheduler.requestOneShot(getApplication())
-                _state.value = _state.value.copy(fetching = false, done = true)
+                _state.value = if (result.problem == null) _state.value.copy(fetching = false, done = true)
+                else _state.value.copy(
+                    fetching = false,
+                    error = "${result.added} added, but not the rest. ${result.problem}",
+                )
             } catch (e: Exception) {
                 _state.value = _state.value.copy(
                     fetching = false,

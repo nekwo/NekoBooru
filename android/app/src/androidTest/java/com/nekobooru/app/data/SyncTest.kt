@@ -133,6 +133,30 @@ class SyncTest {
         assertEquals(listOf(null, false), listOf(db.outboxDao().next(0), file.exists()))
     }
 
+    @Test
+    fun aSlowLinkIsAskedForUntilItIsDone() = runBlocking<Unit> {
+        val outcomes = ArrayDeque(
+            listOf("""{"done":false}""", """{"done":true,"answer":{"token":"token","filename":"cat.png"}}""")
+        )
+        answer = { request ->
+            when (request.path) {
+                "/api/uploads/from-url" -> json("""{"import":{"id":"import-1"}}""", 202)
+                "/api/uploads/imports/import-1" -> json(outcomes.removeFirst())
+                else -> json("""{"id":1,"sha256":"$NEW"}""")
+            }
+        }
+        val links = LinkImport(api, Asking(pause = {}))
+
+        val result = links.submitUrlPost("https://example.com/cat.png", listOf("cat"), "safe")
+
+        assertEquals(1, result.added)
+        assertEquals("POST /api/posts", asked.last())
+
+        outcomes += """{"done":true,"refusal":{"status":400,"detail":"There is no picture at this address."}}"""
+        val refused = runCatching { links.submitUrlPost("https://example.com/cat.png", emptyList(), "safe") }
+        assertEquals("There is no picture at this address.", refused.exceptionOrNull()?.message)
+    }
+
     private fun change(sha256: String, more: String) =
         """{"type":"post","op":"upsert","key":"$sha256","data":{"id":1,"sha256":"$sha256",$more}}"""
 

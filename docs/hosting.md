@@ -136,8 +136,8 @@ only the two health addresses stay open.
 CDNs have limits of their own, such as 100 MB for one upload and 100 seconds for one answer on
 Cloudflare's free plan. The app and the extension send larger files in pieces of 16 MB, have the
 AI tag a post after it was saved, and have files from 64 MB on saved, and links that take longer than
-20 seconds downloaded, in the background. The Android app does not yet: it sends a file, and has it
-saved, in one request each.
+20 seconds downloaded, in the background. So does the Android app from the version after 4.7.0 on;
+that one sends a file, and has it saved, in one request each.
 
 ## Settings of the server
 

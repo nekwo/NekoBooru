@@ -2,6 +2,7 @@ package com.nekobooru.app.data
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 /** Response of GET /api/sync/changes (see backend/app/sync/pull.py). */
 @Serializable
@@ -39,7 +40,18 @@ data class ReceivedDto(val received: Long)
 
 /** Body of the server-side fetch endpoints (from-url / from-ytdlp / from-fediverse). */
 @Serializable
-data class UrlFetchDto(val url: String)
+data class UrlFetchDto(
+    val url: String,
+    /** We can ask again: a slow one is answered with ``{"import": {"id"}}``. Older servers answer when it is done. */
+    val mayAnswerLater: Boolean,
+)
+
+/** ``answer`` is what the request would have been answered with, ``refusal`` what it would have been refused with. */
+@Serializable
+data class ImportOutcomeDto(val done: Boolean, val answer: JsonObject? = null, val refusal: RefusalDto? = null)
+
+@Serializable
+data class RefusalDto(val status: Int, val detail: JsonElement? = null)
 
 /**
  * Result of POST /api/uploads/from-url and /from-ytdlp. The server downloads the
@@ -82,7 +94,6 @@ data class PushChangeDto(
     val op: String = "upsert",
     val clientId: String? = null,
     val sha256: String? = null,
-    val contentToken: String? = null,
     val tags: List<String>? = null,
     val safety: String? = null,
     val source: String? = null,
