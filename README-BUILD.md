@@ -27,7 +27,7 @@ build-binary.bat
 This creates:
 - `dist/nekobooru-binary/nekobooru.exe` - Self-contained executable (frontend + backend bundled via PyInstaller)
 - Just run `nekobooru.exe`; it creates `data/` and `config/` folders alongside itself
-- Optional: place `ffmpeg.exe` / `yt-dlp.exe` next to it for video thumbnails / downloads
+- Optional: place `ffmpeg.exe` and `ffprobe.exe` next to it for videos; yt-dlp is inside and updated in Settings
 
 Build the Windows installer wizard:
 
