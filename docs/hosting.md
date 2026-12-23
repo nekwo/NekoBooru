@@ -99,7 +99,8 @@ and 443 have to be reachable. Any other proxy will do if it
 - sends `X-Forwarded-For` and `X-Forwarded-Proto`, and passes on `Host` as the browser sent it: that is
   how changes that another website asks for are told apart and refused,
 - lets uploads through (4 GB unless you change the limit) and does not hold back answers, which
-  carry the progress of uploads,
+  carry the progress of uploads. It needs no limit of its own: NekoBooru takes files only from who
+  is signed in, and refuses any other request above 2 MB (8 MB where the phone sends whole pools),
 - waits at least 100 seconds for an answer.
 
 Do not make port 8772 public as well.

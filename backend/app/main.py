@@ -44,7 +44,7 @@ from .uploads.routes import files as upload_files, from_booru, jobs as upload_jo
 from .sync import router as sync_router
 from .system import INSTANCE, database_answers, exit_if_restarting, restart_pending, update_ytdlp_if_due
 from .system.routes import image_cdn, notices, runtime, settings as settings_router, updates
-from .web import AnswerHeaders, CompressJson, RefuseOtherSites, RequireOriginSecret, install_frontend
+from .web import AnswerHeaders, CompressJson, LimitBody, RefuseOtherSites, RequireOriginSecret, install_frontend
 from .startup import init_db
 
 # Configure logging
@@ -105,6 +105,9 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.api_docs else None,
     lifespan=lifespan,
 )
+
+# Within CORS, so that a page of another origin that may ask can read the refusal.
+app.add_middleware(LimitBody)
 
 # CORS middleware. Restricted to local origins by default (see
 # settings.cors_origins). Login uses an httpOnly session cookie, so credentials
