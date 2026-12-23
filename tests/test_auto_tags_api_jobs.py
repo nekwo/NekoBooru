@@ -284,8 +284,8 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertIn("kept_0", inherits["tags"])
         self.assertNotIn("highres", inherits["tags"])
 
-    def _tagged_while(self, dry_run, change, tags=("kept", "taken_off"), safety="safe"):
-        """A post that ``change`` edits while the models look at it, and its finished job."""
+    def _tagged_while(self, dry_run, change, tags=("kept", "taken_off"), safety="safe", start=None):
+        """A post that ``change`` edits while the models look at it, and its finished job, unless ``start`` is no job."""
         from app.ai.auto_tagger import AutoTagResult
 
         self._enable_auto_tags()
@@ -300,11 +300,13 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
             return found
 
         with patch("app.ai.post_tagging.tag_media", side_effect=tag), patch("app.ai.jobs._model_unready", return_value=None):
-            started = self.client.post("/api/auto-tags/jobs", json={
-                "mode": "selected", "dryRun": dry_run, "postIds": [post["id"]],
-                "settings": {"inheritSimilarTags": False, "addProvenanceTag": False},
+            settings = {"inheritSimilarTags": False, "addProvenanceTag": False}
+            started = start(post["id"], settings) if start else self.client.post("/api/auto-tags/jobs", json={
+                "mode": "selected", "dryRun": dry_run, "postIds": [post["id"]], "settings": settings,
             })
             self.assertEqual(started.status_code, 200, started.text)
+            if start:
+                return post["id"], None
             job = self._wait_for_job(started.json()["id"])
         self.assertEqual(job["status"], "completed", job)
         return post["id"], job["id"]
@@ -326,6 +328,12 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         alias = self.client.post("/api/tag-aliases", json={"alias": "other_name", "target": "taken_off"})
         self.assertEqual(alias.status_code, 200, alias.text)
         theirs = ({"kept", "added", "red_eyes"}, "sketchy")
+
+        # One post tagged without a preview, as older extensions ask for it.
+        one = self._tagged_while(False, self._edit, start=lambda post_id, settings: self.client.post(
+            f"/api/posts/{post_id}/auto-tags/apply", json={"settings": settings},
+        ))
+        self.assertEqual(self._tags_and_rating(one[0]), theirs)
 
         live, _ = self._tagged_while(False, self._edit)
         self.assertEqual(self._tags_and_rating(live), theirs)
