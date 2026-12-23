@@ -8,4 +8,3 @@ Where a row and its evidence disagree, the evidence wins.
 
 ## Open
 
-- [ ] **Renaming a tag through the API that a public booru excludes by name only shows its posts to visitors without a word; target: it asks, as deleting does** · shared boorus · tags/router.update_tag, tags/lookup.booru_showing_more_without · UNCLAIMED

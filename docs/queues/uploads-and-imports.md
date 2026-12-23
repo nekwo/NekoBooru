@@ -10,4 +10,4 @@ Where a row and its evidence disagree, the evidence wins.
 
 - [ ] **The Android app sends a file and has it saved in one request each, which a CDN cuts off; target: pieces, then POST /api/posts with `mayAnswerLater`, then ask the job. Needs a phone release** · android · `SyncRepository.kt` `uploadFile`, `pushOne` · UNCLAIMED
 - [ ] **`/uploads/from-url`, `/from-ytdlp` and `/from-booru` download within one request, so a slow or large download still ends at a CDN's 100 s; target: the extension and web imports use a download job** · uploads · `uploads/routes/imports.py` · UNCLAIMED
-- [ ] **A job's file counts for nobody once an admin deleted the post made of it, until the job is cleared; target: count it as a waiting upload** · accounts · uploads/waiting._files_that_are_posts, accounts/storage._takes_room · UNCLAIMED
+- [ ] **The phone sends a file again at every sync, for good and without a word, when the server refuses it for good: one that was deleted from the server library or blocked; target: it stops trying at the codes `deleted_by_admin` and `file_blocked` and says why. Needs a phone release** · android · `SyncRepository.push` · UNCLAIMED
