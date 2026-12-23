@@ -132,6 +132,30 @@ describe('UploadView', () => {
     expect(wrapper.get('.upload-queue h2').text()).toBe('Queue (2 pending)')
   })
 
+  it('shows what a link brought when it works at the second try', async () => {
+    const failed = { ...READY_JOB, artifacts: [], status: 'failed', message: 'HTTP 503', canRetry: true }
+    const brought = ['one', 'two'].map((id) => (
+      { id, role: 'source', filename: `${id}.png`, fileSize: 5, mimeType: 'image/png', contentUrl: `/${id}` }))
+    api.createUploadJob.mockResolvedValueOnce({ ...READY_JOB, artifacts: [], status: 'created' })
+    api.getUploadJob.mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce({ ...READY_JOB, status: 'content_ready', artifacts: brought, source: { tags: ['cat'] } })
+    api.retryUploadJob = vi.fn(async () => ({ ...failed, status: 'created', canRetry: false }))
+    const wrapper = await mountUpload({ isAdmin: true, may: {} })
+    vi.stubGlobal('navigator', { clipboard: { readText: async () => 'https://social.test/@neko/123' } })
+    await wrapper.get('.paste-btn').trigger('click')
+    await flushPromises()
+    vi.unstubAllGlobals()
+    expect(wrapper.get('.upload-item .status.error').text()).toContain('HTTP 503')
+
+    await wrapper.findAll('.job-actions button').find((button) => button.text() === 'Retry').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.upload-item .filename').map((name) => name.text())).toEqual(['one.png', 'two.png'])
+    expect(wrapper.find('.status.error').exists()).toBe(false)
+    await wrapper.findAll('.queue-actions button')[1].trigger('click')
+    await flushPromises()
+    expect(api.publishUploadJob.mock.lastCall[1]).toMatchObject({ artifactId: 'two', tags: ['cat'] })
+  })
+
   it('offers neither links nor AI to an account that may not use them', async () => {
     const wrapper = await mountUpload({ username: 'neko', may: { downloadLinks: false, useAi: false } })
     expect(wrapper.text()).toContain('Adding from links is not switched on for your account.')

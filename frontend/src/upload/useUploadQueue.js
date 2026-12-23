@@ -161,6 +161,32 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
+  // Waits until the server has fetched what the upload's link leads to, and shows it. A link can
+  // bring several files: each gets an entry then.
+  async function followImport(upload) {
+    upload.uploading = true
+    try {
+      const ready = await waitForReady(upload, upload.job.id)
+      const files = ready.artifacts.filter((item) => item.role === 'source')
+      if (!files.length) throw new Error('The link brought no file.')
+      const tags = [...new Set([...upload.tags, ...(ready.source?.tags || [])])]
+      const brought = files.map((artifact, index) => Object.assign(index ? createQueueUpload(null) : upload, {
+        job: ready,
+        tags: [...tags],
+        safety: upload.safety,
+        source: ready.source?.canonicalUrl || ready.sourceUrl,
+        file: { name: artifact.filename, size: artifact.fileSize, type: artifact.mimeType },
+        preview: artifact.contentUrl,
+        artifactId: artifact.id,
+      }))
+      const index = uploads.value.findIndex((item) => item.id === upload.id)
+      if (index !== -1) uploads.value.splice(index, 1, ...brought)
+      return brought
+    } finally {
+      upload.uploading = false
+    }
+  }
+
   async function waitForPublished(upload, jobId, artifactId) {
     while (true) {
       const current = await askAbout(jobId)
@@ -191,7 +217,13 @@ export function useUploadQueue({ autoTagUploads }) {
   async function retryQueueJob(upload) {
     if (!upload.job?.id) return
     upload.error = null
-    upload.job = await api.retryUploadJob(upload.job.id)
+    try {
+      upload.job = await api.retryUploadJob(upload.job.id)
+      // A file that could not be saved is there still, and waits for "Upload All".
+      if (upload.job.status !== 'content_ready') await followImport(upload)
+    } catch (error) {
+      upload.error = error.message
+    }
   }
 
   async function removeQueueJob(upload) {
@@ -285,7 +317,7 @@ export function useUploadQueue({ autoTagUploads }) {
   async function uploadAll(chosen = uploads.value) {
     uploading.value = true
 
-    const pending = chosen.filter(u => !u.completed && !u.error)
+    const pending = chosen.filter(u => !u.completed && !u.error && !u.uploading)
     uploadProgress.total = pending.length
     uploadProgress.current = 0
     uploadProgress.done = false
@@ -361,8 +393,7 @@ export function useUploadQueue({ autoTagUploads }) {
     isVideoUpload,
     nextUploadId,
     createQueueUpload,
-    waitForReady,
-    waitForPublished,
+    followImport,
     cancelQueueJob,
     retryQueueJob,
     tryAgain,

@@ -113,7 +113,7 @@ export function isImageUrl(text) {
   }
 }
 export function useUploadSources({ queue, remoteClipEditor }) {
-  const { uploads, addFiles, createQueueUpload, nextUploadId, waitForReady, showToast } = queue
+  const { uploads, addFiles, createQueueUpload, nextUploadId, followImport, showToast } = queue
   const fetchingUrl = ref(false)
   const fetchingVideo = ref(false)
   const fetchingFediverse = ref(false)
@@ -232,20 +232,12 @@ export function useUploadSources({ queue, remoteClipEditor }) {
     uploads.value.push(upload)
     try {
       upload.job = await api.createUploadJob({ kind: 'direct_url', sourceUrl: url }, crypto.randomUUID())
-      upload.uploading = true
-      upload.job = await waitForReady(upload, upload.job.id)
-      const artifact = upload.job.artifacts.find(item => item.role === 'source')
-      if (!artifact) throw new Error('Remote download completed without an artifact.')
-      upload.file = { name: artifact.filename, size: artifact.fileSize, type: artifact.mimeType }
-      upload.preview = artifact.contentUrl
-      upload.artifactId = artifact.id
-      upload.source = upload.job.source?.canonicalUrl || url
+      await followImport(upload)
       showToast('Image fetched successfully!')
     } catch (e) {
       upload.error = e.message
       showToast('Failed to fetch media: ' + e.message)
     } finally {
-      upload.uploading = false
       fetchingUrl.value = false
     }
   }
@@ -296,31 +288,16 @@ export function useUploadSources({ queue, remoteClipEditor }) {
   async function fetchFromFediverse(url) {
     fetchingFediverse.value = true
     showToast('Fetching from fediverse post...')
-    const placeholder = createQueueUpload({ name: 'Fediverse import', size: 0, type: 'application/octet-stream' })
-    uploads.value.push(placeholder)
+    const upload = createQueueUpload({ name: 'Fediverse import', size: 0, type: 'application/octet-stream' })
+    uploads.value.push(upload)
     try {
-      placeholder.job = await api.createUploadJob({ kind: 'fediverse', sourceUrl: url }, crypto.randomUUID())
-      placeholder.uploading = true
-      const ready = await waitForReady(placeholder, placeholder.job.id)
-      const placeholderIndex = uploads.value.findIndex(item => item.id === placeholder.id)
-      if (placeholderIndex !== -1) uploads.value.splice(placeholderIndex, 1)
-      const artifacts = ready.artifacts.filter(item => item.role === 'source')
-      for (const artifact of artifacts) {
-        const upload = createQueueUpload({ name: artifact.filename, size: artifact.fileSize, type: artifact.mimeType })
-        upload.tags = [...(ready.source?.tags || [])]
-        upload.preview = artifact.contentUrl
-        upload.artifactId = artifact.id
-        upload.source = ready.source?.canonicalUrl || url
-        upload.job = ready
-        uploads.value.push(upload)
-      }
-      const count = artifacts.length
-      showToast(`Fetched ${count} attachment${count !== 1 ? 's' : ''} from ${ready.source?.platform || 'Fediverse'} post!`)
+      upload.job = await api.createUploadJob({ kind: 'fediverse', sourceUrl: url }, crypto.randomUUID())
+      const count = (await followImport(upload)).length
+      showToast(`Fetched ${count} attachment${count !== 1 ? 's' : ''} from ${upload.job.source?.platform || 'Fediverse'} post!`)
     } catch (e) {
-      placeholder.error = e.message
+      upload.error = e.message
       showToast('Failed to fetch fediverse post: ' + e.message)
     } finally {
-      placeholder.uploading = false
       fetchingFediverse.value = false
     }
   }
