@@ -87,22 +87,8 @@ export const uploadsApi = {
     })
   },
 
-  async uploadFromUrl(url) {
-    return request('/uploads/from-url', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    })
-  },
-
   async uploadFromYtdlp(url) {
     return fetchedFrom('from-ytdlp', { url })
-  },
-
-  async uploadFromFediverse(url) {
-    return request('/uploads/from-fediverse', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    })
   },
 
   async createUploadJob(data, idempotencyKey = null) {
