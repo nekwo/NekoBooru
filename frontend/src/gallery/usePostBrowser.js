@@ -1,5 +1,6 @@
 import { computed, ref, unref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '../account'
 import { api } from '../api'
 import {
   DEFAULT_PER_PAGE,
@@ -54,6 +55,7 @@ function failureText(error) {
 export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
   const route = useRoute()
   const router = useRouter()
+  const auth = useAuthStore()
   const postsStore = usePostsStore()
 
   const sortBy = ref(DEFAULT_SORT.sort)
@@ -175,6 +177,11 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
       && fresh.every((post, index) => JSON.stringify(post) === JSON.stringify(posts.value[index]))
     if (!same) posts.value.splice(0, posts.value.length, ...fresh)
   }
+
+  // Somebody's library was accepted or declined while the grid is open.
+  watch(() => auth.user?.sharedWithMe?.join('\n'), () => {
+    if (auth.user) refreshKeptPosts()
+  })
 
   // Seed the search state from the initial route (called on mount).
   function applyInitialRoute() {

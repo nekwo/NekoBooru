@@ -1,17 +1,16 @@
 // Account & Sharing: who this library is shared with, and API tokens.
 import { ref } from 'vue'
-import { useAuthStore } from '../account'
+import { storeToRefs } from 'pinia'
+import { useSharesStore } from '../account'
 import api from '../api'
 import { serverTime, useSavedCopy } from '../ui'
 
 export function useSettingsAccount() {
-  const authStore = useAuthStore()
+  const shares = useSharesStore()
+  const { sharedWithMe, offeredToMe, waitingForOthers, declinedByMe, declinedByOthers } = storeToRefs(shares)
   const accountState = ref('loading') // 'loading', 'ready' or 'failed'
   const directoryUsernames = ref([])
   const shareSelection = ref([])
-  const sharedWithMe = ref([])
-  const declinedByMe = ref([])
-  const declinedByOthers = ref([])
   const declining = ref(false)
   const declineStatus = ref(null)
   const sharesSaving = ref(false)
@@ -26,15 +25,14 @@ export function useSettingsAccount() {
 
   async function loadAccountSharing() {
     try {
-      const [directory, shares, tokens] = await Promise.all([
+      const [directory, { sharedByMe }, tokens] = await Promise.all([
         api.getDirectory(),
-        api.getShares(),
+        shares.load(),
         api.getApiTokens(),
       ])
       directoryUsernames.value = directory
-      shareSelection.value = shares.sharedByMe
+      shareSelection.value = sharedByMe
       markSharesSaved()
-      showOthers(shares)
       apiTokens.value = tokens
       accountState.value = 'ready'
     } catch (err) {
@@ -44,18 +42,11 @@ export function useSettingsAccount() {
     }
   }
 
-  function showOthers(shares) {
-    sharedWithMe.value = shares.sharedWithMe
-    declinedByMe.value = shares.declinedByMe
-    declinedByOthers.value = shares.declinedByOthers
-  }
-
   async function setDeclined(name, declined) {
     declining.value = true
     declineStatus.value = null
     try {
-      showOthers(await api.setShareDeclined(name, declined))
-      await authStore.askAgain() // the gallery's choice of libraries follows
+      await shares.answer(name, declined)
     } catch (err) {
       declineStatus.value = failed('Could not change this', err)
     } finally {
@@ -67,7 +58,7 @@ export function useSettingsAccount() {
     sharesSaving.value = true
     sharesStatus.value = null
     try {
-      showOthers(await api.setShares(shareSelection.value))
+      await shares.shareWith(shareSelection.value)
       markSharesSaved()
       sharesStatus.value = { show: true, success: true, message: 'Sharing saved.' }
     } catch (err) {
@@ -122,6 +113,8 @@ export function useSettingsAccount() {
     directoryUsernames,
     shareSelection,
     sharedWithMe,
+    offeredToMe,
+    waitingForOthers,
     declinedByMe,
     declinedByOthers,
     declining,

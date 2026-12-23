@@ -19,7 +19,7 @@
         <div class="share-list">
           <label v-for="name in directoryUsernames" :key="name">
             <input type="checkbox" :value="name" v-model="shareSelection" />
-            {{ name }}<template v-if="declinedByOthers.includes(name)"> (declined)</template>
+            {{ name }}{{ answerOf(name) }}
           </label>
         </div>
         <SettingsSaveRow
@@ -34,8 +34,15 @@
 
     <SettingItem id="shared-with-me" kind="group" :status="declineStatus">
       <p v-if="accountState !== 'ready'" class="settings-note">{{ notLoaded }}</p>
-      <p v-else-if="!sharedLibraries.length" class="account-line">Nobody shares a library with you yet.</p>
+      <p v-else-if="!sharedLibraries.length && !offeredToMe.length" class="account-line">Nobody shares a library with you yet.</p>
       <ul v-else class="token-list">
+        <li v-for="name in offeredToMe" :key="name">
+          <span>{{ name }} wants to share with you</span>
+          <span class="settings-inline">
+            <button type="button" class="btn btn-sm" :aria-label="`Accept ${name}'s library`" :disabled="declining" @click="setDeclined(name, false)">Accept</button>
+            <button type="button" class="btn btn-secondary btn-sm" :aria-label="`Decline ${name}'s library`" :disabled="declining" @click="setDeclined(name, true)">Decline</button>
+          </span>
+        </li>
         <li v-for="{ name, note, declined } in sharedLibraries" :key="name">
           <span>{{ name }}{{ note }}</span>
           <button
@@ -109,6 +116,8 @@ const {
   directoryUsernames,
   shareSelection,
   sharedWithMe,
+  offeredToMe,
+  waitingForOthers,
   declinedByMe,
   declinedByOthers,
   declining,
@@ -127,6 +136,11 @@ const {
   revokeToken,
   formatDate,
 } = props.account
+
+function answerOf(name) {
+  if (declinedByOthers.value.includes(name)) return ' (declined)'
+  return waitingForOthers.value.includes(name) ? ' (has not answered yet)' : ''
+}
 
 // Everyone sees the server library, so that one cannot be declined.
 const sharedLibraries = computed(() => [

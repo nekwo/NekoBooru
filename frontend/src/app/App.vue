@@ -2,6 +2,7 @@
   <div id="app">
     <AppHeader v-if="!route.meta.public && !signedOut" :dark="isDarkMode" @toggle-theme="toggleDarkMode" />
     <BackendStatus v-if="!route.meta.public" />
+    <ShareOffers v-if="!route.meta.public && authStore.isAuthenticated" :key="authStore.user.username" />
     <AdminNotices v-if="!route.meta.public && authStore.isAdmin" />
     <main class="app-main">
       <KeptRouterView />
@@ -15,7 +16,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { AdminNotices, useAuthStore } from '../account'
+import { AdminNotices, ShareOffers, useAuthStore } from '../account'
 import AppHeader from './AppHeader.vue'
 import BackendStatus from './BackendStatus.vue'
 import KeptRouterView from './KeptRouterView.vue'

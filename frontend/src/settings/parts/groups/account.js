@@ -25,14 +25,14 @@ export const account = {
         {
           id: 'share-library',
           title: 'Share my library with',
-          description: 'Your library is private. Ticked accounts can look at it but not change it.',
+          description: 'Your library is private. Ticked accounts are asked, and can look at it once they accept. They cannot change it.',
           words: 'private public friends people users access permission read-only family',
         },
         {
           id: 'shared-with-me',
           title: 'Shared with me',
-          description: 'Libraries that other accounts let you look at. One you decline is no longer shown to you, and its owner sees that you declined it.',
-          words: 'friends people users access decline refuse hide remove stop unwanted',
+          description: 'Libraries that other accounts let you look at. You see one only after you accept it. One you decline is no longer shown to you, and its owner sees that you declined it.',
+          words: 'friends people users access offer accept decline refuse hide remove stop unwanted',
         },
       ],
     },

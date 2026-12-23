@@ -569,6 +569,19 @@ describe('SettingsView', () => {
     expect(api.setShareDeclined).toHaveBeenLastCalledWith('bob', false)
   })
 
+  it('lets somebody accept a library they are offered, and says who has not answered yet', async () => {
+    api.getShares.mockResolvedValueOnce({ sharedByMe: ['alice'], waitingForOthers: ['alice'], sharedWithMe: [], offeredToMe: ['bob'], declinedByOthers: [], declinedByMe: [] })
+    api.setShareDeclined.mockResolvedValueOnce({ sharedWithMe: ['bob'], offeredToMe: [], declinedByOthers: [], declinedByMe: [] })
+    const wrapper = await mountSettings()
+    expect(setting(wrapper, 'share-library').text()).toContain('alice (has not answered yet)')
+    const shared = setting(wrapper, 'shared-with-me')
+    expect(shared.text()).toContain('bob wants to share with you')
+    await button(shared, 'Accept').trigger('click')
+    await flushPromises()
+    expect(api.setShareDeclined).toHaveBeenLastCalledWith('bob', false)
+    expect(shared.findAll('button').map((one) => one.text())).toEqual(['Decline'])
+  })
+
   it('says what to install when yt-dlp cannot run the JavaScript of YouTube', async () => {
     const states = [
       [{ runtime: null, tooOld: null, part: true }, /nothing that can run it was found\. Install Deno/],

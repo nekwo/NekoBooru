@@ -64,7 +64,7 @@ describe('App notices', () => {
   it('tells an admin, and nobody else, about open reports, boorus that wait and a disk that is nearly full', async () => {
     globalThis.fetch = vi.fn(async (url) => new Response(JSON.stringify(answers[url])))
     const other = await mountApp({ id: 2, username: 'alice', isAdmin: false })
-    expect(fetch).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalledWith('/api/admin/notices', expect.anything())
     other.unmount()
 
     const wrapper = await mountApp({ id: 1, username: 'neko', isAdmin: true })
@@ -73,6 +73,30 @@ describe('App notices', () => {
     expect(wrapper.get('.admin-notices').text()).toContain('One booru waits for a place on this server’s list.')
     expect(wrapper.findAll('.admin-notices a').map((link) => link.attributes('href')))
       .toEqual(['/admin/reports', '/settings#booru-list', '/admin/users'])
+    wrapper.unmount()
+  })
+})
+
+describe('A library that is offered to you', () => {
+  it('is told about on every page, until it is accepted or declined', async () => {
+    const asked = []
+    globalThis.fetch = vi.fn(async (url, { method = 'GET', body } = {}) => {
+      asked.push([method, url, body && JSON.parse(body)])
+      const answers = {
+        '/api/auth/shares': { sharedWithMe: [], offeredToMe: ['alice', 'bob'] },
+        '/api/auth/shares/declined': { sharedWithMe: ['alice'], offeredToMe: ['bob'] },
+        '/api/auth/me': { id: 2, username: 'kim', isAdmin: false, sharedWithMe: ['alice'] },
+      }
+      return new Response(JSON.stringify(answers[url]))
+    })
+    const wrapper = await mountApp({ id: 2, username: 'kim', isAdmin: false })
+    await vi.waitFor(() => expect(wrapper.findAll('.share-offers p')).toHaveLength(2))
+    expect(wrapper.get('.share-offers').text()).toContain('alice wants to share a library with you. You see nothing of it until you accept.')
+
+    await wrapper.get('.share-offers button').trigger('click')
+    await vi.waitFor(() => expect(useAuthStore().user.sharedWithMe).toEqual(['alice']))
+    expect(asked).toContainEqual(['PUT', '/api/auth/shares/declined', { username: 'alice', declined: false }])
+    expect(wrapper.get('.share-offers').text()).not.toContain('alice')
     wrapper.unmount()
   })
 })

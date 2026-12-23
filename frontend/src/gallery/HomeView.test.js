@@ -74,6 +74,17 @@ describe('HomeView library search', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows the posts of a library as soon as it is accepted', async () => {
+    const wrapper = await mountHome()
+    waiting.shift()(answer(POSTS.slice(0, 1)))
+    await flushPromises()
+    useAuthStore().user = { ...useAuthStore().user, sharedWithMe: ['alice'] }
+    await flushPromises()
+    waiting.shift()(answer(POSTS))
+    await flushPromises()
+    expect(wrapper.findAll('.post-card')).toHaveLength(3)
+  })
+
   it('says when a search failed instead of showing the earlier posts, and tries again', async () => {
     const wrapper = await mountHome()
     waiting[0](answer(POSTS))
