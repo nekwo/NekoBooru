@@ -352,6 +352,20 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(created.json()["contentUrl"]).content, content)
         self.assertEqual(self.client.get(created.json()["thumbUrl"]).status_code, 200)
 
+    def test_one_upload_becomes_one_post_however_often_it_is_asked(self):
+        content = self._noise()
+        token = self._token(content)
+        ask = {"contentToken": token, "autoTag": False}
+        with ThreadPoolExecutor(5) as pool:
+            pushed = pool.submit(self.client.post, "/api/sync/push", json={"changes": [{"type": "post", "contentToken": token}]})
+            answers = list(pool.map(lambda _: self.client.post("/api/posts", json=ask), range(4)))
+        results = [(answer.status_code, answer.json().get("detail", {}).get("code")) for answer in answers]
+        push = pushed.result().json()["results"][0]
+        self.assertEqual(sorted([*results, (200 if push["status"] == "created" else 409, push.get("code"))]),
+                         [(200, None), *[(409, "upload_used")] * 4], results)
+        post_id = push.get("serverId") or next(answer.json()["id"] for answer in answers if answer.status_code == 200)
+        self.assertEqual(self.client.get(self.client.get(f"/api/posts/{post_id}").json()["contentUrl"]).content, content)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,10 +19,10 @@ from ..media import (
     content_type,
     get_upload_path,
     normalize_upload_extension,
-    own_upload_path,
     remove_upload_token,
     upload_name,
 )
+from ..library import upload_for_post
 from ..models import UploadJob
 from .fediverse_import import import_fediverse_post
 from .job_stages import completed_stages, new_stages
@@ -187,13 +187,11 @@ async def content_from_pieces(job_id: str, pieces_id: str) -> dict:
 async def content_from_upload(job_id: str, token: str) -> dict:
     """The same with a file that is an upload already: the AI has looked at it, or yt-dlp brought it."""
     job = await _waiting_for_content(job_id)
-    path = own_upload_path(token, job.owner_id)
-    if path is None:
-        raise JobError("upload_not_found", "The server no longer has this file. Add it again.")
-    metadata = {**json.loads(job.source_metadata_json or "{}"), "filename": upload_name(token)}
-    result = await _content_taken(job, job_dir(job_id) / f"source.part{path.suffix}", metadata, still_at=path)
-    remove_upload_token(token)
-    return result
+    with upload_for_post(token, job.owner_id) as path:
+        if path is None:
+            raise JobError("upload_not_found", "The server no longer has this file. Add it again.")
+        metadata = {**json.loads(job.source_metadata_json or "{}"), "filename": upload_name(token)}
+        return await _content_taken(job, job_dir(job_id) / f"source.part{path.suffix}", metadata, still_at=path)
 
 
 async def _content_taken(job: UploadJob, part: Path, metadata: dict, *, still_at: Path | None = None) -> dict:

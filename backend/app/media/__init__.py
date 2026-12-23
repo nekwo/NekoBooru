@@ -11,14 +11,17 @@ from .metadata import write_without_metadata
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
 from .pending_uploads import (
+    UploadTaken,
     accept_upload,
     discard_upload,
     get_upload_path,
+    let_go_of_upload,
     name_as_sent,
     own_upload_path,
     remove_abandoned_uploads,
     remove_upload_token,
     remove_uploads_of,
+    take_upload,
     upload_name,
     uploads_of,
 )
@@ -49,6 +52,7 @@ __all__ = [
     "MediaRefused",
     "StorageUnavailable",
     "StoredFile",
+    "UploadTaken",
     "VIDEO_EXTENSIONS",
     "accept_upload",
     "check_ffmpeg_available",
@@ -68,6 +72,7 @@ __all__ = [
     "get_upload_path",
     "get_video_info",
     "has_copy",
+    "let_go_of_upload",
     "limit_memory",
     "media_input",
     "media_tool",
@@ -89,6 +94,7 @@ __all__ = [
     "stop_media_tools",
     "storage_folders",
     "subprocess_options",
+    "take_upload",
     "thumbnail",
     "transcode_slots",
     "upload_name",

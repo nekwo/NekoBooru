@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -20,10 +21,11 @@ from ...accounts import (
 from ...ai import load_options
 from ...boorus import find_exact_online_matches
 from ...models import Post, User
-from ...media import MediaRefused, original, own_upload_path, remove_upload_token, upload_name
+from ...media import MediaRefused, original, upload_name
 from ...tags import replace_tags_for_post
 from ..blocked_files import refuse_blocked_file
 from ..editing import TAG_MODES, delete_posts, edit_posts, restore
+from ..from_upload import upload_for_post
 from ..lookup import has_file, post_by_id, post_dict, post_page_dicts
 from ..moving import move_to_server_library
 from ..posts import DuplicatePost, NewPost, create_post, destination_of
@@ -99,6 +101,23 @@ async def _duplicate_post_answer(db: AsyncSession, exc: DuplicatePost, user: Use
     return HTTPException(status_code=409, detail=detail)
 
 
+def _new_post(request: CreatePostRequest, path: Path, user_id: int) -> NewPost:
+    return NewPost(
+        added_by_id=user_id,
+        library=request.library,
+        source_file=path,
+        original_name=upload_name(request.contentToken),
+        safety=request.safety,
+        source=request.source,
+        tags=request.tags,
+        tag_categories=request.tagCategories,
+        tag_display_names=request.tagDisplayNames,
+        auto_tag=request.autoTag,
+        auto_tag_profile=request.autoTagProfile,
+        tag_afterwards=request.tagAfterwards,
+    )
+
+
 @router.post("/posts")
 async def create_post_from_upload(
     request: CreatePostRequest,
@@ -111,26 +130,11 @@ async def create_post_from_upload(
     """
     # Before the file is taken: after a refusal it can still be sent to another library.
     await destination_of(db, current_user.id, request.library)
-    temp_path = own_upload_path(request.contentToken, current_user.id)
-    if not temp_path:
-        raise HTTPException(status_code=404, detail="Invalid or expired content token")
-
-    new = NewPost(
-        added_by_id=current_user.id,
-        library=request.library,
-        source_file=temp_path,
-        original_name=upload_name(request.contentToken),
-        safety=request.safety,
-        source=request.source,
-        tags=request.tags,
-        tag_categories=request.tagCategories,
-        tag_display_names=request.tagDisplayNames,
-        auto_tag=request.autoTag,
-        auto_tag_profile=request.autoTagProfile,
-        tag_afterwards=request.tagAfterwards,
-    )
     try:
-        created = await create_post(db, new)
+        with upload_for_post(request.contentToken, current_user.id) as path:
+            if path is None:
+                raise HTTPException(status_code=404, detail="Invalid or expired content token")
+            created = await create_post(db, _new_post(request, path, current_user.id))
         response = await post_dict(db, current_user, created.post)
     except DuplicatePost as exc:
         raise await _duplicate_post_answer(db, exc, current_user)
@@ -142,8 +146,6 @@ async def create_post_from_upload(
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=unexpected("Saving the post", exc)) from exc
-    finally:
-        remove_upload_token(request.contentToken)
     if created.auto_tag_warning:
         response["autoTagWarning"] = created.auto_tag_warning
     if created.tagging:

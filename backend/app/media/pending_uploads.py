@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from collections import OrderedDict
 from pathlib import Path
 
 from ..core import settings
@@ -17,6 +18,11 @@ upload_tokens: dict[str, Path] = {}
 # A file beside the upload names the account that uploaded it and what it called the
 # file, so that both are known after a restart too.
 _OWNER_SUFFIX = ".owner"
+
+# Those a post is being made of right now, and the latest ones that are used up, each with its account.
+_taken: dict[str, int] = {}
+_used_up: OrderedDict[str, int] = OrderedDict()
+_REMEMBER_USED = 1000
 
 # Long enough for an upload page left open over a holiday week.
 ABANDONED_AFTER_SECONDS = 7 * 24 * 3600
@@ -107,6 +113,40 @@ def accept_upload(token: str, path: Path, owner_id: int, name: str | None = None
     _owner_file(token).write_text(json.dumps(record), encoding="utf-8")
     upload_tokens[token] = path
     return path
+
+
+class UploadTaken(Exception):
+    def __init__(self):
+        super().__init__("This file is being saved already, or was used before. If there is no post of it, add it again.")
+
+
+def take_upload(token: str, user_id: int) -> Path | None:
+    """own_upload_path() for whoever uses the file up: until let_go_of_upload() nobody else can take it.
+
+    Raises UploadTaken when somebody has, or when it is used up.
+    """
+    if user_id in (_taken.get(token), _used_up.get(token)):
+        raise UploadTaken
+    path = own_upload_path(token, user_id)
+    if path is not None:
+        _taken[token] = user_id
+    return path
+
+
+def let_go_of_upload(token: str) -> None:
+    """Whoever took it is done. When its file is still there, it can be taken again."""
+    user_id = _taken.pop(token)
+    path = get_upload_path(token)
+    if path is not None and path.exists():
+        return
+    remove_upload_token(token)
+    _used_up[token] = user_id
+    if len(_used_up) > _REMEMBER_USED:
+        _used_up.popitem(last=False)
+
+
+def upload_is_taken(token: str) -> bool:
+    return token in _taken
 
 
 def remove_upload_token(token: str):

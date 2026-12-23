@@ -1,5 +1,6 @@
 """Applying the changes a client made while offline to an account's own library."""
 from datetime import datetime
+from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import BaseModel
@@ -8,8 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, Rights, rights_now
 from ..core import unexpected
-from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, has_file, post_by_sha256, restore
-from ..media import MediaRefused, own_upload_path, remove_upload_token, upload_name
+from ..library import (
+    DuplicatePost,
+    NewPost,
+    clear_from_cdn,
+    create_post,
+    has_file,
+    post_by_sha256,
+    restore,
+    upload_for_post,
+)
+from ..media import MediaRefused, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
 
@@ -81,41 +91,8 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     # New content uploaded offline -> materialize from the upload token.
     if ch.contentToken:
-        temp_path = own_upload_path(ch.contentToken, owner_id)
-        if not temp_path:
-            return {"clientId": ch.clientId, "type": "post", "status": "error",
-                    "message": "Invalid or expired content token"}
-        new = NewPost(
-            added_by_id=owner_id,
-            library=ch.library,
-            source_file=temp_path,
-            original_name=upload_name(ch.contentToken),
-            safety=ch.safety or "safe",
-            source=ch.source,
-            tags=ch.tags or [],
-            auto_tag=ch.tagAfterwards,
-            tag_afterwards=ch.tagAfterwards,
-        )
-        try:
-            created = await create_post(db, new)
-            post = created.post
-        except DuplicatePost as exc:
-            if exc.post is None:
-                raise
-            # Dedup: same content already present in the library it was to go to.
-            # Merge metadata (LWW) and undelete, unless it is somebody else's
-            # post in the server library.
-            if exc.may_change:
-                if exc.post.deleted_at is not None:
-                    await restore(db, exc.post)
-                await _merge_post_metadata(db, exc.post, ch, incoming_dt, await rights_now(db, owner_id))
-            return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
-                    "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
-        finally:
-            remove_upload_token(ch.contentToken)
-        return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
-                "serverId": post.id, "status": "created", "library": _library_name(post, owner_id),
-                **({"tagging": created.tagging} if created.tagging else {})}
+        with upload_for_post(ch.contentToken, owner_id) as path:
+            return await _add_post(db, ch, owner_id, path)
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
     post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None
@@ -125,6 +102,41 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     status = await _merge_post_metadata(db, post, ch, incoming_dt, await rights_now(db, owner_id))
     return {"clientId": ch.clientId, "type": "post", "sha256": ch.sha256,
             "serverId": post.id, "status": status}
+
+
+async def _add_post(db: AsyncSession, ch: PushChange, owner_id: int, path: Path | None) -> dict:
+    if path is None:
+        return {"clientId": ch.clientId, "type": "post", "status": "error",
+                "message": "Invalid or expired content token"}
+    new = NewPost(
+        added_by_id=owner_id,
+        library=ch.library,
+        source_file=path,
+        original_name=upload_name(ch.contentToken),
+        safety=ch.safety or "safe",
+        source=ch.source,
+        tags=ch.tags or [],
+        auto_tag=ch.tagAfterwards,
+        tag_afterwards=ch.tagAfterwards,
+    )
+    try:
+        created = await create_post(db, new)
+    except DuplicatePost as exc:
+        if exc.post is None:
+            raise
+        # Dedup: same content already present in the library it was to go to.
+        # Merge metadata (LWW) and undelete, unless it is somebody else's
+        # post in the server library.
+        if exc.may_change:
+            if exc.post.deleted_at is not None:
+                await restore(db, exc.post)
+            await _merge_post_metadata(db, exc.post, ch, _parse_dt(ch.updatedAt), await rights_now(db, owner_id))
+        return {"clientId": ch.clientId, "type": "post", "sha256": exc.post.sha256,
+                "serverId": exc.post.id, "status": "deduped", "library": _library_name(exc.post, owner_id)}
+    post = created.post
+    return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
+            "serverId": post.id, "status": "created", "library": _library_name(post, owner_id),
+            **({"tagging": created.tagging} if created.tagging else {})}
 
 
 async def _merge_post_metadata(db: AsyncSession, post: Post, ch: PushChange,

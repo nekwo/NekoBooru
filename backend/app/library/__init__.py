@@ -12,6 +12,7 @@ from .cdn_clearing import (
 )
 from .image_cdn import MOST_LINK_HOURS, ImageCdn, current_image_cdn, trial_link
 from .editing import restore
+from .from_upload import upload_for_post
 from .leaving import before_leaving
 from .lookup import has_file, post_by_sha256, tag_details_of
 from .optimize import stop_optimizing
@@ -54,4 +55,5 @@ __all__ = [
     "stop_optimizing",
     "tag_details_of",
     "trial_link",
+    "upload_for_post",
 ]
