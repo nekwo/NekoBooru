@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...accounts import for_signed_in_user, in_lookup_session, visible_to
+from ...accounts import for_signed_in_user, in_lookup_session, read_visible_libraries, visible_to
 from ...media import CDN_PATH, VIDEO_EXTENSIONS, content_type, files_are_here, has_copy, original, thumbnail
 from ...models import Post, User
 from ..cdn_clearing import cache_tags
@@ -33,15 +33,15 @@ def _media_post(filename: str, current_user: User, db: Session, *extension) -> P
 
     Filenames are ``{sha256}{ext}`` - content-addressed, so the URL itself
     carries no owner info. Look for a post of it among those this user can see
-    and 404 (not 403) if there is none, same as any other post lookup.
+    and 404 (not 403) if there is none, same as any other post lookup. A deleted
+    post is there only for whoever may change it, and so restore it.
     The rest of the name is still the caller's: compare the whole path with the
     post's own before opening it, or ``<sha256>\\..\\..`` climbs out on Windows.
     """
-    row = db.execute(
-        select(Post.sha256, Post.extension).where(
-            Post.sha256 == filename[:64], has_file(), visible_to(Post.owner_id, current_user), *extension
-        )
-    ).first()
+    found = select(Post.sha256, Post.extension).where(Post.sha256 == filename[:64], has_file(), *extension)
+    row = db.execute(found.where(Post.deleted_at.is_(None), visible_to(Post.owner_id, current_user))).first()
+    if not row:
+        row = db.execute(found.where(read_visible_libraries(db, current_user).rights.posts)).first()
     if not row:
         raise HTTPException(status_code=404, detail="File not found")
     return Post(sha256=row.sha256, extension=row.extension)

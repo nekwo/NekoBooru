@@ -124,6 +124,14 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertTrue(self._sees(self.ann, mine))
         self.assertEqual(self._changed(self.client, mine), everything)
 
+        # Deleted, its picture is there only for who may change the post.
+        def pictures(person):
+            return [person.get(theirs[url]).status_code for url in ("contentUrl", "thumbUrl")]
+
+        self.assertEqual(pictures(self.ann), [200, 200])
+        self.client.delete(f"/api/posts/{theirs['id']}")
+        self.assertEqual([pictures(person) for person in (self.gallery, self.client, self.ann)], [[200] * 2] * 2 + [[404] * 2])
+
     def test_every_way_to_add_goes_where_it_may(self):
         from app.core import SettingsManager, settings
 
