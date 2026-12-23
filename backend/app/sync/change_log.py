@@ -12,7 +12,7 @@ and do *not* re-trigger ORM events (no recursion).
 import logging
 from datetime import datetime
 
-from sqlalchemy import event, func, insert, inspect, select
+from sqlalchemy import event, insert, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, Tag, Pool, PoolPost, Note, Comment, Favorite, SyncLog
@@ -32,8 +32,7 @@ async def backfill_sync_log_if_empty(session: AsyncSession) -> int:
 
     Returns the number of seed rows written.
     """
-    count = (await session.execute(select(func.count(SyncLog.id)))).scalar() or 0
-    if count > 0:
+    if await session.scalar(select(SyncLog.id).limit(1)) is not None:
         return 0
 
     now = datetime.utcnow()
