@@ -177,7 +177,7 @@ export const publishing = {
           id: 'booru-list-entries',
           title: 'The list',
           description: 'Every account here finds these boorus under Boorus, “Find more”. The list is public. Look at a booru before you put it on. This server asks once a day whether each is still there.',
-          words: 'directory approve refuse remove entries applications recommend key changed closed gone unreachable',
+          words: 'directory approve refuse remove entries applications recommend key changed closed gone unreachable adult mark title renamed',
         },
       ],
     },

@@ -100,6 +100,9 @@ def _migrate(conn) -> None:
     _add_column(conn, "directory_entries", "failures", "INTEGER NOT NULL DEFAULT 0")
     _add_column(conn, "directory_entries", "checked_at", "DATETIME")
     _add_column(conn, "directory_entries", "next_check_at", "DATETIME")
+    _add_column(conn, "directory_entries", "title_before", "VARCHAR(100)")
+    _add_column(conn, "directory_entries", "adult_added", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(conn, "directory_entries", "says_adult", "BOOLEAN")
 
     # post_tags' primary key is (post_id, tag_id), which cannot answer "which
     # posts carry tag X" - the lookup every tag search, negation and

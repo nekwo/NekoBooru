@@ -42,6 +42,7 @@ class TakingRequest(BaseModel):
 
 class DecisionRequest(BaseModel):
     state: Literal["listed", "refused", "removed"]
+    adult: bool | None = None  # the mark; left out, it stays as it is
 
 
 @router.get(f"/public/v{API_VERSION}/directory", dependencies=[Depends(limit_searches)])
@@ -97,7 +98,7 @@ async def list_entries(admin: User = Depends(get_current_admin), db: AsyncSessio
 async def decide_on_entry(
     entry_id: int, decision: DecisionRequest, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
 ):
-    entry = await directory.decide(db, admin, entry_id, decision.state)
+    entry = await directory.decide(db, admin, entry_id, decision.state, decision.adult)
     if entry is None:
         raise HTTPException(status_code=404, detail="Not found")
     return entry

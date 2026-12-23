@@ -139,6 +139,34 @@ class FindingBoorusTests(OtherServersTestCase):
         self.client.post(f"/api/admin/directory/entries/{entry['id']}", json={"state": "listed"})
         self.assertEqual((self._looks(there, 1), problem(), lists()[0]), ([1], None, [LAKES]))
 
+    def test_a_listed_booru_that_changes_is_shown_as_it_is_now_but_does_not_lose_its_adult_mark(self):
+        self._list(LAKES)
+        says = lambda **about: self._looks(httpx.Response(200, json={"title": "x", "adult": False, **about}), 24)  # noqa: E731
+
+        def entry():
+            (one,) = self.client.get("/api/admin/directory/entries").json()
+            return one
+
+        def shown():
+            (one,) = self._seen("/directory")["boorus"]
+            return one["title"], one["adult"]
+
+        def decide(**decision):
+            answer = self.client.post(f"/api/admin/directory/entries/{entry()['id']}", json={"state": "listed", **decision})
+            self.assertEqual(answer.status_code, 200, answer.text)
+
+        says()
+        self.assertEqual((entry()["titleBefore"], entry()["adultAdded"], shown()), (None, False, ("x", False)))
+        says(title="Lewd lakes", adult=True)
+        self.assertEqual((entry()["titleBefore"], entry()["adultAdded"], shown()), ("x", True, ("Lewd lakes", True)))
+        says()
+        self.assertEqual((entry()["titleBefore"], entry()["saysNotAdult"], shown()), (None, True, ("x", True)))
+        decide()
+        self.assertEqual((entry()["adultAdded"], shown()), (False, ("x", True)))
+        decide(adult=False)
+        self.assertEqual((entry()["saysNotAdult"], shown()), (False, ("x", False)))
+        self.assertEqual(self.client.get("/api/admin/log").json()["entries"][0]["action"], "booru_adult_mark_off")
+
     def test_what_a_neighbour_is_called_is_checked(self):
         said = {"boorus": [
             {"address": "javascript:alert(1)", "title": "a"}, {"address": "https://lakes.example/invite#" + "a" * 32}, "x",

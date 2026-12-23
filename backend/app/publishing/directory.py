@@ -142,6 +142,7 @@ async def receive(message: str, signature: str, public_key: str) -> None:
         entry.title, entry.adult, entry.note = said["title"] or booru.name, said["adult"], note
         entry.public_key, entry.signed_at = public_key, signed_at
         entry.key_changed = server_known and public_key not in keys
+        entry.title_before, entry.adult_added, entry.says_adult = None, False, said["adult"]
         entry.state, entry.at, entry.decided_by = "asked", datetime.utcnow(), None
         try:
             await db.commit()
@@ -214,13 +215,21 @@ async def entries(db: AsyncSession) -> list[dict]:
     return [entry.to_dict() for entry in found]
 
 
-async def decide(db: AsyncSession, admin: User, entry_id: int, state: str) -> dict | None:
-    """Whatever is decided, the key it applied with is the one known from now on."""
+async def decide(db: AsyncSession, admin: User, entry_id: int, state: str, adult: bool | None = None) -> dict | None:
+    """Whatever is decided, the key it applied with is the one known from now on, and what it says of itself was seen.
+
+    ``adult`` puts the mark on or takes it off; None leaves it.
+    """
     entry = await db.get(DirectoryEntry, entry_id)
     if entry is None:
         return None
+    if state != entry.state:
+        record_admin_action(db, admin, _STATES[state], entry.address)
+    if adult is not None and adult != entry.adult:
+        entry.adult = adult
+        record_admin_action(db, admin, "booru_marked_adult" if adult else "booru_adult_mark_off", entry.address)
     entry.state, entry.key_changed, entry.decided_by = state, False, admin.username
     entry.problem, entry.failures, entry.checked_at, entry.next_check_at = None, 0, None, None
-    record_admin_action(db, admin, _STATES[state], entry.address)
+    entry.title_before, entry.adult_added = None, False
     await db.commit()
     return entry.to_dict()

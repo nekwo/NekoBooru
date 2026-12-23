@@ -42,6 +42,8 @@ const WORDS = {
   booru_listed: (about) => `put ${about} on this server’s list of boorus`,
   booru_refused: (about) => `refused to put ${about} on this server’s list of boorus`,
   booru_taken_off_list: (about) => `took ${about} off this server’s list of boorus`,
+  booru_marked_adult: (about) => `marked ${about} on this server’s list as having adult posts`,
+  booru_adult_mark_off: (about) => `took the adult mark off ${about} on this server’s list`,
   booru_hidden: (about) => `hid the booru ${about} from everyone here`,
   booru_shown_again: (about) => `let everyone here see the booru ${about} again`,
   deleted_posts_kept: (about) => (about === 'for good' ? 'had deleted posts kept' : `had deleted posts removed for good after ${about}`),

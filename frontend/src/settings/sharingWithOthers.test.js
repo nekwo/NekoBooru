@@ -88,10 +88,21 @@ describe('settings for people on other servers', () => {
     publishingApi.getListEntries.mockResolvedValue([{ ...lakes, state: 'listed', problem: 'closed', checkedAt: '2026-08-03T10:00:00' }])
     await button(asked, 'Put on the list').trigger('click')
     await flushPromises()
-    expect(publishingApi.decideOnEntry).toHaveBeenCalledWith(1, 'listed')
+    expect(publishingApi.decideOnEntry).toHaveBeenCalledWith(1, 'listed', undefined)
     expect(wrapper.text()).toContain('Nobody is waiting.')
     expect(wrapper.get('li .settings-warning').text()).toMatch(/This booru is closed\..*Nobody is shown it.*last answered on .*2026/s)
     expect(button(wrapper, 'Take off the list')).toBeTruthy()
+
+    publishingApi.getListEntries.mockResolvedValue([
+      { ...lakes, state: 'listed', keyChanged: false, title: 'Lewd lakes', titleBefore: 'Lakes', adult: true, saysNotAdult: true },
+    ])
+    const changed = await show(SettingsBooruList)
+    expect(changed.get('li').text()).toContain('It was called “Lakes” when you listed it.')
+    await button(changed, 'I have seen it').trigger('click')
+    expect(publishingApi.decideOnEntry).toHaveBeenLastCalledWith(1, 'listed', undefined)
+    await flushPromises()
+    await button(changed, 'Take the adult mark off').trigger('click')
+    expect(publishingApi.decideOnEntry).toHaveBeenLastCalledWith(1, 'listed', false)
   })
 
   it('keeps what was written when asking another server fails', async () => {

@@ -1,7 +1,9 @@
-"""The boorus of other servers on this server's list: which are offered, and whether they are still there.
+"""The boorus of other servers on this server's list: which are offered, and whether they are still there and still the same.
 
 Each is asked about once a day. One that is closed, or whose server has not answered for more than
 a day, is marked for the admins and offered to nobody until it answers again. Only an admin takes it off.
+A new title, or that it has become one for adults, is taken over and shown to the admins. That it no
+longer is one is only shown: the mark is the admins' to take off.
 """
 from __future__ import annotations
 
@@ -17,7 +19,8 @@ from sqlalchemy.orm import Session as DbSession
 from ..accounts import Refusal
 from ..core import async_session
 from ..models import DirectoryEntry
-from .other_servers import BooruGone, Refused, ask, read_booru_address
+from .other_answers import about_booru
+from .other_servers import BooruAddress, BooruGone, Refused, ask, read_booru_address
 
 _LOOK_AFTER = 24 * 60 * 60
 # After a look that failed: this long, then twice as long each time, up to a day.
@@ -46,19 +49,19 @@ async def looks_due(db: AsyncSession) -> list[tuple[str, Callable[[], Awaitable[
 
 
 async def _look(entry_id: int, address: str) -> None:
-    closed = False
+    booru, said, closed = read_booru_address(address), None, False
     try:
-        await ask(read_booru_address(address).place)
-        answered = True
+        said = about_booru(await ask(booru.place))
     except (Refusal, Refused) as exc:
-        answered, closed = False, isinstance(exc, BooruGone)
+        closed = isinstance(exc, BooruGone)
     async with async_session() as db:
         entry = await db.get(DirectoryEntry, entry_id)
         if entry is None or entry.state != "listed":  # an admin decided meanwhile
             return
         now, wait = datetime.utcnow(), _LOOK_AFTER
-        if answered:
+        if said is not None:
             entry.problem, entry.failures, entry.checked_at = None, 0, now
+            _take_over(entry, booru, said)
         else:
             entry.failures += 1
             if closed:
@@ -68,3 +71,13 @@ async def _look(entry_id: int, address: str) -> None:
             wait = min(_TRY_AGAIN_AFTER * 2 ** min(entry.failures - 1, 5), _LOOK_AFTER)
         entry.next_check_at = now + timedelta(seconds=wait * random.uniform(0.9, 1.1))
         await db.commit()
+
+
+def _take_over(entry: DirectoryEntry, booru: BooruAddress, said: dict) -> None:
+    title = said["title"] or booru.name
+    if title != entry.title:
+        decided_on = entry.title if entry.title_before is None else entry.title_before
+        entry.title, entry.title_before = title, None if title == decided_on else decided_on
+    entry.says_adult = said["adult"]
+    if said["adult"] and not entry.adult:
+        entry.adult = entry.adult_added = True

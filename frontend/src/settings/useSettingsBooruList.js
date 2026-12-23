@@ -26,11 +26,11 @@ export function useSettingsBooruList() {
     }
   }
 
-  async function decide(entry, wanted) {
+  async function decide(entry, wanted, adult) {
     busy.value = true
     status.value = null
     try {
-      await publishingApi.decideOnEntry(entry.id, wanted)
+      await publishingApi.decideOnEntry(entry.id, wanted, adult)
       await load()
     } catch (error) {
       status.value = { show: true, success: false, message: `This was not saved: ${error.message}` }

@@ -28,6 +28,10 @@ class DirectoryEntry(Base):
     failures = Column(Integer, nullable=False, default=0, server_default="0")  # looks in a row that found nothing
     checked_at = Column(DateTime, nullable=True)  # when it last answered
     next_check_at = Column(DateTime, nullable=True)  # None: at once
+    # What it says of itself now, when that is not what an admin decided on.
+    title_before = Column(String(100), nullable=True)  # while it has another
+    adult_added = Column(Boolean, nullable=False, default=False, server_default="0")  # marked by a look, not by an admin
+    says_adult = Column(Boolean, nullable=True)  # when it was last asked
 
     def to_dict(self):
         return {
@@ -42,4 +46,7 @@ class DirectoryEntry(Base):
             "decidedBy": self.decided_by,
             "problem": self.problem,
             "checkedAt": self.checked_at.isoformat() if self.checked_at else None,
+            "titleBefore": self.title_before,
+            "adultAdded": self.adult_added,
+            "saysNotAdult": self.adult and self.says_adult is False,
         }

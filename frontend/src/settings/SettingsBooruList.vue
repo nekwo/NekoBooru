@@ -10,7 +10,7 @@
         <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
       </div>
       <template v-else>
-        <template v-for="{ title, none, entries, choices } in groups" :key="title">
+        <template v-for="{ title, none, entries, choicesFor } in groups" :key="title">
           <h5>{{ title }}</h5>
           <p v-if="!entries.length" class="settings-note">{{ none }}</p>
           <ul v-else class="settings-entries">
@@ -19,7 +19,7 @@
                 <strong>{{ entry.title || entry.address }}</strong>
                 <small>
                   <a v-if="linkTo(entry.address)" :href="linkTo(entry.address)" target="_blank" rel="noopener noreferrer nofollow">{{ entry.address }}</a>
-                  <template v-else>{{ entry.address }}</template><template v-if="entry.at">, asked on {{ day(entry.at) }}</template>
+                  <template v-else>{{ entry.address }}</template><template v-if="entry.at">, asked on {{ day(entry.at) }}</template><template v-if="entry.adult">, has adult posts</template>
                 </small>
                 <p v-if="entry.note" class="settings-note">“{{ entry.note }}”</p>
                 <p v-if="entry.problem" class="settings-warning">
@@ -27,6 +27,12 @@
                   Nobody is shown it until it answers again; then it is back by itself.
                   <template v-if="entry.checkedAt">It last answered on {{ day(entry.checkedAt) }}.</template>
                 </p>
+                <p v-if="isChanged(entry)" class="settings-warning">
+                  <strong>This booru has changed.</strong>
+                  <template v-if="entry.titleBefore"> It was called “{{ entry.titleBefore }}” when you listed it.</template>
+                  <template v-if="entry.adultAdded"> It has adult posts now, and is marked so.</template>
+                </p>
+                <p v-if="entry.saysNotAdult" class="settings-note">It says that it has no adult posts any more. The mark stays until you take it off.</p>
                 <p v-if="entry.keyChanged" class="settings-warning">
                   <strong>This may not be the same server as before.</strong> It signs with another key than the one known for this address.
                   That happens when somebody sets their server up again, and also when the address has a new owner.
@@ -35,14 +41,14 @@
               </div>
               <span class="settings-inline">
                 <button
-                  v-for="[state, label] in choices"
-                  :key="state"
+                  v-for="[state, label, adult] in choicesFor(entry)"
+                  :key="label"
                   type="button"
                   class="btn btn-sm"
-                  :class="{ 'btn-secondary': state !== 'listed' }"
+                  :class="{ 'btn-secondary': state !== 'listed' || entry.state === 'listed' }"
                   :disabled="busy"
                   :aria-label="`${label}: ${entry.title || entry.address}`"
-                  @click="decide(entry, state)"
+                  @click="decide(entry, state, adult)"
                 >{{ label }}</button>
               </span>
             </li>
@@ -77,11 +83,18 @@ const TAKING = {
 const { state, asked, listed, turnedDown, busy, status, load, decide } = useSettingsBooruList()
 onMounted(load)
 
+// Each choice: the state it gives an entry, the button's words and, if it changes that, the adult mark.
 const PUT_ON = ['listed', 'Put on the list']
+const isChanged = (entry) => Boolean(entry.titleBefore || entry.adultAdded)
+const choicesForListed = (entry) => [
+  ...(isChanged(entry) ? [['listed', 'I have seen it']] : []),
+  ...(entry.saysNotAdult ? [['listed', 'Take the adult mark off', false]] : []),
+  ['removed', 'Take off the list'],
+]
 const groups = computed(() => [
-  { title: 'Waiting for you', none: 'Nobody is waiting.', entries: asked.value, choices: [PUT_ON, ['refused', 'Refuse']] },
-  { title: 'On the list', none: 'The list is empty.', entries: listed.value, choices: [['removed', 'Take off the list']] },
-  ...(turnedDown.value.length ? [{ title: 'Refused or taken off', entries: turnedDown.value, choices: [PUT_ON] }] : []),
+  { title: 'Waiting for you', none: 'Nobody is waiting.', entries: asked.value, choicesFor: () => [PUT_ON, ['refused', 'Refuse']] },
+  { title: 'On the list', none: 'The list is empty.', entries: listed.value, choicesFor: choicesForListed },
+  ...(turnedDown.value.length ? [{ title: 'Refused or taken off', entries: turnedDown.value, choicesFor: () => [PUT_ON] }] : []),
 ])
 
 const linkTo = (address) => linkFrom(address).url
