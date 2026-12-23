@@ -37,7 +37,7 @@ that changes is under `/data`:
 | `/data/nekobooru.db` | the database | yes, but [not by copying it](#backup) |
 | `/data/posts` | the pictures and videos | yes |
 | `/data/thumbs` | their thumbnails | yes |
-| `/data/config` | settings, and cookies for video sites | yes, and keep them secret |
+| `/data/config` | settings, this server's key, and cookies for video sites | yes, and keep them secret |
 | `/data/backups` | copies of the database | they are one |
 | `/data/uploads`, `/data/cache`, `/data/tmp`, `/data/logs` | work in progress | no |
 | `/data/models`, `/data/runtimes` | downloaded AI models | no |
