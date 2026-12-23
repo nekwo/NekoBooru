@@ -29,6 +29,8 @@ from .library import keep_clearing, run_backfill, stop_optimizing
 from .library.routes import comments, leaving, moderation, notes, pools, posts, stats
 from .media import prefer_unshimmed_media_tools
 from .tags import router as tags_router
+from .publishing import tidy_loop
+from .publishing.routes import owner as publishing_routes, public as public_api
 from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs
 from .uploads.routes import files as upload_files, jobs as upload_jobs
 from .sync import router as sync_router
@@ -59,6 +61,7 @@ async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(watched("Clearing out old uploads", cleanup_loop()))
     md5_task = asyncio.create_task(watched("Bringing older posts up to date", run_backfill()))
     cdn_task = asyncio.create_task(watched("Clearing deleted pictures from the image CDN", keep_clearing()))
+    copies_task = asyncio.create_task(tidy_loop())
     # What is loaded by now stays until the app ends. Leaving it out of later garbage
     # collections saves each full one some 150 ms, during which no request is answered.
     gc.collect()
@@ -66,7 +69,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        for task in (cleanup_task, md5_task, cdn_task):
+        for task in (cleanup_task, md5_task, cdn_task, copies_task):
             task.cancel()
             try:
                 await task
@@ -132,6 +135,8 @@ app.include_router(site_imports.router)
 app.include_router(booru_search.router)
 app.include_router(settings_router.router)
 app.include_router(stats.router)
+app.include_router(publishing_routes.router)
+app.include_router(public_api.router)
 
 
 @app.get("/api/health")

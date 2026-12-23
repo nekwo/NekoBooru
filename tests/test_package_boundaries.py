@@ -21,6 +21,7 @@ PACKAGES = {
     "tags": "tags",
     "ai": "ai",
     "library": "library",
+    "publishing": "publishing",
     "uploads": "uploads",
     "sync": "sync",
     "system": "system",

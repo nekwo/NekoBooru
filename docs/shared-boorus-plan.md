@@ -1,6 +1,6 @@
 # Shared boorus: browse and add other people's NekoBoorus
 
-Status: draft, written 2026-12-22. Nothing is built. The owner answered the
+Status: written 2026-12-22. Built so far: A to D, and the server's half of stages 0 and 1. The owner answered the
 questions on 2026-12-22 (section 8); one is open, with the default this plan assumes.
 
 ## 1. Goal

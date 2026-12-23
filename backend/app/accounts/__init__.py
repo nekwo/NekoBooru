@@ -14,7 +14,8 @@ from .permissions import (
     require_links,
     USE_AI,
 )
-from .refusals import Refusal
+from .publishing_switch import allow_publishing, publishing_allowed
+from .refusals import NotAllowed, Refusal
 from .server_paths import hide_server_paths
 from .server_library import find_server_library, library_for_new_post
 from .session_cookie import clear_session_cookie
@@ -39,9 +40,11 @@ __all__ = [
     "LIBRARY_PATTERN",
     "Libraries",
     "MIN_PASSWORD_LENGTH",
+    "NotAllowed",
     "Refusal",
     "Rights",
     "USE_AI",
+    "allow_publishing",
     "booru_search_allowed",
     "check_may",
     "check_own_password",
@@ -57,6 +60,7 @@ __all__ = [
     "library_for_new_post",
     "library_to_manage",
     "may_still",
+    "publishing_allowed",
     "read_visible_libraries",
     "read_visible_owner_ids",
     "record_admin_action",

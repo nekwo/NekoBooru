@@ -10,6 +10,7 @@ from ..models import (
     Favorite,
     Pool,
     Post,
+    PublishedBooru,
     SyncLog,
     Tag,
     TagAlias,
@@ -34,6 +35,7 @@ OWNER_COLUMNS = (
     Tag.owner_id,
     TagCategory.owner_id,
     SyncLog.user_id,
+    PublishedBooru.owner_id,
 )
 
 

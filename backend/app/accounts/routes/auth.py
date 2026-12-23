@@ -19,6 +19,7 @@ from ..auth import (
 from ..current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
 from ..passwords import MIN_PASSWORD_LENGTH
 from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
+from ..publishing_switch import publishing_allowed
 from ..session_cookie import clear_session_cookie, set_session_cookie
 from ..setup_code import check_setup_code, setup_code_needed
 from ..server_library import read_server_library
@@ -177,6 +178,7 @@ async def me(request: Request):
             "serverLibrary": server.as_seen_by(user) if server else None,
             "may": may,
             "canBrowseBoorus": may[BROWSE_BOORUS],  # for clients from before "may"
+            "mayPublish": publishing_allowed(),
             "managed": settings.managed,
         }
 

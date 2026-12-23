@@ -8,6 +8,7 @@ from .comment import Comment
 from .favorite import Favorite
 from .image_cdn import CdnClearing
 from .moderation import BlockedFile, PostReport
+from .published_booru import PublishedBooru
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
 from .auto_tag import AutoTagJob, AutoTagSuggestion
@@ -37,6 +38,7 @@ __all__ = [
     "PostAiAnalysis",
     "PostReport",
     "PostTag",
+    "PublishedBooru",
     "SIZES_UPRIGHT",
     "ServerLibraryChoice",
     "Session",

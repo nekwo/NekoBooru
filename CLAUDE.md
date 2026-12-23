@@ -164,6 +164,7 @@ backend/app/
   tags/              tags, aliases, categories, implications, putting tags on posts
   ai/                taggers, tagging jobs, saved analysis, AI package install
   library/           posts, search, similar posts, pools, notes, comments
+  publishing/        published boorus and the public API, for people without an account
   uploads/           files, URLs, yt-dlp, Fediverse and Pixiv imports, upload jobs
   sync/              change log, pull and push for the Android app
   system/            settings, app and yt-dlp updates, restart, diagnostics, tray icon

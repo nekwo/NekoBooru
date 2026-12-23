@@ -93,6 +93,7 @@ a = Analysis(
         'app.media',
         'app.tags',
         'app.library',
+        'app.publishing',
         'app.uploads',
         'app.sync',
         'app.system',

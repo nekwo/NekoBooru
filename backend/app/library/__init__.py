@@ -1,7 +1,15 @@
 """The library itself: posts, search, similar posts, pools, notes and comments."""
 from .after_start import run_backfill
 from .blocked_files import not_blocked
-from .cdn_clearing import ClearingFailed, change_image_cdn, clear_from_cdn, clear_now, keep_clearing, renew_cdn_key
+from .cdn_clearing import (
+    ClearingFailed,
+    cache_tags,
+    change_image_cdn,
+    clear_from_cdn,
+    clear_now,
+    keep_clearing,
+    renew_cdn_key,
+)
 from .image_cdn import MOST_LINK_HOURS, ImageCdn, current_image_cdn, trial_link
 from .leaving import before_leaving
 from .lookup import post_by_sha256, tag_details_of
@@ -19,6 +27,7 @@ __all__ = [
     "NewPost",
     "NotForVisitors",
     "before_leaving",
+    "cache_tags",
     "change_image_cdn",
     "clear_from_cdn",
     "clear_now",
