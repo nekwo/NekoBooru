@@ -148,7 +148,7 @@ As environment variables. The image already sets where files are, `NEKO_HOST` an
 | `NEKO_MEDIA_TOOL_MEMORY_MB` | memory for one FFmpeg; two may convert at once, and the app needs some 500 MB | 8192 |
 | `NEKO_MIN_FREE_DISK_MB` | below this much free disk uploads are refused | 1024 |
 | `NEKO_MAX_DIRECT_UPLOAD_SIZE` | the largest file one upload or link may bring, in bytes | 4 GB |
-| `NEKO_MAX_UPLOAD_SIZE` | the same for the upload page's jobs, in bytes | 100 MB |
+| `NEKO_MAX_UPLOAD_SIZE` | the same for a direct link that the upload page has the server download, in bytes | 100 MB |
 | `NEKO_MAX_UNFINISHED_UPLOAD_JOBS` | unfinished uploads per account | 100 |
 | `NEKO_MAX_MEDIA_PIXELS`, `NEKO_MAX_VIDEO_SECONDS`, `NEKO_MAX_MEDIA_STREAMS` | what a picture or video may be | 200 million, 12 hours, 32 |
 | `NEKO_THUMB_CACHE_MB` | with object storage, room for recent thumbnails on this disk | 512 |

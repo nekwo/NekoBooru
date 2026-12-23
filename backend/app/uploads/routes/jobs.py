@@ -131,6 +131,7 @@ async def put_upload_job_content(job_id: str, request: Request, current_user: Us
         content_length = int(raw_length) if raw_length is not None else None
     except ValueError:
         raise HTTPException(status_code=400, detail={"code": "invalid_content_length", "message": "Content-Length is invalid."})
+    await require_storage_left(current_user, content_length or 0)
     try:
         return await store_local_content(job_id, request.stream(), content_length)
     except JobError as exc:

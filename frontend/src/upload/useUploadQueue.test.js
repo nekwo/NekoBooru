@@ -10,7 +10,6 @@ vi.mock('../api', () => {
     deleteUploadJob: vi.fn(async () => null),
     createUploadJob: vi.fn(async () => ready),
     uploadJobContent: vi.fn(async () => ready),
-    uploadFile: vi.fn(async () => ({ token: 'big' })),
     publishUploadJob: vi.fn(async () => ready),
     getUploadJob: vi.fn(async () => ({ ...ready, status: 'completed', resultPostId: 9 })),
   }
@@ -87,15 +86,6 @@ describe('useUploadQueue', () => {
 
     tagging.tagged = { id: 9, tags: ['cat'] }
     expect(upload.tags).toEqual(['cat'])
-  })
-
-  it('sends a file that is too large for a job without one', async () => {
-    const queue = useUploadQueue({ autoTagUploads: ref(false) })
-    queue.addFiles([new File(['x'], 'a.webm', { type: '' })])
-    api.createUploadJob.mockRejectedValueOnce(Object.assign(new Error('Too large'), { detail: { code: 'upload_too_large' } }))
-    await queue.uploadAll()
-    expect(api.createPost).toHaveBeenCalledWith(expect.objectContaining({ contentToken: 'big' }))
-    expect(queue.uploads.value[0]).toMatchObject({ completed: true, postId: 9 })
   })
 
   it('shows how far a file is, gives it up when asked, and sends it when tried again', async () => {

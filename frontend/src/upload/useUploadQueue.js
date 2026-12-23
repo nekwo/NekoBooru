@@ -98,26 +98,16 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
-  // Null for a file too large for a job; that one goes to the server without.
-  async function jobFor(file) {
-    try {
-      return await api.createUploadJob({
-        kind: 'local',
-        filename: file.name,
-        size: file.size,
-        mimeType: file.type,
-      }, crypto.randomUUID())
-    } catch (error) {
-      if (error.detail?.code === 'upload_too_large') return null
-      throw error
-    }
-  }
-
-  // Leaves the upload with an artifact of its job, or with a token.
+  // Leaves the upload with an artifact of its job.
   async function sendFile(upload) {
     const { file } = upload
-    const job = await jobFor(file)
-    upload.job = job || { stages: [{ id: 'transfer', label: 'Upload' }] }
+    const job = await api.createUploadJob({
+      kind: 'local',
+      filename: file.name,
+      size: file.size,
+      mimeType: file.type,
+    }, crypto.randomUUID())
+    upload.job = job
     const stop = new AbortController()
     upload.stop = () => stop.abort()
     let sent = 0
@@ -130,18 +120,13 @@ export function useUploadQueue({ autoTagUploads }) {
       onWaiting: (waiting) => showSending(upload, { sent, waiting }),
     }
     try {
-      if (job) {
-        upload.job = await api.uploadJobContent(job.id, file, how)
-        upload.artifactId = upload.job.artifacts.find((item) => item.role === 'source')?.id
-        if (!upload.artifactId) throw new Error('Local upload completed without an artifact.')
-      } else {
-        upload.token = (await api.uploadFile(file, how)).token
-        upload.job = null
-      }
+      upload.job = await api.uploadJobContent(job.id, file, how)
+      upload.artifactId = upload.job.artifacts.find((item) => item.role === 'source')?.id
+      if (!upload.artifactId) throw new Error('Local upload completed without an artifact.')
     } catch (error) {
       // Trying again makes another job.
       upload.job = null
-      if (job) api.deleteUploadJob(job.id).catch(() => {})
+      api.deleteUploadJob(job.id).catch(() => {})
       throw error
     } finally {
       upload.stop = null

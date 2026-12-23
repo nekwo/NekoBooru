@@ -124,6 +124,9 @@ class UploadPiecesTests(ServerLibraryTestCase):
         self.client.patch(f"/api/auth/users/{self.ann.user_id}", json={"storageLimit": 2 * GB})
         self.addCleanup(self.client.patch, f"/api/auth/users/{self.ann.user_id}", json={"storageLimit": None})
         self.assertEqual(begin(GB + 1), (403, "storage_limit_reached"))
+        job = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()
+        sent = self.ann.put(f"/api/upload-jobs/{job['id']}/content", content=b"x", headers={"content-length": str(2 * GB + 1)})
+        self.assertEqual(self._refused(sent), (403, "storage_limit_reached"))
         self.assertEqual(len(self._uploads() - before), 1)
 
         with patch("app.uploads.pieces.PIECE_BYTES", 100):
@@ -143,7 +146,9 @@ class UploadPiecesTests(ServerLibraryTestCase):
             self.client.portal.call(recover_and_cleanup)
         self.assertEqual(self._uploads() - before, set())
 
-    def test_a_job_takes_a_file_that_came_in_pieces(self):
+    def test_a_job_takes_as_large_a_file_and_one_that_came_in_pieces(self):
+        from app.core import settings
+
         content = picture(next(self.colors))
 
         def job(size):
@@ -152,6 +157,14 @@ class UploadPiecesTests(ServerLibraryTestCase):
 
         upload = self._begin(self.ann, len(content))
         pieces = {"piecesId": upload.rpartition("/")[2]}
+        limits = patch.multiple(settings, max_upload_size=10, max_direct_upload_size=len(content))
+        limits.start()  # the same as without a job
+        self.addCleanup(limits.stop)
+        too_large = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png", "size": len(content) + 1})
+        self.assertEqual(self._refused(too_large), (400, "upload_too_large"))
+        sent = self.ann.put(f"{job(None)}/content", content=content + b"x")
+        self.assertEqual(self._refused(sent), (400, "upload_too_large"))
+        self.assertEqual(self.ann.put(f"{job(len(content))}/content", content=content).json()["status"], "content_ready")
         path = job(len(content))
         self.assertEqual(self._refused(self.ann.post(f"{path}/content-from", json=pieces)), (409, "wrong_offset", 0))
         self._put(self.ann, upload, 0, content)

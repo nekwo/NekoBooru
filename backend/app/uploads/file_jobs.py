@@ -70,7 +70,7 @@ async def create_ingest_job(
         clean_name = Path(filename or "upload.bin").name
         if normalize_upload_extension(Path(clean_name).suffix) not in settings.allowed_extensions:
             raise JobError("unsupported_file_type", "This local file type is not supported.")
-        if size is not None and (size < 0 or size > settings.max_upload_size):
+        if size is not None and (size < 0 or size > settings.max_direct_upload_size):
             raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
     else:
         clean_name = None
@@ -126,7 +126,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
     job = await _waiting_for_content(job_id)
     metadata = json.loads(job.source_metadata_json or "{}")
     expected_size = int(metadata.get("size") or 0)
-    if content_length is not None and content_length > settings.max_upload_size:
+    if content_length is not None and content_length > settings.max_direct_upload_size:
         raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
     require_room(content_length or expected_size)
     extension = _extension(metadata.get("filename"), metadata.get("mimeType"))
@@ -145,7 +145,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
                 if not chunk:
                     continue
                 transferred += len(chunk)
-                if transferred > settings.max_upload_size:
+                if transferred > settings.max_direct_upload_size:
                     raise JobError("upload_too_large", "The local file exceeds the configured upload limit.")
                 require_room()
                 await handle.write(chunk)
@@ -177,7 +177,7 @@ async def content_from_pieces(job_id: str, pieces_id: str) -> dict:
     job = await _waiting_for_content(job_id)
     metadata = json.loads(job.source_metadata_json or "{}")
     part = job_dir(job_id) / f"source.part{_extension(metadata.get('filename'), metadata.get('mimeType'))}"
-    size = await take_whole_file(pieces_id, job.owner_id, part, most=settings.max_upload_size)
+    size = await take_whole_file(pieces_id, job.owner_id, part)
     try:
         await update_job(job_id, status="uploading", operation="upload", ready_for=None, stages=new_stages("upload"), overall_progress=0, message="Checking local file", error=None)
         await _content_arrived(job_id, part, metadata, size)

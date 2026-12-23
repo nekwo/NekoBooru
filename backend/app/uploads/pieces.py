@@ -108,12 +108,10 @@ async def finish(upload_id: str, owner_id: int) -> str:
         return upload.id
 
 
-async def take_whole_file(upload_id: str, owner_id: int, target: Path, *, most: int) -> int:
-    """Move a complete file of up to ``most`` bytes to ``target``, unchecked, and forget the upload; returns its size."""
+async def take_whole_file(upload_id: str, owner_id: int, target: Path) -> int:
+    """Move a complete file to ``target``, unchecked, and forget the upload; returns its size."""
     async with _taking.setdefault(upload_id, asyncio.Lock()):
         upload = await _whole(upload_id, owner_id)
-        if upload.size > most:
-            raise Refusal(413, "upload_too_large", f"The file is larger than the limit of {most // 1024**2} MB")
         await asyncio.to_thread(shutil.move, _path(upload), target)  # it may be on another disk
         await _forget(upload)
         return upload.size

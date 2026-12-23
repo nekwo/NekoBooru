@@ -54,12 +54,12 @@ class Settings(BaseSettings):
     thumb_quality: int = 85
 
     # Upload settings
-    max_upload_size: int = 100 * 1024 * 1024  # 100MB, for upload jobs
+    max_upload_size: int = 100 * 1024 * 1024  # 100MB, for upload jobs that download a file from its address
     # New uploads and downloads are refused while less than this is free. 0: never.
     min_free_disk_mb: int = 1024
     max_unfinished_upload_jobs: int = 100  # for each account; they end by themselves after a day
-    # One file sent to POST /api/uploads or to a tagger worker, or fetched by
-    # /from-url or a fediverse import. These never
+    # One file sent to the server, in one go or in pieces, to a tagger worker too,
+    # or fetched by /from-url or a fediverse import. These never
     # had a limit, so this only keeps a single request from filling the disk;
     # NEKO_MAX_DIRECT_UPLOAD_SIZE changes it (bytes).
     max_direct_upload_size: int = 4 * 1024 * 1024 * 1024
