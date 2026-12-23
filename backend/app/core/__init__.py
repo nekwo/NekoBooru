@@ -5,7 +5,7 @@ from .backup import backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
 from .database import async_session, Base, get_db, get_engine
 from .disk_room import disk_status, DiskFull, require_disk_room
-from .hashing import calculate_md5, calculate_sha256
+from .hashing import calculate_md5, calculate_sha256, sha256_and_md5
 from .managed import refuse_when_managed
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_fetch import public_client
@@ -65,6 +65,7 @@ __all__ = [
     "refuse_when_managed",
     "require_disk_room",
     "settings",
+    "sha256_and_md5",
     "sign",
     "take_turn",
     "visitor_address",

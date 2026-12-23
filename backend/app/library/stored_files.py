@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..core import calculate_md5, calculate_sha256, settings
+from ..core import settings, sha256_and_md5
 from ..media import (
     StoredFile,
     check_media,
@@ -49,9 +49,10 @@ class FileFacts:
 def inspect_file(path: Path) -> FileFacts:
     """What a post records about a file. Raises MediaRefused for one that no library may hold."""
     media = check_media(path)
+    sha256, md5 = sha256_and_md5(path)
     return FileFacts(
-        sha256=calculate_sha256(path),
-        md5=calculate_md5(path),
+        sha256=sha256,
+        md5=md5,
         extension=media.extension,
         file_size=path.stat().st_size,
         width=media.width,
