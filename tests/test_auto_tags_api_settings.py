@@ -291,6 +291,49 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertFalse(response.json()["gelbooruCredentialsConfigured"])
 
+    def test_the_admin_log_says_who_changed_the_ai_and_never_a_secret(self):
+        from app.ai import runtime_installer
+
+        def log():
+            return [(entry["action"], entry["about"]) for entry in self.client.get("/api/admin/log").json()["entries"]]
+
+        path = "/api/auto-tags"
+        before = self.client.get(f"{path}/settings").json()
+        self.addCleanup(self.client.put, f"{path}/settings", json={"settings": before})
+        self.addCleanup(setattr, runtime_installer, "_job", None)
+        known = len(log())
+        changed = {
+            **before, "ocrEnabled": not before["ocrEnabled"], "maxTags": before["maxTags"] + 1,
+            "remoteUrl": "http://me:url-secret@worker.test", "semanticPrompt": "prompt-secret",
+        }
+        for _ in range(2):  # saved again as it is, nothing is logged
+            self.assertEqual(self.client.put(f"{path}/settings", json={"settings": changed}).status_code, 200)
+        for name, body in (
+            ("worker-token", {"token": "worker-secret"}), ("huggingface-token", {"token": "hf-secret"}),
+            ("gelbooru-credentials", {"userId": "9455", "apiKey": "gelbooru-secret"}),
+        ):
+            self.assertEqual(self.client.put(f"{path}/{name}", json=body).status_code, 200)
+            for _ in range(2):  # there is nothing to remove the second time
+                self.assertEqual(self.client.delete(f"{path}/{name}").status_code, 200)
+        self.assertEqual(self.client.put(f"{path}/worker-token", json={"token": " "}).status_code, 400)
+        with patch("app.ai.routes.auto_tags.delete_model_cache", return_value={"deleted": True, "model": "WD Tagger"}):
+            self.client.delete(f"{path}/models/wd")
+        with patch.object(runtime_installer, "_run_install"):
+            for _ in range(2):  # the second gets the first one's job
+                self.client.post("/api/runtime/ai/install", json={"profile": "cpu", "force": True})
+
+        entries = log()
+        ocr = "on" if changed["ocrEnabled"] else "off"
+        self.assertEqual(entries[: len(entries) - known][::-1], [
+            ("ai_settings_changed", f"max tags, semantic prompt, TrOCR Printed {ocr}, remote url"),
+            ("worker_token_set", ""), ("worker_token_removed", ""),
+            ("huggingface_token_set", ""), ("huggingface_token_removed", ""),
+            ("gelbooru_key_set", ""), ("gelbooru_key_removed", ""),
+            ("ai_model_deleted", "WD Tagger"),
+            ("ai_packages_install_started", "Local CPU AI"),
+        ])
+        self.assertNotIn("secret", str(entries))
+
     def test_saved_auto_tag_settings_are_normalized(self):
         from app.ai.auto_tagger import DEFAULT_SEMANTIC_PROMPT, validate_options
         from app.ai.auto_tagger.core import LEGACY_SEMANTIC_PROMPTS

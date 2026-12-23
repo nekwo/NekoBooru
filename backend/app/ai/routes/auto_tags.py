@@ -1,14 +1,22 @@
 """The auto-tagging API for this server's own accounts: settings, models, secrets and bulk jobs."""
 import asyncio
+import re
+import textwrap
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...accounts import get_current_admin, get_current_user, hide_server_paths, require_ai
+from ...accounts import get_current_admin, get_current_user, hide_server_paths, record_admin_action, require_ai
+from ...core import SettingsManager, get_db, settings as server_settings
 from ...models import AutoTagJob, User
 from ...boorus import delete_gelbooru_credentials, save_gelbooru_credentials
 from .. import jobs
 from ..auto_tagger import (
+    MIRRORED_MODEL_FLAGS,
+    MODEL_FLAGS,
+    AutoTagOptions,
     cancel_model_download,
     delete_model_cache,
     delete_huggingface_token,
@@ -65,8 +73,27 @@ async def get_auto_tag_settings(current_user: User = Depends(get_current_user)):
 
 
 @router.put("/settings")
-async def put_auto_tag_settings(body: AutoTagSettingsBody, current_user: User = Depends(get_current_admin)):
-    return save_options(body.settings).__dict__
+async def put_auto_tag_settings(
+    body: AutoTagSettingsBody, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    before = load_options()
+    after = save_options(body.settings)
+    if changed := _changed_in_words(before, after):
+        record_admin_action(db, admin, "ai_settings_changed", changed)
+        await db.commit()
+    return after.__dict__
+
+
+def _changed_in_words(before: AutoTagOptions, after: AutoTagOptions) -> str:
+    """Which settings are different, without their values: an address or a prompt is not for the log."""
+    names = {flag["key"]: flag["name"] for flag in MODEL_FLAGS}
+    words = []
+    for key, value in after.__dict__.items():
+        if key in MIRRORED_MODEL_FLAGS or value == getattr(before, key):
+            continue
+        name = names.get(key) or re.sub("([A-Z])", r" \1", key).lower()
+        words.append(f"{name} {'on' if value else 'off'}" if isinstance(value, bool) else name)
+    return textwrap.shorten(", ".join(words), 255, placeholder=" and more")
 
 
 @router.get("/registry")
@@ -154,58 +181,83 @@ async def unload_one_auto_tag_model(model_id: str, current_user: User = Depends(
 
 
 @router.delete("/models/{model_id}")
-async def delete_one_auto_tag_model(model_id: str, current_user: User = Depends(get_current_admin)):
+async def delete_one_auto_tag_model(
+    model_id: str, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
     try:
-        return await asyncio.to_thread(delete_model_cache, model_id)
+        answer = await asyncio.to_thread(delete_model_cache, model_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    if answer["deleted"]:
+        record_admin_action(db, admin, "ai_model_deleted", answer["model"])
+        await db.commit()
+    return answer
+
+
+async def _change_secret(db: AsyncSession, admin: User, action: str, change: Callable[[], None]) -> dict:
+    """Do and log it, and answer the new status. The log says that there was a change, not to what."""
+    try:
+        change()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    record_admin_action(db, admin, action)
+    await db.commit()
+    return await asyncio.to_thread(tagger_status)
 
 
 @router.put("/huggingface-token")
-async def put_huggingface_token(body: HuggingFaceTokenBody, current_user: User = Depends(get_current_admin)):
-    try:
-        save_huggingface_token(body.token)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    return await asyncio.to_thread(tagger_status)
+async def put_huggingface_token(
+    body: HuggingFaceTokenBody, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    return await _change_secret(db, admin, "huggingface_token_set", lambda: save_huggingface_token(body.token))
 
 
 @router.delete("/huggingface-token")
-async def delete_huggingface_token_endpoint(current_user: User = Depends(get_current_admin)):
-    delete_huggingface_token()
-    return await asyncio.to_thread(tagger_status)
+async def delete_huggingface_token_endpoint(
+    admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    if not _saved().get_huggingface_token():
+        return await asyncio.to_thread(tagger_status)
+    return await _change_secret(db, admin, "huggingface_token_removed", delete_huggingface_token)
 
 
 @router.put("/gelbooru-credentials")
-async def put_gelbooru_credentials(body: GelbooruCredentialsBody, current_user: User = Depends(get_current_admin)):
-    try:
-        save_gelbooru_credentials(body.userId, body.apiKey)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    return await asyncio.to_thread(tagger_status)
+async def put_gelbooru_credentials(
+    body: GelbooruCredentialsBody, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    return await _change_secret(
+        db, admin, "gelbooru_key_set", lambda: save_gelbooru_credentials(body.userId, body.apiKey)
+    )
 
 
 @router.delete("/gelbooru-credentials")
-async def delete_gelbooru_credentials_endpoint(current_user: User = Depends(get_current_admin)):
-    delete_gelbooru_credentials()
-    return await asyncio.to_thread(tagger_status)
+async def delete_gelbooru_credentials_endpoint(
+    admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    if not any(_saved().get_gelbooru_credentials()):
+        return await asyncio.to_thread(tagger_status)
+    return await _change_secret(db, admin, "gelbooru_key_removed", delete_gelbooru_credentials)
 
 
 @router.put("/worker-token")
-async def put_worker_token(body: WorkerTokenBody, current_user: User = Depends(get_current_admin)):
-    try:
-        save_tagger_worker_token(body.token)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    return await asyncio.to_thread(tagger_status)
+async def put_worker_token(
+    body: WorkerTokenBody, admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)
+):
+    return await _change_secret(db, admin, "worker_token_set", lambda: save_tagger_worker_token(body.token))
 
 
 @router.delete("/worker-token")
-async def delete_worker_token_endpoint(current_user: User = Depends(get_current_admin)):
-    delete_tagger_worker_token()
-    return await asyncio.to_thread(tagger_status)
+async def delete_worker_token_endpoint(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    if not _saved().get_tagger_worker_token():
+        return await asyncio.to_thread(tagger_status)
+    return await _change_secret(db, admin, "worker_token_removed", delete_tagger_worker_token)
+
+
+def _saved() -> SettingsManager:
+    """What is stored here, without what the environment sets."""
+    return SettingsManager(server_settings.config_file)
 
 
 router.include_router(worker.router)

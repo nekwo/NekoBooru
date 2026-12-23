@@ -19,6 +19,7 @@ a call patches the part that makes it (``auto_tagger.dispatch.runtime_available`
 from .core import AutoTagOptions, AutoTagResult, DEFAULT_SEMANTIC_PROMPT, SUPPORTED_IMAGE_EXTS, SUPPORTED_VIDEO_EXTS
 from .registry import (
     MIRRORED_MODEL_FLAGS,
+    MODEL_FLAGS,
     MODEL_FLAG_KEYS,
     MODEL_REGISTRY,
     ONNX_TAGGER_MODEL_IDS,
@@ -65,6 +66,7 @@ __all__ = [
     "AutoTagResult",
     "DEFAULT_SEMANTIC_PROMPT",
     "MIRRORED_MODEL_FLAGS",
+    "MODEL_FLAGS",
     "MODEL_FLAG_KEYS",
     "MODEL_REGISTRY",
     "ONNX_TAGGER_MODEL_IDS",
