@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import subprocess
 import sys
 import time
@@ -12,6 +11,9 @@ from pathlib import Path
 
 from ..core import settings, SettingsManager
 from ..media import subprocess_options
+from ..runtime_paths import is_frozen
+from .ytdlp_installed import installed_info, javascript_info
+from .ytdlp_wheels import install_beside_app
 
 
 VALID_POLICIES = {"manual", "startup_latest", "startup_pinned"}
@@ -38,30 +40,6 @@ _job = YtdlpUpdateJob()
 _lock = asyncio.Lock()
 
 
-def _reload_ytdlp() -> dict:
-    """Pick up the freshly installed yt-dlp; imports are slow, so off the loop."""
-    importlib.invalidate_caches()
-    try:
-        import yt_dlp
-
-        importlib.reload(yt_dlp.version)
-        importlib.reload(yt_dlp)
-    except Exception:
-        pass
-    return installed_info()
-
-
-def display_path(raw_path: str) -> str:
-    if not raw_path:
-        return ""
-    try:
-        path = Path(raw_path).resolve()
-        base = settings.base_dir.resolve()
-        return str(path.relative_to(base))
-    except Exception:
-        return raw_path
-
-
 def load_settings() -> dict:
     raw = SettingsManager(settings.config_file).get_ytdlp_settings()
     policy = raw.get("updatePolicy") or raw.get("update_policy") or "manual"
@@ -85,35 +63,17 @@ def save_settings(raw: dict) -> dict:
     return cleaned
 
 
-def installed_info() -> dict:
-    try:
-        import yt_dlp
-
-        return {
-            "installed": True,
-            "version": getattr(yt_dlp.version, "__version__", "unknown"),
-            "path": getattr(yt_dlp, "__file__", ""),
-            "pathDisplay": display_path(getattr(yt_dlp, "__file__", "")),
-            "python": sys.executable,
-            "pythonDisplay": display_path(sys.executable),
-        }
-    except Exception as exc:
-        return {
-            "installed": False,
-            "version": None,
-            "path": "",
-            "pathDisplay": "",
-            "python": sys.executable,
-            "pythonDisplay": display_path(sys.executable),
-            "error": str(exc),
-        }
-
-
 def status() -> dict:
+    # While pip exchanges the files there is no telling, and the page asks every second.
+    job = asdict(_job)  # first: once it says it is done, what follows is what it installed
+    changing = job["status"] == "running"
+    before = {"installed": True, "version": job["before_version"]} if changing and job["before_version"] else {}
     return {
         **installed_info(),
+        **before,
+        "javascript": None if changing or settings.managed else javascript_info(),
         **load_settings(),
-        "job": asdict(_job),
+        "job": job,
     }
 
 
@@ -173,7 +133,7 @@ async def start_update(target: str = "latest", *, delay: float = 0) -> dict:
         _job.target = target
         _job.started_at = None
         _job.finished_at = None
-        # Asking imports yt-dlp, which takes seconds: an update that waits asks after its wait,
+        # In a packaged app asking takes a second or two: an update that waits asks after its wait,
         # so that the server's start does not.
         _job.before_version = None if delay else await _installed_version()
         _job.after_version = None
@@ -204,31 +164,38 @@ async def _run_update(target: str, *, delay: float = 0) -> None:
         _job.before_version = await _installed_version()
     _job.status = "running"
     _job.started_at = datetime.utcnow().isoformat()
-    package = "yt-dlp" if target == "latest" else f"yt-dlp=={target}"
-    cmd = [sys.executable, "-m", "pip", "install", "--upgrade", package]
-    if target == "latest":
-        cmd.extend(["--upgrade-strategy", "eager"])
     try:
-        # A child process watched from the event loop rather than a thread
-        # blocking in subprocess.run: Python joins executor threads at exit, so
-        # a running pip used to hold the server open on shutdown and restart.
-        # On shutdown pip simply finishes on its own.
-        # Output goes to a file: an unread pipe could fill and stall pip.
-        _pip_log().parent.mkdir(parents=True, exist_ok=True)
-        with _pip_log().open("w", encoding="utf-8", errors="replace") as log:
-            proc = subprocess.Popen(cmd, **subprocess_options(stdout=log, stderr=subprocess.STDOUT))
-        while proc.poll() is None:
-            await asyncio.sleep(1)
-        _job.output = (await asyncio.to_thread(_read_pip_log))[-12000:]
-        if proc.returncode != 0:
+        if is_frozen():
+            _job.output = await asyncio.to_thread(install_beside_app, target)
+        elif (code := await _pip_install(target)) != 0:
             _job.status = "failed"
-            _job.error = f"pip exited with code {proc.returncode}"
+            _job.error = f"pip exited with code {code}"
             return
 
-        _job.after_version = (await asyncio.to_thread(_reload_ytdlp)).get("version")
+        _job.after_version = await _installed_version()
         _job.status = "completed"
     except Exception as exc:
         _job.status = "failed"
         _job.error = str(exc)
     finally:
         _job.finished_at = datetime.utcnow().isoformat()
+
+
+async def _pip_install(target: str) -> int:
+    # "default" brings the part for YouTube (yt-dlp-ejs), in the version this yt-dlp names.
+    package = "yt-dlp[default]" if target == "latest" else f"yt-dlp[default]=={target}"
+    # A child process watched from the event loop rather than a thread
+    # blocking in subprocess.run: Python joins executor threads at exit, so
+    # a running pip used to hold the server open on shutdown and restart.
+    # On shutdown pip simply finishes on its own.
+    # Output goes to a file: an unread pipe could fill and stall pip.
+    _pip_log().parent.mkdir(parents=True, exist_ok=True)
+    with _pip_log().open("w", encoding="utf-8", errors="replace") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "pip", "install", "--upgrade", package],
+            **subprocess_options(stdout=log, stderr=subprocess.STDOUT),
+        )
+    while proc.poll() is None:
+        await asyncio.sleep(1)
+    _job.output = (await asyncio.to_thread(_read_pip_log))[-12000:]
+    return proc.returncode

@@ -5,7 +5,6 @@ There an update is a folder in runtimes/yt-dlp, and the file ``current`` beside 
 """
 from __future__ import annotations
 
-import importlib
 import importlib.util
 import os
 import shutil
@@ -47,5 +46,4 @@ def use_copy(copy: Path) -> None:
 
 
 def is_installed() -> bool:
-    importlib.invalidate_caches()  # an update may have just brought it
     return updated_copy() is not None or importlib.util.find_spec("yt_dlp") is not None

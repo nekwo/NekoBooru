@@ -24,7 +24,7 @@ ones below it.
 | 9 | `publishing` | offering a library, or part of it, to people without an account: published boorus, invites, the list of other servers' boorus, the public API | core, models, accounts, media, boorus, tags, library |
 | 10 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, boorus, ai, library |
 | 11 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
-| 12 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library, publishing |
+| 12 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library, publishing, uploads |
 | 13 | `web` | serving the built frontend, the headers of every answer | core, accounts, media, publishing |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
@@ -36,7 +36,7 @@ flowchart TD
   uploads --> library
   library --> ai
   sync --> library
-  system --> publishing
+  system --> publishing & uploads
   ai --> tags
   tags --> boorus
   boorus --> accounts & media
@@ -80,7 +80,7 @@ stop reaching the sync log.
 | publishing | `boorus` (what an owner chose, which boorus are open), `visibility` (which posts a visitor may see), `posts` (what a visitor gets of them), `copies` (their files without metadata), `invites` (a whole library for somebody on another server, until it is taken back), `directory` (this server's list: applying to another's, checking applications, deciding, finding this server's own beside it), `moved` (saying that this server has a new address, and hearing it of others), `routes/` (`owner`, `invites`, `directory`, `moved`, `public`, `shared`) |
 | uploads | `ytdlp` (starting the process yt-dlp runs in, talking to it, stopping it) and `ytdlp_copy` (which yt-dlp that is); imports: `remote_files`, `booru_import`, `media_sites`, `url_download`, `ytdlp_download`, `fediverse_import`, `pixiv_ugoira`; jobs: `job_state`, `job_stages`, `file_jobs`, `clip_jobs` (with `video_source`, `video_download`, `clip_encode`), `publish`, `saving` (a large file of POST /api/posts), `job_retry`; `pieces` (files sent in pieces), `unfinished` (how many uploads an account may have open), `waiting` (the room they take), `left_over` (those that became no post, and deleting them); `tag_preview`; `routes/` |
 | sync | `change_log`, `pull`, `push`, `router` |
-| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
+| system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_installed` (which yt-dlp there is, and whether it can run JavaScript), `ytdlp_updates` (with `ytdlp_wheels` for a packaged app), `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN), `other_sites` (no change that another website asks for) |
 | top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg), `process_limits` (memory for one program, and stopping it with all it started) |
 

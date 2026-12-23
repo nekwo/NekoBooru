@@ -14,7 +14,8 @@ from ..core import APP_VERSION, settings
 from ..media import subprocess_options
 from ..runtime_paths import runtime_paths
 from .restart import restart_status
-from . import ytdlp_updates
+from .ytdlp_installed import installed_info
+from .ytdlp_updates import load_settings as load_ytdlp_settings
 
 
 def _version(package: str) -> str | None:
@@ -108,7 +109,7 @@ def runtime_status() -> dict:
         pass
     torch_version = _version("torch")
     onnx_version = _version("onnxruntime") or _version("onnxruntime-gpu")
-    ytdlp = ytdlp_updates.status()
+    ytdlp = {**installed_info(), **load_ytdlp_settings()}
 
     return {
         "app": {
