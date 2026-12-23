@@ -17,6 +17,14 @@ describe('video source link', () => {
     expect(videoSourceLinkFromPost({ source: '' })).toBeNull()
   })
 
+  it('makes no link of a source that is a script', () => {
+    const wrapper = mount(PostInfoSection, {
+      props: { post: { id: 7, width: 1, height: 1, source: 'javascript://danbooru.donmai.us/%0aalert(1)' } },
+      global: { plugins: [createPinia()] },
+    })
+    expect(wrapper.findAll('a').map((link) => link.attributes('href'))).toEqual([])
+  })
+
   it('shows an Open on YouTube chip on the post', () => {
     const wrapper = mount(PostInfoSection, {
       props: { post: { id: 7, width: 2560, height: 1440, source: 'https://www.youtube.com/watch?v=BdGpTc_VzJw' } },

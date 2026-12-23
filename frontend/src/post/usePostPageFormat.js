@@ -1,4 +1,5 @@
 // Date and source-link helpers for the post page.
+import { linkFrom } from '../posts'
 import { serverTime } from '../ui'
 
 export function formatFullDate(dateStr) {
@@ -82,17 +83,11 @@ export const VIDEO_SOURCE_HOSTS = [
 ]
 
 function sourceLinkFromHosts(value, hosts) {
-  const raw = value?.source
-  if (!raw) return null
-  let url
-  try {
-    url = new URL(raw)
-  } catch {
-    return null
-  }
-  const host = url.hostname.replace(/^www\./, '').toLowerCase()
+  const { url } = linkFrom(value?.source) // null for anything but http and https
+  if (!url) return null
+  const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase()
   const site = hosts.find((entry) => entry.matches(host))
-  return site ? { url: raw, label: site.label } : null
+  return site ? { url, label: site.label } : null
 }
 
 export function booruSourceLinkFromPost(value) {
