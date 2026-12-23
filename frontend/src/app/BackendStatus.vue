@@ -1,16 +1,11 @@
 <template>
-  <div v-if="!isConnected" class="backend-status">
+  <div v-if="!isConnected" class="backend-status" role="alert">
     <div class="status-banner">
-      <span class="status-icon">⚠️</span>
+      <span class="status-icon" aria-hidden="true">⚠️</span>
       <div class="status-content">
-        <strong>(=;&#x2D8;;=) Backend server is not running</strong>
-        <p>Please start the backend server at {{ backendLabel }} to use this application.</p>
-        <div class="status-actions">
-          <button class="btn btn-sm" @click="checkConnection">Retry Connection</button>
-          <a :href="apiDocsUrl" target="_blank" class="btn btn-sm btn-secondary">
-            Open API Docs
-          </a>
-        </div>
+        <strong>NekoBooru does not answer</strong>
+        <p>Your connection may be gone, or the server is off or restarting. It is asked again every few seconds, and this goes away once it answers.</p>
+        <button type="button" class="btn btn-sm" @click="checkConnection">Try now</button>
       </div>
     </div>
   </div>
@@ -21,8 +16,6 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import api from '../api'
 
 const isConnected = ref(true)
-const backendLabel = import.meta.env.VITE_BACKEND || 'http://127.0.0.1:8772'
-const apiDocsUrl = `${backendLabel.replace(/\/$/, '')}/docs`
 let checkInterval = null
 
 async function checkConnection() {
@@ -73,6 +66,7 @@ onUnmounted(() => {
   max-width: 1600px;
   margin: 0 auto;
   background: var(--warning);
+  color: #2d2a26; /* on this yellow in both themes */
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   padding: 1rem 1.5rem;
@@ -93,25 +87,12 @@ onUnmounted(() => {
 
 .status-content strong {
   display: block;
-  color: var(--text-primary);
   margin-bottom: 0.5rem;
   font-size: 1rem;
 }
 
 .status-content p {
-  color: var(--text-secondary);
   margin-bottom: 0.75rem;
   font-size: 0.9rem;
-}
-
-.status-actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.status-actions .btn {
-  font-size: 0.85rem;
-  padding: 0.4rem 0.9rem;
 }
 </style>

@@ -45,7 +45,7 @@ describe('API request errors', () => {
     const error = await failure(async () => { throw new TypeError('Load failed') })
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ kind: 'network', status: null, retryAfterMs: null })
-    expect(error.message).toContain('Backend server is not running')
+    expect(error.message).toContain('NekoBooru does not answer.')
   })
 
   it('types an abort and keeps the AbortError name callers check', async () => {

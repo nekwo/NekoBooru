@@ -1,5 +1,5 @@
 // request() for a body whose progress is told: fetch() cannot do that.
-import { API_BASE, ApiError, BACKEND_LABEL, refused, secondsToMs } from './request.js'
+import { API_BASE, ApiError, NO_ANSWER, refused, secondsToMs } from './request.js'
 
 /**
  * PUTs `body` and resolves to the answer; throws ApiError as request() does.
@@ -17,7 +17,7 @@ export function sendBytes(endpoint, body, { onProgress, signal } = {}) {
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.(event.loaded, event.total)
     }
-    xhr.onerror = () => reject(new ApiError(`Backend server is not running. Please start ${BACKEND_LABEL}.`, { kind: 'network' }))
+    xhr.onerror = () => reject(new ApiError(NO_ANSWER, { kind: 'network' }))
     xhr.onabort = () => reject(givenUp())
     xhr.onload = () => {
       let answer = null

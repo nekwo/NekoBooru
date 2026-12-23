@@ -2,7 +2,7 @@ import { refusalText, rightsChanged } from './refusals.js'
 
 // The one fetch wrapper every API module uses.
 export const API_BASE = '/api'
-export const BACKEND_LABEL = import.meta.env.VITE_BACKEND || 'the configured backend'
+export const NO_ANSWER = 'NekoBooru does not answer. Check your connection, or try again in a moment.'
 
 /**
  * What every failed request() throws.
@@ -46,7 +46,7 @@ function transportError(error) {
   // fetch() rejects with a TypeError for every failure to get an answer, and
   // each browser words it differently ("Failed to fetch", "Load failed", ...).
   if (error instanceof TypeError) {
-    return new ApiError(`Backend server is not running. Please start ${BACKEND_LABEL}.`, { kind: 'network', cause: error })
+    return new ApiError(NO_ANSWER, { kind: 'network', cause: error })
   }
   return error
 }
