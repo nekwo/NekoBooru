@@ -58,6 +58,11 @@ run_on_volume "$name"
 [ "$(docker exec "$name" id -u)" -ne 0 ] || fail "it runs as root"
 echo "ok: not root"
 
+# Without an address it says what it found, and ends with an error.
+docker exec "$name" python -m yt_dlp --verbose > "$work/ytdlp" 2>&1 || true
+grep -q "JS runtimes: deno" "$work/ytdlp" && grep -q "yt_dlp_ejs" "$work/ytdlp" || { cat "$work/ytdlp"; fail "yt-dlp has no JavaScript runtime"; }
+echo "ok: yt-dlp can run JavaScript"
+
 docker exec "$name" sh -c 'ffmpeg -v error -y -f lavfi -i testsrc=size=64x48:duration=1 \
     -pix_fmt yuv420p /tmp/video.mp4 && cat /tmp/video.mp4' > "$work/video.mp4"
 

@@ -19,7 +19,9 @@ RUN apt-get update \
 
 WORKDIR /app/backend
 COPY backend/requirements*.txt ./
-RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+# yt-dlp runs YouTube's own JavaScript to get at a video: Deno does that, without access to files
+# or the network, and yt-dlp takes it by itself.
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt "yt-dlp[default,deno]"
 
 COPY backend/ ./
 COPY frontend/dist/ /app/frontend/dist/
