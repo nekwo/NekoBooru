@@ -43,8 +43,8 @@ def get_session_user(db: DbSession, session_id: str) -> User | None:
     now = datetime.utcnow()
     if row is None or not row.User.is_active or row.Session.expires_at < now:
         return None
-    if _is_stale(row.Session.last_seen_at, now):
-        _record_activity(db, update(Session).where(Session.id == session_id).values(last_seen_at=now))
+    if is_stale(row.Session.last_seen_at, now):
+        record_activity(db, update(Session).where(Session.id == session_id).values(last_seen_at=now))
     return row.User
 
 
@@ -82,16 +82,17 @@ def get_api_token_user(db: DbSession, raw_token: str) -> User | None:
     now = datetime.utcnow()
     if row is None or not row.User.is_active:
         return None
-    if _is_stale(row.ApiToken.last_used_at, now):
-        _record_activity(db, update(ApiToken).where(ApiToken.id == row.ApiToken.id).values(last_used_at=now))
+    if is_stale(row.ApiToken.last_used_at, now):
+        record_activity(db, update(ApiToken).where(ApiToken.id == row.ApiToken.id).values(last_used_at=now))
     return row.User
 
 
-def _is_stale(recorded: datetime | None, now: datetime) -> bool:
+def is_stale(recorded: datetime | None, now: datetime) -> bool:
+    """Whether it is time to write down again that something is in use."""
     return recorded is None or now - recorded >= _ACTIVITY_WRITE_INTERVAL
 
 
-def _record_activity(db: DbSession, change: Update) -> None:
+def record_activity(db: DbSession, change: Update) -> None:
     """Best effort: while something else is writing, a later request records it instead."""
     db.expunge_all()  # or a rollback would forget the user just read
     db.execute(text("PRAGMA busy_timeout=0"))

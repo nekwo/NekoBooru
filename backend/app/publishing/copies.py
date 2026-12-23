@@ -32,6 +32,7 @@ from ..media import (
 )
 from ..models import Post, PublishedBooru
 from .boorus import read_open_boorus
+from .invites import read_shared_libraries
 from .visibility import visible_posts
 
 logger = logging.getLogger(__name__)
@@ -208,9 +209,9 @@ def _kept_copies() -> dict[Path, os.stat_result]:
 
 
 def _published(db: DbSession, hashes: set[str]) -> set[str]:
-    """Those of these files that some open booru lets out without their metadata."""
+    """Those of these files that some open booru or invite lets out without their metadata."""
     public: set[str] = set()
-    for booru in read_open_boorus(db, PublishedBooru.keep_metadata.is_(False)):
+    for booru in [*read_open_boorus(db, PublishedBooru.keep_metadata.is_(False)), *read_shared_libraries(db)]:
         wanted = sorted(hashes - public)
         for at in range(0, len(wanted), 500):
             some = Post.sha256.in_(wanted[at:at + 500])

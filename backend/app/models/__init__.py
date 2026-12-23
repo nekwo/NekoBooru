@@ -12,6 +12,7 @@ from .published_booru import PublishedBooru
 from .saved_booru import SavedBooru
 from .server_library import ServerLibraryChoice
 from .sync import SyncLog
+from .booru_grant import BooruGrant
 from .auto_tag import AutoTagJob, AutoTagSuggestion
 from .ai_analysis import PostAiAnalysis, searchable_words
 from .sign_up_code import SignUpCode
@@ -28,6 +29,7 @@ __all__ = [
     "AutoTagJob",
     "AutoTagSuggestion",
     "BlockedFile",
+    "BooruGrant",
     "CdnClearing",
     "Comment",
     "Favorite",

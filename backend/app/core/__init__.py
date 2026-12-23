@@ -15,6 +15,7 @@ from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 from .turns import FairSlots, ServerBusy
 from .version import APP_VERSION
 from .visitor import (
+    address_asked,
     bound_to_loopback,
     called_from_this_machine,
     came_over_https,
@@ -32,6 +33,7 @@ __all__ = [
     "PrivateAddressError",
     "ServerBusy",
     "SettingsManager",
+    "address_asked",
     "async_session",
     "backup_before_upgrade",
     "booru_spelling",

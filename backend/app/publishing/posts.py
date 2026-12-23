@@ -35,7 +35,8 @@ Addresses = Callable[[Post], tuple[str, str]]
 
 
 def public_addresses(booru: PublishedBooru) -> Addresses:
-    media = f"/api/public/v{API_VERSION}/boorus/{booru.name}/media"
+    # A library shown for an invite has no name, and whoever asks for it says which it is.
+    media = f"/api/public/v{API_VERSION}/{f'boorus/{booru.name}' if booru.name else 'shared'}/media"
 
     def addresses(post: Post) -> tuple[str, str]:
         version = f"?v={post.thumb_version}" if post.thumb_version else ""

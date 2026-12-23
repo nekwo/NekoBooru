@@ -168,6 +168,14 @@ class SettingsManager:
         """Persist whether accounts may publish boorus."""
         self._store(publishing=values)
 
+    def get_invite_settings(self) -> dict:
+        """Get whether accounts may invite people on other servers ({"enabled": bool}; empty when unset)."""
+        return self._section("invites")
+
+    def set_invite_settings(self, values: dict) -> None:
+        """Persist whether accounts may invite people on other servers."""
+        self._store(invites=values)
+
     def get_ai_model_defaults(self) -> dict:
         """Get persisted default model choices shared by app and extension AI previews."""
         return self._section("aiModelDefaults")

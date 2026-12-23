@@ -20,7 +20,7 @@ from ..accounts import (
 )
 from ..boorus import BOORU_NAME, may_be_a_link, one_line
 from ..core import normalize_tag
-from ..models import PublishedBooru, ServerLibraryChoice, Tag, TagAlias, User
+from ..models import BooruGrant, PublishedBooru, ServerLibraryChoice, Tag, TagAlias, User
 from ..tags import when_made
 
 
@@ -56,7 +56,7 @@ async def library_to_publish(db: AsyncSession, user: User, library: Literal["min
     if library == "mine" and (server is None or server.owner_id != user.id):
         return Published(user.id, False)
     if not user.is_admin:
-        raise NotAllowed("Only an admin can publish the server library.")
+        raise NotAllowed("Only an admin can offer the server library to others.")
     return Published(server.owner_id, True) if server else None
 
 
@@ -144,13 +144,14 @@ async def find_booru_page(name: str) -> BooruPage | None:
 
 
 def _open() -> ColumnElement[bool]:
+    return and_(PublishedBooru.enabled.is_(True), still_theirs_to_offer(PublishedBooru))
+
+
+def still_theirs_to_offer(offered: type[PublishedBooru] | type[BooruGrant]) -> ColumnElement[bool]:
+    """Whether whoever offered the library still could: its account is active, and it is the server library now as it was then."""
     active = select(User.id).where(User.is_active.is_(True))
     server_library = select(ServerLibraryChoice.owner_id).where(ServerLibraryChoice.owner_id.is_not(None))
-    return and_(
-        PublishedBooru.enabled.is_(True),
-        PublishedBooru.owner_id.in_(active),
-        PublishedBooru.for_server_library == PublishedBooru.owner_id.in_(server_library),
-    )
+    return and_(offered.owner_id.in_(active), offered.for_server_library == offered.owner_id.in_(server_library))
 
 
 def _is_on(booru: PublishedBooru, library: Published) -> bool:

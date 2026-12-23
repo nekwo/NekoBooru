@@ -49,6 +49,11 @@ def came_over_https(request: HTTPConnection) -> bool:
     return said in {"https", "wss"} and _is_trusted(_peer(request))
 
 
+def address_asked(request: HTTPConnection) -> str:
+    """This server's address as the visitor used it, such as https://example.org. Only for telling that same visitor."""
+    return f"{'https' if came_over_https(request) else 'http'}://{request.headers.get('host', '')}"
+
+
 def came_through_a_proxy(request: HTTPConnection) -> bool:
     """Whether someone else may be asking through whoever is connected, trusted or not."""
     return any(header in request.headers for header in _FORWARDING_HEADERS) or _is_trusted(_peer(request))
