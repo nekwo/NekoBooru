@@ -43,6 +43,7 @@ from .job_state import (
     require_job,
     require_tick,
     set_progress,
+    slot,
     snapshot,
     start,
     update_job,
@@ -121,7 +122,7 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
         if not check_ffmpeg_available() or shutil.which("ffprobe") is None:
             raise JobError("media_tools_missing", "FFmpeg and FFprobe are required.", remediation="Install FFmpeg and restart NekoBooru.")
         await set_progress(job_id, "probe", "metadata", 25, "Reading source metadata")
-        async with network_slots.turn(job.owner_id):
+        async with slot(network_slots, job, cancel):
             await require_tick(job)
             metadata = await asyncio.to_thread(probe_source, job.source_url or "", provider)
         whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
@@ -247,7 +248,7 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
         await update_job(job_id, status="sampling", operation="sample", ready_for=None, overall_progress=0, stages=new_stages("sample"), metrics={}, error=None, cancel_requested=False)
         await set_progress(job_id, "sample", "resolve", 5, "Resolving preview formats")
         await set_progress(job_id, "sample", "download", 10, "Downloading preview range")
-        async with network_slots.turn(job.owner_id):
+        async with slot(network_slots, job, cancel):
             await require_tick(job)
             downloaded = await asyncio.to_thread(
                 download_section,
@@ -266,7 +267,7 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
         preview_part = directory / "sample.part.mp4"
         preview_path = directory / "sample.mp4"
         preview_part.unlink(missing_ok=True)
-        async with transcode_slots.turn(job.owner_id):
+        async with slot(transcode_slots, job, cancel):
             await _encode_preview(job_id, downloaded, preview_part, duration, cancel)
             timeline = directory / "timeline.jpg"
             await set_progress(job_id, "sample", "thumbnails", 75, "Generating timeline thumbnails")
@@ -333,7 +334,7 @@ async def run_render(job_id: str, cancel: threading.Event) -> None:
         else:
             await set_progress(job_id, "render", "resolve", 3, "Resolving fresh source formats")
             await set_progress(job_id, "render", "download", 5, "Downloading video" if untrimmed else "Downloading render range")
-        async with network_slots.turn(job.owner_id):
+        async with slot(network_slots, job, cancel):
             await require_tick(job)
             downloaded = downloaded if cached else await asyncio.to_thread(
                 download_section,
@@ -361,7 +362,7 @@ async def run_render(job_id: str, cancel: threading.Event) -> None:
         final_path = directory / "final.mp4"
         commands = render_commands(profile, landscape, offset, duration, downloaded, directory / "x-pass", final_part)
         passthrough = untrimmed
-        async with transcode_slots.turn(job.owner_id):
+        async with slot(transcode_slots, job, cancel):
             final_part.unlink(missing_ok=True)
             if passthrough:
                 try:

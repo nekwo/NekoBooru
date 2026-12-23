@@ -6,6 +6,8 @@ import json
 import mimetypes
 import shutil
 import threading
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -28,6 +30,8 @@ ACTIVE_STATES = {"probing", "sampling", "rendering", "publishing", "uploading", 
 TERMINAL_STATES = {"completed", "failed", "cancelled", "interrupted"}
 _tasks: dict[str, asyncio.Task] = {}
 _cancel_events: dict[str, threading.Event] = {}
+# Those of them that wait for a slot, where they would not see the event.
+_waiting: set[str] = set()
 _subscribers: dict[str, set[asyncio.Queue]] = {}
 _task_lock = asyncio.Lock()
 # Downloads, of jobs and of imports that answer at once. No account can take them all.
@@ -279,6 +283,46 @@ async def start(job_id: str, runner) -> None:
         task.add_done_callback(lambda _task, jid=job_id: _task_finished(jid))
 
 
+@asynccontextmanager
+async def slot(slots: FairSlots, job: UploadJob, cancelled: threading.Event) -> AsyncIterator[None]:
+    """Hold one of these slots for a job, which says so while it has to wait and can be cancelled then."""
+    told: asyncio.Task | None = None
+
+    def tell() -> None:
+        nonlocal told
+        _waiting.add(job.id)
+        told = asyncio.create_task(_say(job.id, "Waiting for its turn: the server is busy with other uploads"))
+
+    async with AsyncExitStack() as held:
+        said_before = None
+        try:
+            await held.enter_async_context(slots.turn(job.owner_id, on_wait=tell))
+        except asyncio.CancelledError:
+            if cancelled.is_set():
+                raise JobCancelled() from None
+            raise
+        finally:
+            _waiting.discard(job.id)
+            if told is not None:
+                said_before = await told
+        if said_before is not None:
+            await _say(job.id, said_before)
+        yield
+
+
+async def _say(job_id: str, text: str) -> str | None:
+    """Have the job tell what it is doing; returns what it said before."""
+    job = await get_job(job_id)
+    if job is None:
+        return None
+    stages = json.loads(job.stages_json or "[]")
+    for stage in stages:
+        if stage["state"] == "running":
+            stage["detail"] = text
+    await update_job(job_id, message=text, stages=stages)
+    return job.message
+
+
 def _task_finished(job_id: str) -> None:
     _tasks.pop(job_id, None)
     end_cancellable(job_id)
@@ -312,11 +356,20 @@ async def cancel(job_id: str) -> dict:
     if event:
         event.set()
         await update_job(job_id, cancel_requested=True, message="Cancelling…")
+        await _end_wait(job_id)
     elif job.status in ACTIVE_STATES:
         await fail(job_id, JobCancelled())
     else:
         raise JobError("cancel_not_allowed", "This upload job is not active.")
     return await snapshot(job_id)
+
+
+async def _end_wait(job_id: str) -> None:
+    """Have a cancelled job that waits for a slot end now."""
+    task = _tasks.get(job_id)
+    if task is not None and job_id in _waiting:
+        task.cancel()
+        await asyncio.wait({task})
 
 
 async def delete_job(job_id: str) -> None:
@@ -342,8 +395,9 @@ async def end_jobs_of(owner_id: int) -> None:
     for job_id in job_ids:
         if job_id in _cancel_events:
             _cancel_events[job_id].set()
+            await _end_wait(job_id)
     if running:
-        # Most see the event soon; one that waits for its turn or a slow site is not waited for.
+        # Most see the event soon; one that waits for a slow site is not waited for.
         _, slow = await asyncio.wait(running, timeout=10)
         for task in slow:
             task.cancel()

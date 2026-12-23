@@ -599,6 +599,37 @@ class UploadJobApiTests(unittest.TestCase):
                     time.sleep(0.02)
         self.assertEqual(served, ["mine1", "theirs1", "mine2", "theirs2", "mine3"])
 
+    def test_a_job_that_waits_says_so_and_ends_at_once_when_cancelled(self):
+        import threading
+
+        import httpx
+        from app.core import FairSlots
+
+        first_may_go = threading.Event()
+
+        async def site(_request):
+            import asyncio
+
+            await asyncio.to_thread(first_may_go.wait, 10)
+            return httpx.Response(200, content=picture((9, 1, 1)), headers={"content-type": "image/png"})
+
+        def add(name):
+            return self.client.post("/api/upload-jobs", json={"kind": "direct_url", "sourceUrl": f"https://a.test/{name}.png"}).json()["id"]
+
+        with patch("app.uploads.file_jobs.network_slots", FairSlots(1)), \
+                patch("app.core.public_fetch._test_transport", httpx.MockTransport(site)):
+            first, second, third = add("first"), add("second"), add("third")
+            for _ in range(100):
+                job = self.client.get(f"/api/upload-jobs/{third}").json()
+                if "Waiting" in job["message"]:
+                    break
+                time.sleep(0.02)
+            self.assertIn("Waiting for its turn", job["message"])
+            self.assertEqual(self.client.post(f"/api/upload-jobs/{second}/cancel").json()["status"], "cancelled")
+            first_may_go.set()
+            self.assertEqual(self._wait_for(first, {"content_ready", "failed"})["status"], "content_ready")
+            self.assertEqual(self._wait_for(third, {"content_ready", "failed"})["message"], "Remote media ready")
+
     def test_an_account_has_only_so_many_unfinished_uploads(self):
         from app.core import settings
 
