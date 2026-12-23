@@ -10,6 +10,7 @@ from .managed import refuse_when_managed
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_fetch import public_client
 from .public_proxy import public_proxy_url
+from .server_key import NoServerKey, is_signed_by, public_key, sign
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 from .turns import FairSlots, ServerBusy
@@ -30,6 +31,7 @@ __all__ = [
     "Base",
     "DiskFull",
     "FairSlots",
+    "NoServerKey",
     "PrivateAddressError",
     "ServerBusy",
     "SettingsManager",
@@ -50,9 +52,11 @@ __all__ = [
     "get_bundle_dir",
     "get_db",
     "get_engine",
+    "is_signed_by",
     "normalize_tag",
     "proxy_hosts",
     "public_client",
+    "public_key",
     "public_proxy_url",
     "qualified_display_name",
     "record_failure",
@@ -61,6 +65,7 @@ __all__ = [
     "refuse_when_managed",
     "require_disk_room",
     "settings",
+    "sign",
     "take_turn",
     "visitor_address",
     "visitor_network",

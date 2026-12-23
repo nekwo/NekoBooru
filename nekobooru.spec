@@ -64,6 +64,9 @@ a = Analysis(
         'PIL',
         'PIL.Image',
         'PIL.ImageOps',
+        # The server's key, imported where it is used
+        'cryptography',
+        'cryptography.hazmat.primitives.asymmetric.ed25519',
         # Windows tray
         'pystray',
         'pystray._win32',

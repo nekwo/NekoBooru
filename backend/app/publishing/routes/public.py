@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ...accounts import in_lookup_session, publishing_allowed
-from ...core import AttemptLimit, async_session, count_request, visitor_network
+from ...core import AttemptLimit, async_session, count_request, public_key, visitor_network
 from ...library import NotForVisitors, cache_tags
 from ...media import files_are_here, thumbnail
 from ...models import Post, PublishedBooru
@@ -76,7 +76,12 @@ async def _open_booru(name: str) -> AsyncIterator[tuple[AsyncSession, PublishedB
 @router.get("/server", dependencies=[Depends(limit_searches)])
 async def get_server():
     """That this is a NekoBooru, and whether it has anything to show."""
-    return {"apiVersion": API_VERSION, "software": "NekoBooru", "publishing": publishing_allowed()}
+    return {
+        "apiVersion": API_VERSION,
+        "software": "NekoBooru",
+        "publishing": publishing_allowed(),
+        "publicKey": await asyncio.to_thread(public_key),
+    }
 
 
 @router.get("/boorus", dependencies=_searches)
