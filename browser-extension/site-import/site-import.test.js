@@ -69,6 +69,8 @@ function fakeBackend(routes) {
     if (pathname.startsWith('/api/uploads/pieces') && routes.pieces) return routes.pieces(method, pathname, searchParams, body)
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
     if (method === 'POST' && pathname === '/api/posts') return routes.createPost(body)
+    if (pathname.startsWith('/api/upload-jobs/')) return routes.job()
+    if (method === 'GET' && /^\/api\/posts\/\d+$/.test(pathname)) return ok({ id: 50, tags: ['of_library'], safety: 'safe' })
     const restore = pathname.match(/^\/api\/posts\/(\d+)\/restore$/)
     if (method === 'POST' && restore) return routes.restore(Number(restore[1]))
     if (method === 'PUT' && /^\/api\/posts\/\d+$/.test(pathname)) return ok({})
@@ -221,7 +223,7 @@ for (const entry of fixture.postBody) {
       createPost: () => ok({ id: 100 }),
     })
     const create = requests.find((request) => request.method === 'POST' && request.path === '/api/posts')
-    assert.deepEqual(create.body, { ...entry.expected, autoTag: false, autoTagProfile: 'gelbooru_import' })
+    assert.deepEqual(create.body, { ...entry.expected, autoTag: false, autoTagProfile: 'gelbooru_import', mayAnswerLater: true })
   })
 }
 
@@ -322,6 +324,33 @@ test('a large original goes in pieces and goes on where a lost connection left i
   assert.equal(creates(requests)[0].contentToken, `whole-${SIZE}`)
   assert.ok(Buffer.from(await new Blob(parts).arrayBuffer()).equals(Buffer.from(bytes)))
   assert.deepEqual(sleeps, [2000, 2000])
+})
+
+test('a large original is saved by a job, and one that is there already is merged', async () => {
+  const run = (last) => {
+    const states = [{ status: 'publishing', overallProgress: 30 }, null, last]
+    return runImport(singleJob('7'), {
+      fromUrl: () => ok({ token: 'tok' }),
+      createPost: (body) => (body.mayAnswerLater ? { status: 202, body: { job: { id: 'j1', status: 'publishing' } } } : { status: 500, body: {} }),
+      job: () => {
+        const state = states.shift()
+        if (!state) throw new TypeError('Failed to fetch')
+        return ok(state)
+      },
+    })
+  }
+  const saved = await run({ status: 'completed', resultPostId: 50, metrics: {} })
+  assert.equal(saved.rows[0].state, 'done', saved.rows[0].texts.at(-1))
+  assert.ok(saved.rows[0].texts.includes('Saving post… 30%'))
+  assert.equal(creates(saved.requests).length, 1)
+
+  const known = await run({ status: 'failed', error: { code: 'duplicate_post', message: 'x', postId: 50, deleted: false } })
+  assert.equal(known.rows[0].state, 'done', known.rows[0].texts.at(-1))
+  assert.ok(known.requests.find((request) => request.method === 'PUT' && request.path === '/api/posts/50').body.tags.includes('of_library'))
+
+  const failed = await run({ status: 'failed', error: { code: 'publish_failed', message: 'The disk is full.' } })
+  assert.equal(failed.rows[0].state, 'failed')
+  assert.ok(failed.rows[0].texts.at(-1).includes('The disk is full.'))
 })
 
 test('a Danbooru original Cloudflare refuses to the extension is read back from a background tab', async () => {
@@ -495,6 +524,7 @@ test("another NekoBooru's post comes by our server when the booru is saved there
   assert.deepEqual(requests.find((request) => request.path === '/api/uploads/from-booru').body, { booruId: 4, postId: 31 })
   assert.deepEqual(creates(requests)[0], {
     contentToken: 'relayed',
+    mayAnswerLater: true,
     safety: 'sketchy',
     tags: ['miyu_blue_archive'],
     tagCategories: { miyu_blue_archive: 'character' },

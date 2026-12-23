@@ -501,7 +501,7 @@ async function createPostFromPopup(options = {}) {
   else body.tagAfterwards = true
 
   try {
-    createdPost = await askServer('/api/posts', { method: 'POST', json: body })
+    createdPost = await NekoBooruServer.savePost(instanceUrl, body, (text) => setStatus(text, 'working'))
   } catch (error) {
     if (error.status === 409 && error.detail.code === 'duplicate_post') throw new DuplicatePostError(error.detail)
     if (error.status === 409 && /content already exists/i.test(String(error.detail))) {

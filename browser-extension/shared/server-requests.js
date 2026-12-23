@@ -1,12 +1,15 @@
 // Asking the user's instance for something from one of the extension's pages: the
-// JSON it answers, or an error that says in words why it refused. And sending it a
-// file, which waits for a busy server and takes a large file in pieces.
+// JSON it answers, or an error that says in words why it refused. Sending it a file,
+// which waits for a busy server and takes a large file in pieces. And having it make a
+// post of that.
 ;(function installServerRequests(root) {
   const rules = root.NekoBooruImportRules
   // The size of the server's pieces. A file no larger goes in one request.
   const PIECE_BYTES = 16 * 1024 * 1024
   // The waits after a piece did not get through; one that does starts them anew.
   const RECONNECT_MS = [2000, 5000, 15000, 30000, 60000]
+  // Between two questions how far saving a large file has come.
+  const LOOK_AGAIN_MS = 1500
 
   // `detail` is what the server's refusals carry: a sentence, or an object with a code.
   function explain(detail) {
@@ -131,5 +134,26 @@
     }
   }
 
-  root.NekoBooruServer = { ask, askPatiently, sendFile }
+  // Has the server make a post of an upload: returns the post, or fails as POST /api/posts
+  // does. A large file is saved by a job, however long that takes; an older server knows
+  // nothing of it and answers with the post right away, as every server does for a small file.
+  async function savePost(instanceUrl, body, say = () => {}) {
+    const posts = `${instanceUrl}/api/posts`
+    const answer = await askPatiently(posts, { method: 'POST', json: { ...body, mayAnswerLater: true } }, say)
+    if (!answer.job) return answer
+    const askPost = (id) => keepTrying(say, () => ask(`${posts}/${id}`))
+    for (;;) {
+      await pause(LOOK_AGAIN_MS)
+      const job = await keepTrying(say, () => ask(`${instanceUrl}/api/upload-jobs/${encodeURIComponent(answer.job.id)}`))
+      if (job.status === 'completed') return { ...await askPost(job.resultPostId), ...job.metrics }
+      if (job.status !== 'publishing') {
+        const detail = job.error || { message: job.message }
+        if (detail.postId && !detail.deleted) detail.post = await askPost(detail.postId)
+        throw Object.assign(new Error(explain(detail)), { detail, status: detail.code === 'duplicate_post' ? 409 : 400 })
+      }
+      say(`Saving post… ${job.overallProgress}%`)
+    }
+  }
+
+  root.NekoBooruServer = { ask, askPatiently, savePost, sendFile }
 })(globalThis)

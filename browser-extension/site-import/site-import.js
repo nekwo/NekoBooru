@@ -379,7 +379,7 @@ async function importOne(job, item, onProgress = () => {}) {
   if (body.autoTag) body.tagAfterwards = true
 
   try {
-    const post = await askServer('/api/posts', { method: 'POST', json: body })
+    const post = await NekoBooruServer.savePost(instanceUrl, body, onProgress)
     return { id: post.id, duplicate: false, library, tagging: post.tagging }
   } catch (error) {
     if (!rules.isDuplicatePost(error.status, error.detail)) throw error
