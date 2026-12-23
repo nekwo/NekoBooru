@@ -492,7 +492,7 @@ async function readOwnDocumentAsDataUrl() {
 }
 
 async function downloadOnBackend(job, item, onProgress) {
-  if (item.fromBooru) return askServer('/api/uploads/from-booru', { method: 'POST', json: item.fromBooru })
+  if (item.fromBooru) return NekoBooruServer.fetchFile(instanceUrl, 'from-booru', item.fromBooru, onProgress)
   const uploadPath = item.type === 'ugoira' ? 'from-pixiv-ugoira' : 'from-url'
   const progressId = item.type === 'ugoira' ? '' : crypto.randomUUID()
   const uploadPayload = item.type === 'ugoira'
@@ -500,10 +500,7 @@ async function downloadOnBackend(job, item, onProgress) {
     : { url: item.url, referer: item.referer || job.canonicalUrl, progressId }
   const stopFollowing = progressId ? followDownload(progressId, onProgress) : () => {}
   try {
-    return await askServer(`/api/uploads/${uploadPath}`, {
-      method: 'POST',
-      json: uploadPayload,
-    })
+    return await NekoBooruServer.fetchFile(instanceUrl, uploadPath, uploadPayload, onProgress)
   } finally {
     stopFollowing()
   }

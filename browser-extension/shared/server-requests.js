@@ -1,14 +1,14 @@
 // Asking the user's instance for something from one of the extension's pages: the
 // JSON it answers, or an error that says in words why it refused. Sending it a file,
-// which waits for a busy server and takes a large file in pieces. And having it make a
-// post of that.
+// which waits for a busy server and takes a large file in pieces, or having it fetch one
+// itself. And having it make a post of that.
 ;(function installServerRequests(root) {
   const rules = root.NekoBooruImportRules
   // The size of the server's pieces. A file no larger goes in one request.
   const PIECE_BYTES = 16 * 1024 * 1024
   // The waits after a piece did not get through; one that does starts them anew.
   const RECONNECT_MS = [2000, 5000, 15000, 30000, 60000]
-  // Between two questions how far saving a large file has come.
+  // Between two questions how far saving a large file, or fetching one, has come.
   const LOOK_AGAIN_MS = 1500
 
   // `detail` is what the server's refusals carry: a sentence, or an object with a code.
@@ -36,11 +36,12 @@
     const response = await NekoAuth.authFetch(url, options)
     const answer = await response.json().catch(() => ({}))
     if (response.ok) return answer
-    const detail = answer.detail || `HTTP ${response.status}`
-    const seconds = Number(response.headers.get('Retry-After') || detail.retryAfter)
-    throw Object.assign(new Error(explain(detail)), {
-      detail, status: response.status, retryAfterMs: seconds > 0 ? seconds * 1000 : null,
-    })
+    throw refused(response.status, answer.detail || `HTTP ${response.status}`, response.headers.get('Retry-After'))
+  }
+
+  function refused(status, detail, retryAfter) {
+    const seconds = Number(retryAfter || detail.retryAfter)
+    return Object.assign(new Error(explain(detail)), { detail, status, retryAfterMs: seconds > 0 ? seconds * 1000 : null })
   }
 
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -134,6 +135,21 @@
     }
   }
 
+  // Has the server fetch a file: `from` is its address for that, such as from-url. Returns
+  // what that answers, `token` among it. A slow one goes on by itself and is asked about; an
+  // older server knows nothing of it and answers when it is done.
+  async function fetchFile(instanceUrl, from, body, say = () => {}) {
+    const uploads = `${instanceUrl}/api/uploads`
+    const answer = await ask(`${uploads}/${from}`, { method: 'POST', json: { ...body, mayAnswerLater: true } })
+    if (!answer.import) return answer
+    for (;;) {
+      await pause(LOOK_AGAIN_MS)
+      const now = await keepTrying(say, () => ask(`${uploads}/imports/${encodeURIComponent(answer.import.id)}`))
+      if (now.refusal) throw refused(now.refusal.status, now.refusal.detail)
+      if (now.done) return now.answer
+    }
+  }
+
   // Has the server make a post of an upload: returns the post, or fails as POST /api/posts
   // does. A large file is saved by a job, however long that takes; an older server knows
   // nothing of it and answers with the post right away, as every server does for a small file.
@@ -155,5 +171,5 @@
     }
   }
 
-  root.NekoBooruServer = { ask, askPatiently, savePost, sendFile }
+  root.NekoBooruServer = { ask, askPatiently, fetchFile, savePost, sendFile }
 })(globalThis)

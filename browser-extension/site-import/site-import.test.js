@@ -60,6 +60,7 @@ function fakeBackend(routes) {
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
     if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
     if (pathname === '/api/uploads/from-url' || pathname === '/api/uploads/from-pixiv-ugoira') return routes.fromUrl(body)
+    if (pathname.startsWith('/api/uploads/imports/')) return routes.outcome()
     if (pathname === '/api/boorus') return ok({ boorus: routes.boorus || [] })
     if (pathname === '/api/boorus/4/posts/31') return ok(routes.post)
     if (pathname === '/api/uploads/from-booru') return ok({ token: 'relayed' })
@@ -326,6 +327,28 @@ test('a large original goes in pieces and goes on where a lost connection left i
   assert.deepEqual(sleeps, [2000, 2000])
 })
 
+test('an original that the server takes long to fetch is asked for again', async () => {
+  const run = (last) => {
+    const outcomes = [{ done: false }, null, last]
+    return runImport(singleJob('7'), {
+      fromUrl: (body) => (body.mayAnswerLater ? { status: 202, body: { import: { id: 'i1' } } } : { status: 500, body: {} }),
+      outcome: () => {
+        const outcome = outcomes.shift()
+        if (!outcome) throw new TypeError('Failed to fetch')
+        return ok(outcome)
+      },
+      createPost: () => ok({ id: 100 }),
+    })
+  }
+  const fetched = await run({ done: true, answer: { token: 'slow' } })
+  assert.equal(fetched.rows[0].state, 'done', fetched.rows[0].texts.at(-1))
+  assert.equal(creates(fetched.requests)[0].contentToken, 'slow')
+
+  const refused = await run({ done: true, refusal: { status: 413, detail: 'The file is too large.' } })
+  assert.equal(refused.rows[0].state, 'failed')
+  assert.ok(refused.rows[0].texts.at(-1).includes('The file is too large.'))
+})
+
 test('a large original is saved by a job, and one that is there already is merged', async () => {
   const run = (last) => {
     const states = [{ status: 'publishing', overallProgress: 30 }, null, last]
@@ -521,7 +544,7 @@ test("another NekoBooru's post comes by our server when the booru is saved there
     post: published(),
     createPost: () => ok({ id: 100 }),
   }, { fetch: async () => { throw new Error('the booru is not asked from here') } })
-  assert.deepEqual(requests.find((request) => request.path === '/api/uploads/from-booru').body, { booruId: 4, postId: 31 })
+  assert.deepEqual(requests.find((request) => request.path === '/api/uploads/from-booru').body, { booruId: 4, postId: 31, mayAnswerLater: true })
   assert.deepEqual(creates(requests)[0], {
     contentToken: 'relayed',
     mayAnswerLater: true,

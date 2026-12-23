@@ -176,8 +176,10 @@ async function uploadXPlaylist() {
   }
 }
 
+const fetchedFrom = (from, request) => NekoBooruServer.fetchFile(instanceUrl, from, request, (text) => setStatus(text, 'working'))
+
 async function fetchedByYtdlp(request) {
-  const { token } = await askServer('/api/uploads/from-ytdlp', { method: 'POST', json: request })
+  const { token } = await fetchedFrom('from-ytdlp', request)
   if (!token) throw new Error('no token returned')
   return token
 }
@@ -185,7 +187,7 @@ async function fetchedByYtdlp(request) {
 // The token of a file the server fetched itself, or '' when it could not.
 async function fetchedByServer(url) {
   try {
-    return (await askServer('/api/uploads/from-url', { method: 'POST', json: { url } })).token || ''
+    return (await fetchedFrom('from-url', { url })).token || ''
   } catch (error) {
     if (!error.status && !(await checkBackendHealth())) throw new BackendOfflineError()
     return ''
