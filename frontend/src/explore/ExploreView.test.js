@@ -52,6 +52,7 @@ beforeEach(async () => {
   asked = []
   boorus = [saved(1, 'Lakes'), saved(2, 'Hills')]
   answers = {
+    'GET /auth/status': { hasUsers: true },
     'GET /boorus': [200, () => ({ boorus })],
     'GET /boorus/1/posts': { posts: [row(5), row(6)], total: 2, page: 1, pages: 1 },
     'GET /boorus/2/posts': refuse(502, 'booru_unreachable'),
@@ -109,6 +110,26 @@ it('shows what is new in the searches you follow until you have seen it', async 
   await flushPromises()
   expect(calls('POST /boorus/new/seen').map(({ body }) => body)).toEqual([{ followId: null }])
   expect(page().textContent).toContain('You have seen everything that is new.')
+})
+
+it('goes on to the address of the browser extension once somebody has signed in', async () => {
+  const signIn = async () => {
+    expect(router.currentRoute.value.name).toBe('login')
+    answers['GET /auth/me'] = { id: 1, username: 'neko', canBrowseBoorus: true }
+    answers['POST /auth/login'] = { id: 1, username: 'neko' }
+    page().querySelector('form').dispatchEvent(new Event('submit'))
+    await flushPromises()
+  }
+  useAuthStore().user = null
+  await visit('/explore?add=https%3A%2F%2Flakes.example%2Finvite#s3cret')
+  await signIn()
+  await vi.waitFor(() => expect(calls('POST /boorus/preview').map(({ body }) => body)).toEqual([{ address: 'https://lakes.example/invite#s3cret' }]), patient)
+
+  useAuthStore().user = null
+  await visit('/?q=cat&sources=nb1')
+  await signIn()
+  await vi.waitFor(() => expect(page().querySelectorAll('.remote-card')).toHaveLength(2), patient)
+  expect(router.currentRoute.value.query).toMatchObject({ q: 'cat', sources: 'nb1' })
 })
 
 it('is not there for an account that may not browse boorus', async () => {
