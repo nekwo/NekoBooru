@@ -18,8 +18,8 @@ claiming and landing rows are in [CLAUDE.md](../CLAUDE.md) ("Work tracking").
 
 | Program | Plan | State |
 |---|---|---|
-| Hosting for others, CDN mode and shared boorus: the order the rows are worked in | [hosting-program-plan.md](hosting-program-plan.md) | Wave 1 running |
-| Shared boorus: a server library, publishing part of a library, adding others' boorus, invites, a browse page | [shared-boorus-plan.md](shared-boorus-plan.md) | Planned; the owner's answers are in section 8 |
+| Hosting for others, CDN mode and shared boorus: the order the rows are worked in | [hosting-program-plan.md](hosting-program-plan.md) | Waves 1 to 5 landed; the phone waits |
+| Shared boorus: a server library, publishing part of a library, adding others' boorus, invites, a browse page | [shared-boorus-plan.md](shared-boorus-plan.md) | Landed, except on the phone; the owner's answers are in section 8 |
 
 Follow-ups from finished programs live in the queues above.
 

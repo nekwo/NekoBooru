@@ -316,4 +316,21 @@ too; the steps above copy only what is under `/data`.
 
 ## How many visitors
 
-Not measured yet.
+Measured in December 2026 with a library of 100,000 posts (2 million tags on them) on a desktop computer
+with Windows and an SSD, the visitors on the same computer. Each one opened a page of a public booru with its
+42 thumbnails, looked at it for 3 to 9 seconds, often opened a post, and went on; nobody waited less.
+
+| Clicking around at the same moment | A page, half of them | A page, slowest 5% | A thumbnail, half of them |
+|---|---|---|---|
+| 25 | 0.1 s | 0.7 s | 0.05 s |
+| 50 | 0.3 s | 2.5 s | 0.1 s |
+| 75 | 0.5 s | 6 s | 0.2 s |
+| 100 | 3.4 s | 10 s, and some connections were refused | 0.3 s |
+
+So one server is comfortable with about 50 people clicking at the same moment, which is many more on the
+site: most of them are looking at a picture. It answers about 150 requests a second, whatever they are for, and
+took 240 MB of memory. More processors do not help much, faster ones do.
+
+Nine of ten requests are thumbnails. A CDN in front of the site answers those of public boorus by itself, as their
+answers allow it to for five minutes; that is the first thing to add when it gets slow
+([Object storage and CDN](object-storage-and-cdn.md)).
