@@ -54,6 +54,17 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             for path in ("/api/updates/status?auto=true", "/api/settings/ytdlp", "/api/runtime/ai/profiles"):
                 self.assertEqual(self.client.get(path).status_code, 200, path)
             self.assertIs(self.client.get("/api/auth/me").json()["managed"], True)
+            # Nor is it sent to a tagger worker of the admin's choice.
+            def workers_asked():
+                chosen = {"remoteEnabled": True, "remoteUrl": "http://127.0.0.1:9"}
+                self.client.put("/api/auto-tags/settings", json={"settings": chosen})
+                with patch("httpx.get", side_effect=OSError("not there")) as asked:
+                    self.client.get("/api/auto-tags/status")
+                return [call.args[0] for call in asked.call_args_list]
+
+            self.assertEqual(workers_asked(), [])
+            with patch.object(settings, "tagger_worker_url", "http://worker.test"):
+                self.assertEqual(workers_asked(), ["http://worker.test/api/auto-tags/worker-status"])
             # Downloading this model otherwise also installs what runs it.
             downloads = "app.ai.auto_tagger.local_models.downloads"
             with (

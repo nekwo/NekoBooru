@@ -117,7 +117,8 @@ def validate_options(raw: dict) -> AutoTagOptions:
         data["defaultBackfillMode"] = "lightly_tagged"
     data["torchDevice"] = normalize_torch_device(data.get("torchDevice"))
     data["remoteEnabled"] = bool(data.get("remoteEnabled"))
-    data["remoteUrl"] = str(data.get("remoteUrl") or "").strip().rstrip("/")
+    remote_url = settings.tagger_worker_url if settings.managed else data.get("remoteUrl")
+    data["remoteUrl"] = str(remote_url or "").strip().rstrip("/")
     data["remoteTimeoutSeconds"] = min(1800, max(5, int(data.get("remoteTimeoutSeconds") or 120)))
     data["semanticPrompt"] = clean_semantic_prompt(data.get("semanticPrompt"))
     data["semanticModelId"] = str(data.get("semanticModelId") or "qwen").strip()

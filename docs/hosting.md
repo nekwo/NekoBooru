@@ -153,6 +153,7 @@ As environment variables. The image already sets where files are, `NEKO_HOST` an
 | `NEKO_MAX_UNFINISHED_UPLOAD_JOBS` | unfinished uploads per account | 100 |
 | `NEKO_MAX_MEDIA_PIXELS`, `NEKO_MAX_VIDEO_SECONDS`, `NEKO_MAX_MEDIA_STREAMS` | what a picture or video may be | 200 million, 12 hours, 32 |
 | `NEKO_THUMB_CACHE_MB` | with object storage, room for recent thumbnails on this disk | 512 |
+| `NEKO_TAGGER_WORKER_URL` | where the machine that does the [AI tagging](#ai-tagging) is, such as `http://10.0.0.7:8772` | no other machine does it |
 | `NEKO_SESSION_TTL_DAYS` | how long somebody stays signed in | 30 |
 
 Leave these alone on a public server: `NEKO_ALLOW_PRIVATE_FETCH` would let people reach your
@@ -180,7 +181,9 @@ the server from the others. Who waits longer than half a minute is told that the
 The image has no AI packages; they are several times its size. Either
 
 - let another machine do it, best one with a graphics card:
-  [Remote GPU worker](../README.md#remote-gpu-worker-run-inference-on-another-machine), or
+  [Remote GPU worker](../README.md#remote-gpu-worker-run-inference-on-another-machine). With
+  `NEKO_MANAGED`, as in the image, only `NEKO_TAGGER_WORKER_URL` says where it is, not the settings
+  page; or
 - build an image that has them, and use that:
 
   ```dockerfile

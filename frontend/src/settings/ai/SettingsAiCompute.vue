@@ -22,11 +22,12 @@
     <template v-if="autoTagSettings.remoteEnabled">
       <SettingItem id="ai-remote-url" kind="group" v-slot="{ control }">
         <div class="settings-inline">
-          <input v-bind="control" v-model="autoTagSettings.remoteUrl" type="text" placeholder="http://192.168.1.50:8772" aria-label="Worker address" autocomplete="off" spellcheck="false" />
+          <input v-bind="control" v-model="autoTagSettings.remoteUrl" :disabled="authStore.managed" type="text" placeholder="http://192.168.1.50:8772" aria-label="Worker address" autocomplete="off" spellcheck="false" />
           <button type="button" class="btn btn-secondary" :disabled="testingWorker || !autoTagSettings.remoteUrl" @click="testWorker">
             {{ testingWorker ? 'Testing...' : 'Save and test' }}
           </button>
         </div>
+        <p v-if="authStore.managed" class="settings-note">Whoever runs this server sets the address, with NEKO_TAGGER_WORKER_URL.</p>
         <p class="settings-state" :class="autoTagStatus.remote?.reachable ? 'is-ok' : 'is-missing'" role="status">
           {{ remoteWorkerSummary }}
         </p>
@@ -55,7 +56,10 @@
 </template>
 
 <script setup>
+import { useAuthStore } from '../../account'
 import { SettingItem, SettingsSection } from '../parts'
+
+const authStore = useAuthStore()
 
 const props = defineProps({
   // The object returned by useSettingsAutoTag().

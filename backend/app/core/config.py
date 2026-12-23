@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     # large; set NEKO_AUTO_TAGGER_ENABLED=true after installing the optional
     # tagger requirements.
     auto_tagger_enabled: bool = False
+    # Where the tagger worker of a managed server runs, such as http://10.0.0.7:8772. There an admin
+    # may not enter an address, or the server could be sent to any other in its network.
+    tagger_worker_url: str = ""
 
     # Multi-user auth. The session cookie is marked Secure by itself when the
     # browser came over HTTPS (see trusted_proxies). true marks it always: over
