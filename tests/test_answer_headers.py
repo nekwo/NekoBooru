@@ -15,8 +15,8 @@ class AnswerHeadersTests(support.AutoTagApiTestCase):
 
         app = self.client.app
         reads = {
-            route.path for route in app.routes
-            if route.path.startswith("/api/") and "{" not in route.path and "GET" in (getattr(route, "methods", None) or ())
+            path for path, methods in app.openapi()["paths"].items()
+            if path.startswith("/api/") and "{" not in path and "get" in methods
         }
         self.assertGreater(len(reads), 30)
         stranger = TestClient(app)
