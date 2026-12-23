@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ...core import get_db
 from ...accounts import for_signed_in_user, get_current_user, rights_of
 from ...models import Note, Post, User
+from ..written import with_authors
 from .access import check_visible_post, require_changeable_post
 
 router = APIRouter(prefix="/api", tags=["notes"])
@@ -38,13 +39,17 @@ async def _changeable_note(db: AsyncSession, user: User, note_id: int) -> Note:
     return note
 
 
+async def _as_seen_by(db: AsyncSession, user: User, note: Note) -> dict:
+    return (await db.run_sync(with_authors, user, note.post_id, [note]))[0]
+
+
 @router.get("/posts/{post_id}/notes")
 async def list_notes(post_id: int, request: Request):
     """List all notes on a post."""
 
     def read(db: Session, user: User) -> list[dict]:
         check_visible_post(db, user, post_id)
-        return [note.to_dict() for note in db.scalars(select(Note).where(Note.post_id == post_id))]
+        return with_authors(db, user, post_id, db.scalars(select(Note).where(Note.post_id == post_id)).all())
 
     return await for_signed_in_user(request, read)
 
@@ -68,6 +73,7 @@ async def create_note(
 
     note = Note(
         post_id=post_id,
+        author_id=current_user.id,
         x=request.x,
         y=request.y,
         width=request.width,
@@ -77,7 +83,7 @@ async def create_note(
     db.add(note)
     await db.commit()
     await db.refresh(note)
-    return note.to_dict()
+    return await _as_seen_by(db, current_user, note)
 
 
 @router.put("/notes/{note_id}")
@@ -115,7 +121,7 @@ async def update_note(
 
     await db.commit()
     await db.refresh(note)
-    return note.to_dict()
+    return await _as_seen_by(db, current_user, note)
 
 
 @router.delete("/notes/{note_id}")

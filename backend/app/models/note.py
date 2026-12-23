@@ -17,6 +17,8 @@ class Note(Base):
     # Stable cross-device identity for sync.
     uuid = Column(String(36), unique=True, nullable=False, index=True, default=_new_uuid)
     post_id = Column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
+    # Who wrote it. Null for what was there before this was kept, and once that account is deleted.
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     x = Column(Float, nullable=False)  # X position as percentage (0-100)
     y = Column(Float, nullable=False)  # Y position as percentage (0-100)
     width = Column(Float, nullable=False)  # Width as percentage (0-100)

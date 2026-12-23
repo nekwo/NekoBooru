@@ -139,7 +139,10 @@ class LeavingTests(support.AutoTagApiTestCase):
             {"file": file, "tags": [{"name": "someone", "category": "character"}], "rating": "sketchy",
              "source": "https://a.test/1", "favorite": True},
         )
-        self.assertEqual(described["notes"], [{"x": 1, "y": 2, "width": 3, "height": 4, "text": "a \u201cnote\u201d"}])
+        self.assertEqual(
+            described["notes"],
+            [{"x": 1, "y": 2, "width": 3, "height": 4, "text": "a \u201cnote\u201d", "author": "packer"}],
+        )
         self.assertEqual(library["pools"], [{"name": "best", "description": None, "files": [file]}])
 
         from fastapi.testclient import TestClient

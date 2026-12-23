@@ -85,6 +85,8 @@ def _migrate(conn) -> None:
     _add_column(conn, "posts", "original_name", "VARCHAR(255)")
     _add_column(conn, "posts", "file_removed_at", "DATETIME")
     _add_column(conn, "upload_jobs", "library", "VARCHAR(10)")
+    for table in ("comments", "notes"):
+        _add_column(conn, table, "author_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL", index=True)
 
     # How Sankaku and e621 spell a tag they name differently. Added after
     # _make_tags_private(), which copies a fixed column list.

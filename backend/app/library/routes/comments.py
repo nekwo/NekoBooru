@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ...core import get_db
 from ...accounts import for_signed_in_user, get_current_user, rights_of
 from ...models import Comment, Post, User
+from ..written import with_authors
 from .access import check_visible_post, require_changeable_post
 
 router = APIRouter(prefix="/api", tags=["comments"])
@@ -32,6 +33,10 @@ async def _changeable_comment(db: AsyncSession, user: User, comment_id: int) -> 
     return comment
 
 
+async def _as_seen_by(db: AsyncSession, user: User, comment: Comment) -> dict:
+    return (await db.run_sync(with_authors, user, comment.post_id, [comment]))[0]
+
+
 @router.get("/posts/{post_id}/comments")
 async def list_comments(post_id: int, request: Request):
     """List all comments on a post."""
@@ -39,7 +44,7 @@ async def list_comments(post_id: int, request: Request):
     def read(db: Session, user: User) -> list[dict]:
         check_visible_post(db, user, post_id)
         comments = db.scalars(select(Comment).where(Comment.post_id == post_id).order_by(Comment.created_at.asc()))
-        return [comment.to_dict() for comment in comments]
+        return with_authors(db, user, post_id, comments.all())
 
     return await for_signed_in_user(request, read)
 
@@ -58,11 +63,11 @@ async def create_comment(
     if not request.text.strip():
         raise HTTPException(status_code=400, detail="Comment text cannot be empty")
 
-    comment = Comment(post_id=post_id, text=request.text.strip())
+    comment = Comment(post_id=post_id, author_id=current_user.id, text=request.text.strip())
     db.add(comment)
     await db.commit()
     await db.refresh(comment)
-    return comment.to_dict()
+    return await _as_seen_by(db, current_user, comment)
 
 
 @router.put("/comments/{comment_id}")
@@ -82,7 +87,7 @@ async def update_comment(
 
     await db.commit()
     await db.refresh(comment)
-    return comment.to_dict()
+    return await _as_seen_by(db, current_user, comment)
 
 
 @router.delete("/comments/{comment_id}")

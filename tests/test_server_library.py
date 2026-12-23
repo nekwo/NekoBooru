@@ -1,6 +1,7 @@
 """The library everybody on the server sees: choosing it, seeing it, adding to it and changing it."""
 import hashlib
 import io
+import json
 import shutil
 import sqlite3
 import subprocess
@@ -514,6 +515,51 @@ class ServerLibraryTests(ServerLibraryTestCase):
         self.assertEqual((pushed["status"], pushed["code"]), ("error", "storage_limit_reached"))
         moved = carl.post("/api/posts/to-server-library", json={"postIds": [own["id"]]}).json()
         self.assertEqual(moved, {"moved": 1, "skipped": []})
+
+    def test_what_is_written_there_says_who_wrote_it(self):
+        emma, note = self._account("emma"), {"x": 1, "y": 2, "width": 3, "height": 4}
+        self._change_account(emma, may={"addToServerLibrary": True})
+        shared, others, private = self._added(emma, library="server"), self._added(self.gallery), self._added(emma)
+
+        def write(person, post, text):
+            path = f"/api/posts/{post['id']}"
+            return [
+                person.post(f"{path}/comments", json={"text": text}).json(),
+                person.post(f"{path}/notes", json={**note, "text": text}).json(),
+            ]
+
+        def authors(person, post):
+            path = f"/api/posts/{post['id']}"
+            return [[each["author"] for each in person.get(f"{path}/{kind}").json()] for kind in ("comments", "notes")]
+
+        self.assertEqual([each["author"] for each in write(emma, shared, "from emma")], ["emma"] * 2)
+        for each, kind in zip(write(self.gallery, shared, "from the owner"), ("comments", "notes")):
+            edited = self.client.put(f"/api/{kind}/{each['id']}", json={"text": "put right"}).json()
+            self.assertEqual((edited["author"], edited["text"]), ("gallery", "put right"))
+        write(self.client, others, "from the admin")
+        self.assertEqual(authors(self.ben, shared), [["emma", "gallery"]] * 2)
+        # Nobody else writes in a private library.
+        write(emma, private, "to myself")
+        self.assertEqual(authors(emma, private), [[None]] * 2)
+
+        with ZipFile(io.BytesIO(self.client.get("/api/account/export").content)) as archive:
+            elsewhere = json.loads(archive.read("library.json"))["writtenElsewhere"]
+        [comment], [written] = ([each for each in elsewhere[kind] if each["sha256"] == others["sha256"]] for kind in elsewhere)
+        self.assertEqual(comment["text"], "from the admin")
+        self.assertEqual(written, {"sha256": others["sha256"], **note, "text": "from the admin"})
+        with ZipFile(io.BytesIO(emma.get("/api/account/export").content)) as archive:
+            taken = json.loads(archive.read("library.json"))
+        self.assertEqual(
+            [[comment["text"] for comment in post["comments"]] for post in taken["posts"]], [["from emma"], ["to myself"]]
+        )
+
+        # The words stay when the account goes, as its posts do.
+        self.assertEqual(emma.post("/api/account/delete", json={"password": "emma-password"}).status_code, 200)
+        for _ in range(200):
+            if authors(self.ben, shared) == [[None, "gallery"]] * 2:
+                break
+            time.sleep(0.02)
+        self.assertEqual(authors(self.ben, shared), [[None, "gallery"]] * 2)
 
     def test_it_outlives_who_added_to_it_and_cannot_be_deleted_itself(self):
         dora = self._account("dora")

@@ -17,6 +17,8 @@ class Comment(Base):
     # Stable cross-device identity for sync.
     uuid = Column(String(36), unique=True, nullable=False, index=True, default=_new_uuid)
     post_id = Column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
+    # Who wrote it. Null for what was there before this was kept, and once that account is deleted.
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     text = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

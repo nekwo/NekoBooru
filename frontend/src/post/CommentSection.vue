@@ -22,7 +22,7 @@
         <div class="comment-content">
           <p>{{ comment.text }}</p>
           <div class="comment-meta">
-            <span>{{ formatDate(comment.createdAt) }}</span>
+            <span><template v-if="comment.author">{{ comment.author }} · </template>{{ formatDate(comment.createdAt) }}</span>
             <button v-if="editable" @click="deleteComment(comment.id)" class="delete-btn">
               Delete
             </button>

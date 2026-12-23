@@ -229,7 +229,7 @@ async def _apply_note(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
 
     if note is None:
         note = Note(
-            uuid=ch.uuid, post_id=post_id,
+            uuid=ch.uuid, post_id=post_id, author_id=owner_id,
             x=ch.x or 0, y=ch.y or 0, width=ch.width or 1, height=ch.height or 1,
             text=ch.text or "",
         )
@@ -262,7 +262,7 @@ async def _apply_comment(db: AsyncSession, ch: PushChange, owner_id: int) -> dic
         return {"type": "comment", "uuid": ch.uuid, "status": "error", "message": "Post not found"}
 
     if comment is None:
-        comment = Comment(uuid=ch.uuid, post_id=post_id, text=ch.text or "")
+        comment = Comment(uuid=ch.uuid, post_id=post_id, author_id=owner_id, text=ch.text or "")
         db.add(comment)
     else:
         if ch.text is not None:

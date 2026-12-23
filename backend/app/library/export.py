@@ -20,8 +20,9 @@ from sqlalchemy.orm import selectinload
 from ..accounts import rights_now, who_added
 from ..core import async_session
 from ..media import StoredFile, original
-from ..models import Pool, Post, PoolPost, Tag
+from ..models import Comment, Note, Pool, Post, PoolPost, Tag
 from .lookup import among
+from .written import names_of_authors
 
 _CHUNK = 1024 * 1024
 _PORTION = 200
@@ -120,7 +121,10 @@ async def _library_json(user_id: int, names: dict[int, str]) -> AsyncIterator[st
                 .where(Post.id.in_(among(ids)))
                 .order_by(Post.id)
             )
-            described = [_describe(post, names[post.id], user_id) for post in found.scalars()]
+            posts = found.scalars().all()
+            written = [each for post in posts for each in (*post.notes, *post.comments)]
+            authors = await db.run_sync(names_of_authors, written)
+            described = [_describe(post, names[post.id], user_id, authors) for post in posts]
         for text in _as_items(described, separator):
             yield text
             separator = ",\n"
@@ -141,7 +145,26 @@ async def _library_json(user_id: int, names: dict[int, str]) -> AsyncIterator[st
         [{"name": pool.name, "description": pool.description, "files": members[pool.id]} for pool in pools], "\n"
     ):
         yield text
-    yield "\n]}\n"
+    yield '\n],\n"writtenElsewhere": '
+    yield json.dumps(await _written_elsewhere(user_id, names), ensure_ascii=False)
+    yield "}\n"
+
+
+async def _written_elsewhere(user_id: int, names: dict[int, str]) -> dict:
+    """What the account wrote on posts of others that are not in the ZIP; ``sha256`` is the post's file."""
+
+    async def of(kind) -> list[tuple]:
+        own = select(kind, Post.sha256).join(Post, Post.id == kind.post_id)
+        rows = (await db.execute(own.where(kind.author_id == user_id, Post.owner_id != user_id).order_by(kind.id))).tuples()
+        return [(written, sha256) for written, sha256 in rows if written.post_id not in names]
+
+    async with async_session() as db:
+        return {
+            "comments": [
+                {"sha256": sha256, "text": comment.text, "at": _utc(comment.created_at)} for comment, sha256 in await of(Comment)
+            ],
+            "notes": [{"sha256": sha256, **_place(note), "text": note.text} for note, sha256 in await of(Note)],
+        }
 
 
 def _as_items(items: Iterable[dict], separator: str) -> Iterator[str]:
@@ -150,7 +173,7 @@ def _as_items(items: Iterable[dict], separator: str) -> Iterator[str]:
         separator = ",\n"
 
 
-def _describe(post: Post, name: str, user_id: int) -> dict:
+def _describe(post: Post, name: str, user_id: int, authors: dict[int, str]) -> dict:
     return {
         "file": name,
         "originalName": post.original_name or post.filename,
@@ -161,15 +184,17 @@ def _describe(post: Post, name: str, user_id: int) -> dict:
         "changedAt": _utc(post.updated_at),
         "favorite": any(favorite.user_id == user_id for favorite in post.favorites),
         "tags": [{"name": tag.name, "category": tag.category.name if tag.category else "general"} for tag in post.tags],
-        "notes": [
-            {"x": note.x, "y": note.y, "width": note.width, "height": note.height, "text": note.text}
-            for note in post.notes
-        ],
-        # Nobody knows who wrote which, so in somebody else's library they are not this account's to take.
+        "notes": [{**_place(note), "text": note.text, "author": authors.get(note.author_id)} for note in post.notes],
+        # In somebody else's library, what others wrote is not this account's to take.
         "comments": [
-            {"text": comment.text, "at": _utc(comment.created_at)} for comment in post.comments if post.owner_id == user_id
+            {"text": comment.text, "at": _utc(comment.created_at), "author": authors.get(comment.author_id)}
+            for comment in post.comments if user_id in (post.owner_id, comment.author_id)
         ],
     }
+
+
+def _place(note: Note) -> dict:
+    return {"x": note.x, "y": note.y, "width": note.width, "height": note.height}
 
 
 def _utc(at: datetime | None) -> str | None:
