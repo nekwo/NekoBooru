@@ -70,6 +70,10 @@ def _console_print(message: str) -> None:
 _ensure_standard_streams()
 
 
+from app.quick_load import quick_load
+
+everything_loaded = quick_load()
+
 import uvicorn
 from app.ai_runtime_link import link_ai_runtime
 
@@ -78,6 +82,8 @@ link_ai_runtime()
 from app.core import settings
 from app.main import app
 from app.system import exit_when_server_stops, register_restart_handler, wait_for_previous_copy
+
+everything_loaded()
 
 
 def _python_executable() -> str:

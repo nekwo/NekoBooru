@@ -82,7 +82,7 @@ stop reaching the sync log.
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_installed` (which yt-dlp there is, and whether it can run JavaScript), `ytdlp_updates` (with `ytdlp_wheels` for a packaged app), `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `body_limit` (how much one request may bring), `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN), `other_sites` (no change that another website asks for) |
-| top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg), `process_limits` (memory for one program, and stopping it with all it started) |
+| top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `quick_load` (what makes a start load faster), `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg), `process_limits` (memory for one program, and stopping it with all it started) |
 
 These stay at the top of `app/`, below every package (`base` in the test). The launchers
 run the first three before config is loaded, and importing anything under `core` would
