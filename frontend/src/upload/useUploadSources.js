@@ -188,7 +188,7 @@ export function useUploadSources({ queue, remoteClipEditor }) {
   // document 'paste' event never fires, so video links can't otherwise be added.
   async function pasteFromClipboard() {
     if (!navigator.clipboard) {
-      showToast('Clipboard access not available in this browser, nyaa~')
+      showToast('This button needs NekoBooru to be opened over https. Ctrl+V on this page works without, nyaa~')
       return
     }
 

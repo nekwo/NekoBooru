@@ -22,10 +22,10 @@ watch(() => props.value, () => { copied.value = false })
 async function copy() {
   input.value.select()
   try {
-    // Browsers have this only on https and on this computer; there it stays selected to be copied by hand.
-    await navigator.clipboard.writeText(props.value)
-    copied.value = true
-  } catch {
+    // Over plain http browsers have only the old way, which copies what is selected.
+    if (navigator.clipboard) await navigator.clipboard.writeText(props.value)
+    copied.value = Boolean(navigator.clipboard) || document.execCommand('copy')
+  } catch { // It stays selected, to be copied by hand.
     copied.value = false
   }
 }

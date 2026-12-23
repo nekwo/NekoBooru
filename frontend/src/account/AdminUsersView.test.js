@@ -107,6 +107,11 @@ it('makes a sign-up code, shows it once, and withdraws it', async () => {
   await flushPromises()
   expect(api.createSignUpCode).toHaveBeenCalledWith({ label: 'Friends', uses: 3, days: null })
   expect(wrapper.get('.fresh input').element.value).toBe('NEKO-1234')
+  // Over plain http there is no navigator.clipboard, as here.
+  document.execCommand = vi.fn(() => true)
+  await button(wrapper, 'Copy').trigger('click')
+  expect(document.execCommand).toHaveBeenCalledWith('copy')
+  expect(button(wrapper, 'Copied')).toBeDefined()
   expect(wrapper.get('.codes').text()).toContain('Makes 3 more accounts, with no end')
 
   await button(wrapper, 'Done').trigger('click')
