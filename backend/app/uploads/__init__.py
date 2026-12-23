@@ -1,6 +1,6 @@
 """Bringing files in: from the browser, a URL or a Fediverse post, and upload jobs."""
 from ..library import before_leaving, save_large_files_with
-from .job_state import cleanup_loop, end_jobs_of, recover_and_cleanup, stop_active_jobs
+from .job_state import cleanup_loop, end_jobs_of, recover_interrupted, stop_active_jobs
 from .later import end_imports_of, stop_imports
 from .pieces import remove_pieces_of
 from .saving import save_large_upload
@@ -19,7 +19,7 @@ __all__ = [
     "YtdlpFailed",
     "cleanup_loop",
     "new_ytdlp_copy",
-    "recover_and_cleanup",
+    "recover_interrupted",
     "run_ytdlp",
     "stop_active_jobs",
     "stop_imports",

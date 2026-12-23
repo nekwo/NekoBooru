@@ -40,7 +40,7 @@ from .publishing.routes import (
     public as public_api,
     shared as shared_libraries,
 )
-from .uploads import cleanup_loop, recover_and_cleanup, stop_active_jobs, stop_imports
+from .uploads import cleanup_loop, recover_interrupted, stop_active_jobs, stop_imports
 from .uploads.routes import files as upload_files, from_booru, jobs as upload_jobs
 from .sync import router as sync_router
 from .system import (
@@ -77,7 +77,7 @@ async def lifespan(app: FastAPI):
     await init_db()
 
     await update_ytdlp_if_due()
-    await recover_and_cleanup()
+    await recover_interrupted()
     cleanup_task = asyncio.create_task(watched("Clearing out old uploads", cleanup_loop()))
     md5_task = asyncio.create_task(watched("Bringing older posts up to date", run_backfill()))
     cdn_task = asyncio.create_task(watched("Clearing deleted pictures from the image CDN", keep_clearing()))

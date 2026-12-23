@@ -567,7 +567,7 @@ class UploadJobApiTests(unittest.TestCase):
 
         with (
             patch.object(job_state, "CLEAN_UP_EVERY_SECONDS", 0),
-            patch.object(job_state, "recover_and_cleanup", clean_up),
+            patch.object(job_state, "clean_up", clean_up),
             self.assertRaises(asyncio.CancelledError),
         ):
             asyncio.run(cleanup_loop())

@@ -174,12 +174,12 @@ class UploadPiecesTests(ServerLibraryTestCase):
         self.assertEqual(self._refused(self.ben.post(f"{upload}/finish")), (400, "unsupported_file_type"))
         self.assertEqual(self._refused(self.ben.get(upload)), (404, "upload_not_found"))
 
-        from app.uploads import recover_and_cleanup
+        from app.uploads.job_state import clean_up
 
-        self.client.portal.call(recover_and_cleanup)
+        self.client.portal.call(clean_up)
         self.assertEqual(len(self._uploads() - before), 1)
         with patch("app.uploads.pieces.time.time", return_value=time.time() + 25 * 3600):
-            self.client.portal.call(recover_and_cleanup)
+            self.client.portal.call(clean_up)
         self.assertEqual(self._uploads() - before, set())
 
     def test_what_became_no_post_can_be_deleted_by_its_own_account(self):

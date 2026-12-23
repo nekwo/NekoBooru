@@ -506,24 +506,26 @@ async def register_artifact(job_id: str, role: str, path: Path, filename: str, m
         return artifact
 
 
-async def recover_and_cleanup(*, recover_active: bool = True) -> None:
+async def recover_interrupted() -> None:
+    """Mark the jobs the last stop cut off. Before anyone can start or list a job: later they would look alike."""
+    async with async_session() as session:
+        interrupted = (await session.scalars(select(UploadJob).where(UploadJob.status.in_(ACTIVE_STATES)))).all()
+        for job in interrupted:
+            job.status = "interrupted"
+            job.message = "Interrupted by application restart"
+            job.error_json = dumps(JobError("interrupted", "Processing was interrupted by an application restart.", retryable=True).to_dict())
+        await session.commit()
+    for job in interrupted:
+        _remove_partial_files(job.id)
+
+
+async def clean_up() -> None:
+    """Remove the uploads and jobs whose time is over."""
     await asyncio.to_thread(remove_abandoned_uploads)
     await remove_old_pieces()
-    now = datetime.utcnow()
-    interrupted_ids: list[str] = []
     async with async_session() as session:
-        if recover_active:
-            active = await session.execute(select(UploadJob).where(UploadJob.status.in_(ACTIVE_STATES)))
-            for job in active.scalars().all():
-                interrupted_ids.append(job.id)
-                job.status = "interrupted"
-                job.message = "Interrupted by application restart"
-                job.error_json = dumps(JobError("interrupted", "Processing was interrupted by an application restart.", retryable=True).to_dict())
-        expired = await session.execute(select(UploadJob).where(UploadJob.expires_at.is_not(None), UploadJob.expires_at < now))
-        expired_ids = [job.id for job in expired.scalars().all()]
-        await session.commit()
-    for job_id in interrupted_ids:
-        _remove_partial_files(job_id)
+        over = select(UploadJob.id).where(UploadJob.expires_at.is_not(None), UploadJob.expires_at < datetime.utcnow())
+        expired_ids = (await session.scalars(over)).all()
     for job_id in expired_ids:
         directory = settings.cache_dir / "upload-jobs" / job_id
         if directory.exists():
@@ -536,6 +538,6 @@ async def recover_and_cleanup(*, recover_active: bool = True) -> None:
 async def cleanup_loop() -> None:
     """Run bounded cache cleanup for the lifetime of the backend."""
     while True:
-        await asyncio.sleep(CLEAN_UP_EVERY_SECONDS)
         # A failed one, say for a full disk, must not be the last until the next start.
-        await watched("Clearing out old uploads", recover_and_cleanup(recover_active=False))
+        await watched("Clearing out old uploads", clean_up())
+        await asyncio.sleep(CLEAN_UP_EVERY_SECONDS)
