@@ -15,7 +15,7 @@ const posts = (count) => `${count} post${count === 1 ? '' : 's'}`
 
 export function moveQuestion(count) {
   const [these, they] = count === 1 ? ['this post', 'it leaves'] : [`${count} posts`, 'they leave']
-  return `Move ${these} to the server library? Everyone on this server will see ${count === 1 ? 'it' : 'them'}, and ${they} your own library and its pools.`
+  return `Move ${these} to the server library? Everyone on this server will see ${count === 1 ? 'it' : 'them'}, and ${they} your own library and its pools. Notes and comments go along.`
 }
 
 // Moves your own posts to the server library. Returns the ids that went, and what
