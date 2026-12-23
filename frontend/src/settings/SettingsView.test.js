@@ -392,6 +392,20 @@ describe('SettingsView', () => {
     expect(shownSettings(wrapper)).toEqual(before)
   })
 
+  it('offers to update AI software that is older than this version asks for, and says how large that is', async () => {
+    api.installAiRuntime = vi.fn(async () => ({ status: 'completed', message: 'The AI software is up to date.' }))
+    api.getAiRuntimeProfiles.mockResolvedValueOnce({
+      profiles: [{ id: 'cpu', label: 'Local CPU AI', downloadSize: '~3-5 GB' }], installed: { profile: 'cpu' }, outdated: true,
+    })
+    const row = setting(await mountSettings(), 'ai-runtime')
+    expect(row.text()).toContain('Updating downloads ~3-5 GB')
+    await button(row, 'Update AI software').trigger('click')
+    await flushPromises()
+    expect(api.installAiRuntime).toHaveBeenCalledWith('cpu')
+    expect(row.text()).toContain('The AI software is up to date.')
+    expect(button(row, 'Update AI software')).toBeUndefined()
+  })
+
   it('points to the switch when the setting it finds is not on the page yet', async () => {
     const { api } = await import('../api')
     api.getAutoTagSettings.mockResolvedValueOnce({ enabled: false })

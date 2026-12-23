@@ -26,6 +26,7 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     message: '',
   })
   const aiRuntimeProfiles = ref([])
+  const aiRuntimeInstalled = ref({})
   const selectedAiRuntimeProfile = ref('auto')
   const aiRuntimeJob = ref(null)
   const aiRuntimeBusy = ref(false)
@@ -90,6 +91,7 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
       ])
       runtimeStatus.value = status || {}
       aiRuntimeProfiles.value = profiles.profiles || []
+      aiRuntimeInstalled.value = { profile: profiles.installed?.profile, outdated: profiles.outdated === true }
       aiRuntimeJob.value = profiles.installJob || aiRuntimeJob.value
       aiRuntimeBusy.value = ['queued', 'running', 'cancelling'].includes(aiRuntimeJob.value?.status)
       if (aiRuntimeBusy.value) startAiRuntimePolling()
@@ -135,7 +137,14 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     }
   }
 
-  async function startAiRuntimeInstall() {
+  // The size of the download, when the installed AI software is older than this version asks for; else ''.
+  const aiRuntimeUpdateSize = computed(() => {
+    const { profile, outdated } = aiRuntimeInstalled.value
+    return outdated && profile ? aiRuntimeProfileRows.value.find(({ id }) => id === profile)?.downloadSize || 'several GB' : ''
+  })
+
+  // `profile`: the one that is installed, to bring it up to date.
+  async function startAiRuntimeInstall(profile = selectedAiRuntimeProfile.value) {
     aiRuntimeBusy.value = true
     aiRuntimeMessage.value = {
       show: true,
@@ -143,7 +152,7 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
       message: 'Starting AI runtime install. Large CUDA wheels can take a while.',
     }
     try {
-      aiRuntimeJob.value = await api.installAiRuntime(selectedAiRuntimeProfile.value)
+      aiRuntimeJob.value = await api.installAiRuntime(profile)
       if (aiRuntimeJob.value?.status === 'completed') {
         aiRuntimeBusy.value = false
         aiRuntimeMessage.value = {
@@ -326,6 +335,8 @@ export function useSettingsRuntime({ autoTag, isAdmin, managed }) {
     loadRuntimeStatus,
     restartNekoBooru,
     startAiRuntimeInstall,
+    updateAiRuntime: () => startAiRuntimeInstall(aiRuntimeInstalled.value.profile),
+    aiRuntimeUpdateSize,
     cancelAiRuntimeInstall,
     startAiRuntimePolling,
     loadUpdateStatus,

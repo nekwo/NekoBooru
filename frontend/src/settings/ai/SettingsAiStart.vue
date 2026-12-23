@@ -9,7 +9,14 @@
         <p v-if="!aiRuntimeMissing" class="settings-state is-ok">
           {{ autoTagSettings.remoteEnabled ? 'Not needed here, a worker runs the models' : 'Installed' }}
         </p>
-        <template v-else>
+        <template v-if="!aiRuntimeMissing && !autoTagSettings.remoteEnabled && aiRuntimeUpdateSize">
+          <p class="settings-note">It is older than this version of NekoBooru asks for. Updating downloads {{ aiRuntimeUpdateSize }}, less if most of it is still right.</p>
+          <div class="settings-inline">
+            <button type="button" class="btn" :disabled="aiRuntimeBusy" @click="updateAiRuntime">{{ aiRuntimeBusy ? 'Updating...' : 'Update AI software' }}</button>
+            <button v-if="aiRuntimeBusy" type="button" class="btn btn-danger" @click="cancelAiRuntimeInstall">Cancel</button>
+          </div>
+        </template>
+        <template v-if="aiRuntimeMissing">
           <p class="settings-state is-missing">Not installed. Choose what fits this computer:</p>
           <div class="runtime-choices" role="radiogroup" aria-label="AI software version">
             <label v-for="profile in aiRuntimeProfileRows" :key="profile.id">
@@ -22,7 +29,7 @@
             </label>
           </div>
           <div class="settings-inline">
-            <button type="button" class="btn" :disabled="aiRuntimeBusy" @click="startAiRuntimeInstall">
+            <button type="button" class="btn" :disabled="aiRuntimeBusy" @click="startAiRuntimeInstall()">
               {{ aiRuntimeBusy ? 'Installing...' : 'Install AI software' }}
             </button>
             <button v-if="aiRuntimeBusy" type="button" class="btn btn-danger" @click="cancelAiRuntimeInstall">Cancel install</button>
@@ -107,7 +114,9 @@ const {
   aiRuntimeProfileRows,
   aiRuntimeInstallProgress,
   aiSetupCommand,
+  aiRuntimeUpdateSize,
   startAiRuntimeInstall,
+  updateAiRuntime,
   cancelAiRuntimeInstall,
   recheckAiRuntime,
 } = props.runtime
