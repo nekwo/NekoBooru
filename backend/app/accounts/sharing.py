@@ -4,7 +4,8 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, and_, or_, select, union_all
+from sqlalchemy import ColumnElement, and_, delete, or_, select, union_all
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
@@ -169,11 +170,14 @@ async def share_library_with(db: AsyncSession, owner: User, usernames: set[str])
     if missing:
         raise UnknownUsers(f"Unknown user(s): {', '.join(sorted(missing))}")
 
-    existing = await db.execute(select(LibraryShare).where(LibraryShare.owner_id == owner.id))
-    for share in existing.scalars().all():
-        await db.delete(share)
     grantees = [user for user in grantees if user.id != owner.id]
-    for grantee in grantees:
-        db.add(LibraryShare(owner_id=owner.id, grantee_id=grantee.id))
+    await db.execute(
+        delete(LibraryShare).where(
+            LibraryShare.owner_id == owner.id, LibraryShare.grantee_id.not_in([user.id for user in grantees])
+        )
+    )
+    if grantees:
+        shares = [{"owner_id": owner.id, "grantee_id": user.id} for user in grantees]
+        await db.execute(insert(LibraryShare).on_conflict_do_nothing(), shares)
     await db.commit()
     return sorted(user.username for user in grantees)

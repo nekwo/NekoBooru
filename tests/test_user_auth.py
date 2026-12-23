@@ -343,8 +343,12 @@ class AuthApiTests(unittest.TestCase):
         self.assertEqual(put_resp.status_code, 200, put_resp.text)
         self.assertEqual(put_resp.json()["sharedByMe"], ["bob"])
 
-        get_resp = self.client.get("/api/auth/shares")
-        self.assertEqual(get_resp.json()["sharedByMe"], ["bob"])
+        # Another account more, and then bob no longer: what stays shared does not get in the way.
+        self.client.post("/api/auth/users", json={"username": "dora", "password": "hunter2222"})
+        for names in (["bob", "dora"], ["dora"], ["bob"]):
+            changed = self.client.put("/api/auth/shares", json={"granteeUsernames": names})
+            self.assertEqual((changed.status_code, changed.json()), (200, {"sharedByMe": names}))
+            self.assertEqual(self.client.get("/api/auth/shares").json()["sharedByMe"], names)
         self.client.post("/api/auth/logout")
 
         self.client.post("/api/auth/login", json={"username": "bob", "password": "hunter2222"})
