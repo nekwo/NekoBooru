@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from ..core import unexpected
 from .orientation import upright
 from .probe import get_video_info, upright_size
 from .tool_run import encode_seconds, media_tool, run_media_tool
@@ -102,7 +103,7 @@ def _optimize_image_to_temp(source: Path, extension: str, max_dimension: int | N
         return {"changed": True, "path": dest}
     except Exception as exc:
         dest.unlink(missing_ok=True)
-        return {"changed": False, "reason": str(exc)}
+        return {"changed": False, "reason": unexpected("Making a smaller copy", exc)}
 
 
 def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | None, progress=None) -> dict:
@@ -125,7 +126,7 @@ def _optimize_gif_to_temp(source: Path, extension: str, max_dimension: int | Non
         return {"changed": True, "path": dest}
     except Exception as exc:
         dest.unlink(missing_ok=True)
-        return {"changed": False, "reason": str(exc)}
+        return {"changed": False, "reason": unexpected("Making a smaller copy", exc)}
 
 
 def _optimizer_codec(source_codec: str, extension: str, bitrate_kbps: int) -> tuple[list[str], list[str]]:
@@ -216,7 +217,7 @@ def _optimize_video_to_temp(
         return answer
     except Exception as exc:
         dest.unlink(missing_ok=True)
-        return {"changed": False, "reason": str(exc)}
+        return {"changed": False, "reason": unexpected("Making a smaller copy", exc)}
 
 
 def _is_within_budget(info: dict, longest_side: int, max_dimension: int | None, bitrate_kbps: int) -> bool:

@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..core import public_client, settings
+from ..core import public_client, settings, unexpected
 from ..media import MediaRefused, accept_upload
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
@@ -64,7 +64,7 @@ async def download_url(url: str, owner_id: int, *, referer: str | None = None, p
     except httpx.RequestError as exc:
         raise ImportFailed(400, f"Failed to fetch URL: {exc}") from exc
     except Exception as exc:
-        raise ImportFailed(500, f"Failed to process URL: {exc}") from exc
+        raise ImportFailed(500, unexpected("Fetching the file", exc)) from exc
     finally:
         _active_downloads.discard(key)
 

@@ -346,7 +346,7 @@ class AutoTagUploadApiTests(support.AutoTagApiTestCase):
 
         with patch("app.ai.jobs.backup_before_job", side_effect=OSError("disk full")):
             refused = self.client.post(f"/api/auto-tags/jobs/{job_id}/apply")
-        self.assertEqual((refused.status_code, "disk full" in refused.text), (409, True), refused.text)
+        self.assertEqual((refused.status_code, "Copying the database" in refused.text), (409, True), refused.text)
 
         apply_response = self.client.post(f"/api/auto-tags/jobs/{job_id}/apply")
         self.assertEqual(apply_response.status_code, 200, apply_response.text)

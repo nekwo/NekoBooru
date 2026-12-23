@@ -80,8 +80,8 @@ def tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
                 timeout=float(opts.remoteTimeoutSeconds),
             )
         if response.status_code != 200:
-            detail = response.text[:200]
-            return AutoTagResult(enabled=True, model="remote", error=f"worker_error_{response.status_code}: {detail}")
+            logger.warning("remote tagger worker answered %s: %s", response.status_code, response.text[:200])
+            return AutoTagResult(enabled=True, model="remote", error=f"worker_error_{response.status_code}")
         body = response.json()
         return AutoTagResult(
             tags=list(body.get("tags") or []),
@@ -97,8 +97,9 @@ def tag_media_remote(path: Path, opts: AutoTagOptions) -> AutoTagResult:
             error=body.get("error"),
         )
     except Exception as exc:  # noqa: BLE001 - connection/timeout/parse all degrade softly
+        # Not said in the answer: where the worker runs is for admins to know.
         logger.warning("remote tagger worker unreachable at %s: %s", url, exc)
-        return AutoTagResult(enabled=True, model="remote", error=f"worker_unreachable: {exc}")
+        return AutoTagResult(enabled=True, model="remote", error="worker_unreachable")
 
 
 def result_to_json(result: AutoTagResult) -> str:

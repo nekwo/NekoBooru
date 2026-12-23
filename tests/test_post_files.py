@@ -245,6 +245,27 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual(self._files(), before)
         self.assertEqual(self._create(content).status_code, 200)
 
+    def test_an_error_does_not_tell_where_the_server_keeps_its_files(self):
+        post, files = self._create(self._noise()).json(), [self._noise() for _ in range(3)]
+        tokens = [self._token(content) for content in files[:2]]
+        job = self.client.post("/api/upload-jobs", json={"kind": "local", "filename": "a.jpg", "size": len(files[2])}).json()
+        path = f"/api/upload-jobs/{job['id']}"
+        ready = self.client.put(f"{path}/content", content=files[2]).json()
+        publish = {"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"]}
+
+        with patch("app.library.posts.place_file", side_effect=PermissionError(13, "Denied", "/srv/secret/posts")):
+            saved = self.client.post("/api/posts", json={"contentToken": tokens[0], "autoTag": False})
+            change = {"type": "post", "contentToken": tokens[1]}
+            pushed = self.client.post("/api/sync/push", json={"changes": [change]})
+            smaller = self.client.post("/api/posts/bulk-optimize", json={"postIds": [post["id"]], "imageMaxDimension": 100})
+            self.client.post(f"{path}/publish", json=publish)
+            deadline = time.monotonic() + 10
+            while (job := self.client.get(path)).json()["status"] != "failed" and time.monotonic() < deadline:
+                time.sleep(0.05)
+        for answer in (saved, pushed, smaller, job):
+            self.assertIn("failed because of a problem on the server", answer.text)
+            self.assertNotIn("secret", answer.text)
+
     def test_failed_replacement_keeps_the_original_file(self):
         content = self._noise()
         post = self._create(content).json()

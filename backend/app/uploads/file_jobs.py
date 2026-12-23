@@ -219,12 +219,8 @@ async def _content_arrived(job_id: str, part: Path, metadata: dict, size: int) -
 async def _content_failed(job_id: str, part: Path, exc: Exception) -> JobError:
     """End the job; returns what whoever sent the content is told."""
     part.unlink(missing_ok=True)
-    await fail(job_id, exc)
-    if isinstance(exc, JobError):
-        return exc
-    if isinstance(exc, JobCancelled):
-        return JobError("cancelled", "Upload was cancelled.")
-    return JobError("upload_failed", str(exc), retryable=True)
+    error = await fail(job_id, exc)
+    return error or JobError("cancelled", "Upload was cancelled.")
 
 
 async def run_direct(job_id: str, cancel: threading.Event) -> None:

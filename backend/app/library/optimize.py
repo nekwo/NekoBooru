@@ -12,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..accounts import rights_now, rights_of
-from ..core import ServerBusy, async_session
-from ..media import VIDEO_EXTENSIONS, StoredFile, optimize_media_to_temp, original, transcode_slots
+from ..accounts import Refusal, rights_now, rights_of
+from ..core import ServerBusy, async_session, unexpected
+from ..media import VIDEO_EXTENSIONS, MediaRefused, StoredFile, optimize_media_to_temp, original, transcode_slots
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
@@ -94,7 +94,7 @@ async def _run_job(job_id: str, request: OptimizeRequest, user: User) -> None:
 
     def progress(percent: int, message: str):
         if _jobs[job_id]["status"] == "failed":  # by stop_optimizing
-            raise RuntimeError("Stopped")  # ends the FFmpeg that reports
+            raise _Stopped  # ends the FFmpeg that reports
         _set_job(job_id, progress=max(0, min(99, int(percent))), message=message)
 
     try:
@@ -115,8 +115,15 @@ async def _run_job(job_id: str, request: OptimizeRequest, user: User) -> None:
                 )
             ),
         )
+    except _Stopped:
+        pass  # stop_optimizing said so already
     except Exception as exc:
-        _set_job(job_id, status="failed", progress=100, message=str(exc), error=str(exc))
+        message = unexpected("Optimizing the media", exc)
+        _set_job(job_id, status="failed", progress=100, message=message, error=message)
+
+
+class _Stopped(Exception):
+    """The job was ended while it worked on a post."""
 
 
 async def optimize_posts(
@@ -170,8 +177,12 @@ async def optimize_posts(
             break
         except DuplicatePost as exc:
             results.append(_failed(post_id, f"optimized media duplicates post #{exc.post.id}" if exc.post else str(exc)))
-        except Exception as exc:
+        except _Stopped:
+            raise
+        except (LookupError, ValueError, Refusal, MediaRefused) as exc:  # what this and its callees say themselves
             results.append(_failed(post_id, str(exc)))
+        except Exception as exc:
+            results.append(_failed(post_id, unexpected(f"Optimizing post #{post_id}", exc)))
 
     skipped = sum(result["status"] == "skipped" for result in results)
     failed = sum(result["status"] == "failed" for result in results)

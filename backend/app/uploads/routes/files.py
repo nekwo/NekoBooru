@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from ...core import DiskFull, require_disk_room, settings
+from ...core import DiskFull, require_disk_room, settings, unexpected
 from ...accounts import get_current_user, require_ai, require_storage_left
 from ...models import User
 from ...media import MediaRefused, accept_upload, content_type, normalize_upload_extension, own_upload_path
@@ -119,7 +119,7 @@ async def _save_upload(content: UploadFile, owner_id: int) -> dict:
         temp_path.unlink(missing_ok=True)
         if isinstance(e, DiskFull) or not isinstance(e, Exception):
             raise
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
+        raise HTTPException(status_code=500, detail=unexpected("Saving the file", e)) from e
 
     return {"token": token}
 

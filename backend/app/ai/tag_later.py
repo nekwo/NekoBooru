@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -16,15 +15,13 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import USE_AI, may_still, rights_now, rights_of
-from ..core import async_session, record_failure
+from ..core import async_session, record_failure, unexpected
 from ..models import Post, PostTag, PostTagging, Tag, User
 from ..tags import process_tags_for_post
 from .analysis import save_analysis_from_result
 from .auto_tagger import AutoTagOptions, AutoTagResult, load_options, merge_with_existing, promote_safety
 from .jobs import changeable_among, no_model_output, preflight_error
 from .post_tagging import tag_post
-
-logger = logging.getLogger(__name__)
 
 _KEEP_DONE = timedelta(days=1)
 _AFTER_FAILURE_SECONDS = 60
@@ -142,8 +139,7 @@ async def _tag(entry: PostTagging) -> None:
             await _add_to_post(db, entry, result, opts)
             await db.commit()
     except Exception as exc:  # noqa: BLE001
-        logger.exception("Tagging post %s failed", entry.post_id)
-        await _failed(entry, str(exc) or type(exc).__name__)
+        await _failed(entry, unexpected(f"Tagging post #{entry.post_id}", exc))
 
 
 async def _still_wanted(db: AsyncSession, entry: PostTagging) -> Post | None:

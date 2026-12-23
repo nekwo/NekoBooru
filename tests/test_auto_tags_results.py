@@ -281,6 +281,12 @@ class AutoTagResultTests(unittest.TestCase):
                 result = tag_media(Path(__file__), opts)
             self.assertEqual((result.character_tags, result.display_names), (list(names), expected))
 
+        # Whose worker it is, and where, is not told with what went wrong.
+        broken = {"return_value": httpx.Response(502, text="no answer from worker.test")}, {"side_effect": OSError("worker.test")}
+        for answered, expected in zip(broken, ("worker_error_502", "worker_unreachable")):
+            with patch("httpx.post", **answered):
+                self.assertEqual(tag_media(Path(__file__), opts).error, expected)
+
     def test_booru_lookup_prefers_the_stored_spelling_over_guessing(self):
         from app.boorus.copyrights import candidate_names
 

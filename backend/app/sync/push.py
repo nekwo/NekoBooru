@@ -7,8 +7,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Refusal, Rights, rights_now
+from ..core import unexpected
 from ..library import DuplicatePost, NewPost, clear_from_cdn, create_post, has_file, post_by_sha256, restore
-from ..media import own_upload_path, remove_upload_token, upload_name
+from ..media import MediaRefused, own_upload_path, remove_upload_token, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
 
@@ -288,6 +289,7 @@ async def apply_changes(db: AsyncSession, changes: list[PushChange], owner_id: i
             results.append({"type": ch.type, "clientId": ch.clientId, "status": "error", **exc.detail})
         except Exception as e:
             await db.rollback()
-            results.append({"type": ch.type, "clientId": ch.clientId,
-                            "status": "error", "message": str(e)})
+            told = isinstance(e, (DuplicatePost, MediaRefused))
+            results.append({"type": ch.type, "clientId": ch.clientId, "status": "error",
+                            "message": str(e) if told else unexpected(f"Syncing this {ch.type}", e)})
     return results

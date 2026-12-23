@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
+from ..accounts import without_server_paths
 from ..core import public_client, settings
 from ..media import MIME_TO_EXT, MediaRefused, accept_upload
 from .media_sites import BROWSER_USER_AGENT
@@ -183,7 +184,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
             if potential_path.exists():
                 potential_path.unlink()
 
-        error_msg = str(e)
+        error_msg = without_server_paths(str(e))  # what the site said, but also where the cookies are
         logger.warning("yt-dlp failed for host=%s path=%s error=%s", urlparse(url).netloc, urlparse(url).path, error_msg)
         if "Unsupported URL" in error_msg:
             raise ImportFailed(

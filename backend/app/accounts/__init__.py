@@ -23,7 +23,7 @@ from .permissions import (
 )
 from .publishing_switch import allow_invites, allow_publishing, invites_allowed, publishing_allowed
 from .refusals import NotAllowed, Refusal
-from .server_paths import hide_server_paths
+from .server_paths import hide_server_paths, without_server_paths
 from .server_library import find_server_library, library_for_new_post
 from .session_cookie import clear_session_cookie
 from .sharing import (
@@ -95,4 +95,5 @@ __all__ = [
     "visible_owner_ids",
     "visible_to",
     "who_added",
+    "without_server_paths",
 ]

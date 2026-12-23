@@ -6,6 +6,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..accounts import without_server_paths
 from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError, require_room
 from .ytdlp import cookie_file, public_youtube_dl
@@ -95,7 +96,7 @@ def download_section(
     except (JobCancelled, JobError):
         raise
     except Exception as exc:
-        raise JobError("range_download_failed", f"Could not download the selected range: {exc}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
+        raise JobError("range_download_failed", f"Could not download the selected range: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
     finally:
         done.set()
     candidates = [path for path in dest_dir.glob(f"{prefix}.*") if path.is_file() and path.suffix not in {".part", ".ytdl"}]

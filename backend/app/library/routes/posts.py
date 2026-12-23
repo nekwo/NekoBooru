@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core import get_db
+from ...core import get_db, unexpected
 from ...accounts import (
     LIBRARY_PATTERN,
     Refusal,
@@ -141,7 +141,7 @@ async def create_post_from_upload(
     except Refusal:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=unexpected("Saving the post", exc)) from exc
     finally:
         remove_upload_token(request.contentToken)
     if created.auto_tag_warning:

@@ -18,7 +18,7 @@ from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import Libraries
-from ..core import async_session
+from ..core import async_session, unexpected
 from ..media import EXTENSIONS_BY_TYPE, get_image_dimensions, original, thumbnail, upright
 from ..models import Post
 from .backfill import fill_missing
@@ -209,5 +209,4 @@ async def _run_backfill(job: dict, owner_ids: list[int]) -> None:
         await fill_missing("phash", _stored_phash, owner_ids=owner_ids, progress=progress)
         job["status"] = "completed"
     except Exception as exc:  # noqa: BLE001
-        logger.warning("phash backfill failed: %s", exc)
-        job.update(status="failed", error=str(exc))
+        job.update(status="failed", error=unexpected("Hashing the pictures", exc))

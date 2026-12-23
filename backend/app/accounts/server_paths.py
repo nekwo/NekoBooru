@@ -16,6 +16,11 @@ def hide_server_paths(answer, user: User):
     return answer if user.is_admin else _without_paths(answer)
 
 
+def without_server_paths(message: str) -> str:
+    """An error message of a library, for everybody to read."""
+    return _PATH_IN_TEXT.sub("(server path)", message)
+
+
 def _without_paths(value):
     if isinstance(value, dict):
         return {key: _without_paths(item) for key, item in value.items()}
@@ -25,5 +30,5 @@ def _without_paths(value):
         # A drive is one letter or a network share; "https:" is neither.
         return None
     if isinstance(value, str):
-        return _PATH_IN_TEXT.sub("(server path)", value)
+        return without_server_paths(value)
     return value

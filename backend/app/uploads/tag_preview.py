@@ -2,15 +2,12 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 import uuid
 from pathlib import Path
 
-from ..core import async_session
+from ..core import async_session, unexpected
 from ..library import compute_dhash, image_size
-
-logger = logging.getLogger(__name__)
 
 
 async def model_tags(temp_path: Path) -> dict:
@@ -93,10 +90,10 @@ async def _run_preview_job(job_id: str, temp_path: Path, tags: list[str], safety
         if job is not None:
             job.update(status="completed", result=result)
     except Exception as exc:  # noqa: BLE001 - surfaced to the client via the job
-        logger.warning("auto-tag preview job %s failed: %s", job_id, exc)
+        error = unexpected("Asking the AI for tags", exc)
         job = _preview_jobs.get(job_id)
         if job is not None:
-            job.update(status="failed", error=str(exc))
+            job.update(status="failed", error=error)
 
 
 def start_preview(temp_path: Path, tags: list[str], safety: str, settings: dict, owner_id: int) -> str:

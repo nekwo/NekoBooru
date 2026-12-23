@@ -16,10 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Refusal, may_still
-from ..core import DiskFull, FairSlots, async_session, calculate_sha256, require_disk_room, settings, watched
+from ..core import DiskFull, FairSlots, async_session, calculate_sha256, require_disk_room, settings, unexpected, watched
 from ..library import destination_of
 from ..models import UploadArtifact, UploadJob
-from ..media import remove_abandoned_uploads, stop_media_tools
+from ..media import MediaRefused, remove_abandoned_uploads, stop_media_tools
 from .job_stages import new_stages, stage_progress
 from .pieces import remove_old_pieces
 from .remote_files import tick_for
@@ -337,13 +337,19 @@ def _remove_partial_files(job_id: str) -> None:
                     pass
 
 
-async def fail(job_id: str, exc: Exception) -> None:
+async def fail(job_id: str, exc: Exception) -> JobError | None:
+    """End the job; returns what its owner is told, None when it was cancelled."""
     _remove_partial_files(job_id)
     if isinstance(exc, JobCancelled):
         await update_job(job_id, status="cancelled", ready_for=None, overall_progress=100, message="Cancelled", error=None)
-        return
-    error = exc if isinstance(exc, JobError) else JobError("processing_failed", str(exc), retryable=True)
+        return None
+    error = exc if isinstance(exc, JobError) else JobError("processing_failed", _what_to_tell(exc), retryable=True)
     await update_job(job_id, status="failed", ready_for=None, overall_progress=100, message=error.message, error=error.to_dict())
+    return error
+
+
+def _what_to_tell(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, MediaRefused) else unexpected("Working on this upload", exc)
 
 
 async def cancel(job_id: str) -> dict:

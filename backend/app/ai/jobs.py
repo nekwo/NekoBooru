@@ -11,7 +11,7 @@ from sqlalchemy import case, desc, func, select, update
 from sqlalchemy.orm import selectinload
 
 from ..accounts import USE_AI, may_still, rights_now
-from ..core import async_session, backup_before_job
+from ..core import async_session, backup_before_job, unexpected
 from ..models import AutoTagJob, AutoTagSuggestion, Post, Tag, PostTag
 from ..tags import replace_tags_for_post
 from .analysis import save_analysis_from_result
@@ -257,7 +257,7 @@ async def _prepare_job(
             try:
                 await backup_before_job(f"pre-autotag-{mode}")
             except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(f"could not create pre-auto-tag backup: {exc}")
+                raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
         job = AutoTagJob(
             owner_id=owner_id,
             status="queued",
@@ -388,7 +388,8 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
                 if job:
                     job.failed += 1
                     job.processed += 1
-                    job.error = str(exc)
+                    told = isinstance(exc, NoModelOutput)
+                    job.error = str(exc) if told else unexpected(f"Tagging post #{post_id}", exc)
                     await db.commit()
             if job and job.processed >= EARLY_FAILURE_LIMIT and job.failed == job.processed:
                 job.status = "failed"
@@ -527,7 +528,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
             try:
                 await backup_before_job(f"pre-apply-job-{job_id}")
             except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(f"could not create pre-apply backup: {exc}")
+                raise RuntimeError(unexpected("Copying the database before tagging", exc)) from exc
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
         rights = await rights_now(db, job.owner_id)
         applied = 0

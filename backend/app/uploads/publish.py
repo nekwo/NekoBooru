@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..accounts import Refusal
-from ..core import async_session, settings
+from ..core import async_session, settings, unexpected
+from ..media import MediaRefused
 from ..models import UploadArtifact, UploadJob
 from ..library import DuplicatePost, NewPost, create_post, inspect_file
 from .job_stages import completed_stages, new_stages
@@ -140,8 +141,10 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                 raise
             except Refusal as exc:
                 raise JobError(exc.detail["code"], str(exc), retryable=True) from exc
+            except MediaRefused as exc:
+                raise JobError("publish_failed", str(exc), retryable=True) from exc
             except Exception as exc:
-                raise JobError("publish_failed", str(exc), retryable=True)
+                raise JobError("publish_failed", unexpected("Saving the post", exc), retryable=True) from exc
         post_id = created.post.id
         if job.kind == "remote_clip":
             await _save_source_description(post_id, json.loads(job.source_metadata_json or "{}"))

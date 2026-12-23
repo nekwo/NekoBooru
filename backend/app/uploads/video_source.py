@@ -6,6 +6,7 @@ import re
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
+from ..accounts import without_server_paths
 from .job_state import JobError
 from .ytdlp import cookie_file, public_youtube_dl
 
@@ -91,7 +92,7 @@ def probe_source(url: str, expected_provider: str) -> dict:
         with public_youtube_dl(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:
-        raise JobError("probe_failed", f"Could not read this video: {exc}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
+        raise JobError("probe_failed", f"Could not read this video: {without_server_paths(str(exc))}", retryable=True, remediation="Update yt-dlp or configure cookies in Settings.") from exc
     if not info or info.get("_type") in {"playlist", "multi_video"} or info.get("entries"):
         raise JobError("playlist_not_supported", "Choose one video, not a playlist or channel.")
     extractor = str(info.get("extractor") or info.get("extractor_key") or "").lower()

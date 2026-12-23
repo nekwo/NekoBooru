@@ -6,6 +6,7 @@ import shutil
 import time
 from pathlib import Path
 
+from ...accounts import without_server_paths
 from ...boorus import copyrights_for_characters
 from ...core import normalize_tag, qualified_display_name
 from ...media import check_ffmpeg_available, get_video_info
@@ -122,7 +123,7 @@ def _infer_local_locked(path: Path, opts: AutoTagOptions) -> AutoTagResult:
         return AutoTagResult(enabled=True, model=wd_tagger.name, error="missing_dependencies")
     except Exception as exc:  # noqa: BLE001
         logger.warning("auto tagger failed for %s: %s", path, exc)
-        return AutoTagResult(enabled=True, model=wd_tagger.name, error=str(exc))
+        return AutoTagResult(enabled=True, model=wd_tagger.name, error=without_server_paths(str(exc)))
 
 
 def _tag_image(path: Path, opts: AutoTagOptions) -> AutoTagResult:
@@ -221,11 +222,12 @@ def _run_optional(model_id: str, fn) -> AutoTagResult:
     try:
         return _set_result_duration(fn(), started)
     except ImportError as exc:
+        error = f"missing_runtime_dependency: {without_server_paths(str(exc))}"
         return AutoTagResult(
             enabled=True,
             model=str(MODEL_REGISTRY[model_id]["name"]),
-            error=f"missing_runtime_dependency: {exc}",
-            evidence={"kind": model_id, "error": f"missing_runtime_dependency: {exc}"},
+            error=error,
+            evidence={"kind": model_id, "error": error},
             duration_ms=_elapsed_ms(started),
         )
     except Exception as exc:  # noqa: BLE001
@@ -235,11 +237,12 @@ def _run_optional(model_id: str, fn) -> AutoTagResult:
             if recovered is not None:
                 return recovered
         logger.warning("%s pipeline failed: %s", model_id, exc)
+        error = without_server_paths(str(exc))  # models name the file they could not read
         return AutoTagResult(
             enabled=True,
             model=str(MODEL_REGISTRY[model_id]["name"]),
-            error=str(exc),
-            evidence={"kind": model_id, "error": str(exc)},
+            error=error,
+            evidence={"kind": model_id, "error": error},
             duration_ms=_elapsed_ms(started),
         )
 

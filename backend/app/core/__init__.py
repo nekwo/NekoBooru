@@ -5,6 +5,7 @@ from .backup import backup_before_job, backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
 from .database import async_session, Base, get_db, get_engine
 from .disk_room import disk_status, DiskFull, require_disk_room
+from .errors_told import unexpected
 from .hashing import calculate_md5, calculate_sha256, sha256_and_md5
 from .managed import refuse_when_managed
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
@@ -69,6 +70,7 @@ __all__ = [
     "sha256_and_md5",
     "sign",
     "take_turn",
+    "unexpected",
     "visitor_address",
     "visitor_network",
     "watched",
