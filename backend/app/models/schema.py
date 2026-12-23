@@ -117,10 +117,13 @@ def _migrate(conn) -> None:
         "owner_id, deleted_at, created_at, id, safety, width, height, file_size, extension, phash)"
     )
     # And for the room each account's posts take, which every upload asks (accounts/storage.py).
+    # The last column is there only so that the first can be read from the index as well.
     conn.exec_driver_sql(
-        "CREATE INDEX IF NOT EXISTS ix_posts_room ON posts(coalesce(added_by_id, owner_id), deleted_at, file_size)"
+        "CREATE INDEX IF NOT EXISTS ix_posts_space ON posts("
+        "coalesce(added_by_id, owner_id), deleted_at, owner_id, deleted_by_id, file_size, added_by_id)"
     )
-    conn.exec_driver_sql("DROP INDEX IF EXISTS ix_posts_storage")  # from when deleted posts did not count
+    for replaced in ("ix_posts_storage", "ix_posts_room"):  # from when other posts counted
+        conn.exec_driver_sql(f"DROP INDEX IF EXISTS {replaced}")
     # The same for finding tags by a part of their name, most used first.
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_tags_listing ON tags(owner_id, usage_count DESC, id, name, created_at)"

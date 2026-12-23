@@ -1,7 +1,7 @@
 """How much room an account's posts take, and the limit an admin may set on it."""
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Post, User
@@ -25,14 +25,24 @@ def who_added() -> ColumnElement[int]:
     return func.coalesce(Post.added_by_id, Post.owner_id)
 
 
+def _takes_room(user_id: int | ColumnElement[int]) -> ColumnElement[bool]:
+    """Whether a post counts for this account, which added it. What somebody else deleted from
+    another's library does not: the account cannot make room by removing it."""
+    return or_(Post.deleted_at.is_(None), Post.owner_id == user_id, Post.deleted_by_id == user_id)
+
+
 async def storage_used(db: AsyncSession, user_id: int) -> int:
-    """Bytes of the files of every post the account added, and deleted ones as long as their file is kept."""
-    return await db.scalar(select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id))
+    """Bytes of the files of every post that counts for the account, and deleted ones as long as their file is kept."""
+    return await db.scalar(
+        select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id, _takes_room(user_id))
+    )
 
 
 async def own_deleted_posts(db: AsyncSession, user: User) -> ColumnElement[bool]:
-    """Those the account added and may remove for good, as a condition for a query on posts."""
-    return and_(who_added() == user.id, Post.deleted_at.is_not(None), (await rights_of(db, user)).restorable)
+    """Those that count for the account and that it may remove for good, as a condition for a query on posts."""
+    return and_(
+        who_added() == user.id, Post.deleted_at.is_not(None), _takes_room(user.id), (await rights_of(db, user)).restorable
+    )
 
 
 async def storage_of_deleted(db: AsyncSession, user: User) -> int:
@@ -44,7 +54,9 @@ async def storage_of_deleted(db: AsyncSession, user: User) -> int:
 
 async def storage_used_by_all(db: AsyncSession) -> dict[int, int]:
     """storage_used() of every account that has posts."""
-    rows = await db.execute(select(who_added(), func.sum(Post.file_size)).group_by(who_added()))
+    rows = await db.execute(
+        select(who_added(), func.sum(Post.file_size)).where(_takes_room(who_added())).group_by(who_added())
+    )
     return dict(rows.tuples().all())
 
 

@@ -172,8 +172,18 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.addCleanup(self._allow, self.ann, False)
         self.ann.post("/api/account/deleted-posts/remove")
         by_admin, by_ann, later = (self._added(self.ann, library="server") for _ in range(3))
+
+        def storage():
+            of_all = {user["id"]: user["storageUsed"] for user in self.client.get("/api/auth/users").json()}
+            own = self.ann.get("/api/account/storage").json()
+            self.assertEqual(own["used"], of_all[self.ann.user_id])
+            return own["used"], own["deleted"]
+
+        used, _ = storage()
         self._delete(self.client, by_admin)
+        self.assertEqual(storage(), (used - by_admin["fileSize"], 0))
         self._delete(self.ann, by_ann)
+        self.assertEqual(storage(), (used - by_admin["fileSize"], by_ann["fileSize"]))
 
         def restored(person, post):
             return person.post(f"/api/posts/{post['id']}/restore").status_code
@@ -183,6 +193,7 @@ class DeletedPostsTests(ServerLibraryTestCase):
         self.assertEqual(self.ann.get("/api/account/storage").json()["deleted"], by_ann["fileSize"])
         self.assertEqual(self.ann.post("/api/account/deleted-posts/remove").json()["removed"], 1)
         self.assertEqual(restored(self.client, by_admin), 200)
+        self.assertEqual(storage(), (used - by_ann["fileSize"], 0))
 
         # Nor their own once they may no longer change what they added.
         self._delete(self.ann, later)
