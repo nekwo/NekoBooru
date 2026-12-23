@@ -21,23 +21,24 @@
         End
         <input v-model="endText" inputmode="decimal" placeholder="33:10" :disabled="busy || restoring" @blur="normalizeTimeInputs" />
       </label>
-      <button class="btn load-btn" :disabled="busy || restoring || !sourceUrl" @click="loadSelection">
+      <button class="btn load-btn" :disabled="busy || restoring || !sourceUrl || (showRange && xTooLong)" :title="showRange && xTooLong ? TOO_LONG_FOR_X : undefined" @click="loadSelection">
         {{ !trim ? 'Download video' : job ? 'Load updated selection' : 'Load selection' }}
       </button>
     </div>
+    <p v-if="xTooLong" class="too-long" role="status">{{ TOO_LONG_FOR_X }}</p>
     <div class="load-options">
-      <label class="loop-toggle trim-toggle">
+      <label class="loop-toggle load-toggle trim-toggle">
         <input v-model="trim" type="checkbox" :disabled="busy || restoring" @change="rememberTrim" />
         Trim the video
         <span v-if="!trim">· off: {{ wholeProfile === 'original' ? 'downloads the whole video' : `saves up to the first ${X_LIMIT_MS / 1000}s, ready for X` }}</span>
       </label>
-      <label class="quality-select">Quality
+      <label class="quality-select" :title="longerThanX ? TOO_LONG_FOR_X : undefined">Quality
         <select v-model="quality" :disabled="busy || restoring">
-          <option value="x-standard">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
+          <option value="x-standard" :disabled="longerThanX" :title="longerThanX ? TOO_LONG_FOR_X : undefined">X-ready (up to 720p, 30 fps, {{ X_LIMIT_MS / 1000 }}s max)</option>
           <option value="original">Original ({{ originalLabel }}, full length)</option>
         </select>
       </label>
-      <label v-if="trim" class="loop-toggle range-toggle">
+      <label v-if="trim" class="loop-toggle load-toggle range-toggle">
         <input v-model="useRange" type="checkbox" :disabled="busy || restoring" />
         Set start and end
         <span v-if="!useRange">· {{ renderProfile === 'original' ? 'loads the whole video' : `loads the first ${X_LIMIT_MS / 1000}s` }}; trim it in the preview</span>
@@ -97,7 +98,7 @@
         <span>Space play · ←/→ frame · Shift+←/→ 1s · I/O set points</span>
       </div>
       <div class="render-row">
-        <button class="btn render-btn" :disabled="busy || selectionDirty" @click="renderClip">
+        <button class="btn render-btn" :disabled="busy || selectionDirty || xTooLong" :title="xTooLong ? TOO_LONG_FOR_X : undefined" @click="renderClip">
           {{ selectionDirty ? 'Reload preview before rendering' : untrimmedOriginal ? 'Use full video as-is' : renderProfile === 'original' ? 'Render original-quality clip' : 'Render X-ready clip' }}
         </button>
       </div>
@@ -166,6 +167,7 @@ import { clampSelection, formatTimecode, parseTimecode } from './timecode.js'
 const STORAGE_KEY = 'nekobooru.remoteClipJob'
 const TRIM_KEY = 'nekobooru.clipTrim'
 const X_LIMIT_MS = 140_000
+const TOO_LONG_FOR_X = `A video on X can be at most ${X_LIMIT_MS / 1000} seconds long. Shorten your selection, or choose original quality.`
 const sourceUrl = ref('')
 const startText = ref('0:00.000')
 const endText = ref('0:30.000')
@@ -203,6 +205,14 @@ const quality = computed({
   set: value => { (trim.value ? renderProfile : wholeProfile).value = value },
 })
 const showRange = computed(() => useRange.value && trim.value)
+// As it is typed, or cut in the preview. Without either, X-ready just stops at its limit.
+const longerThanX = computed(() => {
+  if (!trim.value || (!showRange.value && !sampleArtifact.value)) return false
+  const start = showRange.value ? parseTimecode(startText.value) : startMs.value
+  const end = showRange.value ? parseTimecode(endText.value) : endMs.value
+  return start !== null && end !== null && end - start > X_LIMIT_MS
+})
+const xTooLong = computed(() => longerThanX.value && renderProfile.value !== 'original')
 const busy = computed(() => ['probing', 'sampling', 'rendering', 'publishing'].includes(job.value?.status))
 const provider = computed(() => job.value?.source?.provider || detectProvider(sourceUrl.value))
 const artifact = role => job.value?.artifacts?.find(item => item.role === role)
@@ -242,7 +252,8 @@ function normalizeTimeInputs() {
   if (parsedEnd !== null) endMs.value = parsedEnd
   const duration = job.value?.source?.durationMs
   if (duration) {
-    const clamped = clampSelection(startMs.value, endMs.value, duration, 500, clipLimitMs())
+    // Too long for X is said, not cut off: see longerThanX.
+    const clamped = clampSelection(startMs.value, endMs.value, duration, 500, Infinity)
     startMs.value = clamped.startMs
     endMs.value = clamped.endMs
   } else {
@@ -471,6 +482,8 @@ onMounted(async () => {
     // A job still in progress keeps the controls it was started with.
     if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(restored.status)) trim.value = !restored.source?.wholeVideo
     if (restored.source?.wholeVideo) wholeProfile.value = restored.profile
+    // Or the next load would take the whole video.
+    else useRange.value = Boolean(restored.selection)
     connectEvents(saved)
   } catch {
     localStorage.removeItem(STORAGE_KEY)
@@ -486,11 +499,17 @@ onUnmounted(disconnectEvents)
 .clip-head, .editor-toolbar, .review-actions, .published { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .clip-head p, .source-meta span, .editor-toolbar span { color: var(--text-secondary); font-size: .84rem; }
 .provider-badge { padding: .25rem .65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: .75rem; }
-.source-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 130px 130px auto; gap: .75rem; align-items: end; }
-.source-grid.no-range { grid-template-columns: minmax(260px, 1fr) auto; }
+.source-grid { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 8rem auto; gap: .75rem; align-items: end; }
+.source-grid.no-range { grid-template-columns: minmax(0, 1fr) auto; }
+.source-grid label { min-width: 0; }
+.source-grid input { width: 100%; min-width: 0; }
+.source-grid input, .quality-select select, .load-btn { height: 2.6rem; }
+.load-toggle { min-height: 2.6rem; }
+.too-long { margin: 0; color: var(--coral); font-size: .84rem; }
 .range-toggle, .trim-toggle { color: var(--text-secondary); font-size: .84rem; }
-.load-options { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
-.quality-select { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
+.load-options { display: flex; align-items: end; gap: .75rem 1.25rem; flex-wrap: wrap; }
+.quality-select select { max-width: 100%; }
+.quality-select { display: grid; gap: .35rem; min-width: 0; max-width: 100%; color: var(--text-secondary); font-size: .82rem; }
 .source-grid label, .post-fields label, .range-controls label { display: grid; gap: .35rem; color: var(--text-secondary); font-size: .82rem; }
 .source-meta { display: flex; gap: .75rem; align-items: center; }
 .source-meta img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .5rem; }
@@ -518,7 +537,7 @@ video { display: block; width: 100%; max-height: 560px; background: #000; border
   .compliance-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 520px) {
-  .source-grid, .range-controls, .compliance-grid { grid-template-columns: 1fr; }
+  .range-controls, .compliance-grid { grid-template-columns: 1fr; }
   .timeline { height: 92px; }
 }
 </style>

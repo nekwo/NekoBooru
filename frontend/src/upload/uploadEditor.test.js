@@ -67,6 +67,36 @@ describe('RemoteClipEditor', () => {
   })
 })
 
+describe('RemoteClipEditor limits', () => {
+  beforeEach(() => localStorage.clear())
+  const open = async () => {
+    const wrapper = mount(RemoteClipEditor, { global: { stubs: { TagInput: true, RouterLink: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('says why X-ready is not to be had for more than 140 seconds, also when it was chosen before', async () => {
+    const wrapper = await open()
+    await wrapper.get('.trim-toggle input').setValue(true)
+    await wrapper.get('.range-toggle input').setValue(true)
+    const [url, start, end] = wrapper.findAll('.source-grid input')
+    await url.setValue('https://www.youtube.com/watch?v=x')
+    await start.setValue('1:33:02')
+    await end.setValue('1:38:45')
+    const load = wrapper.get('.load-btn')
+    const option = wrapper.get('option[value="x-standard"]')
+    expect([load, option].map((each) => each.attributes('disabled'))).toEqual(['', ''])
+    for (const each of [load, wrapper.get('.quality-select')]) expect(each.attributes('title')).toContain('at most 140 seconds')
+    expect(wrapper.get('.too-long').text()).toContain('choose original quality')
+
+    await wrapper.get('.quality-select select').setValue('original')
+    expect(load.attributes('disabled')).toBeUndefined()
+    expect(option.attributes('disabled')).toBe('')
+    await end.setValue('1:35:22')
+    expect(option.attributes('disabled')).toBeUndefined()
+  })
+})
+
 describe('RemoteClipEditor whole video', () => {
   it('downloads the whole video unless trimming is ticked, and remembers the choice', async () => {
     const api = (await import('../api')).default
