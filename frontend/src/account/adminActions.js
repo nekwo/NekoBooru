@@ -74,6 +74,7 @@ const WORDS = {
   extension_defaults_changed: (about) => `changed what the browser extension saves: ${about.replace(/\w+/g, (key) => EXTENSION[key] || key)}`,
   ytdlp_updates_set: ytdlpUpdatesSet,
   ytdlp_update_started: (about) => `started updating yt-dlp to ${about === 'latest' ? 'the latest version' : about}`,
+  app_updates_set: (about) => `changed which NekoBooru updates are offered: ${about}`,
   server_address_changed: (about) => `changed the server’s network settings: ${about}`,
   data_folder_moved: (about) => `moved the data folder to ${about}`,
   ai_settings_changed: (about) => `changed the AI settings: ${about}`,

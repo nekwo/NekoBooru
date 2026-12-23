@@ -147,6 +147,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             *[("PUT", "/api/settings/server", {"json": address})] * 2,
             *[("PUT", ytdlp, {"json": {"updatePolicy": "startup_pinned", "pinnedVersion": "2026.03.17"}})] * 2,
             *[("POST", f"{ytdlp}/update", {"json": {"target": "2026.03.17"}})] * 2,
+            *[("PUT", "/api/updates/settings", {"json": {"owner": "me", "autoCheck": False}})] * 2,
         ):
             self.assertEqual(self.client.request(method, path, **body).status_code, 200, path)
         entries = done()
@@ -161,6 +162,7 @@ class ServerOperationTests(support.AutoTagApiTestCase):
             ("server_address_changed", "0.0.0.0:9999, the other websites allowed to connect"),
             ("ytdlp_updates_set", "startup_pinned 2026.03.17"),
             ("ytdlp_update_started", "2026.03.17"),
+            ("app_updates_set", "stable releases of me/NekoBooru, automatic checks off"),
         ])
         self.assertNotIn("secret-login", str(entries))
 
