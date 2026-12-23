@@ -160,6 +160,7 @@ async def _add_to_post(db: AsyncSession, entry: PostTagging, result: AutoTagResu
     added, safety = await what_is_new(
         db, post, found, result.safety, opts,
         tags_before=set(json.loads(entry.tags_before)), safety_before=entry.safety_before,
+        unsafe_seen=result.unsafe_seen,
     )
     await add_to_post(
         db, post, found, added, safety,

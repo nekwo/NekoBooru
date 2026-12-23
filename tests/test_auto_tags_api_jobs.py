@@ -284,12 +284,12 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertIn("kept_0", inherits["tags"])
         self.assertNotIn("highres", inherits["tags"])
 
-    def _tagged_while(self, dry_run, change, tags=("kept", "taken_off")):
+    def _tagged_while(self, dry_run, change, tags=("kept", "taken_off"), safety="safe"):
         """A post that ``change`` edits while the models look at it, and its finished job."""
         from app.ai.auto_tagger import AutoTagResult
 
         self._enable_auto_tags()
-        post = self._upload_image_post(tags=list(tags))
+        post = self._upload_image_post(tags=list(tags), safety=safety)
         found = AutoTagResult(
             tags=["taken_off", "other_name", "red_eyes"], categories={"red_eyes": "general", "taken_off": "general"},
             safety="unsafe", model="fake-wd", enabled=True,
@@ -342,6 +342,38 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._apply(job)
         self.assertEqual(self._tags_and_rating(changed_after), theirs)
 
+    def test_models_that_disagree_never_lower_a_post_rated_unsafe(self):
+        from app.ai.auto_tagger.core import AutoTagResult
+        from app.ai.auto_tagger.results import combine_results
+
+        def models(*verdicts):
+            return combine_results([AutoTagResult(tags=["x"], safety=verdict, model="m", enabled=True) for verdict in verdicts])
+
+        def one_post(post):
+            self.assertEqual(self.client.post(f"/api/posts/{post['id']}/auto-tags/apply", json={}).status_code, 200)
+
+        def live_job(post):
+            self._wait_for_job(self._start_job([post["id"]]).json()["id"])
+
+        def preview_then_apply(post):
+            job = self._start_job([post["id"]], dry_run=True).json()["id"]
+            self._wait_for_job(job)
+            self._apply(job)
+
+        self._enable_auto_tags()
+        for tag_it in (one_post, live_job, preview_then_apply):
+            for verdicts, rated, expected in (
+                (("safe", "safe", "unsafe"), "unsafe", "unsafe"),
+                (("safe", "safe", "unsafe"), "safe", "sketchy"),
+                (("safe", "sketchy", "sketchy"), "unsafe", "sketchy"),
+            ):
+                with self.subTest(tag_it.__name__, verdicts=verdicts, rated=rated), \
+                        patch("app.ai.post_tagging.tag_media", return_value=models(*verdicts)), \
+                        patch("app.ai.jobs._model_unready", return_value=None):
+                    post = self._upload_image_post(safety=rated)
+                    tag_it(post)
+                    self.assertEqual(self._tags_and_rating(post["id"])[1], expected)
+
     def test_suggestions_of_an_older_version_only_add_what_the_models_named(self):
         import json
         import sqlite3
@@ -349,13 +381,13 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
 
         from app.core import settings
 
-        def as_stored_before(job_id):
+        def as_stored_before(job_id, safety="unsafe"):
             """The whole merged list, and nothing about the post as it was."""
             with closing(sqlite3.connect(settings.database_path)) as database:
                 evidence = {"categories": {"red_eyes": "general"}, "displayNames": {}}
                 database.execute(
-                    "UPDATE auto_tag_suggestions SET suggested_tags = ?, evidence = ? WHERE job_id = ?",
-                    (json.dumps(["kept", "taken_off", "red_eyes", "no_category"]), json.dumps(evidence), job_id),
+                    "UPDATE auto_tag_suggestions SET suggested_tags = ?, evidence = ?, suggested_safety = ? WHERE job_id = ?",
+                    (json.dumps(["kept", "taken_off", "red_eyes", "no_category"]), json.dumps(evidence), safety, job_id),
                 )
                 database.commit()
 
@@ -369,6 +401,12 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self._edit(edited, safety="safe")
         self._apply(job)
         self.assertEqual(self._tags_and_rating(edited), ({"kept", "added", "red_eyes"}, "safe"))
+
+        # Whether a model had said "unsafe" was not stored either.
+        rated_unsafe, job = self._tagged_while(True, lambda _post_id: None, safety="unsafe")
+        as_stored_before(job, safety="sketchy")
+        self._apply(job)
+        self.assertEqual(self._tags_and_rating(rated_unsafe)[1], "unsafe")
 
     def test_a_job_files_a_tag_the_post_has_already_under_what_the_models_know(self):
         self._enable_auto_tags()

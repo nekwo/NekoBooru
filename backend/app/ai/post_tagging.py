@@ -52,7 +52,7 @@ async def preview_post(post_id: int, overrides: dict | None = None) -> dict:
             "postId": post.id,
             "existingTags": existing_tags,
             "suggestedTags": merged_tags,
-            "suggestedSafety": promote_safety(post.safety or "safe", result.safety, opts),
+            "suggestedSafety": promote_safety(post.safety or "safe", result.safety, opts, result.unsafe_seen),
             "categories": categories,
             "displayNames": result.display_names,
             "evidence": result.evidence,

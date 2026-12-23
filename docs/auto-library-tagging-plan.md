@@ -304,7 +304,7 @@ For each candidate:
      post `unsafe` against the others;
    - across video frames, the strictest verdict that two frames reach counts;
    - any `unsafe` verdict, of one model or on one frame, makes the result at
-     least `sketchy`;
+     least `sketchy`, and never lowers a post that is rated `unsafe`;
    - that verdict replaces the post's rating in either direction, so a
      mis-rated safe post is loosened as well as a mis-rated NSFW one tightened;
    - no verdict (no rating output, or the models were unsure) keeps the rating.

@@ -73,12 +73,15 @@ def _not_safe_if(any_unsafe: bool, verdict: str | None) -> str | None:
     return "sketchy" if any_unsafe and verdict in (None, "safe") else verdict
 
 
-def promote_safety(current: str, suggested: str | None, opts: AutoTagOptions) -> str:
+def promote_safety(
+    current: str, suggested: str | None, opts: AutoTagOptions, unsafe_seen: bool = False
+) -> str:
     # The model's verdict wins in both directions, so a safe post that was
     # rated unsafe by mistake is corrected too. No verdict (the models were
-    # unsure or produced no rating) keeps the current rating.
+    # unsure or produced no rating) keeps the current rating. Nor does a verdict
+    # that a model or frame disagreed with, saying unsafe, lower an unsafe post.
     suggested = normalize_safety_label(suggested)
-    if not opts.applySafety or not suggested:
+    if not opts.applySafety or not suggested or (unsafe_seen and current == "unsafe"):
         return current
     return suggested
 

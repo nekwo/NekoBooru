@@ -35,6 +35,7 @@ async def what_is_new(
     *,
     tags_before: set[str],
     safety_before: str | None,
+    unsafe_seen: bool = False,
 ) -> tuple[list[str], str]:
     """The tags to add to the post and the rating to give it.
 
@@ -51,7 +52,7 @@ async def what_is_new(
     added = [tag for tag in found if aliases.get(tag, tag) not in leave_alone]
     if post.safety != safety_before:
         return added, post.safety
-    return added, promote_safety(post.safety or "safe", verdict, opts)
+    return added, promote_safety(post.safety or "safe", verdict, opts, unsafe_seen)
 
 
 async def add_to_post(

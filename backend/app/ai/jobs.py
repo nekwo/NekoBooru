@@ -440,7 +440,8 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
     now = await tag_names(db, post.id)
     found, categories = merge_with_existing([], result, opts)
     added, safety = await what_is_new(
-        db, post, found, result.safety, opts, tags_before=tags_before, safety_before=safety_before
+        db, post, found, result.safety, opts,
+        tags_before=tags_before, safety_before=safety_before, unsafe_seen=result.unsafe_seen,
     )
     changed = bool(added) or safety != post.safety
 
@@ -565,6 +566,8 @@ async def _apply_suggestion(
         tags_before, safety_before, verdict = set(found) - set(categories), post.safety, None
     else:
         tags_before, safety_before = set(), post.safety
+        if post.safety == "unsafe":  # nor was it stored whether a model disagreed with a milder verdict
+            verdict = None
     added, safety = await what_is_new(
         db, post, found, verdict, opts, tags_before=tags_before, safety_before=safety_before
     )

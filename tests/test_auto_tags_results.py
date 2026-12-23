@@ -310,7 +310,7 @@ class AutoTagResultTests(unittest.TestCase):
                 with patch("httpx.get", site(series)):
                     self.assertEqual(copyrights_for_characters([name]), {name: "small_series"})
 
-    def test_a_remote_worker_keeps_the_readable_tag_names(self):
+    def test_a_remote_worker_keeps_the_readable_tag_names_and_that_a_model_said_unsafe(self):
         import json
 
         import httpx
@@ -318,15 +318,16 @@ class AutoTagResultTests(unittest.TestCase):
         from app.ai.auto_tagger import AutoTagOptions, AutoTagResult, result_to_json, tag_media
 
         names = {"miyu_blue_archive": "miyu (blue archive)"}
-        answer = json.loads(result_to_json(AutoTagResult(character_tags=list(names), display_names=names, enabled=True)))
+        answer = json.loads(result_to_json(AutoTagResult(character_tags=list(names), display_names=names, unsafe_seen=True, enabled=True)))
         opts = AutoTagOptions(enabled=True, remoteEnabled=True, remoteUrl="http://worker.test")
-        # A worker from before the field answers without it.
-        older = {key: value for key, value in answer.items() if key != "displayNames"}
+        # A worker from before the fields answers without them.
+        older = {key: value for key, value in answer.items() if key not in ("displayNames", "unsafeSeen")}
         for body, expected in ((answer, names), (older, {})):
             with patch("httpx.post", return_value=httpx.Response(200, json=body)), \
                  patch("app.ai.auto_tagger.remote_worker.tagger_worker_token", return_value=None):
                 result = tag_media(Path(__file__), opts)
             self.assertEqual((result.character_tags, result.display_names), (list(names), expected))
+            self.assertEqual(result.unsafe_seen, body is answer)
 
         # Whose worker it is, and where, is not told with what went wrong.
         broken = {"return_value": httpx.Response(502, text="no answer from worker.test")}, {"side_effect": OSError("worker.test")}
