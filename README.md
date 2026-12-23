@@ -3,6 +3,8 @@
 A lightweight, self-hosted booru-style image and video gallery application.  
 Organize your personal media collection with tags, pools, favorites, and more.
 
+Coming from 4.7.0? [docs/upgrading.md](docs/upgrading.md) says what changes and what you may have to do.
+
 ## Features
 
 ### Media Management
