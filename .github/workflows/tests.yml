@@ -48,6 +48,7 @@ jobs:
         working-directory: tests
         env:
           NEKOBOORU_TESTS_NEED_ALL: '1' # a test that finds no FFmpeg fails here instead of being skipped
+          TEMP: ${{ runner.temp }} # on Windows the usual one is a short name (RUNNER~1), which the server writes out
         run: python -m unittest discover -s . -p "test_*.py"
 
   web:
