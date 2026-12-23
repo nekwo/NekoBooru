@@ -38,6 +38,7 @@ export function useSettingsPublicBooru(library) {
       showSources: booru?.showSources === true,
       searchEngines: booru?.searchEngines === true,
       listed: booru?.listed === true,
+      showAdded: booru?.showAdded === true,
     })
     markSaved()
     countShown()

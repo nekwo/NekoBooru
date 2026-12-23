@@ -18,6 +18,14 @@ export const publishingApi = {
   async makeInvite(library, { label, days }) { return request(`/publishing/invites${forLibrary(library)}`, send('POST', { label, days })) },
   async takeBackInvite(id) { return request(`/publishing/invites/${id}`, { method: 'DELETE' }) },
 
+  // Asks the admin of another server to put this booru on their list.
+  async applyToList({ server, note, library }) { return request('/publishing/applications', send('POST', { server, note, library })) },
+  // For admins, this server's own list: { taking }, and who asked: [{ id, address, title, note, state, keyChanged, at, decidedBy }]
+  async getListSwitch() { return request('/admin/directory') },
+  async setListSwitch(taking) { return request('/admin/directory', send('PUT', { taking })) },
+  async getListEntries() { return request('/admin/directory/entries') },
+  async decideOnEntry(id, state) { return request(`/admin/directory/entries/${id}`, send('POST', { state })) },
+
   // `library`: 'mine', or for admins 'server'. null when there is no booru yet.
   async getBooru(library) { return request(`/publishing/booru${forLibrary(library)}`) },
   async saveBooru(library, booru) { return request(`/publishing/booru${forLibrary(library)}`, send('PUT', booru)) },

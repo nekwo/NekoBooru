@@ -38,6 +38,8 @@ vi.mock('../api', () => {
   const publishingApi = {
     getSwitch: vi.fn(async () => ({ enabled: false })),
     getInvitesSwitch: vi.fn(async () => ({ enabled: false })),
+    getListSwitch: vi.fn(async () => ({ taking: false })),
+    getListEntries: vi.fn(async () => []),
     getInvites: vi.fn(async () => ({ invites: [] })),
     getBooru: vi.fn(async () => null),
     previewBooru: vi.fn(async () => ({ posts: [], total: 0, page: 1, pages: 0 })),
@@ -87,6 +89,7 @@ describe('SettingsView', () => {
       'Your data',
       'Publishing on this server',
       'Public booru of the server library',
+      'This server’s list of boorus',
       'Search box',
       'Smart search and booru sites',
       'Browser extension uploads',

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings for people on other servers: invites.
+// Settings for people on other servers: invites, and this server's list of boorus.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,12 +11,18 @@ vi.mock('../api', () => ({
     getInvites: vi.fn(async () => ({ invites: [] })),
     makeInvite: vi.fn(),
     takeBackInvite: vi.fn(async () => ({ ok: true })),
+    getListSwitch: vi.fn(async () => ({ taking: true })),
+    getListEntries: vi.fn(),
+    decideOnEntry: vi.fn(async () => ({ ok: true })),
+    applyToList: vi.fn(),
   },
 }))
 
 import { useAuthStore } from '../account/auth.js'
 import { publishingApi } from '../api'
 import { settingsLayoutKey, settingsSearchKey, useSettingsSearch } from './parts'
+import SettingsBooruApply from './SettingsBooruApply.vue'
+import SettingsBooruList from './SettingsBooruList.vue'
 import SettingsInvites from './SettingsInvites.vue'
 
 const show = async (component, props) => {
@@ -65,5 +71,36 @@ describe('settings for people on other servers', () => {
     await button(later, 'Take back').trigger('click')
     expect(confirm.mock.calls[1][0]).toContain('What they imported stays with them.')
     expect(publishingApi.takeBackInvite).toHaveBeenCalledWith(4)
+  })
+
+  it('shows an admin who asked to be listed, warns of a changed key, and never links to anything but a website', async () => {
+    const lakes = { id: 1, address: 'https://lakes.example/b/lakes', title: 'Lakes', note: 'Only photos', state: 'asked', keyChanged: true, at: '2026-08-01T10:00:00' }
+    publishingApi.getListEntries.mockResolvedValue([
+      lakes, { id: 2, address: 'javascript:alert(1)', title: 'Odd', note: '', state: 'listed', keyChanged: false, at: null },
+    ])
+    const wrapper = await show(SettingsBooruList)
+    const [asked, listed] = wrapper.findAll('li')
+    expect(asked.get('a').attributes('href')).toBe('https://lakes.example/b/lakes')
+    expect(asked.text()).toContain('This may not be the same server as before.')
+    expect(listed.text()).not.toContain('may not be the same server')
+    expect(listed.find('a').exists()).toBe(false)
+
+    publishingApi.getListEntries.mockResolvedValue([{ ...lakes, state: 'listed' }])
+    await button(asked, 'Put on the list').trigger('click')
+    await flushPromises()
+    expect(publishingApi.decideOnEntry).toHaveBeenCalledWith(1, 'listed')
+    expect(wrapper.text()).toContain('Nobody is waiting.')
+    expect(button(wrapper, 'Take off the list')).toBeTruthy()
+  })
+
+  it('keeps what was written when asking another server fails', async () => {
+    publishingApi.applyToList.mockRejectedValueOnce(new Error('That server takes no applications.'))
+    const wrapper = await show(SettingsBooruApply, { id: 'booru-apply', library: 'mine', open: true })
+    await wrapper.get('input').setValue('https://neko.example')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(publishingApi.applyToList).toHaveBeenCalledWith({ server: 'https://neko.example', note: '', library: 'mine' })
+    expect(wrapper.text()).toContain('That server takes no applications.')
+    expect(wrapper.get('input').element.value).toBe('https://neko.example')
   })
 })

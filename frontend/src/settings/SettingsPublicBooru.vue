@@ -63,6 +63,12 @@
       <SettingItem :id="`${prefix}-search-engines`" v-slot="{ control }">
         <input v-bind="control" v-model="form.searchEngines" type="checkbox" />
       </SettingItem>
+      <SettingItem :id="`${prefix}-listed`" v-slot="{ control }">
+        <input v-bind="control" v-model="form.listed" type="checkbox" />
+      </SettingItem>
+      <SettingItem :id="`${prefix}-show-added`" v-slot="{ control }">
+        <input v-bind="control" v-model="form.showAdded" type="checkbox" />
+      </SettingItem>
       <SettingItem :id="`${prefix}-preview`" kind="group">
         <PublicBooruPreview :preview="preview" :missing="missing" @turn="loadPreview" />
       </SettingItem>
@@ -81,6 +87,7 @@
         <button v-if="saved" type="button" class="btn btn-secondary" :disabled="saving" @click="remove">Remove</button>
       </SettingsSaveRow>
       <p v-if="dirty && (missing || nameProblem)" class="settings-note">{{ missing || nameProblem }}</p>
+      <SettingsBooruApply :id="`${prefix}-apply`" class="apply" :library="library" :open="Boolean(address)" />
     </template>
   </SettingsSection>
 </template>
@@ -91,6 +98,7 @@ import { useAuthStore } from '../account'
 import { CopyField } from '../ui'
 import { SettingItem, SettingsSaveRow, SettingsSection } from './parts'
 import PublicBooruPreview from './PublicBooruPreview.vue'
+import SettingsBooruApply from './SettingsBooruApply.vue'
 import { useSettingsPublicBooru } from './useSettingsPublicBooru.js'
 
 const props = defineProps({
@@ -122,6 +130,10 @@ watch(blocked, () => { if (!blocked.value) load() }, { immediate: true })
 <style scoped>
 .live {
   margin-bottom: 1rem;
+}
+
+.apply {
+  margin-top: 1rem;
 }
 
 .text {

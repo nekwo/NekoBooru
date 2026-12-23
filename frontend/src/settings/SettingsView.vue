@@ -42,6 +42,7 @@
           <SettingsInvites v-if="authStore.user?.mayInvite" library="mine" />
           <SettingsPublicBooru v-if="authStore.isAdmin" library="server" />
           <SettingsInvites v-if="authStore.isAdmin && authStore.user?.mayInvite" library="server" />
+          <SettingsBooruList v-if="authStore.isAdmin" />
         </template>
         <SettingsSearch v-else-if="group.id === 'search'" :prefs="prefs" :auto-tag="autoTag" />
         <template v-else-if="group.id === 'uploads'">
@@ -97,6 +98,7 @@ import {
   useSettingsBulkJob,
   useSettingsModels,
 } from './ai'
+import SettingsBooruList from './SettingsBooruList.vue'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
 import SettingsImageCdn from './SettingsImageCdn.vue'
 import SettingsInvites from './SettingsInvites.vue'

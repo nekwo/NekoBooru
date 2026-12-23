@@ -55,10 +55,28 @@ function booruSettings(prefix, whose) {
       words: 'google bing index robots seo find',
     },
     {
+      id: `${prefix}-listed`,
+      title: 'Let people find it',
+      description: 'It is named in this server’s list of boorus, which everyone here sees under Boorus and other servers can ask for. Off, only who has the address finds it.',
+      words: 'list listed directory discover find browse',
+    },
+    {
+      id: `${prefix}-show-added`,
+      title: 'Show which boorus I added',
+      description: 'Who has added this booru finds the public ones among your own boorus under “Find more”. Private ones are never told.',
+      words: 'neighbours recommend added boorus show list',
+    },
+    {
       id: `${prefix}-preview`,
       title: 'What visitors will see',
       description: 'Exactly these posts, with exactly what is told about them. Open one to see it.',
       words: 'preview check count posts look',
+    },
+    {
+      id: `${prefix}-apply`,
+      title: 'Ask to be on another server’s list',
+      description: 'Its admin looks at your booru and decides. Everyone on that server then finds it.',
+      words: 'apply application directory list other server recommend',
     },
   ]
 }
@@ -141,6 +159,27 @@ export const publishing = {
       inviting: true,
       collapsed: true,
       settings: inviteSettings('server', 'the server library'),
+    },
+    {
+      id: 'booru-list',
+      title: 'This server’s list of boorus',
+      scope: 'server',
+      saves: 'now',
+      adminOnly: true,
+      settings: [
+        {
+          id: 'booru-list-taking',
+          title: 'Let others apply',
+          description: 'Owners of public boorus on other servers can ask to be on the list. Nobody gets on it without you.',
+          words: 'directory applications taking apply list',
+        },
+        {
+          id: 'booru-list-entries',
+          title: 'The list',
+          description: 'Every account here finds these boorus under Boorus, “Find more”. The list is public. Look at a booru before you put it on.',
+          words: 'directory approve refuse remove entries applications recommend key changed',
+        },
+      ],
     },
   ],
 }

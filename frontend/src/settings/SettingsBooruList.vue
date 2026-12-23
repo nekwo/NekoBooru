@@ -1,0 +1,88 @@
+<template>
+  <SettingsSection id="booru-list">
+    <SettingsSwitch id="booru-list-taking" :how="TAKING" />
+    <SettingItem id="booru-list-entries" kind="group" :status="status">
+      <p v-if="state === 'loading'" class="settings-note" role="status">Loading...</p>
+      <div v-else-if="state === 'failed'" class="settings-inline">
+        <p class="settings-note" role="alert">Could not load the list.</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
+      </div>
+      <template v-else>
+        <template v-for="{ title, none, entries, choices } in groups" :key="title">
+          <h5>{{ title }}</h5>
+          <p v-if="!entries.length" class="settings-note">{{ none }}</p>
+          <ul v-else class="settings-entries">
+            <li v-for="entry in entries" :key="entry.id">
+              <div>
+                <strong>{{ entry.title || entry.address }}</strong>
+                <small>
+                  <a v-if="linkTo(entry.address)" :href="linkTo(entry.address)" target="_blank" rel="noopener noreferrer nofollow">{{ entry.address }}</a>
+                  <template v-else>{{ entry.address }}</template><template v-if="entry.at">, asked on {{ day(entry.at) }}</template>
+                </small>
+                <p v-if="entry.note" class="settings-note">“{{ entry.note }}”</p>
+                <p v-if="entry.keyChanged" class="settings-warning">
+                  <strong>This may not be the same server as before.</strong> It signs with another key than the one known for this address.
+                  That happens when somebody sets their server up again, and also when the address has a new owner.
+                  Look at the booru, and ask its owner in another way if you are not sure.
+                </p>
+              </div>
+              <span class="settings-inline">
+                <button
+                  v-for="[state, label] in choices"
+                  :key="state"
+                  type="button"
+                  class="btn btn-sm"
+                  :class="{ 'btn-secondary': state !== 'listed' }"
+                  :disabled="busy"
+                  :aria-label="`${label}: ${entry.title || entry.address}`"
+                  @click="decide(entry, state)"
+                >{{ label }}</button>
+              </span>
+            </li>
+          </ul>
+        </template>
+      </template>
+    </SettingItem>
+  </SettingsSection>
+</template>
+
+<script setup>
+import { computed, onMounted } from 'vue'
+import { publishingApi } from '../api'
+import { linkFrom } from '../posts'
+import { serverTime } from '../ui'
+import { SettingItem, SettingsSection } from './parts'
+import SettingsSwitch from './SettingsSwitch.vue'
+import { useSettingsBooruList } from './useSettingsBooruList.js'
+
+const isTaking = ({ taking }) => taking === true
+const TAKING = {
+  read: async () => isTaking(await publishingApi.getListSwitch()),
+  write: async (wanted) => isTaking(await publishingApi.setListSwitch(wanted)),
+  done: (on) => (on ? 'Others can apply now.' : 'Nobody can apply any more. The list stays as it is.'),
+}
+
+const { state, asked, listed, turnedDown, busy, status, load, decide } = useSettingsBooruList()
+onMounted(load)
+
+const PUT_ON = ['listed', 'Put on the list']
+const groups = computed(() => [
+  { title: 'Waiting for you', none: 'Nobody is waiting.', entries: asked.value, choices: [PUT_ON, ['refused', 'Refuse']] },
+  { title: 'On the list', none: 'The list is empty.', entries: listed.value, choices: [['removed', 'Take off the list']] },
+  ...(turnedDown.value.length ? [{ title: 'Refused or taken off', entries: turnedDown.value, choices: [PUT_ON] }] : []),
+])
+
+const linkTo = (address) => linkFrom(address).url
+const day = (time) => serverTime(time).toLocaleDateString(undefined, { dateStyle: 'medium' })
+</script>
+
+<style scoped>
+h5 {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.settings-entries .settings-warning {
+  margin-top: 0.4rem;
+}
+</style>
