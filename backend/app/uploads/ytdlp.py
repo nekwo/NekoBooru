@@ -15,8 +15,9 @@ from ..core import (
     refuse_private,
     settings,
 )
-from ..media import SINGLE_FILE_ONLY, limit_memory
+from ..media import SINGLE_FILE_ONLY
 from ..models import User
+from ..process_limits import limit_memory
 from .ytdlp_answers import limit_answers
 
 # How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
@@ -58,7 +59,7 @@ def _ytdlp_class():
                 env = {key: value for key, value in (env or os.environ).items() if key.lower() not in _PROXY_VARIABLES}
                 env["http_proxy"] = public_proxy_url()  # FFmpeg reads this one for https too
             super().__init__(args, *remaining, env=env, **kwargs)
-            limit_memory(self)
+            limit_memory(self, settings.media_tool_memory_mb)
 
         def wait(self, timeout=None):
             return super().wait(timeout or TOOL_SECONDS)
@@ -68,7 +69,7 @@ def _ytdlp_class():
     class LimitedPopen(postprocessor.Popen):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
-            limit_memory(self)
+            limit_memory(self, settings.media_tool_memory_mb)
 
         @classmethod
         def run(cls, *args, timeout=None, **kwargs):

@@ -32,7 +32,7 @@ from .serving import CDN_PATH, has_copy
 from .object_storage import StorageUnavailable
 from .storage import StoredFile, files_are_here, original, storage_folders, thumbnail
 from .thumbnails import convert_video_to_gif, create_thumbnail
-from .tool_run import encode_seconds, limit_memory, media_tool, run_media_tool, transcode_slots
+from .tool_run import encode_seconds, media_tool, run_media_tool, transcode_slots
 from .tools import (
     MAIN_PICTURE,
     SINGLE_FILE_ONLY,
@@ -76,7 +76,6 @@ __all__ = [
     "get_video_info",
     "has_copy",
     "let_go_of_upload",
-    "limit_memory",
     "media_input",
     "media_tool",
     "name_as_sent",

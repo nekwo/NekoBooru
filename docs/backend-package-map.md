@@ -80,12 +80,12 @@ stop reaching the sync log.
 | sync | `change_log`, `pull`, `push`, `router` |
 | system | `shared_defaults`, `data_directory`, `app_updates`, `ytdlp_updates`, `restart`, `diagnostics`, `background_failures`, `readiness`, `image_cdn_check` (the admin's test of the CDN), `tray`, `routes/` |
 | web | `frontend` (which files), `static_files` (how they are sent), `compressed_json`, `answer_headers` (cache rule and protections on every answer), `browser_policy` (what a page may load and run), `origin_secret` (only what came through the CDN), `other_sites` (no change that another website asks for) |
-| top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg) |
+| top level | `main`, `startup`; below everything: `runtime_paths`, `process_wait`, `ai_runtime_link`, `public_addresses` (which addresses the server may fetch) and `public_proxy` (the same for FFmpeg), `process_limits` (memory for one program) |
 
 These stay at the top of `app/`, below every package (`base` in the test). The launchers
 run the first three before config is loaded, and importing anything under `core` would
-load config first. `core` passes on what others need of the last two. Any package may
-import `runtime_paths` directly.
+load config first. `core` passes on what others need of the last ones about addresses. Any
+package may import `runtime_paths` and `process_limits` directly.
 
 ## Doors
 
