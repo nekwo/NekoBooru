@@ -45,8 +45,10 @@ class FakeElement {
   appendChild(child) { this.children.push(child); return child }
   append(...children) { this.children.push(...children) }
   querySelector(selector) { return this.children.find((child) => child.tagName === selector) || null }
-  querySelectorAll() { return [] }
-  addEventListener() {}
+  // The page asks only for the tick boxes of the rows.
+  querySelectorAll() { return this.children.flatMap((child) => (child.tagName === 'input' ? [child] : child.querySelectorAll())) }
+  // A button that is waited for is clicked at once.
+  addEventListener(type, run) { if (type === 'click') setImmediate(run) }
 }
 
 const ok = (body) => ({ status: 200, body })
@@ -57,7 +59,8 @@ function fakeBackend(routes) {
     if (pathname === '/api/health') return ok({ status: 'ok' })
     if (pathname.startsWith('/api/uploads/from-url/progress/')) return ok({ received: 0, total: 0 })
     if (pathname === '/api/auth/me' && routes.me) return ok(routes.me)
-    if (pathname === '/api/uploads/from-url') return routes.fromUrl(body)
+    if (pathname === '/api/uploads/from-url' || pathname === '/api/uploads/from-pixiv-ugoira') return routes.fromUrl(body)
+    if (pathname === '/api/posts/tagging') return routes.tagging(searchParams.get('ids'))
     if (method === 'POST' && pathname === '/api/uploads') return routes.upload()
     if (pathname.startsWith('/api/uploads/pieces') && routes.pieces) return routes.pieces(method, pathname, searchParams, body)
     if (method === 'GET' && pathname === '/api/posts') return routes.search?.(searchParams.get('q')) || ok({ results: [] })
@@ -368,6 +371,23 @@ test('a busy NekoBooru is waited for as long as it says, and the booru is not bl
   assert.deepEqual(sleeps, [15000])
   assert.ok(rows[0].texts.includes('NekoBooru asked to slow down · retrying in 15 s…'))
   assert.equal(rows[0].state, 'done')
+})
+
+test('a Pixiv animation is saved before its AI tags, and its row tells when they are there', async () => {
+  const states = ['waiting', 'done']
+  const asked = []
+  const job = {
+    kind: 'pixiv', artworkId: '5', title: 'x', isUgoira: true, groupTag: 'pixiv_5',
+    media: [mediaFor('5', { type: 'ugoira', index: 0, frames: [{ file: '0.jpg', delay: 80 }] })],
+  }
+  const { requests, rows } = await runImport(job, {
+    fromUrl: () => ok({ token: 'tok' }),
+    createPost: () => ok({ id: 100, tagging: 'waiting' }),
+    tagging: (ids) => { asked.push(ids); return ok({ posts: { 100: { state: states.shift(), message: '' } } }) },
+  })
+  assert.equal(creates(requests)[0].tagAfterwards, true)
+  assert.deepEqual(asked, ['100', '100'])
+  assert.deepEqual(rows[0].texts.slice(-2), ['Imported · AI tags follow · post #100', 'Imported · AI tags saved · post #100'])
 })
 
 test('what the server refuses is said in words', async () => {

@@ -183,6 +183,8 @@ async function importAll(job) {
   const media = job.kind === 'pixiv' ? await choosePixivMedia(allMedia) : allMedia
 
   const results = []
+  // Posts whose AI tags are still to come: id -> { rowIndex, withTags }.
+  const untagged = new Map()
   let failed = 0
   let downloadedLast = false
   for (let index = 0; index < media.length; index += 1) {
@@ -207,12 +209,14 @@ async function importAll(job) {
         const result = await importWithBackoff(job, item, rowIndex)
         downloadedLast = true
         results.push(result)
-        const savedTags = job.kind === 'pixiv' && libraryPicker.may('useAi') ? 'AI tags saved' : 'source tags saved'
-        setItem(rowIndex, 'done', result.kept
+        const withTags = (savedTags) => (result.kept
           ? `Already in the server library · left as it is · post #${result.id}`
           : result.duplicate
             ? `Already existed · ${savedTags} · post #${result.id}`
             : `Imported${result.library === 'server' ? ' to the server library' : ''} · ${savedTags} · post #${result.id}`)
+        const savedTags = job.kind === 'pixiv' && libraryPicker.may('useAi') ? 'AI tags saved' : 'source tags saved'
+        setItem(rowIndex, 'done', withTags(result.tagging ? 'AI tags follow' : savedTags))
+        if (result.tagging) untagged.set(String(result.id), { rowIndex, withTags })
       }
     } catch (error) {
       failed += 1
@@ -235,11 +239,37 @@ async function importAll(job) {
     els.openGroup.classList.remove('hidden')
   }
   if (failed) {
-    setStatus(`Finished with ${results.length} imported/already present and ${failed} failed.`, 'error')
     NekoBooruNotify.notify('NekoBooru site import finished', `${results.length} succeeded, ${failed} failed.`)
   } else {
-    setStatus(`Finished: ${results.length} original file${results.length === 1 ? '' : 's'} imported or already present.`, 'success')
     NekoBooruNotify.notify('NekoBooru site import complete', `${results.length} original file${results.length === 1 ? '' : 's'} processed.`)
+  }
+  if (untagged.size) {
+    setStatus('The files are saved, and the AI tags are being added. You can close this window.', 'working')
+    await followTagging(untagged)
+  }
+  if (failed) setStatus(`Finished with ${results.length} imported/already present and ${failed} failed.`, 'error')
+  else setStatus(`Finished: ${results.length} original file${results.length === 1 ? '' : 's'} imported or already present.`, 'success')
+}
+
+const TAGGING_POLL_MS = 3000
+
+// The server tags on by itself; this only tells how each post came out.
+async function followTagging(untagged) {
+  while (untagged.size) {
+    await sleep(TAGGING_POLL_MS)
+    let posts
+    try {
+      posts = (await askServer(`/api/posts/tagging?ids=${[...untagged.keys()].join(',')}`)).posts || {}
+    } catch {
+      return
+    }
+    for (const [id, { rowIndex, withTags }] of untagged) {
+      const { state, message } = posts[id] || {}
+      if (state === 'waiting' || state === 'running') continue
+      if (state === 'done') setItem(rowIndex, 'done', withTags('AI tags saved'))
+      if (state === 'failed') setItem(rowIndex, 'done', withTags(`AI tagging failed${message ? ` (${message})` : ''}`))
+      untagged.delete(id)
+    }
   }
 }
 
@@ -316,10 +346,12 @@ async function importOne(job, item, onProgress = () => {}) {
   const body = siteImportCore.siteImportPostBody(job, item, upload.token)
   if (library) body.library = library
   if (!libraryPicker.may('useAi')) body.autoTag = false
+  // Tagging can take longer than a proxy waits for an answer.
+  if (body.autoTag) body.tagAfterwards = true
 
   try {
     const post = await askServer('/api/posts', { method: 'POST', json: body })
-    return { id: post.id, duplicate: false, library }
+    return { id: post.id, duplicate: false, library, tagging: post.tagging }
   } catch (error) {
     if (!rules.isDuplicatePost(error.status, error.detail)) throw error
     return mergeDuplicate(job, error.detail, item)

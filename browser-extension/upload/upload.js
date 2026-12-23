@@ -445,7 +445,9 @@ async function doUpload() {
     await chrome.storage.sync.set({ lastSafety: els.safety.value })
 
     setStatus('Uploaded to NekoBooru.', 'success')
-    NekoBooruNotify.notify('Uploaded to NekoBooru', 'Your post was added successfully.')
+    NekoBooruNotify.notify('Uploaded to NekoBooru', post.tagging
+      ? 'Your post was added. Its AI tags follow.'
+      : 'Your post was added successfully.')
     // Upload succeeded: close the popup so it doesn't linger. It only stays
     // open on failure (or a duplicate needing a decision, handled below). The
     // short delay lets the success notification register before closing.
@@ -495,6 +497,8 @@ async function createPostFromPopup(options = {}) {
   const library = libraryPicker?.library()
   if (library) body.library = library
   if (libraryPicker?.may('useAi') === false) body.autoTag = false
+  // The popup closes when the post is there; its AI tags may take minutes more.
+  else body.tagAfterwards = true
 
   try {
     createdPost = await askServer('/api/posts', { method: 'POST', json: body })
