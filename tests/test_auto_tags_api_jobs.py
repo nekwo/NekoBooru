@@ -248,7 +248,7 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
     def test_everything_job_adds_tags_and_rating_to_every_post_without_removing_any(self):
         self._enable_auto_tags()
         light = self._upload_image_post(tags=[], safety="unsafe")
-        heavy = self._upload_image_post(tags=[f"kept_{i}" for i in range(6)] + ["red_eyes"], safety="safe")
+        heavy = self._upload_image_post(tags=[f"kept_{i}" for i in range(6)] + ["red_eyes", "highres"], safety="safe")
         seen_opts = []
 
         def fake_tag_media(path, opts):
@@ -269,11 +269,14 @@ class AutoTagBulkJobApiTests(support.AutoTagApiTestCase):
         self.assertTrue(all(o.wdEnabled and o.pixaiEnabled and o.qwenEnabled and o.applySafety for o in seen_opts))
 
         after = self.client.get(f"/api/posts/{heavy['id']}").json()
-        for tag in [f"kept_{i}" for i in range(6)] + ["red_eyes", "hatsune_miku"]:
+        for tag in [f"kept_{i}" for i in range(6)] + ["red_eyes", "hatsune_miku", "highres"]:
             self.assertIn(tag, after["tags"])
         self.assertEqual(after["tags"].count("red_eyes"), 1)
         self.assertEqual(after["safety"], "unsafe")
-        self.assertEqual(self.client.get(f"/api/posts/{light['id']}").json()["safety"], "unsafe")
+        inherits = self.client.get(f"/api/posts/{light['id']}").json()  # the pictures are alike
+        self.assertEqual(inherits["safety"], "unsafe")
+        self.assertIn("kept_0", inherits["tags"])
+        self.assertNotIn("highres", inherits["tags"])
 
     def test_a_post_that_gains_no_tag_still_keeps_its_description(self):
         from app.ai.auto_tagger import AutoTagResult

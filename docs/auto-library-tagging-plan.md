@@ -295,7 +295,7 @@ For each candidate:
 5. Merge:
    - manual tags stay first;
    - model tags are normalized;
-   - excluded tags are removed;
+   - excluded tags are never added, but one the post already has stays;
    - provenance tag is added when enabled;
    - aliases/implications are applied by the shared tag service.
 6. Safety:
@@ -398,7 +398,7 @@ Upload page:
 Backend unit tests:
 
 - tag normalization dedupes model/user tags;
-- excluded tags are removed;
+- excluded tags are not added, and stay on a post that has them;
 - aliases and implications apply to auto tags;
 - safety follows the model verdict up and down, and keeps the rating when there is none;
 - unsafe frame in a video promotes post to `unsafe`;

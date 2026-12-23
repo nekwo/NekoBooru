@@ -56,19 +56,19 @@ def dedupe_plain_strings(values: list[Any]) -> list[str]:
 
 
 def merge_with_existing(existing: list[str], result: AutoTagResult, opts: AutoTagOptions) -> tuple[list[str], dict[str, str]]:
+    """The post's tags and then the new ones. Excluded tags are never added, but one the post has stays."""
     excluded = _excluded_tags(opts)
-    raw = list(existing or [])
-    raw.extend(result.all_tags)
-    if opts.addProvenanceTag and result.all_tags:
-        raw.append(opts.provenanceTag)
+    found = list(result.all_tags)
+    if opts.addProvenanceTag and found:
+        found.append(normalize_tag(opts.provenanceTag))
 
     seen: set[str] = set()
     out: list[str] = []
     categories = dict(result.categories)
     if opts.addProvenanceTag and result.all_tags:
         categories[normalize_tag(opts.provenanceTag)] = "meta"
-    for tag in (normalize_tag(t) for t in raw):
-        if tag and tag not in excluded and tag not in seen:
+    for tag in [*map(normalize_tag, existing or []), *(tag for tag in found if tag not in excluded)]:
+        if tag and tag not in seen:
             seen.add(tag)
             out.append(tag)
     categories = {tag: category for tag, category in categories.items() if normalize_tag(tag) in seen}
