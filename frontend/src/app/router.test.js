@@ -9,10 +9,11 @@ vi.mock('../api', () => {
 
 import api from '../api'
 import { useAuthStore } from '../account'
+import { knownSites, useSavedBoorusStore } from '../boorus'
 import { usePostsStore } from '../posts'
 import router from './router.js'
 
-it('signing out leaves none of the account\'s posts or searches for the next one', async () => {
+it('signing out leaves none of the account\'s posts, searches or saved boorus for the next one', async () => {
   setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = { id: 1, username: 'neko' }
@@ -25,6 +26,9 @@ it('signing out leaves none of the account\'s posts or searches for the next one
   const nextPage = posts.loadAhead(8, 1)
   expect(posts.knownPost(7)).toEqual({ id: 7 })
 
+  useSavedBoorusStore().adopt([{ id: 7, source: 'nb7', title: 'Lakes', host: 'lakes.example', order: 0 }])
+  expect(knownSites().map(({ id }) => id)).toContain('nb7')
+
   await auth.logout()
   await router.push({ name: 'login' })
   answer({ results: [{ id: 9 }], total: 3, pages: 2 })
@@ -33,4 +37,5 @@ it('signing out leaves none of the account\'s posts or searches for the next one
   expect(posts.knownPost(9)).toBeNull()
   expect(posts.gridNeighbors(7)).toEqual({ prev: null, next: null })
   expect(posts.query).toBe('')
+  expect(knownSites().map(({ id }) => id)).not.toContain('nb7')
 })

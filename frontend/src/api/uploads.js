@@ -117,6 +117,8 @@ export const uploadsApi = {
     })
   },
 
+  // The original of a post on a saved booru, fetched by our server: { token }.
+  async fetchFromBooru(booruId, postId) { return request('/uploads/from-booru', { method: 'POST', body: JSON.stringify({ booruId, postId }) }) },
   async fetchFromUrl({ url, referer, progressId }) { return request('/uploads/from-url', { method: 'POST', body: JSON.stringify({ url, referer, progressId }) }) },
   async getFromUrlProgress(progressId) { return request(`/uploads/from-url/progress/${encodeURIComponent(progressId)}`) },
 }

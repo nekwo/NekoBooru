@@ -10,7 +10,7 @@
         <div v-if="view.remote" class="inspector-id-row">
           <a
             class="inspector-id"
-            :href="view.href"
+            :href="view.href || `/booru/${view.site}/${view.id}`"
             target="_blank"
             rel="noopener noreferrer"
             :title="view.linkTitle"
@@ -127,6 +127,7 @@ const view = computed(() => {
       id: remote.id,
       href: remote.postUrl,
       linkTitle: `Open this post on ${label}`,
+      site: remote.site,
       siteLabel: label,
       thumbUrl: remote.thumbUrl,
       alt: `${label} post ${remote.id}`,

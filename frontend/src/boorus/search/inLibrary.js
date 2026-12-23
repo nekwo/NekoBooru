@@ -26,7 +26,7 @@ function sleep(ms) {
 
 /**
  * createInLibraryLookup(api)
- *   -> { found, lookup(keys, md5s?): Promise<void>, lookupNow(key, md5?, library?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
+ *   -> { found, lookup(keys, hashes?): Promise<void>, lookupNow(key, hash?, library?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
  *
  * `found` is a reactive Map<key, { postId, shared? }> holding only keys that are in
  * a library you may see. `lookup` skips keys already asked (or known), waits
@@ -34,13 +34,13 @@ function sleep(ms) {
  * when that batch is done and never rejects. `lookupNow` is for the import
  * queue: one key, no coalescing, no cache of a negative answer, errors thrown;
  * `library` is the one the import goes to, and `shared` then means it has none.
- * `md5s` (key -> MD5 of the booru's original) lets the server also match a
- * copy of the same file imported from another booru.
+ * `hashes` (key -> SHA-256 or MD5 of the booru's original) lets the server also
+ * match a copy of the same file that came from elsewhere.
  */
 export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = CHUNK_SIZE, retryDelayMs = RETRY_DELAY_MS } = {}) {
   const found = reactive(new Map())
   const asked = new Set()
-  const md5ByKey = new Map()
+  const hashByKey = new Map()
   let pending = new Set()
   let waiters = []
   let timer = null
@@ -53,14 +53,14 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
     }
   }
 
-  function md5sFor(keys) {
-    const md5s = {}
-    for (const key of keys) if (md5ByKey.has(key)) md5s[key] = md5ByKey.get(key)
-    return md5s
+  function hashesFor(keys) {
+    const hashes = {}
+    for (const key of keys) if (hashByKey.has(key)) hashes[key] = hashByKey.get(key)
+    return hashes
   }
 
-  function remember(key, md5) {
-    if (typeof md5 === 'string' && /^[0-9a-f]{32}$/i.test(md5)) md5ByKey.set(key, md5.toLowerCase())
+  function remember(key, hash) {
+    if (typeof hash === 'string' && /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/i.test(hash)) hashByKey.set(key, hash.toLowerCase())
   }
 
   async function send(chunk) {
@@ -68,7 +68,7 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
       if (attempt) await sleep(retryDelayMs)
       if (disposed) return
       try {
-        const data = await api.lookupInLibrary(chunk, md5sFor(chunk))
+        const data = await api.lookupInLibrary(chunk, hashesFor(chunk))
         if (!disposed) record(data?.found)
         return
       } catch {
@@ -88,10 +88,10 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
     for (const resolve of settle) resolve()
   }
 
-  function lookup(keys, md5s = {}) {
+  function lookup(keys, hashes = {}) {
     for (const key of keys || []) {
       if (!isRemoteKey(key) || asked.has(key) || found.has(key)) continue
-      remember(key, md5s?.[key])
+      remember(key, hashes?.[key])
       asked.add(key)
       pending.add(key)
     }
@@ -102,10 +102,10 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
     })
   }
 
-  async function lookupNow(key, md5, library) {
+  async function lookupNow(key, hash, library) {
     if (!isRemoteKey(key)) return null
-    remember(key, md5)
-    const data = await api.lookupInLibrary([key], md5sFor([key]), library)
+    remember(key, hash)
+    const data = await api.lookupInLibrary([key], hashesFor([key]), library)
     const value = data?.found?.[key]
     // Seen from the server library, `shared` says nothing about your own, which
     // is what the badges show.

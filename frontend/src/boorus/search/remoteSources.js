@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { knownSites, knownSourceIds, LIBRARY_SOURCE, SAFETY_ORDER } from '../sites'
 
 // Which sources the home search shows (the library and/or boorus), how
@@ -111,6 +111,12 @@ export const useRemoteSourcesStore = defineStore('remoteSources', () => {
   const sources = ref(loadSources())
   const layout = ref(loadLayout())
   const ratings = ref(loadRatings())
+
+  // The account's saved boorus arrived, or one was added or taken away.
+  watch(() => ratedSites().join(), () => {
+    sources.value = loadSources()
+    ratings.value = loadRatings()
+  }, { flush: 'sync' })
 
   const libraryTicked = computed(() => sources.value.includes(LIBRARY_SOURCE))
   const remoteSites = computed(() => sources.value.filter((id) => id !== LIBRARY_SOURCE))

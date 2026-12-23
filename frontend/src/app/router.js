@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../account'
+import { useSavedBoorusStore } from '../boorus'
 import { usePostsStore } from '../posts'
 import { installHomeKeepAlive } from './homeKeepAlive.js'
 
@@ -121,6 +122,7 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresBooru && !authStore.canBrowseBoorus) {
     return { name: 'home' }
   }
+  if (authStore.canBrowseBoorus) await useSavedBoorusStore().beforeScreen(to.fullPath)
 
   return true
 })
@@ -129,7 +131,9 @@ installHomeKeepAlive(router)
 
 // The sign-in page is where an account ends: nothing it saw stays for the next.
 router.afterEach((to) => {
-  if (to.name === 'login') usePostsStore().forgetEverything()
+  if (to.name !== 'login') return
+  usePostsStore().forgetEverything()
+  useSavedBoorusStore().forget()
 })
 
 export default router

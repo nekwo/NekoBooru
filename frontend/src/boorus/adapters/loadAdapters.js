@@ -25,9 +25,9 @@ function loadRegistry() {
   return registry
 }
 
-// Every adapter by site id.
-export async function loadAdapters() {
-  return (await loadRegistry()).ADAPTERS
+// A function from a site to its adapter, for who has to know it at once later on.
+export async function loadAdapterFor() {
+  return (await loadRegistry()).adapterFor
 }
 
 // One site's adapter; null for a site we do not search.

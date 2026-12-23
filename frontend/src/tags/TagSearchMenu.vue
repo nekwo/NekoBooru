@@ -34,6 +34,16 @@
         >
           Search in NekoBooru
         </router-link>
+        <router-link
+          v-for="site in savedSites"
+          :key="site.id"
+          class="tag-search-option"
+          role="menuitem"
+          :to="{ path: '/', query: { q: tag, sources: site.id } }"
+          @click="closeMenu()"
+        >
+          <span class="tag-search-name">Search on {{ site.label }}</span>
+        </router-link>
         <a
           v-for="site in linkedSites"
           :key="site.id"
@@ -153,6 +163,8 @@ const menuStyle = computed(() => ({
 }))
 const externalTag = computed(() => booruSearchTag(props.tag, props.displayName))
 const linkedSites = computed(() => knownSites().filter((site) => site.tagSearchUrl))
+// Searched from here, like in the search box: their server never sees who asks.
+const savedSites = computed(() => knownSites().filter((site) => site.saved))
 // Filled in by a lookup on first use, so later clicks link straight to it.
 const resolvedSankakuName = ref('')
 const sankakuTag = computed(() => props.sankakuName || resolvedSankakuName.value || externalTag.value)
@@ -283,6 +295,8 @@ onBeforeUnmount(removeOpenListeners)
   z-index: 1000;
   display: grid;
   min-width: 190px;
+  max-height: calc(100vh - 1rem);
+  overflow-y: auto;
   padding: 0.3rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
@@ -302,6 +316,13 @@ onBeforeUnmount(removeOpenListeners)
   line-height: 1.25;
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* The owner of a saved booru may have given it any title. */
+.tag-search-name {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tag-search-option:hover,

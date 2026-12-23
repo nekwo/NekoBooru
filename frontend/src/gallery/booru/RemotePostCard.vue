@@ -101,7 +101,7 @@ const previewSrc = computed(() => {
   if (mediaType === 'gif') return fileUrl || sampleUrl
   return sampleUrl || (mediaType === 'image' ? fileUrl : null)
 })
-const siteShort = computed(() => SHORT_LABELS[props.post.site] || props.post.site)
+const siteShort = computed(() => SHORT_LABELS[props.post.site] || siteLabel.value)
 const unavailableText = computed(() => UNAVAILABLE_TEXT[props.post.unavailable] || 'Unavailable')
 
 watch(() => props.post.thumbUrl, () => { failed.value = false })
@@ -243,6 +243,10 @@ onBeforeUnmount(clearHoldTimer)
 .site-badge {
   top: 0.5rem;
   right: 0.5rem;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(0, 0, 0, 0.7);
   color: white;
 }

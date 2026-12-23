@@ -1,6 +1,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { api as defaultApi } from '../api'
-import { loadAdapters, createInLibraryLookup, useImportQueue } from '../boorus'
+import { loadAdapter, createInLibraryLookup, useImportQueue } from '../boorus'
 import { useUploadLibraryStore } from '../posts'
 
 // The booru post page's "Import to NekoBooru" (section 4.4 of
@@ -17,7 +17,7 @@ const FINISHED = new Set(['done', 'skipped', 'failed', 'cancelled'])
  * `post` is a ref to the shown RemotePost, `context` the booruPostContext
  * store (optional). Returns { libraryPostId, sharedPostId, importing, status, importPost }.
  */
-export function useBooruPostImport({ post, context = null, api = defaultApi, adapters = loadAdapters }) {
+export function useBooruPostImport({ post, context = null, api = defaultApi, adapters = loadAdapter }) {
   const lookup = createInLibraryLookup(api)
   const uploadLibrary = useUploadLibraryStore()
   const libraryPostId = ref(null)
@@ -57,7 +57,7 @@ export function useBooruPostImport({ post, context = null, api = defaultApi, ada
       sharedPostId.value = null
       if (!key) return
       try {
-        const found = await lookup.lookupNow(key, post.value?.md5)
+        const found = await lookup.lookupNow(key, post.value?.sha256 || post.value?.md5)
         if (found?.postId && post.value?.key === key) (found.shared ? sharedPostId : libraryPostId).value = found.postId
       } catch {
         // The badge is a courtesy; an import still checks the library first.

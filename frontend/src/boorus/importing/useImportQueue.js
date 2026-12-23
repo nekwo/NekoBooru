@@ -15,6 +15,7 @@ import {
   normalizeTagName,
   rightsChanged,
   SAFETY_ORDER,
+  siteById,
   slowDownText,
   throttleDelayMs,
 } from '../sites'
@@ -27,7 +28,7 @@ import { resolveDanbooruCategories } from './danbooruCategories.js'
 // The post body, merge, progress text, pacing and back-off are the
 // extension's own rules (browser-extension/shared/booru-import-rules.js, through
 // importRules.js). `api` and `adapters` are injected so the queue can be
-// tested with fakes; `adapters` is the map, or a function that fetches it.
+// tested with fakes; `adapters` is a map by site, or a function that fetches one site's.
 
 export { DOWNLOAD_GAP_MS, RETRY_DELAYS_MS, downloadProgressText } from '../sites'
 export const NEW_POOL = '__new__'
@@ -42,13 +43,6 @@ const RENAMED_SITES = new Set(['sankaku', 'e621'])
 // up once per run: Gelbooru through the backend, Safebooru through Danbooru.
 const CATEGORY_SITES = new Set(['gelbooru', 'safebooru'])
 const categoryKey = (site, tag) => `${site}:${tag}`
-const SITE_LABELS = {
-  danbooru: 'Danbooru',
-  e621: 'e621',
-  sankaku: 'Sankaku',
-  gelbooru: 'Gelbooru',
-  safebooru: 'Safebooru',
-}
 const UNAVAILABLE_REASONS = {
   hidden: 'hidden from logged-out visitors',
   deleted: 'deleted on the site',
@@ -127,8 +121,10 @@ export function prepareImport(post, run, options) {
     .filter(Boolean)
   tags = unique([...tags, ...extraTags])
   const idTag = idTagFor(post)
-  if (!tags.includes(idTag)) tags.push(idTag)
-  tagCategories[idTag] = 'meta'
+  if (idTag) {
+    if (!tags.includes(idTag)) tags.push(idTag)
+    tagCategories[idTag] = 'meta'
+  }
 
   const override = SAFETY_ORDER.includes(options?.safetyOverride) ? options.safetyOverride : ''
   return {
@@ -147,7 +143,7 @@ function importedFields(prepared, post) {
     tags: prepared.tags,
     tagCategories: prepared.tagCategories,
     tagDisplayNames: prepared.tagDisplayNames,
-    source: post?.postUrl,
+    source: post?.importSource || post?.postUrl,
   }
 }
 
@@ -338,7 +334,7 @@ export function useImportQueue({
   async function existingPost(item) {
     let found
     try {
-      found = await inLibrary?.lookupNow?.(item.key, undefined, item.library)
+      found = await inLibrary?.lookupNow?.(item.key, item.post.sha256, item.library)
     } catch {
       return null
     }
@@ -349,8 +345,7 @@ export function useImportQueue({
   }
 
   async function adapterFor(site) {
-    const known = typeof adapters === 'function' ? await adapters() : adapters
-    return known?.[site]
+    return typeof adapters === 'function' ? adapters(site) : adapters?.[site]
   }
 
   async function refreshPost(post) {
@@ -384,7 +379,8 @@ export function useImportQueue({
   }
 
   // A site whose adapter downloads in the browser (Danbooru) uploads the
-  // bytes; every other site has the backend fetch the original. A browser
+  // bytes; every other site has the backend fetch the original, a saved booru
+  // through a request of its own. A browser
   // download the network refused outright (no HTTP status: CORS, offline)
   // falls back to the backend.
   async function downloadOriginal(item, fresh) {
@@ -405,6 +401,7 @@ export function useImportQueue({
         return api.uploadFile(file)
       }
     }
+    if (typeof adapter?.fetchToServer === 'function') return adapter.fetchToServer(fresh, { api })
     const progressId = newProgressId()
     const stop = followDownload(item, progressId)
     try {
@@ -417,7 +414,7 @@ export function useImportQueue({
   // resolving -> downloading, retried after 10/30/60 s when the site
   // throttles, and once after 5 s when the same file is already downloading.
   async function fetchOriginal(item, generation) {
-    const label = SITE_LABELS[item.post.site] || 'The site'
+    const label = siteById(item.post.site)?.label || 'The site'
     let busyRetried = false
     for (let attempt = 0; ;) {
       let phase = 'resolving'

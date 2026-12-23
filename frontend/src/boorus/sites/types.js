@@ -56,7 +56,7 @@ export const CATEGORIES = new Set(['general', 'artist', 'copyright', 'character'
  * @property {string} key                 makeKey(site, id), e.g. 'danbooru:12370916'
  * @property {string} site                the id of a known site
  * @property {string} id                  always a string (Sankaku ids are alphanumeric)
- * @property {string} postUrl             the post's page on the booru
+ * @property {string|null} postUrl        the post's page on the booru; null when there is none to open
  * @property {string|null} thumbUrl       grid preview; null -> placeholder card
  * @property {string|null} sampleUrl      optional mid-size image for the viewer's first paint
  * @property {string|null} fileUrl        original; null -> unavailable, Import disabled
@@ -72,6 +72,8 @@ export const CATEGORIES = new Set(['general', 'artist', 'copyright', 'character'
  * @property {Object<string, string>} tagDisplayNames  flat tag -> booru spelling, only tags that flattened
  * @property {string|null} source         the booru's own source field
  * @property {string|null} md5
+ * @property {string} [sha256]            of the original, where the booru says it
+ * @property {string|null} [importSource] what an import names as its source, when that is not postUrl
  * @property {number|null} score
  * @property {string|null} createdAt      ISO timestamp
  * @property {null|'hidden'|'deleted'|'banned'|'no-file'} unavailable  why fileUrl is null
@@ -145,10 +147,13 @@ export function libraryIdFromKey(key) {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-// The '<site>_<id>' tag every booru import carries ('danbooru_123'). Run
-// through normalizeTagName like the extension's normalizeTag(`sankaku_${id}`),
-// so a Sankaku id comes out lower-cased exactly as the backend stores it.
-export function idTagFor(post) { return normalizeTagName(`${post.site}_${post.id}`) }
+// The '<site>_<id>' tag every import from a built-in booru carries ('danbooru_123').
+// Run through normalizeTagName like the extension's normalizeTag(`sankaku_${id}`),
+// so a Sankaku id comes out lower-cased exactly as the backend stores it. '' for
+// a saved booru: the tag would name somebody's server on every post from it.
+export function idTagFor(post) {
+  return SITES.some((site) => site.id === post.site) ? normalizeTagName(`${post.site}_${post.id}`) : ''
+}
 
 // The stricter of two ratings, unknown values counting as 'safe'
 // (browser-extension/shared/booru-import-rules.js owns the rule).

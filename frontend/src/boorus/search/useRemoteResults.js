@@ -1,6 +1,6 @@
 import { createBooruSpeller } from '../spelling'
 import { computed, markRaw, reactive, ref, shallowRef } from 'vue'
-import { createBudget, loadAdapters } from '../adapters'
+import { createBudget, loadAdapterFor } from '../adapters'
 import { createInLibraryLookup } from './inLibrary.js'
 import {
   RemoteSearchError,
@@ -100,14 +100,15 @@ function updatePages(section, rt) {
 /**
  * useRemoteResults({ adapters, api, lookupInLibrary, budgets })
  *
- * `adapters` defaults to the registry, downloaded with the first search;
+ * `adapters` (by site) defaults to the registry, downloaded with the first search;
  * `lookupInLibrary` to a lookup over `api` (pass the same one to
  * useImportQueue as `inLibrary`, or use the returned `lookup`); `budgets` may
  * hold a ready budget per site (tests).
  */
 export function useRemoteResults(config = {}) {
   const { api = null, budgets: givenBudgets = {} } = config
-  let adapters = config.adapters || null // Until the first search has fetched them.
+  // site -> its adapter; null until the first search has fetched them.
+  let adapterFor = config.adapters ? (site) => config.adapters[site] : null
   const ownsLookup = !config.lookupInLibrary
   const lookup = config.lookupInLibrary || createInLibraryLookup(api)
   const spell = createBooruSpeller(api)
@@ -190,7 +191,7 @@ export function useRemoteResults(config = {}) {
     const section = sections[site]
     if (!rt || !section) return
     clearTimers(rt)
-    if (!adapters) {
+    if (!adapterFor) {
       fetchAdapters(site, rt, cursor, page)
       return
     }
@@ -224,7 +225,7 @@ export function useRemoteResults(config = {}) {
     begin(site, rt, cursor, page)
     let failure = null
     try {
-      adapters = await loadAdapters()
+      adapterFor = await loadAdapterFor()
     } catch (error) {
       failure = error
     }
@@ -245,11 +246,11 @@ export function useRemoteResults(config = {}) {
     try {
       // Library tags go out in their booru spelling (yui_angel_beats ->
       // yui_(angel_beats!)); synchronous when there is nothing to look up.
-      const spelled = spell(context.query)
+      const spelled = adapterFor(site).sharesSpelling ? context.query : spell(context.query)
       if (typeof spelled !== 'string') context.query = await spelled
       else context.query = spelled
       if (isStale(site, rt)) return
-      result = await adapters[site].search({
+      result = await adapterFor(site).search({
         query: context.query,
         options: context.options,
         cursor,
@@ -328,8 +329,8 @@ export function useRemoteResults(config = {}) {
     if (page === rt.wantedPage) show(site, rt, page)
     else updatePages(section, rt)
     if (posts.length) {
-      const md5s = Object.fromEntries(posts.filter((post) => post.md5).map((post) => [post.key, post.md5]))
-      Promise.resolve(lookup.lookup(posts.map((post) => post.key), md5s)).catch(() => {})
+      const hashes = Object.fromEntries(posts.map((post) => [post.key, post.sha256 || post.md5]).filter(([, hash]) => hash))
+      Promise.resolve(lookup.lookup(posts.map((post) => post.key), hashes)).catch(() => {})
     }
   }
 
@@ -356,7 +357,7 @@ export function useRemoteResults(config = {}) {
     if (rt.pageCap !== null && page > rt.pageCap) return undefined
     if (page === 1) return null
     if (rt.cursors.has(page)) return rt.cursors.get(page)
-    const adapter = adapters?.[site]
+    const adapter = adapterFor?.(site)
     if (typeof adapter?.pageCursor !== 'function') return undefined
     // Numbered paging still stops at a known page count.
     const totalPages = sections[site]?.totalPages
@@ -367,7 +368,7 @@ export function useRemoteResults(config = {}) {
   // Once per search, after the first page: the adapter's own count (Danbooru's
   // exact one, e621's per-tag estimate) when the page left the total unknown.
   function startCount(site, rt, context) {
-    const adapter = adapters[site]
+    const adapter = adapterFor(site)
     const section = sections[site]
     if (typeof adapter?.count !== 'function' || section.total !== null || section.exhausted) return
     if (typeof adapter.countable === 'function' && !adapter.countable(context.query, context.options)) return
@@ -432,13 +433,13 @@ export function useRemoteResults(config = {}) {
       optionsKey: JSON.stringify(options.safety),
     })
     sections[site] = newSection(site, limit)
-    if (adapters) applyAdapter(site)
+    if (adapterFor) applyAdapter(site)
   }
 
   // What the site's adapter knows without asking: how far its pages go, and what
   // the booru will not understand, shown before its results arrive.
   function applyAdapter(site) {
-    const adapter = adapters[site]
+    const adapter = adapterFor(site)
     const section = sections[site]
     const rt = runtime.get(site)
     rt.adapterKnown = true
@@ -471,7 +472,7 @@ export function useRemoteResults(config = {}) {
   function search({ query = '', options = {}, sites = [], hiddenKeys: hidden = null, limit = null, siteSafety = null } = {}) {
     cancelScheduledSearch()
     const ticked = new Set(sites || [])
-    const remote = knownSourceIds().filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && (!adapters || adapters[site]))
+    const remote = knownSourceIds().filter((site) => site !== LIBRARY_SOURCE && ticked.has(site) && (!adapterFor || adapterFor(site)))
     libraryTicked.value = ticked.has(LIBRARY_SOURCE)
     hiddenKeys.value = new Set(hidden || [])
     const normalized = normalizeOptions(options)

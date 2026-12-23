@@ -41,6 +41,7 @@
           :to="`/post/${sharedPostId}`"
         >View the copy shared with you</router-link>
         <a
+          v-if="post.postUrl"
           class="btn btn-secondary booru-site-link"
           :href="post.postUrl"
           target="_blank"

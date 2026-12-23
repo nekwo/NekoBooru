@@ -1,6 +1,6 @@
 import { onUnmounted, watch } from 'vue'
 import { api as defaultApi } from '../../api'
-import { loadAdapters, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
+import { loadAdapter, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
 import { SERVER, useUploadLibraryStore } from '../../posts'
 import { isAutoJobRunning } from '../batch'
 
@@ -18,7 +18,7 @@ import { isAutoJobRunning } from '../batch'
  * object for ImportCard, whose enqueue swaps posts already in the library
  * instead of queueing them.
  */
-export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = loadAdapters }) {
+export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = loadAdapter }) {
   let disposed = false
   const uploadLibrary = useUploadLibraryStore()
 

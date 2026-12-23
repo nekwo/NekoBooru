@@ -31,7 +31,7 @@
             @change="store.toggle(source.id)"
           />
           <span class="source-name">{{ source.label }}</span>
-          <small v-if="source.hint" class="source-hint">{{ source.hint }}</small>
+          <small v-if="source.hint" class="source-hint" :class="{ problem: source.problem }">{{ source.hint }}</small>
         </label>
         <span v-if="source.ratings" class="rating-toggles" role="group" :aria-label="`${source.label} ratings`">
           <button
@@ -47,6 +47,8 @@
           ></button>
         </span>
       </div>
+
+      <router-link class="source-more" to="/explore" @click="open = false">Add or change boorus</router-link>
 
       <div class="source-layout" role="radiogroup" aria-label="Result layout">
         <span>Results</span>
@@ -84,6 +86,7 @@ const rootRef = ref(null)
 const status = ref(null)
 let statusRequested = false
 
+const SAVED_PROBLEMS = { unreachable: 'does not answer', gone: 'is not there any more' }
 const RATING_WORDS = { safe: 'safe', sketchy: 'sketchy', unsafe: 'explicit' }
 
 function ratingButtons(id, label) {
@@ -103,6 +106,8 @@ const sourceRows = computed(() => knownSourceIds().map((id) => {
   const ticked = store.sources.includes(id)
   const gelbooruMissing = id === 'gelbooru' && status.value?.gelbooruConfigured === false
   const label = labelFor(id)
+  const saved = siteById(id)?.saved
+  const problem = saved ? SAVED_PROBLEMS[saved.state] : ''
   return {
     id,
     label,
@@ -114,10 +119,13 @@ const sourceRows = computed(() => knownSourceIds().map((id) => {
     disabled: gelbooruMissing && !ticked,
     // The last ticked source stays ticked.
     locked: ticked && store.sources.length === 1,
-    hint: gelbooruMissing ? 'needs an API key in Settings' : '',
+    problem: Boolean(problem),
+    // Anybody can give a booru any title, so it is told whose server it is on.
+    hint: gelbooruMissing ? 'needs an API key in Settings' : [saved?.host, problem].filter(Boolean).join(', '),
   }
 }))
 
+// The button's text: the title of a saved booru can be long.
 const summary = computed(() => {
   const names = store.sources.map(labelFor)
   if (names.length === 1) return names[0]
@@ -205,6 +213,9 @@ onBeforeUnmount(() => {
   margin-top: 0.25rem;
   z-index: 100;
   min-width: 240px;
+  max-width: 22rem;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   padding: 0.5rem;
   display: flex;
   flex-direction: column;
@@ -296,10 +307,25 @@ onBeforeUnmount(() => {
   opacity: 0.55;
 }
 
+.source-name,
+.source-hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .source-hint {
   grid-column: 2;
   color: var(--text-muted);
   font-size: 0.75rem;
+}
+
+.source-hint.problem {
+  color: var(--coral);
+}
+
+.source-more {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
 }
 
 .source-layout {
@@ -326,6 +352,12 @@ onBeforeUnmount(() => {
 
 /* The label goes with the header's user name (App.vue); the button's title
    still names the ticked sources. */
+.source-label {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 1500px) {
   .source-label {
     display: none;
