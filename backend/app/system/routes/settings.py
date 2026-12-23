@@ -26,6 +26,7 @@ class SettingsResponse(BaseModel):
     cors_origins: str
     server_restart_required: bool = False
     ytdlp_cookies_configured: bool = False
+    ytdlp_cookies_for_everyone: bool = False
 
 
 class UpdateDataDirRequest(BaseModel):
@@ -36,6 +37,10 @@ class UpdateDataDirRequest(BaseModel):
 class YtdlpSettingsRequest(BaseModel):
     updatePolicy: str = "manual"
     pinnedVersion: str = ""
+
+
+class YtdlpCookiesRequest(BaseModel):
+    forEveryone: bool
 
 
 class YtdlpUpdateRequest(BaseModel):
@@ -86,6 +91,7 @@ async def get_settings(current_user: User = Depends(get_current_admin)):
         cors_origins=settings.cors_origins,
         server_restart_required=False,
         ytdlp_cookies_configured=cookies_configured,
+        ytdlp_cookies_for_everyone=SettingsManager(settings.config_file).ytdlp_cookies_for_everyone(),
     )
 
 
@@ -226,6 +232,13 @@ async def upload_ytdlp_cookies(file: UploadFile = File(...), current_user: User 
     }
 
 
+@router.put("/ytdlp-cookies")
+async def update_ytdlp_cookie_settings(request: YtdlpCookiesRequest, current_user: User = Depends(get_current_admin)):
+    """Whose downloads the saved cookies are used for: every account's, or admins' alone."""
+    SettingsManager(settings.config_file).set_ytdlp_cookies_for_everyone(request.forEveryone)
+    return {"forEveryone": request.forEveryone}
+
+
 @router.delete("/ytdlp-cookies")
 async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
     """Delete the uploaded yt-dlp cookies file."""
@@ -239,6 +252,8 @@ async def delete_ytdlp_cookies(current_user: User = Depends(get_current_admin)):
 
     try:
         cookies_file.unlink()
+        # Others are another login, and that is to be allowed anew.
+        SettingsManager(settings.config_file).set_ytdlp_cookies_for_everyone(False)
     except Exception as e:
         raise HTTPException(
             status_code=500,

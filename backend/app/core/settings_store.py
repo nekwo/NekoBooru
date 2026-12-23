@@ -104,6 +104,13 @@ class SettingsManager:
         """Persist yt-dlp update settings."""
         self._store(ytdlp=ytdlp)
 
+    def ytdlp_cookies_for_everyone(self) -> bool:
+        """Whether the cookies saved for yt-dlp are used for every account's downloads, not for admins' alone."""
+        return self._section("ytdlp_cookies").get("forEveryone") is True
+
+    def set_ytdlp_cookies_for_everyone(self, everyone: bool) -> None:
+        self._store(ytdlp_cookies={"forEveryone": everyone})
+
     def get_update_settings(self) -> dict:
         """Get persisted app update settings."""
         return self._section("updates")

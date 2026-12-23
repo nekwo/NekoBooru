@@ -9,7 +9,7 @@ from pathlib import Path
 from ..accounts import without_server_paths
 from ..media import MediaRefused, check_video
 from .job_state import JobCancelled, JobError, require_room
-from .ytdlp import cookie_file, public_youtube_dl
+from .ytdlp import public_youtube_dl, with_cookies
 from .ytdlp_size import SizeLimit
 
 
@@ -24,6 +24,7 @@ def download_section(
     progress,
     max_bytes: int = 1024 * 1024 * 1024,
     source_duration: float | None = None,
+    cookies: str | None = None,
 ) -> Path:
     try:
         import yt_dlp  # noqa: F401
@@ -80,13 +81,11 @@ def download_section(
         "retries": 2,
         "concurrent_fragment_downloads": 4,
         **limit.options,
+        **with_cookies(cookies),
     }
     if not whole:
         opts["force_keyframes_at_cuts"] = True
         opts["download_ranges"] = lambda _info, _ydl: [{"start_time": start_seconds, "end_time": end_seconds}]
-    cookiefile = cookie_file()
-    if cookiefile:
-        opts["cookiefile"] = cookiefile
     done = threading.Event()
     try:
         with public_youtube_dl(opts) as ydl:

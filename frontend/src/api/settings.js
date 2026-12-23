@@ -57,6 +57,13 @@ export const settingsApi = {
     })
   },
 
+  async setYtdlpCookiesForEveryone(forEveryone) {
+    return request('/settings/ytdlp-cookies', {
+      method: 'PUT',
+      body: JSON.stringify({ forEveryone }),
+    })
+  },
+
   async deleteYtdlpCookies() {
     return request('/settings/ytdlp-cookies', {
       method: 'DELETE',

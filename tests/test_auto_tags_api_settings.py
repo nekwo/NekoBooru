@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -136,7 +137,7 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
 
         class FakeYoutubeDL:
             def __init__(self, opts):
-                captured["cookiefile"] = opts.get("cookiefile")
+                captured["cookies"] = opts["cookiefile"].read()
                 self.opts = opts
 
             def __enter__(self):
@@ -159,13 +160,63 @@ class AutoTagSettingsApiTests(support.AutoTagApiTestCase):
             )
 
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertTrue(captured["cookiefile"])
-        self.assertFalse(Path(captured["cookiefile"]).exists())
+        self.assertEqual(captured["cookies"], cookies)
         token = response.json()["token"]
         temp_path = get_upload_path(token)
         self.assertTrue(temp_path.exists())
         temp_path.unlink(missing_ok=True)
         remove_upload_token(token)
+
+    def test_the_saved_cookies_are_for_admins_until_one_shares_them(self):
+        from fastapi.testclient import TestClient
+
+        from app.core import settings
+
+        login = {"username": "downloader", "password": "downloader-password"}
+        self.assertEqual(self.client.post("/api/auth/users", json=login).status_code, 200)
+        token = self.client.post("/api/auth/token-login", json=login).json()["token"]
+        member = TestClient(self.client.app, headers={"Authorization": f"Bearer {token}"})
+        member.portal = self.client.portal  # one event loop for both, as on a server
+        cookies = "# Netscape HTTP Cookie File\n.x.com\tTRUE\t/\tTRUE\t0\tauth_token\tsecret\n"
+        used = []
+
+        class FakeYoutubeDL:
+            def __init__(self, opts):
+                given = opts.get("cookiefile")
+                used.append(given.read() if hasattr(given, "read") else given and Path(given).read_text(encoding="utf-8"))
+                if given:  # as yt-dlp does when it ends
+                    given.write("changed") if hasattr(given, "write") else Path(given).write_text("changed", encoding="utf-8")
+                raise ValueError("nothing here")
+
+        def uses(client):
+            """Both for a whole video and for a clip."""
+            used.clear()
+            client.post("/api/uploads/from-ytdlp", json={"url": "https://x.com/user/status/1"})
+            job = client.post("/api/upload-jobs", json={"kind": "remote_clip", "sourceUrl": "https://youtu.be/a"}).json()
+            deadline = time.monotonic() + 10
+            while len(used) < 2 and job["status"] != "failed" and time.monotonic() < deadline:
+                time.sleep(0.02)
+                job = client.get(f"/api/upload-jobs/{job['id']}").json()
+            return list(used)
+
+        saved = {"file": ("cookies.txt", cookies.encode())}
+        with patch("app.uploads.ytdlp_download.public_youtube_dl", FakeYoutubeDL), \
+                patch("app.uploads.video_source.public_youtube_dl", FakeYoutubeDL), \
+                patch("app.uploads.clip_jobs.check_ffmpeg_available", return_value=True), \
+                patch("app.uploads.clip_jobs.shutil.which", return_value="ffprobe"), \
+                patch("httpx.AsyncClient.head", side_effect=Exception):
+            self.client.post("/api/settings/ytdlp-cookies", files=saved)
+            self.addCleanup(self.client.delete, "/api/settings/ytdlp-cookies")
+            self.assertEqual(uses(self.client), [cookies] * 2)
+            self.assertEqual(uses(member), [None] * 2)
+            self.assertEqual(settings.ytdlp_cookies_file.read_bytes(), cookies.encode())
+            self.assertEqual(member.put("/api/settings/ytdlp-cookies", json={"forEveryone": True}).status_code, 403)
+            self.client.put("/api/settings/ytdlp-cookies", json={"forEveryone": True})
+            self.assertEqual(uses(member), [cookies] * 2)
+            # Another login is not shared because the last one was.
+            self.client.delete("/api/settings/ytdlp-cookies")
+            self.client.post("/api/settings/ytdlp-cookies", files=saved)
+            self.assertEqual(uses(member), [None] * 2)
 
     def test_ytdlp_retries_logged_out_when_account_is_refused(self):
         from app.media import get_upload_path, remove_upload_token

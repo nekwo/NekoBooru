@@ -13,6 +13,7 @@ export function useSettingsYtdlp({ server }) {
     success: false,
     message: '',
   })
+  const cookiesSharingStatus = ref({ show: false, success: false, message: '' })
   const ytdlpStatus = ref({})
   const ytdlpSettings = ref({
     updatePolicy: 'manual',
@@ -84,6 +85,21 @@ export function useSettingsYtdlp({ server }) {
       savingCookies.value = false
       // Reset file input so same file can be selected again
       event.target.value = ''
+    }
+  }
+
+  async function setCookiesForEveryone(event) {
+    const { checked } = event.target
+    savingCookies.value = true
+    cookiesSharingStatus.value.show = false
+    try {
+      await api.setYtdlpCookiesForEveryone(checked)
+      await loadSettings()
+    } catch (e) {
+      event.target.checked = !checked
+      cookiesSharingStatus.value = { show: true, success: false, message: e.message }
+    } finally {
+      savingCookies.value = false
     }
   }
 
@@ -212,6 +228,7 @@ export function useSettingsYtdlp({ server }) {
     cookiesFileInput,
     savingCookies,
     cookiesStatus,
+    cookiesSharingStatus,
     ytdlpStatus,
     ytdlpSettings,
     ytdlpDirty,
@@ -222,6 +239,7 @@ export function useSettingsYtdlp({ server }) {
     ytdlpJobClass,
     triggerCookiesUpload,
     handleCookiesFileSelect,
+    setCookiesForEveryone,
     deleteCookiesFile,
     refreshYtdlpStatus,
     saveYtdlpSettings,

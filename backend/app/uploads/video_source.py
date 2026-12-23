@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 from ..accounts import without_server_paths
 from .job_state import JobError
-from .ytdlp import cookie_file, public_youtube_dl
+from .ytdlp import public_youtube_dl, with_cookies
 
 
 SUPPORTED_HOSTS = {
@@ -69,7 +69,7 @@ def _resolve_reddit_link(url: str) -> str:
     return resolved
 
 
-def probe_source(url: str, expected_provider: str) -> dict:
+def probe_source(url: str, expected_provider: str, cookies: str | None = None) -> dict:
     try:
         import yt_dlp  # noqa: F401
     except ImportError as exc:
@@ -84,10 +84,8 @@ def probe_source(url: str, expected_provider: str) -> dict:
         "socket_timeout": 30,
         "retries": 2,
         "extract_flat": False,
+        **with_cookies(cookies),
     }
-    cookiefile = cookie_file()
-    if cookiefile:
-        opts["cookiefile"] = cookiefile
     try:
         with public_youtube_dl(opts) as ydl:
             info = ydl.extract_info(url, download=False)

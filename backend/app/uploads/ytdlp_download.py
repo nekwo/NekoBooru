@@ -5,7 +5,6 @@ import asyncio
 import logging
 import re
 import uuid
-from pathlib import Path
 from urllib.parse import urlparse
 
 from ..accounts import Refusal, without_server_paths
@@ -15,7 +14,7 @@ from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
 from .waiting import accept
-from .ytdlp import cookie_file, public_youtube_dl
+from .ytdlp import public_youtube_dl, saved_cookies, with_cookies
 from .ytdlp_size import SizeLimit
 
 logger = logging.getLogger(__name__)
@@ -71,7 +70,6 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
 
     # Generate unique token
     token = str(uuid.uuid4())
-    one_shot_cookies: Path | None = None
     most = settings.max_direct_upload_size
     limit = SizeLimit(most, ImportFailed(413, f"The video is larger than the limit of {most // 1024**2} MB"))
     accepted = False
@@ -93,18 +91,10 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
         }
 
         # Prefer one-shot cookies supplied by the browser extension for locked
-        # X/Twitter posts. They live only for this yt-dlp invocation.
-        if cookies:
-            if len(cookies) > 1024 * 1024:
-                raise ImportFailed(status_code=400, detail="Cookie payload is too large")
-            one_shot_cookies = settings.uploads_dir / f"{token}.cookies.txt"
-            one_shot_cookies.touch(mode=0o600)
-            one_shot_cookies.write_text(cookies, encoding="utf-8")
-            ydl_opts['cookiefile'] = str(one_shot_cookies)
-        else:
-            saved_cookies = cookie_file()
-            if saved_cookies:
-                ydl_opts['cookiefile'] = saved_cookies
+        # X/Twitter posts.
+        if cookies and len(cookies) > 1024 * 1024:
+            raise ImportFailed(status_code=400, detail="Cookie payload is too large")
+        ydl_opts.update(with_cookies(cookies or await saved_cookies(owner_id)))
 
         # Run yt-dlp in thread pool to avoid blocking
         def download_video():
@@ -210,8 +200,6 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
                 detail=_error_detail(f"Failed to download video: {error_msg}", url, error_msg),
             )
     finally:
-        if one_shot_cookies and one_shot_cookies.exists():
-            one_shot_cookies.unlink(missing_ok=True)
         if not accepted:
             await asyncio.to_thread(_remove_what_came, token)
 

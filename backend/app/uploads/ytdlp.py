@@ -2,10 +2,21 @@
 from __future__ import annotations
 
 import functools
+import io
 import os
 
-from ..core import PrivateAddressError, check_public_url, proxy_hosts, public_proxy_url, refuse_private, settings
+from ..core import (
+    PrivateAddressError,
+    SettingsManager,
+    async_session,
+    check_public_url,
+    proxy_hosts,
+    public_proxy_url,
+    refuse_private,
+    settings,
+)
 from ..media import SINGLE_FILE_ONLY, limit_memory
+from ..models import User
 from .ytdlp_answers import limit_answers
 
 # How long an FFmpeg that yt-dlp starts may take: a long broadcast downloads slowly.
@@ -99,10 +110,25 @@ def _ytdlp_class():
     return PublicYoutubeDL
 
 
-def cookie_file() -> str | None:
-    """The cookies saved in Settings for yt-dlp, when there are any."""
+async def saved_cookies(owner_id: int) -> str | None:
+    """The cookies saved in Settings, when there are any and this account's downloads may use them.
+
+    They are somebody's login: with them an account sees what that login does.
+    """
     path = settings.ytdlp_cookies_file
-    return str(path) if path.exists() else None
+    if not path.exists():
+        return None
+    if not SettingsManager(settings.config_file).ytdlp_cookies_for_everyone():
+        async with async_session() as db:
+            user = await db.get(User, owner_id)
+        if user is None or not user.is_admin:
+            return None
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def with_cookies(cookies: str | None) -> dict:
+    """The options for it. yt-dlp writes what it has at the end back to where it read, so it only gets a copy."""
+    return {"cookiefile": io.StringIO(cookies)} if cookies else {}
 
 
 def public_youtube_dl(options: dict):

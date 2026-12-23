@@ -18,6 +18,15 @@
         >Delete cookies file</button>
       </div>
     </SettingItem>
+    <SettingItem id="cookies-for-everyone" :status="cookiesSharingStatus" v-slot="{ control }">
+      <input
+        v-bind="control"
+        type="checkbox"
+        :checked="currentSettings.ytdlp_cookies_for_everyone"
+        :disabled="savingCookies"
+        @change="setCookiesForEveryone"
+      />
+    </SettingItem>
   </SettingsSection>
 
   <SettingsSection id="video-downloader">
@@ -100,6 +109,7 @@ const {
   cookiesFileInput,
   savingCookies,
   cookiesStatus,
+  cookiesSharingStatus,
   ytdlpStatus,
   ytdlpSettings,
   ytdlpDirty,
@@ -110,6 +120,7 @@ const {
   ytdlpJobClass,
   triggerCookiesUpload,
   handleCookiesFileSelect,
+  setCookiesForEveryone,
   deleteCookiesFile,
   refreshYtdlpStatus,
   saveYtdlpSettings,

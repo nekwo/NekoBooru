@@ -50,6 +50,7 @@ from .job_state import (
 )
 from .video_download import cached_source, download_section, keep_source_cache
 from .video_source import probe_source, provider_for_url
+from .ytdlp import saved_cookies
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,7 @@ async def run_probe(job_id: str, cancel: threading.Event) -> None:
         await set_progress(job_id, "probe", "metadata", 25, "Reading source metadata")
         async with slot(network_slots, job, cancel):
             await require_tick(job)
-            metadata = await asyncio.to_thread(probe_source, job.source_url or "", provider)
+            metadata = await asyncio.to_thread(probe_source, job.source_url or "", provider, await saved_cookies(job.owner_id))
         whole_video = bool(json.loads(job.source_metadata_json or "{}").get("wholeVideo"))
         if whole_video:
             metadata["wholeVideo"] = True
@@ -262,6 +263,7 @@ async def run_sample(job_id: str, cancel: threading.Event) -> None:
                 _ffmpeg_progress_bridge(loop, job_id, "sample", "download", 10, 45),
                 ORIGINAL_MAX_BYTES if job.profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
+                cookies=await saved_cookies(job.owner_id),
             )
         context_end, end_ms, duration = await _measure_preview_source(job_id, source, downloaded, context_start, context_end, end_ms)
         preview_part = directory / "sample.part.mp4"
@@ -348,6 +350,7 @@ async def run_render(job_id: str, cancel: threading.Event) -> None:
                 _ffmpeg_progress_bridge(loop, job_id, "render", "download", 5, 40),
                 ORIGINAL_MAX_BYTES if profile == "original" else 1024 * 1024 * 1024,
                 source_duration=source.get("duration"),
+                cookies=await saved_cookies(job.owner_id),
             )
         if not cached and (untrimmed or source.get("wholeVideo")):
             # No preview has corrected the provider's rounded duration yet.
