@@ -80,7 +80,7 @@ Python: `from __future__ import annotations`, dataclasses, `pathlib`, type hints
 
 ### 6. 800 lines per file, split by functionality
 
-No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components and composables beside the view, in its package, behaviour-preserving, with a mount test only if no test renders the view yet.
+No source file may exceed 800 lines. New modules aim for 200-800 lines, grouped by real functionality (a small composable or helper is fine when it is genuinely self-contained; don't shatter code into fragments to hit a number). A change that would push a file past 800 splits it first. Do not split further than that ceiling asks: half of the backend's modules are already under 100 lines. When a change touches a small module that has one user, merge it into that user, in a commit of its own. The files already over the ceiling are rows in [docs/queues/repo-hygiene.md](docs/queues/repo-hygiene.md); the template for splitting a view is the HomeView split (`25571e4`): components and composables beside the view, in its package, behaviour-preserving, with a mount test only if no test renders the view yet.
 
 ### 7. One concern per commit
 
@@ -102,6 +102,10 @@ Keep them minimal:
 - If a refactor breaks a test but no consumer would notice, the test is wrong: rewrite it against the consumer, or delete it. Prune such tests in files you are already changing, in their own commit; never delete the only cover for a consumer behaviour or a security rule.
 
 Four guards check the repo's structure instead, and stay the exception: package boundaries (`tests/test_package_boundaries.py`), the web app's packages (`frontend/src/packageBoundaries.test.js`), the extension's folders (`frontend/src/extensionBoundaries.test.js`) and the shipped model-registry copies (`test_model_registry_is_served_once_for_every_surface`).
+
+### 9. Ask the owner before adding a table, a setting or a policy
+
+Agents fix defects on their own. Anything that adds a database table, a setting (on the Settings page or as an environment variable) or a policy (who may do what, what is refused, kept or deleted) needs the owner's yes first, for that very thing: a general "do all rows" does not cover it. File it as a row that says what the owner has to decide, and name the yes in the commit that builds it.
 
 ---
 
