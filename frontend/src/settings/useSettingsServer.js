@@ -116,7 +116,15 @@ export function useSettingsServer() {
 
   async function afterFolderChange({ restarting, instance }) {
     if (restarting) {
-      await waitForRestart(instance)
+      const say = (text) => {
+        migrationStatus.value = { ...migrationStatus.value, waiting: true, message: `The new folder is saved. ${text}` }
+      }
+      try {
+        await waitForRestart(instance, say)
+      } catch (e) {
+        migrationStatus.value = { ...migrationStatus.value, waiting: false, success: false, message: 'The new folder is saved, but the restart failed: ' + e.message }
+        return
+      }
       window.location.reload()
     } else {
       await loadSettings()
