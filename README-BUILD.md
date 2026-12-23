@@ -129,7 +129,7 @@ To install from the release, users:
 
 ## Automated releases (GitHub Actions)
 
-`.github/workflows/release.yml` builds everything in CI and publishes a GitHub
+`.github/workflows/release.yml` builds the following in CI and publishes a GitHub
 release with the artifacts attached. To cut a release:
 
 ```bash
@@ -139,11 +139,12 @@ git push origin v1.2.0
 
 The tag push triggers a build that produces and attaches:
 - `nekobooru-extension-<manifest-version>.zip` — browser extension
-- `nekobooru-windows-1.2.0.zip` — Windows package
-- `nekobooru-ubuntu-1.2.0.tar.gz` — Linux package
-- `nekobooru_1.2.0_all.deb` — Debian package
+- `nekobooru-android-1.2.0.apk` — phone app
 
-The version for the app artifacts comes from the tag (the leading `v` is
+It also publishes the container image to ghcr.io. The packages for Windows and
+Linux are not part of a release: build them as described above.
+
+The version in the APK's name and of the image comes from the tag (the leading `v` is
 stripped); the extension uses its own `manifest.json` version. You can also run
 the workflow manually from the **Actions** tab (optionally passing a version) to
 build the artifacts without publishing a release.
