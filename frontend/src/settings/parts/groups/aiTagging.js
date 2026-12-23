@@ -115,7 +115,7 @@ export const aiTagging = {
         {
           id: 'ai-safety',
           title: 'Set the safety rating',
-          description: 'Let AI change a post to safe, sketchy or unsafe when it is sure enough. This can lower a rating as well as raise it. When several models disagree, the middle opinion counts.',
+          description: 'Let AI change a post to safe, sketchy or unsafe when it is sure enough. This can lower a rating as well as raise it. When several models disagree, the middle opinion counts, but if even one says unsafe, the post becomes at least sketchy.',
           words: 'nsfw sfw rating adult explicit safe',
           needs: 'ai-enabled',
         },
