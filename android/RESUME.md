@@ -15,7 +15,7 @@ fresh session. Branch: **`android-sync-feature`**.
 | **B4** | Outbox + Add screen + sync **push** (new posts) | ✅ compiles, committed |
 | **B5** | Detail screen + edit/delete/favorite push | ✅ compiles, committed |
 | **B6** | Sync pools (notes/comments deferred) | ✅ compiles |
-| **B7** | WorkManager auto-sync + share target + retention | ✅ compiles |
+| **B7** | Background auto-sync + share target + retention | ✅ compiles |
 | **B8** | Device UX pass (theme/icon/back/safety/offline) | ✅ compiles, on-device tested |
 | **A2** | Backend: backfill sync_log for pre-existing libraries | ✅ smoke-tested |
 
@@ -48,7 +48,7 @@ runs on a real device.
   `thumbs/<sha>.jpg`, or `<sha>.vN.jpg` once the server made one again and sent `?v=N`
   in `thumbUrl`) and resolved by existence — caching them no longer writes the DB,
   so it stops re-firing the gallery's live query (the cause of scroll lag). Downloads
-  (thumbs + originals) run only in the background `SyncWorker`, keeping the Sync button fast.
+  (thumbs + originals) run only in the background `SyncJob`, keeping the Sync button fast.
   Plus an app-wide Coil `ImageLoader` (`NekoApp.newImageLoader`) with a 30%-RAM memory
   cache + 256 MB disk cache and crossfade off, and `contentType` on grid items, so a
   large library scrolls without re-decoding thumbnails.
@@ -77,7 +77,7 @@ runs on a real device.
 - **Offline mirror policy** (`OfflinePolicy`: 50 / 100 / 500 most-recent / Everything):
   keeps the N newest posts' **full originals** on-device (Everything = whole media
   library, however large), evicting the rest. The heavy original download runs only in
-  the background `SyncWorker` (`SyncManager.sync(downloadOriginals=true)`); the
+  the background `SyncJob` (`SyncManager.sync(downloadOriginals=true)`); the
   interactive "Sync" button stays fast (push/pull + thumbnails) and enqueues the worker.
   Settings shows the cached-original count. Resumable via on-disk existence checks, so a
   big mirror completes across successive background passes.
@@ -125,13 +125,16 @@ untouched.
 - `data/db/Entities.kt` — `PostEntity` (PK sha256; `dirty`/`deleted`/`localMediaPath` + retention `localOriginalPath`/`lastAccessedAt`), `PoolEntity` (PK uuid; CSV members), `SyncStateEntity` (cursor), `PendingChangeEntity` (outbox; pool payload fields).
 - `data/db/Daos.kt` — `PostDao`, `PoolDao`, `SyncStateDao`, `OutboxDao`.
 - `data/db/NekoDatabase.kt` — Room DB and its migrations (see "Changing the database" below).
-- `data/SyncRepository.kt` — what the screens read and queue: `enqueueNewPost/Edit/Delete/Favorite()`, `enqueuePoolUpsert/Delete()`, `addPostToPool()`, and the new posts the server refused (`observeProblems()`, `tryAgain()`, `discard()`).
+- `data/SyncRepository.kt` — what the screens read and queue: `enqueueNewPost/Edit/Delete/Favorite()`, `enqueuePoolUpsert/Delete()`, `addPostToPool()`, and the changes the server refused (`observeProblems()`, `tryAgain()`, `discard()`).
 - `data/SyncPush.kt` — sends the queue; `data/SyncPull.kt` — applies what changed on the server; `data/LinkImport.kt` — has the server fetch a link.
 - `data/NewPosts.kt` — a file and its post on the server: in pieces, by a job, going on after a break, no second post.
 - `data/Refused.kt` — `Refused`, the server's no in words and with its code, and `Asking`, which asks again when that may help.
-- `data/SyncManager.kt` — `sync(context)` = push→pull→files of deleted posts→stamp `lastSyncedAt`→retention; the one entry point all sync paths use.
+- `data/SignIn.kt` — whose library is on the phone (account, address and the server's public key, kept in `sync_state`). `confirm()`
+  runs before every sync and lets nothing out for another account or server; `ask()` says when a login needs the person's answer.
+- `data/SyncManager.kt` — `startOver()` empties the phone for another account; `sync(context)` = push→pull→files of deleted posts→stamp `lastSyncedAt`→retention; the one entry point all sync paths use.
 - `data/RetentionManager.kt` — original-file caching/eviction per `Retention` policy; `fetchOriginal()` for on-demand viewing.
-- `sync/SyncWorker.kt` + `sync/SyncScheduler.kt` — WorkManager periodic + one-shot background sync.
+- `sync/SyncJob.kt` + `sync/SyncScheduler.kt` — periodic + one-shot background sync, by the system's JobScheduler: WorkManager
+  waits for a network with internet, which a home network need not have.
 - `ui/` — `GalleryScreen`, `AddScreen`, `DetailScreen`, `PoolsScreen`, `PoolScreen`, `SettingsScreen` (+VMs), shared `PostThumb.kt`, `Theme.kt`.
 - `NekoApp.kt` — Application; schedules periodic sync on start.
 - `MainActivity.kt` — sealed `Screen { Gallery, Add(sharedUri?), Detail(sha), Pools, Pool(uuid), Settings }` state-based nav; handles the ACTION_SEND share intent.
@@ -188,11 +191,10 @@ All three sync paths now funnel through **`data/SyncManager.sync(context)`**
 (push → pull → stamp `lastSyncedAt` → run retention), reused by the button, per-edit
 best-effort syncs, and the worker.
 
-**WorkManager auto-sync** (`sync/`):
-- `work-runtime-ktx:2.9.1` added.
-- `SyncWorker(CoroutineWorker)` → `SyncManager.sync`; `Result.retry()` on `IOException`.
-- `SyncScheduler`: `ensureScheduled()` (unique periodic, 3h, `NetworkType.CONNECTED`,
-  KEEP) called from the new `NekoApp` Application on start; `requestOneShot()` (unique,
+**Auto-sync** (`sync/`):
+- `SyncJob(JobService)` → `SyncManager.sync`; asks to be started again on an `IOException`.
+- `SyncScheduler`: `ensureScheduled()` (unique periodic, 3h, any network,
+  kept if there) called from the new `NekoApp` Application on start; `requestOneShot()` (unique,
   REPLACE) fired after each local change so offline edits flush on reconnect.
 - Gallery top bar shows "Last synced …" from `AppSettings.lastSyncedAt`.
 
@@ -225,9 +227,13 @@ shared image lands in Add.
   them in the background instead).
 - **Notes/comments**: deferred. The change feed delivers them and the backend push
   accepts them; the client just ignores `note`/`comment` pulls and has no UI yet.
-- **Refused files**: `deleted_by_admin` and `file_blocked` stop a new post from being sent again; the
-  gallery marks it, and the post says why and offers to try again or to remove it. After any other
-  refusal every sync tries again.
+- **Refused changes**: the codes in `Refused.FOR_GOOD` stop a change from being sent again. The gallery lists
+  what was not taken, with the reason, and offers to try again or to take it back. After any other
+  refusal every sync tries again, and later changes of the same post or pool wait for it.
+- **Server library**: the pull asks with `additions=true` for what this account added there
+  (`PostEntity.inServerLibrary`); a change of such a post is sent with `library: "server"`. A new post is sent
+  for `mine` unless the person was told that everyone will see it, so a phone that has not heard of the
+  switch shows nothing to others: the server refuses with `must_share`, and the person decides.
 - **Pool ordering on phone**: "Add to pool" appends to the end; there's no drag-reorder
   UI (the CSV/`order` plumbing supports it if added later).
 - **Plain HTTP** is allowed (`usesCleartextTraffic=true`), for a server in the home network. Signing in

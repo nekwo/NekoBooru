@@ -39,8 +39,8 @@ Waves 1 (`24ae18f`), 2 (`4a8099a`), 3 (`3523087`), 4 (`c2f3cbb`) and 5 (`cc0143c
 | 5 | boorus, uploads, accounts, files | What wave 4 left open / the security review's findings (accounts; files, fetching and publishing) / load test |
 | 6 | video, uploads, library | What wave 5 left open, final sweep by someone who built none of it |
 
-The phone's half of wave 4 landed on 2026-12-23, once the app could be built; it still does not show the
-server library (wave 2).
+The phone's half of wave 4 landed on 2026-12-23, once the app could be built. It shows what its
+account added to the server library (wave 2), not the rest of that.
 
 ## Answers fixed for wave 1
 

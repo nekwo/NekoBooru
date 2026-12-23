@@ -169,7 +169,7 @@ thing with two additions: everyone has it, and some may add to it.
   it off. Files in private libraries are never touched.
 - **Publishing it** is up to the admin. Nobody is asked post by post: the terms (4.6)
   cover it.
-- **The phone** syncs only the account's own library, as today. A row can change that later.
+- **The phone** syncs the account's own library and what the account added to this one, not the rest.
 
 The same file must be allowed in two libraries first (row in
 `queues/uploads-and-imports.md`), or nobody could keep a copy of a server post.
@@ -190,8 +190,8 @@ server library, so every account sees it.
   see this" in every upload and import screen, the extension's and the phone's included.
 - Turning it off gives back the choice for new uploads. What was shared stays in the
   server library.
-- The phone shows only its own library today, so a picture sent from it would seem to
-  vanish. It must at least show what its account added there before this is offered.
+- The phone shows what its account added there, so that a picture sent from it does not seem to
+  vanish. An app up to 4.7.0 does not, and says nothing beforehand.
 
 ### 4.6 Terms
 

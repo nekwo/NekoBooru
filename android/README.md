@@ -13,7 +13,7 @@ with the home server whenever the server is reachable (LAN).
 - Kotlin + Jetpack Compose (Material 3)
 - Retrofit + OkHttp + kotlinx-serialization (talks to the backend `/api`)
 - Coil (image/GIF thumbnails)
-- Room (offline cache), WorkManager (background sync)
+- Room (offline cache), Android's JobScheduler (background sync)
 - Media3 (video playback)
 
 ## Requirements
@@ -58,3 +58,8 @@ Open **Settings** (gear icon, top-right of the gallery) and set the **Server URL
 
 Then log in under **Account** there. Plain HTTP is allowed (`usesCleartextTraffic`) for a server in
 your home network; one that others can reach needs HTTPS (see [docs/hosting.md](../docs/hosting.md)).
+
+The phone holds the library of one account. The same account goes on at a new address of the same server;
+for another account or server the app asks first, tells how many changes were not sent yet, and starts with
+an empty library. It also shows what the account added to the server library, and says before adding when
+everyone on the server will see it.
