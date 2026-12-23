@@ -85,11 +85,12 @@ describe('settings for people on other servers', () => {
     expect(listed.text()).not.toContain('may not be the same server')
     expect(listed.find('a').exists()).toBe(false)
 
-    publishingApi.getListEntries.mockResolvedValue([{ ...lakes, state: 'listed' }])
+    publishingApi.getListEntries.mockResolvedValue([{ ...lakes, state: 'listed', problem: 'closed', checkedAt: '2026-08-03T10:00:00' }])
     await button(asked, 'Put on the list').trigger('click')
     await flushPromises()
     expect(publishingApi.decideOnEntry).toHaveBeenCalledWith(1, 'listed')
     expect(wrapper.text()).toContain('Nobody is waiting.')
+    expect(wrapper.get('li .settings-warning').text()).toMatch(/This booru is closed\..*Nobody is shown it.*last answered on .*2026/s)
     expect(button(wrapper, 'Take off the list')).toBeTruthy()
   })
 

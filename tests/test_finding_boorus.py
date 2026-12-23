@@ -2,6 +2,7 @@
 import sqlite3
 import unittest
 from contextlib import closing
+from unittest.mock import patch
 
 import httpx
 
@@ -24,6 +25,14 @@ class FindingBoorusTests(OtherServersTestCase):
         with closing(sqlite3.connect(settings.database_path)) as database:
             database.execute(statement)
             database.commit()
+
+    def _list(self, address, state="listed"):
+        origin = address.partition("/b/")[0]
+        self._database(
+            "INSERT INTO directory_entries (address, origin, title, adult, note, public_key, key_changed, signed_at, state, at)"
+            f" VALUES ('{address}', '{origin}', 'x', 0, '', '', 0, '2026-01-01', '{state}', '2026-01-01')"
+        )
+        self.addCleanup(self._database, "DELETE FROM directory_entries")
 
     def _find(self, person=None):
         found = (person or self.ben).get("/api/boorus/find").json()
@@ -77,12 +86,8 @@ class FindingBoorusTests(OtherServersTestCase):
         self.assertEqual([booru["address"] for booru in self._seen("/boorus/cats/neighbours")["boorus"]], [DOGS])
 
     def test_hiding_is_for_oneself_or_by_an_admin_for_everybody(self):
-        for address, state in ((LAKES, "listed"), ("https://wait.example/b/a-b", "asked")):
-            self._database(
-                "INSERT INTO directory_entries (address, origin, title, adult, note, public_key, key_changed, signed_at, state, at)"
-                f" VALUES ('{address}', '', 'x', 0, '', '', 0, '2026-01-01', '{state}', '2026-01-01')"
-            )
-        self.addCleanup(self._database, "DELETE FROM directory_entries")
+        self._list(LAKES)
+        self._list("https://wait.example/b/a-b", "asked")
         self.assertEqual(self.client.get("/api/admin/notices").json()["waitingBoorus"], 1)
         self.assertEqual(self._find(), {"here": [], "listed": [LAKES], "neighbours": [DOGS]})
         self.assertEqual(self._hide(self.ben, f"{LAKES}/").status_code, 200)
@@ -97,6 +102,42 @@ class FindingBoorusTests(OtherServersTestCase):
         self.assertEqual(self._find()["neighbours"], [])
         self.assertEqual(self.client.get("/api/boorus/hidden").json(), {"boorus": [{"address": DOGS, "everyone": True}]})
         self.assertEqual(self.ben.get("/api/boorus/hidden").json(), {"boorus": [{"address": LAKES, "everyone": False}]})
+
+    def _looks(self, answer, hours):
+        """How often the lakes were asked in each of these hours, with this answer."""
+        from app.boorus import regular_looks
+
+        asked = []
+        with self._ask_there(lambda _: answer), patch.object(regular_looks, "_BETWEEN", 0):
+            for _ in range(hours):
+                self._database("UPDATE directory_entries SET next_check_at = datetime(next_check_at, '-67 minutes')")
+                self._forget_answers()
+                self.asked.clear()
+                self.client.portal.call(regular_looks.check_due)
+                asked.append(sum(request.url.host == "lakes.example" for request in self.asked))
+        return asked
+
+    def test_a_listed_booru_that_is_gone_is_offered_to_nobody_until_it_is_back(self):
+        self._list(LAKES)
+        self._list("https://wait.example/b/a-b", "asked")
+        there, gone = httpx.Response(200, json={"title": "Lakes"}), httpx.Response(404, json={"detail": "Not found"})
+        problem = lambda: {  # noqa: E731
+            entry["address"]: entry["problem"] for entry in self.client.get("/api/admin/directory/entries").json()
+        }[LAKES]
+        lists = lambda: (self._find()["listed"], [booru["address"] for booru in self._seen("/directory")["boorus"]])  # noqa: E731
+
+        self.assertEqual((self._looks(there, 20), problem(), lists()), ([1] + [0] * 19, None, ([LAKES], [LAKES])))
+        self.assertEqual((sum(self._looks(gone, 10)) > 1, problem(), lists()), (True, "closed", ([], [])))
+        self.assertEqual((sum(self._looks(there, 10)), problem(), lists()), (1, None, ([LAKES], [LAKES])))
+
+        # A server may be away for a night.
+        self.assertEqual((sum(self._looks(httpx.Response(502), 30)) > 2, problem(), lists()[0]), (True, None, [LAKES]))
+        self._looks(httpx.Response(502), 36)
+        self.assertEqual((problem(), lists()), ("unreachable", ([], [])))
+        # An admin who puts it on the list again has it looked at again at once.
+        (entry,) = [entry for entry in self.client.get("/api/admin/directory/entries").json() if entry["address"] == LAKES]
+        self.client.post(f"/api/admin/directory/entries/{entry['id']}", json={"state": "listed"})
+        self.assertEqual((self._looks(there, 1), problem(), lists()[0]), ([1], None, [LAKES]))
 
     def test_what_a_neighbour_is_called_is_checked(self):
         said = {"boorus": [

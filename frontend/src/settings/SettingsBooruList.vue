@@ -22,6 +22,11 @@
                   <template v-else>{{ entry.address }}</template><template v-if="entry.at">, asked on {{ day(entry.at) }}</template>
                 </small>
                 <p v-if="entry.note" class="settings-note">“{{ entry.note }}”</p>
+                <p v-if="entry.problem" class="settings-warning">
+                  <strong>{{ entry.problem === 'closed' ? 'This booru is closed.' : 'Its server does not answer.' }}</strong>
+                  Nobody is shown it until it answers again; then it is back by itself.
+                  <template v-if="entry.checkedAt">It last answered on {{ day(entry.checkedAt) }}.</template>
+                </p>
                 <p v-if="entry.keyChanged" class="settings-warning">
                   <strong>This may not be the same server as before.</strong> It signs with another key than the one known for this address.
                   That happens when somebody sets their server up again, and also when the address has a new owner.

@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
 
 from ..accounts import NotAllowed, Refusal, in_lookup_session, record_admin_action
-from ..models import DirectoryEntry, HiddenBooru, SavedBooru, User
+from ..models import HiddenBooru, SavedBooru, User
+from .listed import listed_boorus
 from .other_answers import about_booru, line, rows_of
 from .other_servers import BOORU_NAME, AddressWrong, BooruAddress, Place, ask, read_booru_address
 from .saved import Saved, answer_of, as_asked
@@ -22,14 +23,6 @@ _ASKED_AT_ONCE = 15
 _MOST_ADDED = 100
 # A booru of this server has no other address here: which server that is depends on how one came to it.
 _HERE = re.compile(rf"/b/{BOORU_NAME.pattern}")
-
-
-def listed_boorus(db: DbSession) -> list[dict]:
-    """What the admins of this server have put on its list."""
-    listed = db.scalars(select(DirectoryEntry).where(DirectoryEntry.state == "listed").order_by(DirectoryEntry.title))
-    return [
-        {"address": entry.address, "title": entry.title, "note": entry.note, "adult": entry.adult} for entry in listed
-    ]
 
 
 def boorus_added_by(db: DbSession, owner_id: int) -> list[dict]:

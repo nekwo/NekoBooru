@@ -1,10 +1,11 @@
 """Every call to an outside booru."""
 from .copyrights import copyrights_for_characters
 from .exact_matches import find_exact_online_matches
-from .finding import ask_about, ask_for_key, boorus_added_by, find_boorus, listed_boorus, send_application
+from .finding import ask_about, ask_for_key, boorus_added_by, find_boorus, send_application
 from .gelbooru import delete_gelbooru_credentials, save_gelbooru_credentials
 from .gelbooru_media import close_media_client
 from .hosts import is_booru_address
+from .listed import listed_boorus
 from .other_answers import may_be_a_link, one_line
 from .other_servers import (
     BOORU_NAME,

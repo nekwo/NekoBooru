@@ -23,6 +23,11 @@ class DirectoryEntry(Base):
     state = Column(String(20), nullable=False, default="asked")  # asked, listed, refused, removed
     at = Column(DateTime, nullable=False, default=datetime.utcnow)
     decided_by = Column(String(64), nullable=True)  # the admin's name, which outlives the account
+    # Whether a listed one is still there (boorus/listed.py). Deciding on it starts this afresh.
+    problem = Column(String(20), nullable=True)  # closed, unreachable: while set, nobody is offered it
+    failures = Column(Integer, nullable=False, default=0, server_default="0")  # looks in a row that found nothing
+    checked_at = Column(DateTime, nullable=True)  # when it last answered
+    next_check_at = Column(DateTime, nullable=True)  # None: at once
 
     def to_dict(self):
         return {
@@ -35,4 +40,6 @@ class DirectoryEntry(Base):
             "keyChanged": self.key_changed,
             "at": self.at.isoformat(),
             "decidedBy": self.decided_by,
+            "problem": self.problem,
+            "checkedAt": self.checked_at.isoformat() if self.checked_at else None,
         }

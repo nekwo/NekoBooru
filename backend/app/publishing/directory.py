@@ -221,6 +221,7 @@ async def decide(db: AsyncSession, admin: User, entry_id: int, state: str) -> di
     if entry is None:
         return None
     entry.state, entry.key_changed, entry.decided_by = state, False, admin.username
+    entry.problem, entry.failures, entry.checked_at, entry.next_check_at = None, 0, None, None
     record_admin_action(db, admin, _STATES[state], entry.address)
     await db.commit()
     return entry.to_dict()

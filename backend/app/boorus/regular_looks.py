@@ -6,7 +6,8 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable
 
 from ..core import async_session, record_failure, watched
-from . import following
+from .following import checks_due
+from .listed import looks_due
 
 _LOOK_EVERY = 60
 _SERVERS_AT_ONCE = 4
@@ -27,7 +28,7 @@ async def check_due() -> None:
     """Ask everything whose turn it is."""
     by_server: dict[str, list[Callable[[], Awaitable[None]]]] = defaultdict(list)
     async with async_session() as db:
-        for origin, look in await following.checks_due(db):
+        for origin, look in [*await checks_due(db), *await looks_due(db)]:
             by_server[origin].append(look)
     servers = asyncio.Semaphore(_SERVERS_AT_ONCE)
 
