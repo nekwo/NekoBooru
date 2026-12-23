@@ -98,39 +98,71 @@ export function useUploadQueue({ autoTagUploads }) {
     }
   }
 
+  // Null for a file too large for a job; that one goes to the server without.
+  async function jobFor(file) {
+    try {
+      return await api.createUploadJob({
+        kind: 'local',
+        filename: file.name,
+        size: file.size,
+        mimeType: file.type,
+      }, crypto.randomUUID())
+    } catch (error) {
+      if (error.detail?.code === 'upload_too_large') return null
+      throw error
+    }
+  }
+
+  // Leaves the upload with an artifact of its job, or with a token.
   async function sendFile(upload) {
-    upload.job = await api.createUploadJob({
-      kind: 'local',
-      filename: upload.file.name,
-      size: upload.file.size,
-      mimeType: upload.file.type,
-    }, crypto.randomUUID())
-    const { id } = upload.job
+    const { file } = upload
+    const job = await jobFor(file)
+    upload.job = job || { stages: [{ id: 'transfer', label: 'Upload' }] }
     const stop = new AbortController()
     upload.stop = () => stop.abort()
     let sent = 0
+    const how = {
+      signal: stop.signal,
+      onProgress: (bytes) => {
+        sent = bytes
+        showSending(upload, { sent })
+      },
+      onWaiting: (waiting) => showSending(upload, { sent, waiting }),
+    }
     try {
-      upload.job = await api.uploadJobContent(id, upload.file, {
-        signal: stop.signal,
-        onProgress: (bytes) => {
-          sent = bytes
-          showSending(upload, { sent })
-        },
-        onWaiting: (waiting) => showSending(upload, { sent, waiting }),
-      })
+      if (job) {
+        upload.job = await api.uploadJobContent(job.id, file, how)
+        upload.artifactId = upload.job.artifacts.find((item) => item.role === 'source')?.id
+        if (!upload.artifactId) throw new Error('Local upload completed without an artifact.')
+      } else {
+        upload.token = (await api.uploadFile(file, how)).token
+        upload.job = null
+      }
     } catch (error) {
       // Trying again makes another job.
       upload.job = null
-      api.deleteUploadJob(id).catch(() => {})
+      if (job) api.deleteUploadJob(job.id).catch(() => {})
       throw error
     } finally {
       upload.stop = null
     }
   }
 
+  // Asked again for as long as the server is not reachable: the job goes on without us.
+  async function askAbout(jobId) {
+    for (;;) {
+      try {
+        return await api.getUploadJob(jobId)
+      } catch (error) {
+        if (error.kind !== 'network') throw error
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+      }
+    }
+  }
+
   async function waitForReady(upload, jobId) {
     while (true) {
-      const current = await api.getUploadJob(jobId)
+      const current = await askAbout(jobId)
       upload.job = current
       if (['content_ready', 'sample_ready', 'render_ready', 'completed'].includes(current.status)) return current
       if (['failed', 'cancelled', 'interrupted'].includes(current.status)) {
@@ -142,7 +174,7 @@ export function useUploadQueue({ autoTagUploads }) {
 
   async function waitForPublished(upload, jobId, artifactId) {
     while (true) {
-      const current = await api.getUploadJob(jobId)
+      const current = await askAbout(jobId)
       upload.job = current
       const artifact = current.artifacts?.find(item => item.id === artifactId)
       if (artifact?.metadata?.resultPostId) return artifact.metadata.resultPostId
@@ -279,6 +311,7 @@ export function useUploadQueue({ autoTagUploads }) {
 
       try {
         let created = null
+        if (!upload.artifactId && !upload.token) await sendFile(upload)
         if (upload.artifactId && upload.job?.id) {
           upload.job = await api.publishUploadJob(upload.job.id, {
             artifactId: upload.artifactId,
@@ -291,22 +324,6 @@ export function useUploadQueue({ autoTagUploads }) {
             ...tagMetadata(upload),
           }, crypto.randomUUID())
           upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
-        } else if (!upload.token) {
-          await sendFile(upload)
-          const artifact = upload.job.artifacts.find(item => item.role === 'source')
-          if (!artifact) throw new Error('Local upload completed without an artifact.')
-          upload.artifactId = artifact.id
-          upload.job = await api.publishUploadJob(upload.job.id, {
-            artifactId: artifact.id,
-            revision: upload.job.revision,
-            tags: upload.tags,
-            safety: upload.safety,
-            source: upload.source || null,
-            ...aiTags(upload),
-            library,
-            ...tagMetadata(upload),
-          }, crypto.randomUUID())
-          upload.postId = await waitForPublished(upload, upload.job.id, artifact.id)
         } else {
           created = await api.createPost({
             contentToken: upload.token,
