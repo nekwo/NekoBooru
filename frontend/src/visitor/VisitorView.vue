@@ -21,6 +21,7 @@
               <template v-else>{{ contact.text }}</template>
             </span>
           </p>
+          <AddToMine :address="address" />
         </template>
         <VisitorSearch ref="searchBox" :name="name" :query="query" @search="search" />
       </header>
@@ -71,6 +72,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { booruSearchTag } from '../boorus'
 import { linkFrom, PublishedGrid, PublishedPost } from '../posts'
 import { Pagination, serverTime } from '../ui'
+import AddToMine from './AddToMine.vue'
 import { usePublicBooru } from './usePublicBooru.js'
 import VisitorSearch from './VisitorSearch.vue'
 
@@ -90,6 +92,7 @@ const PROBLEMS = {
 }
 
 const title = computed(() => booru.value?.title || name.value)
+const address = computed(() => `${window.location.origin}/b/${name.value}`)
 const contact = computed(() => linkFrom(booru.value?.contact, { mail: true }))
 const plural = (count, one, many) => `${Number(count || 0).toLocaleString()} ${count === 1 ? one : many}`
 const day = (time) => serverTime(time).toLocaleDateString(undefined, { dateStyle: 'medium' })

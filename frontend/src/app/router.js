@@ -31,6 +31,13 @@ const routes = [
     meta: { public: true, forAnyone: true },
   },
   {
+    // What an invite link opens, code and all; for anyone, like the above.
+    path: '/invite',
+    name: 'invite',
+    component: () => import('../visitor/InviteView.vue'),
+    meta: { public: true, forAnyone: true },
+  },
+  {
     path: '/admin',
     component: () => import('../account/AdminView.vue'),
     redirect: { name: 'admin-users' },

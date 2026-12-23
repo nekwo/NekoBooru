@@ -104,6 +104,32 @@ it('searches with suggestions, and says when nothing was found', async () => {
   expect(page().textContent).toContain('Nothing found for “dog”')
 })
 
+it('sends a visitor to their own NekoBooru, asked for once', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  await visit('/b/lake')
+  button('Add to my NekoBooru').click()
+  await flushPromises()
+  const field = page().querySelector('#own-nekobooru')
+  const type = async (text) => {
+    field.value = text
+    field.dispatchEvent(new Event('input'))
+    button('Go there').click()
+    await flushPromises()
+  }
+  await type('javascript:alert(1)')
+  expect(page().querySelector('.add-wrong')).not.toBeNull()
+  await type('localhost:8772/explore')
+  const there = `http://localhost:8772/explore?add=${encodeURIComponent(`${window.location.origin}/b/lake`)}`
+  expect(open).toHaveBeenCalledExactlyOnceWith(there, '_blank', 'noopener,noreferrer')
+
+  // An invite link goes there whole; its code is told to no server on the way.
+  const before = asked.length
+  await visit('/invite#s3cret')
+  const link = [...page().querySelectorAll('a')].find((one) => one.textContent === 'Add to my NekoBooru')
+  expect(link.getAttribute('href')).toBe(`http://localhost:8772/explore?add=${encodeURIComponent(`${window.location.origin}/invite`)}#s3cret`)
+  expect(asked).toHaveLength(before)
+})
+
 it('tells apart no such booru and too many requests', async () => {
   await visit('/b/nobody')
   expect(page().textContent).toContain('There is no booru here')
