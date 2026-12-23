@@ -171,6 +171,13 @@ function Invoke-Install {
     if ($LASTEXITCODE -ne 0) { throw "Tagger dependency install failed (see pip output above)." }
 }
 
+# --- Is every package at a version the requirements file asks for? (Asks no server.) ---
+function Test-PackagesCurrent {
+    param([string]$class)
+    & $venvPython -m pip install --quiet --dry-run --no-index --no-deps -r (Get-ReqFile $class) 1>$null 2>$null
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Uninstall-Torch {
     Write-Host "Removing existing torch/onnxruntime so the correct build can be installed ..." -ForegroundColor Yellow
     & $venvPython -m pip uninstall -y torch torchvision torchaudio onnxruntime onnxruntime-gpu 1>$null 2>$null
@@ -196,8 +203,11 @@ if (-not $need -and $target -ne "cpu") {
     }
 }
 
-if (-not $need) {
+if (-not $need -and (Test-PackagesCurrent $target)) {
     Write-Host "AI stack already correct ($variant) for target [$target]; nothing to install." -ForegroundColor Green
+} elseif (-not $need) {
+    Write-Host "Updating the AI packages in $VenvPath to the versions NekoBooru now asks for ..." -ForegroundColor Cyan
+    Invoke-Install $target
 } else {
     # (Re)install, with self-heal for auto-detected GPU targets.
     $attempt = $target

@@ -159,6 +159,27 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
 
         self.assertEqual((job["status"], job["error"]), ("cancelled", None))
 
+    def test_an_older_ai_runtime_is_updated_instead_of_called_installed(self):
+        from app.ai import runtime_installer
+
+        def install():
+            return self.client.post("/api/runtime/ai/install", json={"profile": "cpu"}).json()
+
+        self.addCleanup(setattr, runtime_installer, "_job", None)
+        self.addCleanup(runtime_installer._receipt_path().unlink, missing_ok=True)
+        # As written before the receipt said what the packages were installed from.
+        runtime_installer._write_receipt("cpu", {"verified": True})
+        with patch.object(runtime_installer, "_run"), \
+             patch.object(runtime_installer, "_verify_runtime", return_value={"verified": True}):
+            self.assertNotEqual(install()["id"], "already-installed")
+            for _ in range(100):
+                job = self.client.get("/api/runtime/ai/install-job").json()
+                if job["finishedAt"]:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(job["status"], "completed")
+            self.assertEqual(install()["id"], "already-installed")
+
     def test_cancelling_with_no_ai_runtime_install_running_answers(self):
         from app.ai import runtime_installer
 

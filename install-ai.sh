@@ -160,6 +160,11 @@ cuda_kernel_ok() {
   "$VPY" -c "import torch; assert torch.cuda.is_available(); x=torch.randn(64,64,device='cuda'); _=(x@x).sum().item()" >/dev/null 2>&1
 }
 
+# Whether every package is at a version the requirements file asks for (asks no server).
+packages_current() {
+  "$VPY" -m pip install --quiet --dry-run --no-index --no-deps -r "$(req_file "$1")" >/dev/null 2>&1
+}
+
 uninstall_torch() {
   echo "Removing existing torch/onnxruntime so the correct build can be installed ..."
   "$VPY" -m pip uninstall -y torch torchvision torchaudio onnxruntime onnxruntime-gpu >/dev/null 2>&1 || true
@@ -201,8 +206,11 @@ if [ "$NEED" -eq 0 ] && [ "$TARGET" != "cpu" ]; then
   fi
 fi
 
-if [ "$NEED" -eq 0 ]; then
+if [ "$NEED" -eq 0 ] && packages_current "$TARGET"; then
   echo "AI stack already correct ($VARIANT) for target [$TARGET]; nothing to install."
+elif [ "$NEED" -eq 0 ]; then
+  echo "Updating the AI packages in $VENV to the versions NekoBooru now asks for ..."
+  do_install "$TARGET"
 else
   ATTEMPT="$TARGET"
   while true; do

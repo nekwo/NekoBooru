@@ -1,6 +1,7 @@
 """Installing the optional AI packages: one install job at a time, and the check that they work."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -134,7 +135,8 @@ def start_install(profile_id: str, force: bool = False) -> dict:
         return {"status": "completed", "profile": profile_id, "receipt": receipt}
 
     receipt = installed_receipt()
-    if receipt and receipt.get("profile") == profile_id and receipt.get("verified") and not force:
+    up_to_date = receipt and receipt.get("profile") == profile_id and receipt.get("requirements") == _requirements_version()
+    if up_to_date and receipt.get("verified") and not force:
         return {
             "id": "already-installed",
             "status": "completed",
@@ -258,7 +260,7 @@ def _run_install(job_id: str, profile_id: str) -> None:
         _next_step(job_id, progress=90, message="Verifying AI runtime")
         verify = _verify_runtime(py)
         _next_step(job_id)
-        receipt = _write_receipt(profile_id, verify)
+        receipt = _write_receipt(profile_id, {**verify, "requirements": _requirements_version()})
         try:
             link_ai_runtime()
         except Exception:
@@ -344,6 +346,14 @@ def _requirements_for(profile_id: str) -> Path:
     if not req:
         raise ValueError(f"Profile {profile_id} does not install a local runtime")
     return _repo_root() / str(req)
+
+
+def _requirements_version() -> str:
+    """Changes with what the requirements files ask for, so an older install is updated rather than left alone."""
+    digest = hashlib.sha256()
+    for name in sorted({row["requirements"] for row in DEFAULT_PROFILES.values() if row["requirements"]}):
+        digest.update((_repo_root() / name).read_text(encoding="utf-8").encode("utf-8"))
+    return digest.hexdigest()
 
 
 def _python_for_runtime_install() -> Path:
