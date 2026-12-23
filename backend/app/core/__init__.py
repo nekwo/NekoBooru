@@ -11,7 +11,7 @@ from .managed import refuse_when_managed
 from .public_addresses import PrivateAddressError, check_public_url, proxy_hosts, refuse_private
 from .public_fetch import public_client, read_whole
 from .public_proxy import public_proxy_url
-from .server_key import NoServerKey, is_signed_by, public_key, sign
+from .server_key import NoServerKey, is_signed_by, public_key, read_signed, sign, sign_for
 from .settings_store import SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 from .turns import FairSlots, ServerBusy
@@ -61,6 +61,7 @@ __all__ = [
     "public_key",
     "public_proxy_url",
     "qualified_display_name",
+    "read_signed",
     "read_whole",
     "record_failure",
     "recorded_failures",
@@ -70,6 +71,7 @@ __all__ = [
     "settings",
     "sha256_and_md5",
     "sign",
+    "sign_for",
     "take_turn",
     "unexpected",
     "visitor_address",

@@ -9,16 +9,19 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import json
 import logging
 import os
 import threading
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import settings
 
 logger = logging.getLogger(__name__)
 
+_GOOD_FOR = timedelta(minutes=15)
 _making = threading.Lock()
 
 
@@ -44,6 +47,32 @@ def is_signed_by(public_key: str, signature: str, message: bytes) -> bool:
     except (InvalidSignature, ValueError):
         return False
     return True
+
+
+def sign_for(to: str, purpose: str, **said) -> dict:
+    """``{message, signature, publicKey}``. What is signed names its purpose, whom it is for and the time, so that
+    it is good for nothing else and not for long. Raises NoServerKey."""
+    message = json.dumps({"purpose": purpose, "to": to, "at": datetime.now(timezone.utc).isoformat(), **said})
+    signature, key = sign(message.encode())
+    return {"message": message, "signature": signature, "publicKey": key}
+
+
+def read_signed(signed: dict, to: str, purpose: str) -> tuple[dict, datetime]:
+    """What such a message says and when, in UTC. Raises ValueError unless it is for ``to``, for this purpose, and new.
+
+    That its key is the right one is for the caller to find out. Raises NoServerKey too.
+    """
+    try:
+        if not is_signed_by(signed["publicKey"], signed["signature"], signed["message"].encode()):
+            raise ValueError("not signed with this key")
+        said = json.loads(signed["message"])
+        signed_at = datetime.fromisoformat(said["at"]).astimezone(timezone.utc).replace(tzinfo=None)
+        meant = (said["purpose"], said["to"]) == (purpose, to)
+    except (TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
+        raise ValueError("not such a message") from exc
+    if not meant or abs(datetime.utcnow() - signed_at) > _GOOD_FOR:
+        raise ValueError("for somebody or something else, or too old")
+    return said, signed_at
 
 
 def public_key() -> str | None:

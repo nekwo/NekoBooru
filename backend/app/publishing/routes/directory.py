@@ -54,7 +54,7 @@ async def get_directory(db: AsyncSession = Depends(get_db)):
 async def receive_application(application: Application, request: Request):
     count_request(_APPLICATIONS, visitor_network(request))
     count_request(_ALL_APPLICATIONS, None)
-    await directory.receive(application.message, application.signature, application.publicKey)
+    await directory.receive(application.model_dump())
     return {"ok": True}
 
 
