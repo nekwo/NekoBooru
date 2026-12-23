@@ -118,8 +118,9 @@ class YtdlpProcessTests(support.AutoTagApiTestCase):
     def test_a_video_the_television_player_gets_protected_comes_from_another_player(self):
         # Loaded as Python starts: a YouTube whose pages are on this site.
         youtube = '''
+from types import SimpleNamespace
 from yt_dlp.extractor.youtube import YoutubeIE
-from yt_dlp.utils import ExtractorError
+from yt_dlp.utils import ExtractorError, _jsruntime
 def read(self, url):
     if url.endswith("imagesonly"):
         raise ExtractorError("Requested format is not available", expected=True, video_id="x")
@@ -129,6 +130,8 @@ def read(self, url):
 YoutubeIE._VALID_URL = r"http://127[.]0[.]0[.]1:[0-9]+/(?P<id>locked|imagesonly)"
 YoutubeIE.suitable = classmethod(lambda cls, url: cls._match_valid_url(url) is not None)
 YoutubeIE._real_extract = read
+# The Deno installed beside Python, so that only PATH says what there is.
+_jsruntime.sysconfig = SimpleNamespace(get_path=lambda _: "", get_config_var=lambda _: "")
 '''
         with tempfile.TemporaryDirectory() as folder, \
              patch.dict(os.environ, PYTHONPATH=folder, YTDLP_NO_LAZY_EXTRACTORS="1"):
