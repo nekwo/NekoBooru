@@ -144,7 +144,9 @@ async def _matching_conditions(
         tokens = tokenize(query)
         names = searched_tag_names(tokens)
         alias_map = await _alias_target_map(session, names, owner_ids)
-        tag_ids = await _matching_tag_ids(session, names, alias_map)
+        # A post's tags are those of its own library.
+        visible = [Tag.owner_id.in_(owner_ids)] if owner_ids is not None else []
+        tag_ids = await _matching_tag_ids(session, names, alias_map, *visible)
         # Read once too: each of these looks at every post.
         hash_ids = {
             searched: list((await session.execute(posts_with_hash(*searched))).scalars())
