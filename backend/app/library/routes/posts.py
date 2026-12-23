@@ -30,7 +30,7 @@ from ..moving import move_to_server_library
 from ..posts import DuplicatePost, NewPost, create_post, destination_of
 from ..search import get_post_neighbors, search_posts
 from ..similarity import backfill_status, count_missing, duplicate_groups, find_similar, start_backfill
-from . import favorites, posts_ai, posts_media, posts_optimize
+from . import favorites, posts_ai, posts_media, posts_optimize, posts_tagging
 from .access import visible_post, visible_post_dict
 
 router = APIRouter(prefix="/api", tags=["posts"])
@@ -47,6 +47,7 @@ class CreatePostRequest(BaseModel):
     source: Optional[str] = None
     autoTag: Optional[bool] = None
     autoTagProfile: Optional[str] = None
+    tagAfterwards: bool = False
     # Tag metadata the client already knows, e.g. the browser extension
     # importing a booru post's own artist/character/copyright split. Keyed by
     # tag name; anything absent falls back to "general" as before.
@@ -127,6 +128,7 @@ async def create_post_from_upload(
         tag_display_names=request.tagDisplayNames,
         auto_tag=request.autoTag,
         auto_tag_profile=request.autoTagProfile,
+        tag_afterwards=request.tagAfterwards,
     )
     try:
         created = await create_post(db, new)
@@ -145,6 +147,8 @@ async def create_post_from_upload(
         remove_upload_token(request.contentToken)
     if created.auto_tag_warning:
         response["autoTagWarning"] = created.auto_tag_warning
+    if created.tagging:
+        response["tagging"] = created.tagging
     return response
 
 
@@ -238,6 +242,9 @@ async def post_neighbors(
         owner_ids=list(libraries),
         current_user_id=current_user.id,
     )
+
+
+router.include_router(posts_tagging.router)  # before /posts/{post_id}
 
 
 @router.get("/posts/{post_id}")

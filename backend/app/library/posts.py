@@ -68,12 +68,14 @@ class NewPost:
     tag_display_names: dict[str, str] = field(default_factory=dict)
     auto_tag: bool | None = False  # None: as the tagNewUploads setting says
     auto_tag_profile: str | None = None
+    tag_afterwards: bool = False  # save the post first, and have it tagged when its turn comes
 
 
 @dataclass
 class CreatedPost:
     post: Post
     auto_tag_warning: str | None = None
+    tagging: str | None = None  # "waiting" when it is tagged afterwards
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,14 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
 
 
 async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts: FileFacts) -> CreatedPost:
-    from ..ai import load_options, merge_with_existing, promote_safety, save_analysis_from_result, tag_media_async
+    from ..ai import (
+        load_options,
+        merge_with_existing,
+        promote_safety,
+        save_analysis_from_result,
+        tag_afterwards,
+        tag_media_async,
+    )
 
     tags, safety = list(new.tags), new.safety
     categories, display_names, warning, tagged = {}, {}, None, None
@@ -159,7 +168,8 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
     if wants_tags and not await may_still(new.added_by_id, USE_AI):
         # The post is still created; who asked for tags is told, who only has the setting is not.
         warning = "Not tagged: an admin has not allowed this account to use the AI." if new.auto_tag else None
-    elif wants_tags:
+        wants_tags = False
+    elif wants_tags and not new.tag_afterwards:
         tagged = await tag_media_async(new.source_file, opts)
         tags, categories = merge_with_existing(tags, tagged, opts)
         display_names = dict(tagged.display_names)
@@ -205,9 +215,13 @@ async def _store_new_post(db: AsyncSession, new: NewPost, to: Destination, facts
         )
         if tagged is not None and opts.saveSemanticAnalysis:
             await save_analysis_from_result(db, post.id, tagged, opts=opts, profile=new.auto_tag_profile or "upload")
+        if wants_tags and tagged is None:
+            await tag_afterwards(db, post, new.added_by_id, new.auto_tag_profile)
 
     await store_file(db, new.source_file, facts, to, write_rows)
-    return CreatedPost(await post_by_sha256(db, facts.sha256, to.owner_id), warning)
+    return CreatedPost(
+        await post_by_sha256(db, facts.sha256, to.owner_id), warning, "waiting" if wants_tags and tagged is None else None
+    )
 
 
 async def replace_post_file(db: AsyncSession, post: Post, source: Path, facts: FileFacts, rights: Rights) -> None:

@@ -22,6 +22,7 @@ from .accounts.routes import (
     sign_up,
     terms,
 )
+from .ai import keep_tagging
 from .ai.routes import auto_tags, runtime_install
 from .boorus import check_loop, close_media_client, close_other_servers
 from .boorus.routes import finding, following, saved as saved_boorus, search as booru_search, site_imports
@@ -62,6 +63,7 @@ async def lifespan(app: FastAPI):
     md5_task = asyncio.create_task(watched("Bringing older posts up to date", run_backfill()))
     cdn_task = asyncio.create_task(watched("Clearing deleted pictures from the image CDN", keep_clearing()))
     tidy_task = asyncio.create_task(keep_tidy())
+    tagging_task = asyncio.create_task(keep_tagging())
     copies_task = asyncio.create_task(tidy_loop())
     follows_task = asyncio.create_task(check_loop())
     # What is loaded by now stays until the app ends. Leaving it out of later garbage
@@ -71,7 +73,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        for task in (cleanup_task, md5_task, cdn_task, tidy_task, copies_task, follows_task):
+        for task in (cleanup_task, md5_task, cdn_task, tidy_task, tagging_task, copies_task, follows_task):
             task.cancel()
             try:
                 await task

@@ -48,6 +48,24 @@ class AutoTagJob(Base):
         }
 
 
+class PostTagging(Base):
+    """A post that is to be tagged after it was saved, or how that went."""
+
+    __tablename__ = "post_tagging"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    post_id = Column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, unique=True)
+    # Who asked for it, whose turn it takes.
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    state = Column(String(10), nullable=False, default="waiting", index=True)  # waiting, running, done, failed
+    message = Column(Text, nullable=True)
+    profile = Column(String(64), nullable=True)
+    # As the post was saved, to tell what somebody changed since then.
+    safety_before = Column(String(10), nullable=True)
+    tags_before = Column(Text, nullable=False, default="[]")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class AutoTagSuggestion(Base):
     __tablename__ = "auto_tag_suggestions"
 

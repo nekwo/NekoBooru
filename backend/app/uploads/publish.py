@@ -41,6 +41,7 @@ class PublishRequest(BaseModel):
     source: str | None = None
     autoTag: bool = False
     autoTagProfile: str | None = None
+    tagAfterwards: bool = False
     # As on POST /api/posts: the category/spelling the client already knows, keyed by tag name.
     tagCategories: dict[str, str] = Field(default_factory=dict)
     tagDisplayNames: dict[str, str] = Field(default_factory=dict)
@@ -104,7 +105,9 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         await set_progress(job_id, "publish", "inspect", 40, "Inspecting media")
         await set_progress(job_id, "publish", "thumbnail", 50, "Generating thumbnail")
         await set_progress(job_id, "publish", "phash", 60, "Generating similarity hash")
-        if request.autoTag:
+        if request.autoTag and request.tagAfterwards:
+            await set_progress(job_id, "publish", "ai", 90, "AI tags are added once the post is saved")
+        elif request.autoTag:
             await set_progress(job_id, "publish", "ai", 70, "Analyzing clip with AI")
         else:
             await set_progress(job_id, "publish", "ai", 90, "AI tagging disabled")
@@ -126,6 +129,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
                         tag_display_names=request.tagDisplayNames,
                         auto_tag=request.autoTag,
                         auto_tag_profile=request.autoTagProfile,
+                        tag_afterwards=request.tagAfterwards,
                     ),
                 )
             except DuplicatePost:
@@ -148,7 +152,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
             overall_progress=100,
             message=f"Post #{post_id} created" if terminal else f"Post #{post_id} created — {remaining} attachment(s) remain",
             stages=completed_stages("publish"),
-            metrics={},
+            metrics={"tagging": created.tagging} if created.tagging else {},
         )
     except DuplicatePost as exc:
         if exc.post is None:

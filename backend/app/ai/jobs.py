@@ -194,7 +194,7 @@ def preflight_error(opts: AutoTagOptions) -> str | None:
     return None
 
 
-def _no_model_output(result) -> bool:
+def no_model_output(result) -> bool:
     # combine_results only sets error when no model produced a tag, so an
     # error with no rating or safety verdict means nothing actually ran.
     return bool(result.error) and result.error not in _SKIP_ERRORS and not result.rating and not result.safety
@@ -279,7 +279,7 @@ async def candidate_post_ids(
     # share the queue, not the content it processes. Posts of the server library
     # are among that only when they were picked by hand.
     if mode == "selected":
-        return await _changeable_among(db, owner_id, post_ids or [])
+        return await changeable_among(db, owner_id, post_ids or [])
     stmt = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id == owner_id)
     if mode == "images":
         stmt = stmt.where(Post.extension.in_(SUPPORTED_IMAGE_EXTS))
@@ -297,7 +297,7 @@ async def candidate_post_ids(
     return [int(row[0]) for row in rows.all()]
 
 
-async def _changeable_among(db, user_id: int, post_ids: list[int]) -> list[int]:
+async def changeable_among(db, user_id: int, post_ids: list[int]) -> list[int]:
     """Those of these posts the user may change now: a job may wait for long."""
     user = await db.get(User, user_id)
     if user is None:
@@ -368,7 +368,7 @@ async def run_job(job_id: int, candidates: list[int]) -> None:
                     await db.execute(
                         select(Post)
                         .options(selectinload(Post.tags).selectinload(Tag.category))
-                        .where(Post.id.in_(await _changeable_among(db, job.owner_id, [post_id])))
+                        .where(Post.id.in_(await changeable_among(db, job.owner_id, [post_id])))
                     )
                 ).scalars().first()
                 if not post:
@@ -415,7 +415,7 @@ async def analyze_and_maybe_apply(db, post: Post, *, opts: AutoTagOptions, job: 
     result = await tag_post(post, opts)
     existing_tags = [tag.name for tag in (post.tags or [])]
 
-    if _no_model_output(result):
+    if no_model_output(result):
         # Writing now would stamp only the media-type and provenance tags and
         # mark the post done. Record the failure and leave the post alone.
         db.add(AutoTagSuggestion(
@@ -527,7 +527,7 @@ async def apply_job_suggestions(job_id: int) -> dict:
         opts = validate_options(json.loads(job.settings_snapshot or "{}"))
         applied = 0
         for suggestion in suggestions:
-            changeable = await _changeable_among(db, job.owner_id, [suggestion.post_id])
+            changeable = await changeable_among(db, job.owner_id, [suggestion.post_id])
             post = await db.get(Post, suggestion.post_id) if changeable else None
             if not post:
                 suggestion.status = "skipped"

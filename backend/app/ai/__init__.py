@@ -20,6 +20,7 @@ from .jobs import end_jobs_of
 from .post_tagging import apply_post, preview_post, tag_media_async
 from .runtime_installer import ai_venv_python, installed_receipt
 from .similar_tags import merge_similar_post_tags
+from .tag_later import keep_tagging, tag_afterwards, tag_again, tagging_states
 from .vocabularies import vocabulary_names
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "delete_post_analysis",
     "end_jobs_of",
     "installed_receipt",
+    "keep_tagging",
     "list_post_analysis",
     "load_options",
     "merge_similar_post_tags",
@@ -41,7 +43,10 @@ __all__ = [
     "save_analysis_from_result",
     "semantic_analysis_condition",
     "set_manual_description",
+    "tag_afterwards",
+    "tag_again",
     "tag_media_async",
+    "tagging_states",
     "update_post_analysis_description",
     "vocabulary_names",
 ]

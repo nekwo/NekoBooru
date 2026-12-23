@@ -21,6 +21,7 @@ class PushChange(BaseModel):
     sha256: Optional[str] = None
     contentToken: Optional[str] = None  # from a prior POST /api/uploads
     library: Optional[Literal["mine", "server"]] = None  # where a new post goes
+    tagAfterwards: bool = False  # have the AI tag a new post once it is saved
     tags: Optional[list[str]] = None
     safety: Optional[str] = None
     source: Optional[str] = None
@@ -91,9 +92,12 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
             safety=ch.safety or "safe",
             source=ch.source,
             tags=ch.tags or [],
+            auto_tag=ch.tagAfterwards,
+            tag_afterwards=ch.tagAfterwards,
         )
         try:
-            post = (await create_post(db, new)).post
+            created = await create_post(db, new)
+            post = created.post
         except DuplicatePost as exc:
             if exc.post is None:
                 raise
@@ -111,7 +115,8 @@ async def _apply_post(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
         finally:
             remove_upload_token(ch.contentToken)
         return {"clientId": ch.clientId, "type": "post", "sha256": post.sha256,
-                "serverId": post.id, "status": "created", "library": _library_name(post, owner_id)}
+                "serverId": post.id, "status": "created", "library": _library_name(post, owner_id),
+                **({"tagging": created.tagging} if created.tagging else {})}
 
     # Metadata-only edit of an existing post (by sha), scoped to this user.
     post = await post_by_sha256(db, ch.sha256, owner_id) if ch.sha256 else None

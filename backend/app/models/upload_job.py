@@ -76,6 +76,7 @@ class UploadJob(Base):
             "metrics": load_json(self.metrics_json, {}),
             "error": load_json(self.error_json, None),
             "resultPostId": self.result_post_id,
+            "tagging": load_json(self.metrics_json, {}).get("tagging"),
             "artifacts": [artifact.to_dict() for artifact in self.artifacts],
             "canCancel": self.status in {"probing", "sampling", "rendering", "publishing", "uploading", "downloading"},
             "canRetry": self.status in {"failed", "cancelled", "interrupted"},
