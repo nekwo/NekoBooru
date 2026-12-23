@@ -22,6 +22,7 @@ from .stored_files import inspect_file
 
 _jobs_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
+_KEEP_ENDED_SECONDS = 60 * 60
 # Those that have not ended.
 _tasks: dict[str, asyncio.Task] = {}
 
@@ -56,8 +57,13 @@ def start_job(request: OptimizeRequest, user: User) -> dict:
     with _jobs_lock:
         _jobs[job_id] = job
     task = _tasks[job_id] = asyncio.create_task(_run_job(job_id, request, user))
-    task.add_done_callback(lambda _task: _tasks.pop(job_id, None))
+    task.add_done_callback(lambda _task: _ended(job_id))
     return job
+
+
+def _ended(job_id: str) -> None:
+    task = _tasks.pop(job_id)
+    task.get_loop().call_later(_KEEP_ENDED_SECONDS, _jobs.pop, job_id, None)
 
 
 async def stop_optimizing(owner_id: int | None = None) -> None:

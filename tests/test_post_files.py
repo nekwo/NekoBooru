@@ -82,6 +82,16 @@ class PostFileTests(support.AutoTagApiTestCase):
         self.assertEqual(self.client.get(copy["thumbUrl"]).status_code, 200)
         self.assertEqual(self.client.get(original["contentUrl"]).content, content)
 
+    def test_an_optimiser_job_that_ended_is_forgotten_after_a_while(self):
+        with patch("app.library.optimize._KEEP_ENDED_SECONDS", 0.5):
+            job = self.client.post("/api/posts/optimize-jobs", json={"postIds": []}).json()
+            answers = []
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and 404 not in answers:
+                time.sleep(0.05)
+                answers.append(self.client.get(f"/api/posts/optimize-jobs/{job['id']}").status_code)
+        self.assertEqual({*answers}, {200, 404})
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
     def test_a_playlist_named_as_a_video_opens_no_other_file(self):
         with tempfile.TemporaryDirectory() as raw:
