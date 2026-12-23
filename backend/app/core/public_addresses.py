@@ -14,8 +14,11 @@ from urllib.request import getproxies, proxy_bypass
 from .config import settings
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
-# Local VPN and proxy tools answer every DNS query from this range.
+# Local VPN and proxy tools answer every DNS query from this range. A server in a data centre has
+# none, and there it can be somebody's network.
 _FAKE_DNS = ipaddress.ip_network("198.18.0.0/15")
+# Counted as public, but not: what Azure tells its own machines, and what IPv6 networks used at home once.
+_NOT_PUBLIC = (ipaddress.ip_network("168.63.129.16/32"), ipaddress.ip_network("fec0::/10"))
 
 
 class PrivateAddressError(OSError):
@@ -30,7 +33,9 @@ def _is_public(address: str) -> bool:
         if ip in _NAT64:
             inner = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         ip = inner or ip
-    return (ip.is_global and not ip.is_multicast) or (ip.version == 4 and ip in _FAKE_DNS)
+    if ip.version == 4 and ip in _FAKE_DNS:
+        return not settings.managed
+    return ip.is_global and not ip.is_multicast and not any(ip in network for network in _NOT_PUBLIC)
 
 
 def refuse_private(host: str, addresses) -> None:

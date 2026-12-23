@@ -189,12 +189,12 @@ class UrlUploadTests(unittest.TestCase):
 
         asked = []
         real_get = _ImageHandler.do_GET
-        with mock.patch("app.core.settings.allow_private_fetch", False), \
+        with mock.patch("app.core.settings.allow_private_fetch", False), mock.patch("app.core.settings.managed", True), \
                 mock.patch("socket.getaddrinfo", rebinding), \
                 mock.patch.object(_ImageHandler, "do_GET", lambda handler: (asked.append(handler.path), real_get(handler))), \
                 mock.patch.object(_ImageHandler, "do_HEAD", lambda handler: asked.append(handler.path), create=True):
             for route in ("from-url", "from-ytdlp"):
-                for host in ("127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "rebind.test"):
+                for host in ("127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "rebind.test", "168.63.129.16", "[fec0::1]", "198.18.0.1"):
                     with self.subTest(route=route, host=host):
                         lookups.clear()
                         response = self.client.post(f"/api/uploads/{route}", json={"url": f"http://{host}:{port}/a.png"})
