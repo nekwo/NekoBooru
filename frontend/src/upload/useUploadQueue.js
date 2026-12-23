@@ -4,6 +4,7 @@ import { ref, computed, reactive, watch } from 'vue'
 import api from '../api'
 import { rightsChanged, useTaggingStore, useUploadLibraryStore } from '../posts'
 import { useTagsStore } from '../tags'
+import { randomId } from '../ui'
 import { jobErrorText } from './jobError.js'
 
 export function getFileIcon(file) {
@@ -107,7 +108,7 @@ export function useUploadQueue({ autoTagUploads }) {
       filename: file.name,
       size: file.size,
       mimeType: file.type,
-    }, crypto.randomUUID())
+    }, randomId())
     upload.job = job
     const stop = new AbortController()
     upload.stop = () => stop.abort()
@@ -341,7 +342,7 @@ export function useUploadQueue({ autoTagUploads }) {
           ...aiTags(upload),
           library,
           ...tagMetadata(upload),
-        }, crypto.randomUUID())
+        }, randomId())
         upload.postId = await waitForPublished(upload, upload.job.id, upload.artifactId)
 
         upload.completed = true

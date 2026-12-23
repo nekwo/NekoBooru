@@ -1,3 +1,5 @@
+import { randomId } from '../ui'
+
 // Visual search providers, one tab each. `direct` ones accept a plain form
 // upload, so the page can post to them itself when the extension is missing;
 // Google Lens (whose upload endpoint now refuses plain posts with 403), TinEye
@@ -86,7 +88,7 @@ export function submitSearchFile(providerId, targetName, file, documentRef = doc
 export function requestExtensionReverseSearch(payload, options = {}) {
   const windowRef = options.windowRef || window
   const timeoutMs = options.timeoutMs || 1800
-  const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+  const requestId = randomId()
 
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -119,7 +121,7 @@ export function requestExtensionReverseSearch(payload, options = {}) {
 export function detectExtension(options = {}) {
   const windowRef = options.windowRef || window
   const timeoutMs = options.timeoutMs || 600
-  const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+  const requestId = randomId()
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       windowRef.removeEventListener('message', onMessage)

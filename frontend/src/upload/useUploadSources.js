@@ -4,6 +4,7 @@
 import { ref, reactive } from 'vue'
 import api from '../api'
 import { mayDo } from '../account'
+import { randomId } from '../ui'
 
 export const LINKS_OFF = 'Adding from links is not switched on for your account. An admin can allow it.'
 
@@ -231,7 +232,7 @@ export function useUploadSources({ queue, remoteClipEditor }) {
     const upload = createQueueUpload({ name: new URL(url).pathname.split('/').pop() || 'remote-media', size: 0, type: 'application/octet-stream' })
     uploads.value.push(upload)
     try {
-      upload.job = await api.createUploadJob({ kind: 'direct_url', sourceUrl: url }, crypto.randomUUID())
+      upload.job = await api.createUploadJob({ kind: 'direct_url', sourceUrl: url }, randomId())
       await followImport(upload)
       showToast('Image fetched successfully!')
     } catch (e) {
@@ -291,7 +292,7 @@ export function useUploadSources({ queue, remoteClipEditor }) {
     const upload = createQueueUpload({ name: 'Fediverse import', size: 0, type: 'application/octet-stream' })
     uploads.value.push(upload)
     try {
-      upload.job = await api.createUploadJob({ kind: 'fediverse', sourceUrl: url }, crypto.randomUUID())
+      upload.job = await api.createUploadJob({ kind: 'fediverse', sourceUrl: url }, randomId())
       const count = (await followImport(upload)).length
       showToast(`Fetched ${count} attachment${count !== 1 ? 's' : ''} from ${upload.job.source?.platform || 'Fediverse'} post!`)
     } catch (e) {

@@ -54,6 +54,18 @@ describe('useUploadQueue', () => {
     expect(body.tagDisplayNames).toEqual({ tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' })
   })
 
+  it('uploads over plain http, where browsers have no crypto.randomUUID', async () => {
+    const { crypto } = globalThis
+    vi.stubGlobal('crypto', { getRandomValues: (bytes) => crypto.getRandomValues(bytes) })
+    const queue = useUploadQueue({ autoTagUploads: ref(false) })
+    queue.addFiles([new File(['x'], 'a.webm', { type: '' })])
+    await queue.uploadAll()
+    vi.unstubAllGlobals()
+    expect(queue.uploads.value[0]).toMatchObject({ completed: true, error: null })
+    const keys = [api.createUploadJob.mock.calls[0][1], api.publishUploadJob.mock.calls[0][2]]
+    expect(new Set(keys).size).toBe(2)
+  })
+
   it('publishes a local file with the same tag metadata', async () => {
     const queue = useUploadQueue({ autoTagUploads: ref(false) })
     queue.uploads.value.push(reactive({

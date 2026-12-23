@@ -20,6 +20,7 @@ import {
   throttleDelayMs,
   throttledBy,
 } from '../sites'
+import { randomId } from '../../ui'
 import { resolveDanbooruCategories } from './danbooruCategories.js'
 
 // Imports selected remote posts into the library one at a time, the way the
@@ -74,11 +75,6 @@ function isDuplicatePost(error) {
 function unavailableMessage(post) {
   const reason = UNAVAILABLE_REASONS[post?.unavailable]
   return reason ? `No original file · ${reason}` : 'No original file'
-}
-
-function newProgressId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  return `import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
 /**
@@ -409,7 +405,7 @@ export function useImportQueue({
       }
     }
     if (typeof adapter?.fetchToServer === 'function') return adapter.fetchToServer(fresh, { api })
-    const progressId = newProgressId()
+    const progressId = randomId()
     const stop = followDownload(item, progressId)
     try {
       return await api.fetchFromUrl({ url: fresh.fileUrl, referer: fresh.referer, progressId })

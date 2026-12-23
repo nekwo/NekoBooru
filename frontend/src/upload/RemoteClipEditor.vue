@@ -159,7 +159,7 @@ import api from '../api'
 import { mayDo } from '../account'
 import { TaggingNote, useTaggingStore, useUploadLibraryStore } from '../posts'
 import { TagInput, useTagsStore } from '../tags'
-import { formatBytes } from '../ui'
+import { formatBytes, randomId } from '../ui'
 import UploadJobProgress from './UploadJobProgress.vue'
 import { clampSelection, formatTimecode, parseTimecode } from './timecode.js'
 
@@ -272,7 +272,7 @@ async function loadSelection() {
   try {
     if (!job.value || !trim.value || job.value.source?.wholeVideo || job.value.sourceUrl !== sourceUrl.value || job.value.profile !== renderProfile.value || ['completed'].includes(job.value.status)) {
       if (job.value && !busy.value) await removeJob(false)
-      const key = crypto.randomUUID()
+      const key = randomId()
       job.value = await api.createUploadJob({
         kind: 'remote_clip',
         sourceUrl: sourceUrl.value,
@@ -316,7 +316,7 @@ async function publishClip() {
       tagAfterwards: aiAllowed.value && autoTag.value,
       autoTagProfile: aiAllowed.value && autoTag.value ? autoTagProfile.value : null,
       library: uploadLibrary.library,
-    }, crypto.randomUUID())
+    }, randomId())
   } catch (error) {
     window.alert(error.message)
   }
