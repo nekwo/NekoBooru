@@ -320,13 +320,21 @@ function canonicalMediaUrl(raw) {
   }
 }
 
+let contentTokenOnItsWay = null
+
+// The preview, the AI tags and the upload may each want it while it is still fetched.
+function getContentToken() {
+  contentTokenOnItsWay ||= fetchContentToken().finally(() => { contentTokenOnItsWay = null })
+  return contentTokenOnItsWay
+}
+
 // Get an upload token. For X/Twitter CDN images, prefer fetching bytes inside
 // the extension because protected posts depend on the browser's authenticated
 // session, and a GIF's own mp4 beats yt-dlp, which only ever returns the
 // tweet's first video. For other hosts, prefer backend fetch first because it
 // sends stable browser-like headers and keeps large downloads off the popup
 // when possible.
-async function getContentToken() {
+async function fetchContentToken() {
   if (contentToken) return contentToken
   await ensureBackendReady()
   if (fetchMode === 'direct' && NekoBooruMediaUrls.isTwitterCdnMediaUrl(srcUrl)) {
