@@ -1,5 +1,5 @@
 """What every other package stands on: settings, the database, and text and file basics."""
-from .attempts import AttemptLimit, count_request, take_turn
+from .attempts import AttemptLimit, count_request, SpacedAttempts, take_turn
 from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_job, backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
@@ -36,6 +36,7 @@ __all__ = [
     "PrivateAddressError",
     "ServerBusy",
     "SettingsManager",
+    "SpacedAttempts",
     "address_asked",
     "among",
     "async_session",

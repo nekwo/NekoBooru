@@ -57,7 +57,7 @@ async def make_own_account(
     user = await sign_up(db, request, payload.username, payload.password, payload.code)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
-    set_session_cookie(request, response, session_id)
+    set_session_cookie(request, response, session_id, user)
     return user.to_dict()
 
 

@@ -122,7 +122,7 @@ async def bootstrap_admin(
         admin = await add_first_admin(db, payload.username, payload.password)
         session_id = await create_session(db, admin.id)
         await db.commit()
-    set_session_cookie(request, response, session_id)
+    set_session_cookie(request, response, session_id, admin)
     return admin.to_dict()
 
 
@@ -131,7 +131,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     user = await check_sign_in(request, payload.username, payload.password)
     session_id = await create_session(db, user.id, request.headers.get("user-agent"))
     await db.commit()
-    set_session_cookie(request, response, session_id)
+    set_session_cookie(request, response, session_id, user)
     return user.to_dict()
 
 

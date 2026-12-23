@@ -9,7 +9,8 @@ taken back when it turns out right:
     ...
     attempt.succeeded()
 
-What is no guess, only limited in number, is counted with count_request().
+What is no guess, only limited in number, is counted with count_request(). Where refusing
+would hit whoever is in the right, for what others did, there is SpacedAttempts.
 
 Kept in memory, for the one process the server is.
 """
@@ -18,6 +19,7 @@ from __future__ import annotations
 from asyncio import sleep
 from collections import OrderedDict
 from collections.abc import Hashable
+from dataclasses import dataclass
 from math import ceil
 from time import monotonic
 
@@ -25,6 +27,9 @@ from fastapi import HTTPException
 
 _FIRST_WAIT = 0.5
 _LONGEST_WAIT = 4.0
+# How many wait for their turn at one key (half a minute at most), and at all keys together.
+_MOST_WAITING = 8
+_MOST_WAITING_IN_ALL = 500
 
 
 class TooManyAttempts(HTTPException):
@@ -76,6 +81,10 @@ class AttemptLimit:
         past_half = ceil(self._failures(key, now)) - self._allowed // 2
         return min(_FIRST_WAIT * 2 ** (past_half - 1), _LONGEST_WAIT) if past_half > 0 else 0
 
+    def failures(self, key: Hashable) -> float:
+        """How many of this key's are not forgotten yet."""
+        return self._failures(key, monotonic())
+
     def _failures(self, key: Hashable, now: float) -> float:
         return max(0.0, self._clean_at.get(hash(key), now) - now) / self._forget_every
 
@@ -103,6 +112,70 @@ async def take_turn(*counted: tuple[AttemptLimit, Hashable]) -> Attempt:
     if wait:
         await sleep(wait)
     return Attempt(counted)
+
+
+@dataclass(eq=False)
+class _Waiting:
+    key: Hashable
+    failures: float  # the visitor's own, lately
+
+
+class SpacedAttempts:
+    """Failures under one key push the attempts that follow apart, up to 4 seconds; nobody is refused for them.
+
+    They are judged one after the other, however many ask at once: first who has failed least
+    themselves, then who came first. So guessing from many addresses stays slow, and whoever knows
+    the password gets their turn before the guessers. Only while more wait than there is room for
+    is somebody refused, whoever failed most.
+    """
+
+    def __init__(self, free: int, *, forget_every: float):
+        self._most_counted = 2 * free
+        self._limit = AttemptLimit(self._most_counted, forget_every=forget_every)
+        self._next_at: dict[Hashable, float] = {}
+        self._waiting: list[_Waiting] = []
+
+    async def wait_for_turn(self, key: Hashable, failures: float) -> None:
+        """Wait until this attempt may be judged; raises TooManyAttempts when there is no room to wait."""
+        me = _Waiting(key, failures)
+        self._waiting.append(me)
+        try:
+            self._make_room(key)
+            while True:
+                if me not in self._waiting:
+                    raise TooManyAttempts(ceil(_LONGEST_WAIT))
+                now = monotonic()
+                wait = self._next_at.get(key, now) - now
+                if wait <= 0 and me is min(self._at(key), key=lambda each: each.failures):
+                    break
+                await sleep(max(wait, 0.05))
+        finally:
+            if me in self._waiting:
+                self._waiting.remove(me)
+        self._count(key, now)
+
+    def succeeded(self, key: Hashable) -> None:
+        self._limit.take_back(key)
+
+    def _count(self, key: Hashable, now: float) -> None:
+        if self._limit.refused_for(key, now) <= 0:  # or the owner would be slowed for days
+            self._limit.count(key, now)
+        for over in [each for each, at in self._next_at.items() if at <= now]:
+            del self._next_at[over]
+        if apart := self._limit.wait(key, now):
+            self._next_at[key] = now + apart
+
+    def _make_room(self, key: Hashable) -> None:
+        crowd = self._at(key)
+        if len(crowd) <= _MOST_WAITING:
+            crowd = self._waiting
+            if len(crowd) <= _MOST_WAITING_IN_ALL:
+                return
+        # Of equals the last to come, which max() finds first when it goes backwards.
+        self._waiting.remove(max(reversed(crowd), key=lambda each: each.failures))
+
+    def _at(self, key: Hashable) -> list[_Waiting]:
+        return [each for each in self._waiting if each.key == key]
 
 
 def count_request(limit: AttemptLimit, key: Hashable) -> None:

@@ -54,14 +54,15 @@ class ServerTestCase(unittest.TestCase):
 
 
 @contextmanager
-def clock():
-    """Time as the limits see it, moved by hand; the waits they ask for are only noted down."""
+def clock(*, waiting_takes_time=False):
+    """Time as the limits see it, moved by hand; the waits they ask for are noted down, and only take time if told to."""
     # From the real time on: what is counted here stays counted for the tests that follow,
     # which is why each of these uses names and addresses of its own.
     now, waits = SimpleNamespace(seconds=monotonic()), []
 
     async def note(seconds):
         waits.append(seconds)
+        now.seconds += seconds if waiting_takes_time else 0
 
     with patch("app.core.attempts.monotonic", lambda: now.seconds), patch("app.core.attempts.sleep", note):
         yield now, waits
@@ -223,15 +224,34 @@ class SignInTests(ServerTestCase):
             now.seconds += 60
             self.assertEqual(self.sign_in("198.51.100.1", **olga).status_code, 200)
 
-    def test_guessing_from_many_addresses_is_refused_but_the_owner_still_gets_in(self):
+    def test_guessing_from_many_addresses_gets_slow_and_keeps_nobody_out(self):
         peter = self.account("peter")
-        with clock():
-            self.assertEqual(self.sign_in("192.0.2.11", **peter).status_code, 200)
-            answers = [self.sign_in(f"203.0.113.{n}", "peter").status_code for n in range(60)]
-            self.assertEqual(answers, [401] * 50 + [429] * 10)
-            self.assertEqual(self.sign_in("192.0.2.11", **peter).status_code, 200)
-            # From somewhere new they wait for one turn, not until the guessing is forgotten.
-            self.assertLessEqual(self.sign_in("192.0.2.12", **peter).json()["detail"]["retryAfter"], 30)
+        with clock(waiting_takes_time=True) as (now, _waits):
+            def seconds_for(*attempts):
+                before = now.seconds
+                for address, login, expected in attempts:
+                    self.assertEqual(self.sign_in(address, **login).status_code, expected)
+                return now.seconds - before
+
+            wrong = {"username": "peter", "password": "wrong"}
+            self.assertEqual(seconds_for(("192.0.2.11", peter, 200)), 0)
+            seconds_for(*((f"203.0.113.{n}", wrong, 401) for n in range(50)))
+            self.assertGreaterEqual(seconds_for(*((f"203.0.113.{n}", wrong, 401) for n in range(50, 100))), 49 * 4)
+            # From somewhere new they wait for one turn, from where they were before not at all.
+            self.assertLessEqual(seconds_for(("192.0.2.12", peter, 200)), 4.1)
+            self.assertEqual(seconds_for(("192.0.2.11", peter, 200)), 0)
+
+            # Nor with a browser that was here before, from anywhere and after a restart. It gets ten tries.
+            browser = self.visitor("192.0.2.13")
+            self.assertEqual(browser.post("/api/auth/login", json=peter).status_code, 200)
+            browser.post("/api/auth/logout")
+            browser = self.visitor("192.0.2.14", Cookie=f"neko_been_here={browser.cookies['neko_been_here']}")
+            before = now.seconds
+            self.assertEqual(browser.post("/api/auth/login", json=peter).status_code, 200)
+            self.assertEqual(now.seconds, before)
+            answers = [browser.post("/api/auth/login", json={**wrong, "username": name}).status_code
+                       for name in ["peter"] * 12]
+            self.assertEqual(answers, [401] * 10 + [429] * 2)
 
     def test_visitors_behind_a_trusted_proxy_are_counted_apart(self):
         rita = self.account("rita")

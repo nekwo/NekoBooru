@@ -383,31 +383,21 @@ class AuthApiTests(unittest.TestCase):
         token_id = created.json()["id"]
         self.client.post("/api/auth/logout")
 
-        saved_cookies = dict(self.client.cookies)
         self.client.cookies.clear()
-        try:
-            me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
-            self.assertEqual(me.status_code, 200, me.text)
-            self.assertEqual(me.json()["username"], "bob")
+        me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
+        self.assertEqual(me.status_code, 200, me.text)
+        self.assertEqual(me.json()["username"], "bob")
 
-            garbage = self.client.get("/api/auth/me", headers={"Authorization": "Bearer not-a-real-token"})
-            self.assertEqual(garbage.status_code, 401)
-        finally:
-            self.client.cookies.clear()
-            self.client.cookies.update(saved_cookies)
+        garbage = self.client.get("/api/auth/me", headers={"Authorization": "Bearer not-a-real-token"})
+        self.assertEqual(garbage.status_code, 401)
 
         self.client.post("/api/auth/login", json={"username": "bob", "password": "hunter2222"})
         self.client.delete(f"/api/auth/tokens/{token_id}")
         self.client.post("/api/auth/logout")
 
-        saved_cookies = dict(self.client.cookies)
         self.client.cookies.clear()
-        try:
-            revoked = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
-            self.assertEqual(revoked.status_code, 401)
-        finally:
-            self.client.cookies.clear()
-            self.client.cookies.update(saved_cookies)
+        revoked = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw_token}"})
+        self.assertEqual(revoked.status_code, 401)
 
     def test_13_token_login_issues_a_bearer_token_without_a_session_cookie(self):
         """The browser extension's options page logs in with username/password
