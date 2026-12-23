@@ -1,6 +1,7 @@
 """Still and animated previews of a post."""
 import logging
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
@@ -12,6 +13,9 @@ from .tools import check_ffmpeg_available, media_input
 
 logger = logging.getLogger(__name__)
 
+# What is converted at once of a picture.
+_STRIP_PIXELS = 4_000_000
+
 
 def create_image_thumbnail(source: Path, dest: Path) -> bool:
     """Create thumbnail for an image."""
@@ -20,7 +24,7 @@ def create_image_thumbnail(source: Path, dest: Path) -> bool:
         with Image.open(source) as img:
             # Convert to RGB if necessary (for PNG with transparency, etc.)
             if img.mode in ("RGBA", "LA", "P"):
-                img = img.convert("RGB")
+                img = _much_smaller(img, lambda part: part.convert("RGB"))
             # Calculate thumbnail size preserving aspect ratio
             img.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
             upright(img).save(dest, "JPEG", quality=settings.thumb_quality)
@@ -35,22 +39,41 @@ def create_gif_thumbnail(source: Path, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source) as img:
             img.seek(0)
-            # Copy the frame before any conversion so we own the pixel data
-            frame = img.copy()
-            # Composite onto white background to handle palette + transparency
-            bg = Image.new("RGB", frame.size, (255, 255, 255))
-            if frame.mode in ("RGBA", "LA"):
-                bg.paste(frame, mask=frame.split()[-1])
-            elif frame.mode == "P":
-                rgba = frame.convert("RGBA")
-                bg.paste(rgba, mask=rgba.split()[-1])
-            else:
-                bg.paste(frame.convert("RGB"))
+            bg = _much_smaller(img, _on_white)
             bg.thumbnail((settings.thumb_size, settings.thumb_size), Image.Resampling.LANCZOS)
             bg.save(dest, "JPEG", quality=settings.thumb_quality)
         return True
     except Exception:
         return False
+
+
+def _on_white(frame: Image.Image) -> Image.Image:
+    """Handles palette and transparency."""
+    bg = Image.new("RGB", frame.size, (255, 255, 255))
+    if frame.mode in ("RGBA", "LA"):
+        bg.paste(frame, mask=frame.split()[-1])
+    elif frame.mode == "P":
+        rgba = frame.convert("RGBA")
+        bg.paste(rgba, mask=rgba.split()[-1])
+    else:
+        bg.paste(frame.convert("RGB"))
+    return bg
+
+
+def _much_smaller(img: Image.Image, converted: Callable[[Image.Image], Image.Image]) -> Image.Image:
+    """The picture converted, and if it is far larger than a thumbnail made smaller strip by strip.
+
+    Converted as a whole, a huge one would take its memory two or three times.
+    """
+    factor = max(img.size) // (2 * settings.thumb_size)
+    if factor < 2 or img.width * img.height <= _STRIP_PIXELS:
+        return converted(img)
+    small = Image.new("RGB", tuple(-(-side // factor) for side in img.size))
+    rows = max(1, _STRIP_PIXELS // img.width // factor) * factor
+    for top in range(0, img.height, rows):
+        strip = img.crop((0, top, img.width, min(top + rows, img.height)))
+        small.paste(converted(strip).reduce(factor), (0, top // factor))
+    return small
 
 
 def create_video_thumbnail(source: Path, dest: Path) -> bool:
@@ -74,6 +97,7 @@ def create_video_thumbnail(source: Path, dest: Path) -> bool:
         if seek is not None:
             cmd += ["-ss", seek]
         cmd += [
+            "-threads", "2",  # each one more keeps a frame in memory
             *media_input(source),
             "-vframes", "1",
             "-vf", (

@@ -18,7 +18,7 @@ from ..accounts import Refusal
 from ..core import async_session, settings, unexpected
 from ..media import MediaRefused
 from ..models import UploadArtifact, UploadJob
-from ..library import DuplicatePost, NewPost, create_post, inspect_file
+from ..library import DuplicatePost, NewPost, create_post, inspect_in_turn
 from .job_stages import completed_stages, new_stages
 from .job_state import (
     JobCancelled,
@@ -99,7 +99,7 @@ async def _publish(job_id: str, request: PublishRequest, cancel_event: threading
         settings.uploads_dir.mkdir(parents=True, exist_ok=True)
         copied_path = settings.uploads_dir / f"{uuid.uuid4()}{source_path.suffix.lower()}"
         await asyncio.to_thread(_link_or_copy, source_path, copied_path)
-        facts = await asyncio.to_thread(inspect_file, copied_path)
+        facts = await inspect_in_turn(owner_id, copied_path)
         if facts.sha256 != artifact.sha256:
             raise JobError("artifact_changed", "The reviewed clip changed on disk and will not be published.")
         await set_progress(job_id, "publish", "hash", 15, "Checking for duplicates")

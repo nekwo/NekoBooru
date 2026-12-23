@@ -22,14 +22,14 @@ from ..accounts import (
     require_storage_for,
     rights_of,
 )
-from ..media import files_are_here, name_as_sent
+from ..media import checked_in_turn, files_are_here, name_as_sent
 from ..models import Post, User
 from ..tags import process_tags_for_post
 from .blocked_files import refuse_blocked_file
 from .files_to_remove import cross_off, write_down, write_down_upload
 from .lookup import post_by_sha256, post_of_file
 from .removing import erase_post, remove_unused_file
-from .stored_files import FileFacts, inspect_file, make_thumbnail, place_file, remove_metadata, send_ahead
+from .stored_files import FileFacts, inspect_in_turn, make_thumbnail_in_turn, place_file, remove_metadata, send_ahead
 
 
 class DuplicatePost(Exception):
@@ -129,7 +129,7 @@ async def ready_for(db: AsyncSession, to: Destination, source: Path, facts: File
     await refuse_known_file(db, facts, to)
     await db.commit()  # frees the connection while the file is worked on
     if to.removes_metadata:
-        facts = await asyncio.to_thread(remove_metadata, source, facts)
+        facts = await checked_in_turn(to.rights.user_id, source, remove_metadata, source, facts)
         await refuse_known_file(db, facts, to)
         await db.commit()
     return facts
@@ -143,7 +143,7 @@ async def create_post(db: AsyncSession, new: NewPost, facts: FileFacts | None = 
     """
     try:
         to = await _destination(db, new)
-        facts = facts or await asyncio.to_thread(inspect_file, new.source_file)
+        facts = facts or await inspect_in_turn(new.added_by_id, new.source_file)
         facts = await ready_for(db, to, new.source_file, facts)
         await require_storage(db, new.added_by_id, facts.file_size)
         await db.commit()  # frees the connection while the file is worked on
@@ -278,7 +278,7 @@ async def store_file(
     library already has is left as it is. The file is written down before all that,
     so that it goes one day when the app is killed in the middle.
     """
-    thumb, phash = await asyncio.to_thread(make_thumbnail, source, facts)
+    thumb, phash = await make_thumbnail_in_turn(to.rights.user_id, source, facts)
     written_down, freed = False, []
     try:
         await write_down_upload(facts.sha256, facts.extension)

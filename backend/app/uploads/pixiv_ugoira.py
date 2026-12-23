@@ -11,6 +11,7 @@ from ..core import public_client, settings
 from ..media import (
     accept_upload,
     check_ffmpeg_available,
+    checked_in_turn,
     convert_ugoira_zip_to_mp4,
     normalize_frames,
     transcode_slots,
@@ -55,7 +56,7 @@ async def import_pixiv_ugoira(url: str, frames: list[dict], owner_id: int) -> di
 
         async with transcode_slots.turn_for_request(owner_id):
             await asyncio.to_thread(convert_ugoira_zip_to_mp4, archive_path, frames, output_path)
-        await asyncio.to_thread(accept_upload, token, output_path, owner_id)
+        await checked_in_turn(owner_id, output_path, accept_upload, token, output_path, owner_id)
         registered = True
         return {
             "token": token,

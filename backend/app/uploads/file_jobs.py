@@ -15,6 +15,7 @@ from ..core import public_client, settings
 from ..media import (
     MediaRefused,
     check_media,
+    checked_in_turn,
     content_type,
     get_upload_path,
     normalize_upload_extension,
@@ -105,15 +106,15 @@ def _extension(filename: str | None, content_type: str | None) -> str:
     return extension
 
 
-async def _register_source(job_id: str, part: Path, name: str, fallback: str, metadata: dict) -> tuple[str, str]:
+async def _register_source(job: UploadJob, part: Path, name: str, fallback: str, metadata: dict) -> tuple[str, str]:
     """Check a file that has arrived and register it as what it really is; returns its name and content type."""
     try:
-        extension = (await asyncio.to_thread(check_media, part)).extension
+        extension = (await checked_in_turn(job.owner_id, part, check_media, part)).extension
     except MediaRefused as exc:
         raise JobError("unsupported_file_type", str(exc)) from exc
     final = part.replace(part.with_name(f"source{extension}"))
     filename = file_name(name, fallback, extension)
-    await register_artifact(job_id, "source", final, filename, {"mimeType": content_type(extension), **metadata})
+    await register_artifact(job.id, "source", final, filename, {"mimeType": content_type(extension), **metadata})
     return filename, content_type(extension)
 
 
@@ -166,7 +167,7 @@ async def store_local_content(job_id: str, stream, content_length: int | None) -
                     )
         if transferred == 0:
             raise JobError("empty_upload", "The uploaded file is empty.")
-        await _content_arrived(job_id, part, metadata, transferred)
+        await _content_arrived(job, part, metadata, transferred)
     except Exception as exc:
         raise await _content_failed(job_id, part, exc) from exc
     finally:
@@ -180,7 +181,7 @@ async def content_from_pieces(job_id: str, pieces_id: str) -> dict:
     metadata = json.loads(job.source_metadata_json or "{}")
     part = job_dir(job_id) / f"source.part{_extension(metadata.get('filename'), metadata.get('mimeType'))}"
     await take_whole_file(pieces_id, job.owner_id, part)
-    return await _content_taken(job_id, part, metadata)
+    return await _content_taken(job, part, metadata)
 
 
 async def content_from_upload(job_id: str, token: str) -> dict:
@@ -190,30 +191,31 @@ async def content_from_upload(job_id: str, token: str) -> dict:
     if path is None:
         raise JobError("upload_not_found", "The server no longer has this file. Add it again.")
     metadata = {**json.loads(job.source_metadata_json or "{}"), "filename": upload_name(token)}
-    result = await _content_taken(job_id, job_dir(job_id) / f"source.part{path.suffix}", metadata, still_at=path)
+    result = await _content_taken(job, job_dir(job_id) / f"source.part{path.suffix}", metadata, still_at=path)
     remove_upload_token(token)
     return result
 
 
-async def _content_taken(job_id: str, part: Path, metadata: dict, *, still_at: Path | None = None) -> dict:
+async def _content_taken(job: UploadJob, part: Path, metadata: dict, *, still_at: Path | None = None) -> dict:
     """Check the file and have it as the job's; ``still_at``: move it from there first."""
+    job_id = job.id
     try:
         await update_job(job_id, status="uploading", operation="upload", ready_for=None, stages=new_stages("upload"), overall_progress=0, message="Checking local file", error=None, source_metadata=metadata)
         if still_at is not None:
             await asyncio.to_thread(shutil.move, still_at, part)  # the cache may be on another disk
-        await _content_arrived(job_id, part, metadata, part.stat().st_size)
+        await _content_arrived(job, part, metadata, part.stat().st_size)
     except Exception as exc:
         raise await _content_failed(job_id, part, exc) from exc
     return await snapshot(job_id)
 
 
-async def _content_arrived(job_id: str, part: Path, metadata: dict, size: int) -> None:
+async def _content_arrived(job: UploadJob, part: Path, metadata: dict, size: int) -> None:
     expected_size = int(metadata.get("size") or 0)
     if expected_size and size != expected_size:
         raise JobError("upload_size_mismatch", "The uploaded byte count does not match the declared file size.", retryable=True)
-    await set_progress(job_id, "upload", "register", 95, "Registering local upload")
-    await _register_source(job_id, part, metadata.get("filename") or "", "upload", {})
-    await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Local file ready", stages=completed_stages("upload"), metrics={"downloadedBytes": size, "totalBytes": size})
+    await set_progress(job.id, "upload", "register", 95, "Registering local upload")
+    await _register_source(job, part, metadata.get("filename") or "", "upload", {})
+    await update_job(job.id, status="content_ready", ready_for="publish", overall_progress=100, message="Local file ready", stages=completed_stages("upload"), metrics={"downloadedBytes": size, "totalBytes": size})
 
 
 async def _content_failed(job_id: str, part: Path, exc: Exception) -> JobError:
@@ -260,7 +262,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
             raise JobError("empty_download", "The remote server returned an empty file.")
         await set_progress(job_id, "direct", "register", 95, "Registering remote upload")
         filename, mime_type = await _register_source(
-            job_id, part, urlparse(job.source_url or "").path, "download", {"sourceUrl": str(response.url)}
+            job, part, urlparse(job.source_url or "").path, "download", {"sourceUrl": str(response.url)}
         )
         await update_job(job_id, status="content_ready", ready_for="publish", overall_progress=100, message="Remote media ready", source_metadata={"canonicalUrl": str(response.url), "filename": filename, "mimeType": mime_type}, stages=completed_stages("direct"), metrics={"downloadedBytes": transferred, "totalBytes": total or transferred})
     except Exception as exc:

@@ -18,7 +18,7 @@ from ..media import VIDEO_EXTENSIONS, MediaRefused, StoredFile, optimize_media_t
 from ..models import Post, User
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
-from .stored_files import inspect_file
+from .stored_files import inspect_in_turn
 
 _jobs_lock = threading.Lock()
 _jobs: dict[str, dict] = {}
@@ -280,7 +280,7 @@ async def _use_output(
         return _failed(post.id, "reviewed output is empty")
     if new_size >= post.file_size and compatibility != "social":
         return _skipped(post, "reviewed output is no longer smaller than the original")
-    facts = await asyncio.to_thread(inspect_file, path)
+    facts = await inspect_in_turn(user_id, path)
     if not facts.width or not facts.height:
         return _failed(post.id, "reviewed output failed media inspection")
     if facts.extension in VIDEO_EXTENSIONS and not facts.duration:

@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core import public_client, read_whole, settings
-from ..media import MIME_TO_EXT, MediaRefused, accept_upload
+from ..media import MIME_TO_EXT, MediaRefused, accept_upload, checked_in_turn
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
@@ -172,7 +172,7 @@ async def import_fediverse_post(url: str, owner_id: int) -> dict:
                     temp_path = settings.uploads_dir / f"{token}{actual_ext}"
                     size = await save_response(media_resp, temp_path)
 
-                stored = await asyncio.to_thread(accept_upload, token, temp_path, owner_id)
+                stored = await checked_in_turn(owner_id, temp_path, accept_upload, token, temp_path, owner_id)
                 uploads_result.append({
                     "token": token,
                     "filename": file_name(urlparse(media_url).path, "media", stored.suffix),

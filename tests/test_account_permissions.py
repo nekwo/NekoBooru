@@ -307,19 +307,19 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
     def test_two_uploads_at_once_do_not_both_take_the_last_room(self):
         from concurrent.futures import ThreadPoolExecutor
 
-        from app.library import posts
+        from app.library import stored_files
 
         theirs, user_id = self._account("two-at-once")
         files = [picture((9, 1, shade)) for shade in (1, 2)]
         tokens = [self._upload(theirs, (9, 1, shade)) for shade in (1, 2)]
         self._limit(user_id, max(map(len, files)))
-        both_checked, make_thumbnail = threading.Barrier(2), posts.make_thumbnail
+        both_checked, make_thumbnail = threading.Barrier(2), stored_files.make_thumbnail
 
         def thumbnail_once_both_are_here(*args):
             both_checked.wait(10)
             return make_thumbnail(*args)
 
-        with patch("app.library.posts.make_thumbnail", thumbnail_once_both_are_here), ThreadPoolExecutor(2) as pool:
+        with patch("app.library.stored_files.make_thumbnail", thumbnail_once_both_are_here), ThreadPoolExecutor(2) as pool:
             answers = list(pool.map(lambda token: theirs.post("/api/posts", json={"contentToken": token}), tokens))
         self.assertEqual(sorted(answer.status_code for answer in answers), [200, 403], [a.text for a in answers])
 

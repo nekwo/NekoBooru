@@ -1,7 +1,6 @@
 """One file downloaded from its own address, with progress the caller can follow."""
 from __future__ import annotations
 
-import asyncio
 import re
 import time
 import uuid
@@ -10,7 +9,7 @@ from urllib.parse import urlparse
 import httpx
 
 from ..core import public_client, settings, unexpected
-from ..media import MediaRefused, accept_upload
+from ..media import MediaRefused, accept_upload, checked_in_turn
 from .media_sites import download_key, is_sankaku_hotlink_placeholder, media_referer, media_user_agent, original_media_url
 from .remote_files import ImportFailed, file_name, media_extension, parse_web_url, save_response
 
@@ -96,7 +95,7 @@ async def _download(url: str, parsed, owner_id: int, referer: str | None, progre
         finally:
             if progress is not None:
                 progress["done"] = True
-    path = await asyncio.to_thread(accept_upload, token, path, owner_id)
+    path = await checked_in_turn(owner_id, path, accept_upload, token, path, owner_id)
     return {"token": token, "filename": file_name(parsed.path, "image", path.suffix), "size": size, "url": url}
 
 

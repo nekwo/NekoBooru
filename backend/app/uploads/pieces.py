@@ -19,7 +19,14 @@ from starlette.requests import ClientDisconnect
 
 from ..accounts import Refusal, require_storage
 from ..core import DiskFull, async_session, require_disk_room, settings
-from ..media import MediaRefused, accept_upload, name_as_sent, normalize_upload_extension, own_upload_path
+from ..media import (
+    MediaRefused,
+    accept_upload,
+    checked_in_turn,
+    name_as_sent,
+    normalize_upload_extension,
+    own_upload_path,
+)
 from ..models import PieceUpload
 from .unfinished import TooManyUploads, refuse_too_many
 
@@ -100,7 +107,8 @@ async def finish(upload_id: str, owner_id: int) -> str:
             return upload_id  # the first answer got lost
         upload = await _whole(upload_id, owner_id)
         try:
-            await asyncio.to_thread(accept_upload, upload.id, _path(upload), owner_id, upload.name)
+            path = _path(upload)
+            await checked_in_turn(owner_id, path, accept_upload, upload.id, path, owner_id, upload.name)
         except MediaRefused as exc:
             raise Refusal(400, "unsupported_file_type", str(exc)) from exc
         finally:  # it has become a normal upload, or is gone

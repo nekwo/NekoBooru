@@ -6,6 +6,7 @@ from .file_types import (
     content_type,
     normalize_upload_extension,
 )
+from .in_turn import checked_in_turn, decoded_in_turn
 from .metadata import write_without_metadata
 from .optimize import optimize_media_to_temp
 from .orientation import photo_is_turned, upright
@@ -35,13 +36,14 @@ from .tools import (
     subprocess_options,
 )
 from .ugoira import convert_ugoira_zip_to_mp4, normalize_frames, validate_pixiv_ugoira_url
-from .upload_check import MediaRefused, check_media, check_video, real_extension
+from .upload_check import MediaFacts, MediaRefused, check_media, check_video, real_extension
 
 __all__ = [
     "CDN_PATH",
     "EXTENSIONS_BY_TYPE",
     "MIME_TO_EXT",
     "SINGLE_FILE_ONLY",
+    "MediaFacts",
     "MediaRefused",
     "StorageUnavailable",
     "StoredFile",
@@ -50,10 +52,12 @@ __all__ = [
     "check_ffmpeg_available",
     "check_media",
     "check_video",
+    "checked_in_turn",
     "content_type",
     "convert_ugoira_zip_to_mp4",
     "convert_video_to_gif",
     "create_thumbnail",
+    "decoded_in_turn",
     "encode_seconds",
     "files_are_here",
     "get_image_dimensions",

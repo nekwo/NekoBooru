@@ -15,10 +15,13 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from ..core import settings, sha256_and_md5
 from ..media import (
+    MediaFacts,
     StoredFile,
     check_media,
+    checked_in_turn,
     convert_video_to_gif,
     create_thumbnail,
+    decoded_in_turn,
     files_are_here,
     original,
     thumbnail,
@@ -46,9 +49,15 @@ class FileFacts:
     original_sha256: str | None = None
 
 
-def inspect_file(path: Path) -> FileFacts:
+async def inspect_in_turn(user_id: int, path: Path) -> FileFacts:
+    """inspect_file() in a worker thread, for a file that this account brings."""
+    media = await checked_in_turn(user_id, path, check_media, path)
+    return await asyncio.to_thread(inspect_file, path, media)
+
+
+def inspect_file(path: Path, media: MediaFacts | None = None) -> FileFacts:
     """What a post records about a file. Raises MediaRefused for one that no library may hold."""
-    media = check_media(path)
+    media = media or check_media(path)
     sha256, md5 = sha256_and_md5(path)
     return FileFacts(
         sha256=sha256,
@@ -76,6 +85,11 @@ def remove_metadata(path: Path, facts: FileFacts) -> FileFacts:
         return replace(after, original_sha256=facts.sha256)
     finally:
         cleaned.unlink(missing_ok=True)
+
+
+async def make_thumbnail_in_turn(user_id: int, source: Path, facts: FileFacts) -> tuple[Path, str | None]:
+    """make_thumbnail() in a worker thread, for a file that this account brings."""
+    return await decoded_in_turn(user_id, source, make_thumbnail, source, facts)
 
 
 def make_thumbnail(source: Path, facts: FileFacts) -> tuple[Path, str | None]:

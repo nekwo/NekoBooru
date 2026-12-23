@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from ..accounts import without_server_paths
 from ..core import public_client, settings
-from ..media import MIME_TO_EXT, MediaRefused, accept_upload
+from ..media import MIME_TO_EXT, MediaRefused, accept_upload, checked_in_turn
 from .media_sites import BROWSER_USER_AGENT
 from .remote_files import ImportFailed, parse_web_url, require_room
 from .url_download import download_url
@@ -153,7 +153,7 @@ async def download_with_ytdlp(url: str, owner_id: int, *, cookies: str | None = 
                 detail=f"Downloaded format {actual_ext} not supported. Allowed: {settings.allowed_extensions}"
             )
 
-        downloaded_file = await asyncio.to_thread(accept_upload, token, downloaded_file, owner_id)
+        downloaded_file = await checked_in_turn(owner_id, downloaded_file, accept_upload, token, downloaded_file, owner_id)
         actual_ext = downloaded_file.suffix
 
         # Generate filename from title

@@ -15,7 +15,7 @@ from ..models import PoolPost, Post, PostTag, Tag, TagCategory, User
 from ..tags import replace_tags_for_post
 from .posts import Destination, DuplicatePost, destination_of, ready_for, record_file, store_file
 from .removing import remove_unused_file
-from .stored_files import inspect_file
+from .stored_files import inspect_in_turn
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ async def _move(db: AsyncSession, post: Post, user_id: int, to: Destination) -> 
     copy = settings.uploads_dir / f"{uuid.uuid4()}{old_extension}"
     try:
         await asyncio.to_thread(original(old_sha256, old_extension).copy_to, copy)
-        facts = await ready_for(db, to, copy, await asyncio.to_thread(inspect_file, copy))
+        facts = await ready_for(db, to, copy, await inspect_in_turn(user_id, copy))
 
         async def write_rows(phash: str | None) -> None:
             tags = await _tags_by_name(db, post.id)

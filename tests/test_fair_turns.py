@@ -96,6 +96,38 @@ class FairTurnTests(support.AutoTagApiTestCase):
         self.assertEqual(len(converting), 2)
         self.assertEqual(list(settings.uploads_dir.glob("*.ugoira.zip")), [])
 
+    def test_one_account_cannot_have_all_pictures_decoded_at_once(self):
+        from app.core import FairSlots
+        from app.media import create_thumbnail
+
+        go_on, decoding = threading.Event(), []
+        self.addCleanup(go_on.set)
+
+        def decode(source, *more):
+            decoding.append(source.read_bytes())
+            go_on.wait(10)
+            return create_thumbnail(source, *more)
+
+        def add(client, content):
+            token = client.post("/api/uploads", files={"content": ("a.png", content)}).json()["token"]
+            return client.post("/api/posts", json={"contentToken": token})
+
+        mine, theirs = [picture((90, 1, shade)) for shade in range(3)], picture((90, 2, 0))
+        other = self._other_account("decoder")
+        with patch("app.media.in_turn._pictures", FairSlots(2, each=1)), \
+                patch("app.library.stored_files.create_thumbnail", decode), ThreadPoolExecutor() as pool:
+            answers = [pool.submit(add, self.client, content) for content in mine]
+            while not decoding:
+                time.sleep(0.01)
+            answers.append(pool.submit(add, other, theirs))
+            while theirs not in decoding:
+                time.sleep(0.01)
+            time.sleep(0.3)
+            self.assertEqual(len(decoding), 2)
+            go_on.set()
+            # The others waited, and none was refused.
+            self.assertEqual([answer.result().status_code for answer in answers], [200] * 4)
+
     def test_a_long_list_to_optimize_lets_others_in_between(self):
         from app.core import FairSlots
 

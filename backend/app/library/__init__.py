@@ -19,7 +19,7 @@ from .posts import DuplicatePost, NewPost, create_post, destination_of
 from .reports import count_open_reports
 from .search import NotForVisitors, search_for_visitor
 from .similarity import compute_dhash, image_size
-from .stored_files import inspect_file, remove_with_file
+from .stored_files import inspect_in_turn, remove_with_file
 from .tidying import keep_tidy
 
 __all__ = [
@@ -41,7 +41,7 @@ __all__ = [
     "destination_of",
     "has_file",
     "image_size",
-    "inspect_file",
+    "inspect_in_turn",
     "keep_clearing",
     "keep_tidy",
     "not_blocked",
