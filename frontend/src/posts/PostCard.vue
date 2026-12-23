@@ -34,6 +34,16 @@
       >
         {{ post.inServerLibrary ? 'Server library' : post.sharedBy }}
       </div>
+      <div
+        v-if="tagging && !selectMode"
+        class="badge tagging-badge"
+        :class="tagging.state"
+        role="img"
+        :aria-label="taggingText"
+        :title="taggingText"
+      >
+        {{ tagging.state === 'failed' ? 'Not tagged' : 'Tagging' }}
+      </div>
       <div v-if="selectMode" class="select-check" :class="{ on: selected }" aria-hidden="true">
         <span v-if="selected">&#10003;</span>
       </div>
@@ -47,6 +57,7 @@ import { computed, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { adderLabel, ownerLabel } from './origin.js'
 import { usePostsStore } from './posts.js'
+import { useTaggingStore } from './tagging.js'
 import { useThumbFrame } from './useThumbFrame.js'
 import ThumbPreview from './ThumbPreview.vue'
 
@@ -77,6 +88,11 @@ const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 const owner = computed(() => [ownerLabel(props.post), adderLabel(props.post)].filter(Boolean).join(', '))
 const isVideo = computed(() => ['.webm', '.mp4'].includes(props.post.extension))
 const isGif = computed(() => props.post.extension === '.gif')
+// While its AI tags are still coming, and when they did not come.
+const tagging = computed(() => useTaggingStore().states[props.post.id])
+const taggingText = computed(() => (tagging.value.state === 'failed'
+  ? `The AI could not tag this post${tagging.value.message ? `: ${tagging.value.message}` : ''}`
+  : 'AI tags are on their way'))
 let holdTimer = null
 let holdTriggered = false
 
@@ -241,6 +257,19 @@ function onImageError(e) {
 /* Leaves the video or GIF badge its corner. */
 .owner-badge.beside-type {
   max-width: calc(100% - 3.75rem);
+}
+
+.tagging-badge {
+  top: 0.5rem;
+  left: 0.5rem;
+  background: rgba(0, 0, 0, 0.75);
+  color: white;
+  text-transform: none;
+  backdrop-filter: blur(4px);
+}
+
+.tagging-badge.failed {
+  background: var(--coral);
 }
 
 .fav-badge {

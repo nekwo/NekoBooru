@@ -44,6 +44,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useFreshLinks } from '../ui'
 import PostCard from './PostCard.vue'
+import { useTaggingStore } from './tagging.js'
 
 const props = defineProps({
   posts: {
@@ -101,6 +102,9 @@ watch(visibleCount, async () => {
 onBeforeUnmount(disconnectObserver)
 
 const askForLinks = useFreshLinks(() => emit('retry'))
+
+const tagging = useTaggingStore()
+watch(visiblePosts, (posts) => tagging.look(posts), { immediate: true })
 
 function showMorePosts() {
   visibleCount.value += RENDER_BATCH_SIZE

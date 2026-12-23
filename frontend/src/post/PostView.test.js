@@ -106,6 +106,20 @@ describe('PostView', () => {
     expect(wrapper.get('.ai-profile-actions').text()).toContain('Anime / Booru')
   })
 
+  it('says that the AI has yet to tag the post, then shows its tags', async () => {
+    const { api } = await import('../api')
+    api.getTagging = vi.fn(async () => ({ posts: { 7: { state: 'running', message: null } } }))
+    const wrapper = await mountPost()
+    expect(api.getTagging).toHaveBeenCalledWith([7])
+    expect(wrapper.get('.tagging-note').text()).toContain('The AI is looking at this post.')
+
+    api.getTagging.mockResolvedValue({ posts: { 7: { state: 'done', message: null } } })
+    api.getPost.mockResolvedValueOnce({ ...POST, tags: ['cat', 'cushion'], tagDetails: [...POST.tagDetails, { name: 'cushion', category: 'general', usageCount: 1 }] })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('cushion'), { timeout: 5000 })
+    expect(wrapper.find('.tagging-note').exists()).toBe(false)
+    delete api.getTagging
+  })
+
   it('offers only what works on a post another account shares', async () => {
     const { api } = await import('../api')
     api.getPostNeighbors.mockImplementationOnce(async () => ({ prev: null, next: null }))

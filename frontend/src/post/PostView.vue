@@ -29,6 +29,7 @@
 
       <div class="sidebar-section">
         <h3>Tags</h3>
+        <TaggingNote :post-id="post.id" />
         <div :class="{ 'tag-scroll-box': tagListScrolls }">
           <TagSidebar :tags="post.tagDetails || post.tags" :library="postsStore.library" />
         </div>
@@ -114,7 +115,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import { loadAllPools } from '../pools'
-import { mayEdit, postUrl, sameLibrary, takeEarlyAnswer, usePostsStore } from '../posts'
+import { mayEdit, postUrl, sameLibrary, takeEarlyAnswer, TaggingNote, usePostsStore, useTaggingStore } from '../posts'
 import { TagSidebar } from '../tags'
 import { ownFileUrl, useFreshLinks } from '../ui'
 import CommentSection from './CommentSection.vue'
@@ -316,7 +317,17 @@ function askAboutSurroundings() {
   waiting.value = false
   loadPostAiAnalysis()
   stayAtNeighbors()
+  if (editable.value) tagging.lookAt([Number(route.params.id)])
 }
+
+// The AI tagged this post after it was saved.
+const tagging = useTaggingStore()
+watch(() => tagging.tagged, (tagged) => {
+  if (!tagged || tagged.id !== post.value?.id) return
+  applyEdit(post.value, tagged)
+  loadPostAiAnalysis()
+  resumeLoading()
+}, { flush: 'sync' })
 
 // `target` was changed on the server; by now another post may be on the page.
 function applyEdit(target, changes) {

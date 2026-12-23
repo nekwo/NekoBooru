@@ -292,6 +292,7 @@ describe('useImportQueue', () => {
       source: 'https://danbooru.example/posts/12370916',
       autoTag: true,
       autoTagProfile: 'booru_search',
+      tagAfterwards: true,
     })
   })
 

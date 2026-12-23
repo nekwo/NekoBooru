@@ -150,13 +150,15 @@ function importedFields(prepared, post) {
 
 // The shared post body, with autoTag driven by the Import card's switch.
 export function importPostBody(post, prepared, options, contentToken, library) {
-  return sharedImportPostBody({
+  const body = sharedImportPostBody({
     ...importedFields(prepared, post),
     contentToken,
     autoTag: options?.autoTag === true,
     autoTagProfile: IMPORT_PROFILE,
     library,
   })
+  // Saved first: the next import does not wait for the AI.
+  return body.autoTag ? { ...body, tagAfterwards: true } : body
 }
 
 // The shared merge body: the library's tags first, then the import's, and

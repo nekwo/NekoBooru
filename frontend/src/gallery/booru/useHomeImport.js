@@ -1,7 +1,7 @@
 import { onUnmounted, watch } from 'vue'
 import { api as defaultApi } from '../../api'
 import { loadAdapter, useImportQueue, useBooruPostContextStore, libraryKey } from '../../boorus'
-import { SERVER, useUploadLibraryStore } from '../../posts'
+import { SERVER, useTaggingStore, useUploadLibraryStore } from '../../posts'
 import { isAutoJobRunning } from '../batch'
 
 // The home view's booru import (section 4.4 of docs/booru-search-plan.md):
@@ -21,6 +21,7 @@ import { isAutoJobRunning } from '../batch'
 export function useHomeImport({ booru, selection, operations = null, api = defaultApi, adapters = loadAdapter }) {
   let disposed = false
   const uploadLibrary = useUploadLibraryStore()
+  const tagging = useTaggingStore()
 
   const queue = useImportQueue({
     api,
@@ -38,6 +39,7 @@ export function useHomeImport({ booru, selection, operations = null, api = defau
     if (disposed) return
     const id = Number(postId)
     if (!id) return
+    tagging.follow(id, postDict?.tagging)
     selection.replaceKey(key, libraryKey(id))
     booru.markImported(key, id, Boolean(postDict?.sharedBy))
     if (postDict && Number(postDict.id) === id) {

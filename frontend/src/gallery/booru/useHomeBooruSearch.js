@@ -12,7 +12,7 @@ import {
   libraryKey,
   makeKey,
 } from '../../boorus'
-import { MY_LIBRARY, libraryOf, usePostsStore } from '../../posts'
+import { MY_LIBRARY, libraryOf, usePostsStore, useTaggingStore } from '../../posts'
 
 // The home view's booru search wiring (sections 4.2 and 4.5 of
 // docs/booru-search-plan.md): which sources are ticked, the remote search
@@ -202,6 +202,9 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     const imported = importedPosts.get(postId)
     if (imported) importedPosts.set(postId, { ...imported, ...data })
   }
+
+  const tagging = useTaggingStore()
+  watch(() => tagging.tagged, (post) => { if (post) updateLibraryPost(post.id, post) }, { flush: 'sync' })
 
   // `prepend`: a newly created post, shown at the top of page 1 of a
   // newest-first library listing so the user sees it arrive, if that shows the

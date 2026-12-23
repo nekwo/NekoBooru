@@ -12,6 +12,16 @@ export const postsApi = {
     return request(`/posts/${id}`)
   },
 
+  // { posts: { [id]: { state: waiting | running | done | failed, message } } } of posts saved with tagAfterwards.
+  async getTagging(ids) {
+    return request(`/posts/tagging?${new URLSearchParams({ ids })}`)
+  },
+
+  // Those of them that failed wait again; answers like getTagging().
+  async retryTagging(postIds) {
+    return request('/posts/tagging/retry', { method: 'POST', body: JSON.stringify({ postIds }) })
+  },
+
   async getPostNeighbors(id, params = {}) {
     const query = new URLSearchParams(params).toString()
     return request(`/posts/${id}/neighbors${query ? `?${query}` : ''}`)

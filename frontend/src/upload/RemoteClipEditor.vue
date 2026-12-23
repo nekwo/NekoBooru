@@ -148,6 +148,7 @@
     <div v-if="job?.resultPostId" class="published">
       <span>Clip published successfully.</span>
       <router-link class="btn" :to="`/post/${job.resultPostId}`">Open post #{{ job.resultPostId }}</router-link>
+      <TaggingNote :post-id="job.resultPostId" />
     </div>
   </section>
 </template>
@@ -156,7 +157,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import api from '../api'
 import { mayDo } from '../account'
-import { useUploadLibraryStore } from '../posts'
+import { TaggingNote, useTaggingStore, useUploadLibraryStore } from '../posts'
 import { TagInput, useTagsStore } from '../tags'
 import { formatBytes } from '../ui'
 import UploadJobProgress from './UploadJobProgress.vue'
@@ -185,6 +186,7 @@ const selectionDirty = ref(false)
 const restoring = ref(true)
 const tagsStore = useTagsStore()
 const uploadLibrary = useUploadLibraryStore()
+const tagging = useTaggingStore()
 const tags = ref([])
 const safety = ref('safe')
 const postSource = ref('')
@@ -311,6 +313,7 @@ async function publishClip() {
       safety: safety.value,
       source: postSource.value || job.value.source?.canonicalUrl || sourceUrl.value,
       autoTag: aiAllowed.value && autoTag.value,
+      tagAfterwards: aiAllowed.value && autoTag.value,
       autoTagProfile: aiAllowed.value && autoTag.value ? autoTagProfile.value : null,
       library: uploadLibrary.library,
     }, crypto.randomUUID())
@@ -391,7 +394,10 @@ function applySnapshot(value) {
   }
   if (value.status === 'sample_ready') selectionDirty.value = false
   if (['completed', 'failed', 'cancelled', 'interrupted', 'sample_ready', 'render_ready', 'awaiting_selection'].includes(value.status)) {
-    if (value.status === 'completed') disconnectEvents()
+    if (value.status === 'completed') {
+      disconnectEvents()
+      tagging.follow(value.resultPostId, value.tagging)
+    }
   }
 }
 

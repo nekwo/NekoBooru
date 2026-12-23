@@ -146,6 +146,7 @@
               :to="`/post/${item.postId}`"
             >open</router-link>
           </span>
+          <TaggingNote v-if="item.postId" :post-id="item.postId" />
         </span>
       </li>
     </ol>
@@ -157,7 +158,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, unref, watch } fro
 import { mayDo, useAuthStore } from '../../account'
 import { api } from '../../api'
 import { loadAllPools } from '../../pools'
-import { SERVER, UploadLibraryChoice, useUploadLibraryStore } from '../../posts'
+import { SERVER, TaggingNote, UploadLibraryChoice, useUploadLibraryStore } from '../../posts'
 import { BatchCard } from '../batch'
 import { TagInput } from '../../tags'
 import { NEW_POOL, RETRY_DELAYS_MS, LIBRARY_SOURCE, siteById } from '../../boorus'

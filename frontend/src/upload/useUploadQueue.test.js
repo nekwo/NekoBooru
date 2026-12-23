@@ -17,6 +17,7 @@ vi.mock('../api', () => {
 })
 
 import api from '../api'
+import { useTaggingStore } from '../posts'
 import { useUploadQueue } from './useUploadQueue.js'
 
 describe('useUploadQueue', () => {
@@ -70,6 +71,22 @@ describe('useUploadQueue', () => {
       tagCategories: { tokai_teio_peak_joy_umamusume: 'character' },
       tagDisplayNames: { tokai_teio_peak_joy_umamusume: 'tokai teio (peak joy) (umamusume)' },
     })
+  })
+
+  it('saves before the AI has looked, and shows the tags once they are there', async () => {
+    const queue = useUploadQueue({ autoTagUploads: ref(true) })
+    queue.addFiles([new File(['x'], 'a.webm', { type: '' })])
+    const [upload] = queue.uploads.value
+    api.getUploadJob.mockResolvedValueOnce({ id: 'job', status: 'completed', resultPostId: 9, tagging: 'waiting' })
+    await queue.uploadAll()
+    expect(api.publishUploadJob.mock.calls[0][1]).toMatchObject({ autoTag: true, tagAfterwards: true })
+    expect(upload.completed).toBe(true)
+    const tagging = useTaggingStore()
+    expect(tagging.states[9].state).toBe('waiting')
+
+    tagging.tagged = { id: 9, tags: ['cat'] }
+    expect(upload.tags).toEqual(['cat'])
+    tagging.forgetEverything()
   })
 
   it('shows how far a file is, gives it up when asked, and sends it when tried again', async () => {

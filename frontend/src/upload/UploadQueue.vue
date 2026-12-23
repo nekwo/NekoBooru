@@ -45,6 +45,7 @@
             placeholder="Add tags (comma separated)..."
             :disabled="upload.completed || upload.uploading"
           />
+          <TaggingNote v-if="upload.postId" :post-id="upload.postId" />
           <div class="safety-row">
             <label>Rating:</label>
             <select v-model="upload.safety" :disabled="upload.completed || upload.uploading">
@@ -113,6 +114,7 @@
 </template>
 
 <script setup>
+import { TaggingNote } from '../posts'
 import { TagInput } from '../tags'
 import UploadJobProgress from './UploadJobProgress.vue'
 

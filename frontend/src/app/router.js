@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../account'
 import { useSavedBoorusStore } from '../boorus'
-import { usePostsStore } from '../posts'
+import { usePostsStore, useTaggingStore } from '../posts'
 import { installHomeKeepAlive } from './homeKeepAlive.js'
 
 const routes = [
@@ -147,6 +147,7 @@ installHomeKeepAlive(router)
 router.afterEach((to) => {
   if (to.name !== 'login') return
   usePostsStore().forgetEverything()
+  useTaggingStore().forgetEverything()
   useSavedBoorusStore().forget()
 })
 

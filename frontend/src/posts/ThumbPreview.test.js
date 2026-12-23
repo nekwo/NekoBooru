@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PostCard from './PostCard.vue'
 
@@ -11,7 +12,7 @@ const sources = () => [...preview().querySelectorAll('img')].map((img) => img.ge
 let wrapper
 
 async function hover(post = POST, pointerType = 'mouse') {
-  wrapper = mount(PostCard, { props: { post } })
+  wrapper = mount(PostCard, { props: { post }, global: { plugins: [createPinia()] } })
   const zone = wrapper.get('.preview-zone')
   // jsdom has no PointerEvent, so set the fields on a plain mouse event.
   const event = new MouseEvent('pointerenter', { clientX: 500, clientY: 600 })

@@ -1,8 +1,8 @@
 // Upload queue state: queued files and remote artifacts, job polling,
 // publishing, progress, and the page toasts.
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import api from '../api'
-import { rightsChanged, useUploadLibraryStore } from '../posts'
+import { rightsChanged, useTaggingStore, useUploadLibraryStore } from '../posts'
 import { useTagsStore } from '../tags'
 import { jobErrorText } from './jobError.js'
 
@@ -28,6 +28,7 @@ export function pickFor(tags, map) {
 export function useUploadQueue({ autoTagUploads }) {
   const tagsStore = useTagsStore()
   const uploadLibrary = useUploadLibraryStore()
+  const tagging = useTaggingStore()
   const uploads = ref([])
   const uploading = ref(false)
   const showSuccessToast = ref(false)
@@ -241,6 +242,16 @@ export function useUploadQueue({ autoTagUploads }) {
     }, 5000)
   }
 
+  watch(() => tagging.tagged, (post) => {
+    for (const upload of uploads.value) if (post && upload.postId === post.id) upload.tags = post.tags
+  }, { flush: 'sync' })
+
+  // Saved at once, with the AI's tags to follow: nobody waits for a model here.
+  function aiTags(upload) {
+    const autoTag = autoTagUploads.value && !upload.aiPreviewed
+    return autoTag ? { autoTag, tagAfterwards: true } : { autoTag }
+  }
+
   function tagMetadata(upload) {
     const meta = tagsStore.tagMetadataFor(upload.tags)
     // The library's own metadata wins; the AI preview fills in tags it has never seen.
@@ -259,7 +270,6 @@ export function useUploadQueue({ autoTagUploads }) {
     uploadProgress.done = false
 
     let successCount = 0
-    let autoTagWarnings = 0
     // As shown when the button was pressed, for the whole queue.
     const library = uploadLibrary.library
 
@@ -276,7 +286,7 @@ export function useUploadQueue({ autoTagUploads }) {
             tags: upload.tags,
             safety: upload.safety,
             source: upload.source || upload.job.source?.canonicalUrl || null,
-            autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            ...aiTags(upload),
             library,
             ...tagMetadata(upload),
           }, crypto.randomUUID())
@@ -292,7 +302,7 @@ export function useUploadQueue({ autoTagUploads }) {
             tags: upload.tags,
             safety: upload.safety,
             source: upload.source || null,
-            autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            ...aiTags(upload),
             library,
             ...tagMetadata(upload),
           }, crypto.randomUUID())
@@ -303,15 +313,15 @@ export function useUploadQueue({ autoTagUploads }) {
             tags: upload.tags,
             safety: upload.safety,
             source: upload.source || null,
-            autoTag: autoTagUploads.value && !upload.aiPreviewed,
+            ...aiTags(upload),
             library,
             ...tagMetadata(upload),
           })
           upload.postId = created?.id
         }
-        if (created?.autoTagWarning) autoTagWarnings++
 
         upload.completed = true
+        tagging.follow(upload.postId, (created || upload.job)?.tagging)
         successCount++
 
       } catch (e) {
@@ -332,10 +342,6 @@ export function useUploadQueue({ autoTagUploads }) {
 
     if (successCount > 0) {
       showToast(`Successfully uploaded ${successCount} file${successCount > 1 ? 's' : ''}!`)
-    }
-
-    if (autoTagWarnings > 0) {
-      showWarning(`AI worker offline — ${autoTagWarnings} file${autoTagWarnings > 1 ? 's' : ''} saved without tags.`)
     }
 
     // Clear progress after a delay
