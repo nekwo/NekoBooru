@@ -14,9 +14,15 @@ def get_base_dir() -> Path:
     return runtime_paths.app_dir
 
 
+@lru_cache(maxsize=64)
+def _resolved(value: str) -> Path:
+    # Kept, since this asks the disk and every picture a visitor sees needs several of these folders.
+    return Path(value).expanduser().resolve()
+
+
 def _env_dir(name: str) -> Path | None:
     value = os.environ.get(name)
-    return Path(value).expanduser().resolve() if value else None
+    return _resolved(value) if value else None
 
 
 def get_bundle_dir() -> Path:
@@ -232,13 +238,13 @@ class Settings(BaseSettings):
         """Get data directory from settings file or use default."""
         env_override = os.environ.get("NEKO_DATA_DIR")
         if env_override:
-            # Resolve the env var directly rather than runtime_paths.data_dir:
+            # Read the env var itself rather than runtime_paths.data_dir:
             # runtime_paths is computed once at first import of this process,
             # so a later NEKO_DATA_DIR change (as every test's setUpClass
             # does, under `unittest discover` sharing one process across test
             # classes) would otherwise silently keep resolving to whichever
             # directory was current the first time this module loaded.
-            return Path(env_override).expanduser().resolve()
+            return _resolved(env_override)
         # Fixed for the life of the process: the open database stays where it is, so
         # files must not follow a newly chosen folder before the restart.
         if self.config_file not in _chosen_data_dirs:
@@ -271,9 +277,9 @@ class Settings(BaseSettings):
         """Get cache directory (e.g. on-demand video->gif conversions)."""
         env_override = os.environ.get("NEKO_CACHE_DIR")
         if env_override:
-            # See data_dir above: resolve the env var directly, not via the
+            # See data_dir above: read the env var itself, not via the
             # frozen runtime_paths singleton.
-            return Path(env_override).expanduser().resolve()
+            return _resolved(env_override)
         if runtime_paths.packaged:
             return runtime_paths.cache_dir
         return self.data_dir / "cache"
