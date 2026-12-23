@@ -170,37 +170,40 @@ async function uploadXPlaylist() {
   if (!playlistUrl) return { token: '', error: '' }
   setStatus('Downloading the video stream the X player loaded...', 'working')
   try {
-    const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-ytdlp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: playlistUrl }),
-    })
-    if (res.ok) {
-      const data = await res.json()
-      return { token: data.token || '', error: data.token ? '' : 'no token returned' }
-    }
-    const err = await res.json().catch(() => ({}))
-    return { token: '', error: formatBackendError(err.detail || `HTTP ${res.status}`) }
+    return { token: await fetchedByYtdlp({ url: playlistUrl }), error: '' }
   } catch (error) {
     return { token: '', error: error?.message || String(error) }
   }
 }
 
+async function fetchedByYtdlp(request) {
+  const { token } = await askServer('/api/uploads/from-ytdlp', { method: 'POST', json: request })
+  if (!token) throw new Error('no token returned')
+  return token
+}
+
+// The token of a file the server fetched itself, or '' when it could not.
+async function fetchedByServer(url) {
+  try {
+    return (await askServer('/api/uploads/from-url', { method: 'POST', json: { url } })).token || ''
+  } catch (error) {
+    if (!error.status && !(await checkBackendHealth())) throw new BackendOfflineError()
+    return ''
+  }
+}
+
+async function sentFromHere(blob, filename) {
+  const formData = new FormData()
+  formData.append('content', blob, filename)
+  const { token } = await askServer('/api/uploads', { method: 'POST', body: formData })
+  if (!token) throw new Error('no upload token returned')
+  return token
+}
+
 async function uploadMediaUrl(url, typeHint = '', options = {}) {
   if (!options.browserFirst) {
-    try {
-      const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-url`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (data.token) return data.token
-      }
-    } catch {
-      if (!(await checkBackendHealth())) throw new BackendOfflineError()
-    }
+    const token = await fetchedByServer(url)
+    if (token) return token
   }
 
   try {
@@ -209,20 +212,9 @@ async function uploadMediaUrl(url, typeHint = '', options = {}) {
     if (options.browserFirst) throw error
   }
 
-  try {
-    const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
-    })
-    if (res.ok) {
-      const data = await res.json()
-      if (data.token) return data.token
-    }
-  } catch {
-    if (!(await checkBackendHealth())) throw new BackendOfflineError()
-  }
-  throw new Error('no upload token returned')
+  const token = await fetchedByServer(url)
+  if (!token) throw new Error('no upload token returned')
+  return token
 }
 
 async function uploadMediaUrlFromBrowser(url, typeHint = '', options = {}) {
@@ -234,21 +226,7 @@ async function uploadMediaUrlFromBrowser(url, typeHint = '', options = {}) {
   })
   if (!mediaRes.ok) throw new Error(`could not fetch captured media (HTTP ${mediaRes.status})`)
   const blob = await mediaRes.blob()
-
-  const formData = new FormData()
-  formData.append('content', blob, NekoBooruMediaFiles.filenameFromUrl(url, blob.type || typeHint, 'upload'))
-
-  const upRes = await NekoAuth.authFetch(`${instanceUrl}/api/uploads`, {
-    method: 'POST',
-    body: formData,
-  })
-  if (!upRes.ok) {
-    const err = await upRes.json().catch(() => ({}))
-    throw new Error(formatBackendError(err.detail) || `upload failed (HTTP ${upRes.status})`)
-  }
-  const data = await upRes.json()
-  if (!data.token) throw new Error('no upload token returned')
-  return data.token
+  return sentFromHere(blob, NekoBooruMediaFiles.filenameFromUrl(url, blob.type || typeHint, 'upload'))
 }
 
 // Why the captured-media path gave up, for the error the user actually sees.
@@ -378,21 +356,8 @@ async function getContentToken() {
     let ytdlpError = ''
     try {
       const cookies = await ytdlpCookiesForUrl(ytdlpUrl)
-      const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-ytdlp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: ytdlpUrl, ...(cookies ? { cookies } : {}) }),
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (data.token) {
-          contentToken = data.token
-          return contentToken
-        }
-      } else {
-        const err = await res.json().catch(() => ({}))
-        ytdlpError = formatBackendError(err.detail || `HTTP ${res.status}`)
-      }
+      contentToken = await fetchedByYtdlp({ url: ytdlpUrl, ...(cookies ? { cookies } : {}) })
+      return contentToken
     } catch (e) {
       if (e.message === 'Failed to fetch' && !(await checkBackendHealth())) throw new BackendOfflineError()
       ytdlpError = e.message
@@ -426,56 +391,13 @@ async function getContentToken() {
     return contentToken
   }
 
-  try {
-    const res = await NekoAuth.authFetch(`${instanceUrl}/api/uploads/from-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: srcUrl }),
-    })
-    if (res.ok) {
-      const data = await res.json()
-      if (data.token) {
-        contentToken = data.token
-        return contentToken
-      }
-    }
-  } catch {
-    if (!(await checkBackendHealth())) throw new BackendOfflineError()
-    // fall through to client-side fetch
-  }
+  contentToken = await fetchedByServer(srcUrl)
+  if (contentToken) return contentToken
 
   // Fallback: download in the extension (uses our host permissions) and upload.
   const mediaRes = await fetch(srcUrl, { credentials: 'include', cache: 'no-store' })
   if (!mediaRes.ok) throw new Error(`could not fetch media (HTTP ${mediaRes.status})`)
   const blob = await mediaRes.blob()
-
-  const formData = new FormData()
-  formData.append('content', blob, NekoBooruMediaFiles.filenameFromUrl(srcUrl, blob.type, 'upload'))
-
-  const upRes = await NekoAuth.authFetch(`${instanceUrl}/api/uploads`, {
-    method: 'POST',
-    body: formData,
-  })
-  if (!upRes.ok) {
-    const err = await upRes.json().catch(() => ({}))
-    throw new Error(formatBackendError(err.detail) || `upload failed (HTTP ${upRes.status})`)
-  }
-  const data = await upRes.json()
-  if (!data.token) throw new Error('no upload token returned')
-  contentToken = data.token
+  contentToken = await sentFromHere(blob, NekoBooruMediaFiles.filenameFromUrl(srcUrl, blob.type, 'upload'))
   return contentToken
-}
-
-function formatBackendError(detail) {
-  if (!detail || typeof detail === 'string') return detail || ''
-  const refusal = NekoBooruServerLibrary.refusalText(detail)
-  if (refusal) return refusal
-  const parts = []
-  if (detail.message) parts.push(detail.message)
-  if (detail.host) parts.push(`host: ${detail.host}`)
-  if (detail.path) parts.push(`path: ${detail.path}`)
-  if (detail.ytDlpVersion) parts.push(`yt-dlp: ${detail.ytDlpVersion}`)
-  if (detail.hint) parts.push(detail.hint)
-  if (!parts.length) return JSON.stringify(detail)
-  return parts.join(' · ')
 }

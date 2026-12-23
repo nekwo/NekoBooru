@@ -54,6 +54,7 @@ const els = {
 }
 
 let instanceUrl = ''
+const askServer = (path, options) => NekoBooruServer.ask(`${instanceUrl}${path}`, options)
 // Where the post goes and what the account may do (library-picker.js), once the instance answered.
 let libraryPicker = null
 let contentToken = ''
@@ -493,22 +494,15 @@ async function createPostFromPopup(options = {}) {
   if (library) body.library = library
   if (libraryPicker?.may('useAi') === false) body.autoTag = false
 
-  const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    if (res.status === 409 && err.detail?.code === 'duplicate_post') {
-      throw new DuplicatePostError(err.detail)
-    }
-    if (res.status === 409 && /content already exists/i.test(String(err.detail || ''))) {
+  try {
+    createdPost = await askServer('/api/posts', { method: 'POST', json: body })
+  } catch (error) {
+    if (error.status === 409 && error.detail.code === 'duplicate_post') throw new DuplicatePostError(error.detail)
+    if (error.status === 409 && /content already exists/i.test(String(error.detail))) {
       throw new DuplicatePostError({ message: 'Same post detected. Restart the backend to show a direct post link and overwrite option.' })
     }
-    throw Object.assign(new Error(formatBackendError(err.detail || `HTTP ${res.status}`)), { detail: err.detail })
+    throw error
   }
-  createdPost = await res.json()
   await maybeSaveSemanticAnalysis(createdPost, { profile: options.profile || 'extension' })
   await saveTraceMoeScene(createdPost)
   return createdPost
@@ -527,16 +521,7 @@ async function updateCreatedPost() {
   if (Object.keys(updatedDisplayNames).length) body.tagDisplayNames = updatedDisplayNames
   const source = selectedSourceUrl()
   if (source) body.source = source
-  const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts/${createdPost.id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(formatBackendError(err.detail) || `HTTP ${res.status}`)
-  }
-  createdPost = await res.json()
+  createdPost = await askServer(`/api/posts/${createdPost.id}`, { method: 'PUT', json: body })
   await maybeSaveSemanticAnalysis(createdPost, { profile: 'extension_overwrite' })
   await saveTraceMoeScene(createdPost)
   return createdPost
@@ -571,12 +556,10 @@ async function saveTraceMoeScene(post) {
     traceMoe: traceMoeScene,
   }
   try {
-    const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts/${post.id}/ai-analysis`, {
+    await askServer(`/api/posts/${post.id}/ai-analysis`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ suggestion: { model: 'trace.moe', evidence }, profile: 'trace_moe' }),
+      json: { suggestion: { model: 'trace.moe', evidence }, profile: 'trace_moe' },
     })
-    if (!res.ok) console.warn('NekoBooru: could not save the trace.moe scene details', res.status)
   } catch (e) {
     console.warn('NekoBooru: could not save the trace.moe scene details', e)
   }
@@ -584,19 +567,14 @@ async function saveTraceMoeScene(post) {
 
 async function maybeSaveSemanticAnalysis(post, options = {}) {
   if (!els.saveSemanticAnalysis.checked || !post?.id || !autoTagSuggestion || !hasSemanticEvidence(autoTagSuggestion)) return
-  const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts/${post.id}/ai-analysis`, {
+  await askServer(`/api/posts/${post.id}/ai-analysis`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    json: {
       suggestion: autoTagSuggestion,
       settings: autoTagRunSettings(),
       profile: options.profile || 'extension',
-    }),
+    },
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(formatBackendError(err.detail || `HTTP ${res.status}`))
-  }
 }
 
 function hasSemanticEvidence(suggestion) {
@@ -618,14 +596,7 @@ async function restoreDuplicatePost() {
   setStatus(`Restoring post #${duplicatePost.id}...`, 'working')
 
   try {
-    const res = await NekoAuth.authFetch(`${instanceUrl}/api/posts/${duplicatePost.id}/restore`, {
-      method: 'POST',
-    })
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(formatBackendError(err.detail || `HTTP ${res.status}`))
-    }
-    const post = await res.json()
+    const post = await askServer(`/api/posts/${duplicatePost.id}/restore`, { method: 'POST' })
     duplicatePost = post
     createdPost = post
     setDuplicateStatus(post)

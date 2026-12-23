@@ -22,7 +22,7 @@ const FOLDERS = {
   shared: [
     'NekoAuth', 'NekoBooruNotify', 'NekoBooruEntities', 'NekoBooruBooruTags', 'NekoBooruBooruLookup',
     'NekoBooruDanbooruCategories', 'NekoBooruImportRules', 'NekoBooruInstagram', 'NekoBooruMediaUrls',
-    'NekoBooruMediaFiles', 'NekoBooruServerLibrary', 'NekoBooruLibraryPicker', 'NekoBooruTagSuggestions',
+    'NekoBooruMediaFiles', 'NekoBooruServerLibrary', 'NekoBooruServer', 'NekoBooruLibraryPicker', 'NekoBooruTagSuggestions',
   ],
   capture: ['NekoBooruCapture'],
   'reverse-search': ['NekoBooruReverseSearch'],

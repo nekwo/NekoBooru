@@ -12,6 +12,7 @@ const els = {
   libraryPlace: document.getElementById('library-place'),
 }
 let instanceUrl = ''
+const askServer = (path, options) => NekoBooruServer.ask(`${instanceUrl}${path}`, options)
 // Where the posts go and what the account may do (library-picker.js).
 let libraryPicker = null
 const siteImportCore = globalThis.NekoBooruSiteImport
@@ -82,9 +83,7 @@ async function backendHealthy() {
 }
 
 async function resolveGelbooru(job) {
-  const response = await NekoAuth.authFetch(`${instanceUrl}/api/site-imports/gelbooru/${encodeURIComponent(job.postId)}`)
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(formatError(data.detail || `Gelbooru metadata failed (HTTP ${response.status}).`))
+  const data = await askServer(`/api/site-imports/gelbooru/${encodeURIComponent(job.postId)}`)
   return {
     ...job,
     title: `Gelbooru #${data.postId}`,
@@ -109,10 +108,9 @@ async function resolveGelbooru(job) {
 // one search call for the page plus the tag types, shared by every post.
 async function resolveGelbooruSearch(job) {
   setStatus('Looking up the posts on this page…', 'working')
-  const data = await api(`${instanceUrl}/api/site-imports/gelbooru-search`, {
+  const data = await askServer('/api/site-imports/gelbooru-search', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tags: job.tags || '', offset: job.offset || 0, ids: (job.ids || []).map(Number) }),
+    json: { tags: job.tags || '', offset: job.offset || 0, ids: (job.ids || []).map(Number) },
   })
   return {
     ...job,
@@ -132,10 +130,9 @@ async function useDanbooruNames(job) {
   const tagCategories = Object.assign({}, ...media.map((item) => item.tagCategories || {}))
   let renames = {}
   try {
-    const data = await api(`${instanceUrl}/api/site-imports/danbooru-names`, {
+    const data = await askServer('/api/site-imports/danbooru-names', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tags, tagCategories }),
+      json: { tags, tagCategories },
     })
     renames = data.renames || {}
   } catch {
@@ -158,11 +155,7 @@ async function useDanbooruNames(job) {
 async function aliasSourceNames(renames) {
   for (const [alias, target] of Object.entries(renames || {})) {
     try {
-      await NekoAuth.authFetch(`${instanceUrl}/api/tag-aliases`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alias, target, sankakuName: alias }),
-      })
+      await askServer('/api/tag-aliases', { method: 'POST', json: { alias, target, sankakuName: alias } })
     } catch {
       // Already an alias, or NekoBooru went away; the post is imported either way.
     }
@@ -260,7 +253,7 @@ function sleep(ms) {
 async function existingImportedPost(item) {
   const idTag = item.idTag || `danbooru_${item.postId}`
   try {
-    const data = await api(`${instanceUrl}/api/posts?${new URLSearchParams({ q: idTag, limit: '5' })}`)
+    const data = await askServer(`/api/posts?${new URLSearchParams({ q: idTag, limit: '5' })}`)
     return (data.results || []).find((post) => (post.tags || []).includes(idTag) && rules.isInLibrary(post, libraryPicker.library())) || null
   } catch {
     return null
@@ -324,17 +317,13 @@ async function importOne(job, item, onProgress = () => {}) {
   if (library) body.library = library
   if (!libraryPicker.may('useAi')) body.autoTag = false
 
-  const response = await NekoAuth.authFetch(`${instanceUrl}/api/posts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  const data = await response.json().catch(() => ({}))
-  if (response.ok) return { id: data.id, duplicate: false, library }
-  if (!rules.isDuplicatePost(response.status, data.detail)) {
-    throw refusal(response, data.detail || `Post creation failed (HTTP ${response.status}).`)
+  try {
+    const post = await askServer('/api/posts', { method: 'POST', json: body })
+    return { id: post.id, duplicate: false, library }
+  } catch (error) {
+    if (!rules.isDuplicatePost(error.status, error.detail)) throw error
+    return mergeDuplicate(job, error.detail, item)
   }
-  return mergeDuplicate(job, data.detail, item)
 }
 
 // Danbooru's Cloudflare answers the backend's download 403 but lets this
@@ -384,7 +373,7 @@ async function uploadBlob(blob, url, onProgress) {
   const formData = new FormData()
   formData.append('content', blob, new URL(url).pathname.split('/').pop() || 'original')
   onProgress('Uploading original…')
-  const data = await api(`${instanceUrl}/api/uploads`, { method: 'POST', body: formData })
+  const data = await askServer('/api/uploads', { method: 'POST', body: formData })
   if (!data.token) throw new Error('No upload token returned.')
   return data.token
 }
@@ -454,10 +443,9 @@ async function downloadOnBackend(job, item, onProgress) {
     : { url: item.url, referer: item.referer || job.canonicalUrl, progressId }
   const stopFollowing = progressId ? followDownload(progressId, onProgress) : () => {}
   try {
-    return await api(`${instanceUrl}/api/uploads/${uploadPath}`, {
+    return await askServer(`/api/uploads/${uploadPath}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(uploadPayload),
+      json: uploadPayload,
     })
   } finally {
     stopFollowing()
@@ -494,43 +482,21 @@ function followDownload(progressId, onProgress) {
 async function mergeDuplicate(job, detail, item) {
   const { postId, post: found, deleted } = rules.duplicateTarget(detail)
   const post = deleted
-    ? await api(`${instanceUrl}/api/posts/${postId}/restore`, { method: 'POST' })
+    ? await askServer(`/api/posts/${postId}/restore`, { method: 'POST' })
     : found
   if (!rules.mayMerge(post)) return { id: postId, duplicate: true, kept: true }
-  await api(`${instanceUrl}/api/posts/${postId}`, {
+  await askServer(`/api/posts/${postId}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(rules.mergePostBody(post, item)),
+    json: rules.mergePostBody(post, item),
   })
   if (job.kind === 'pixiv' && libraryPicker.may('useAi')) {
     setStatus(`Post #${postId} already exists; running and saving its AI tags…`, 'working')
-    await api(`${instanceUrl}/api/posts/${postId}/auto-tags/apply`, {
+    await askServer(`/api/posts/${postId}/auto-tags/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profile: 'pixiv_import' }),
+      json: { profile: 'pixiv_import' },
     })
   }
   return { id: postId, duplicate: true }
-}
-
-async function api(url, options) {
-  const response = await NekoAuth.authFetch(url, options)
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw refusal(response, data.detail || `HTTP ${response.status}`)
-  return data
-}
-
-// The error of a refused request, with what rules.throttleDelayMs goes by.
-function refusal(response, detail) {
-  const seconds = Number(response.headers.get('Retry-After') || detail?.retryAfter)
-  return Object.assign(new Error(formatError(detail)), {
-    detail, status: response.status, retryAfterMs: seconds > 0 ? seconds * 1000 : null,
-  })
-}
-
-function formatError(detail) {
-  if (typeof detail === 'string') return detail
-  return globalThis.NekoBooruServerLibrary.refusalText(detail) || detail?.message || JSON.stringify(detail || 'Unknown error')
 }
 
 function renderItems(media, selectable = false) {
