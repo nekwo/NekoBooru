@@ -9,6 +9,7 @@ const REFRESH_AFTER_MS = 10 * 60 * 1000
 export const useAdminNoticesStore = defineStore('adminNotices', () => {
   // null until the server has said; an older one never does.
   const openReports = ref(null)
+  const waitingBoorus = ref(null)
   const disk = ref(null)
   let askedAt = 0
 
@@ -19,11 +20,12 @@ export const useAdminNoticesStore = defineStore('adminNotices', () => {
     try {
       const waiting = await api.getAdminNotices()
       openReports.value = waiting.openReports
+      waitingBoorus.value = waiting.waitingBoorus
       disk.value = waiting.disk
     } catch {
       // Asked again with the next page.
     }
   }
 
-  return { openReports, disk, refresh }
+  return { openReports, waitingBoorus, disk, refresh }
 })

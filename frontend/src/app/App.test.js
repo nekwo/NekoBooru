@@ -59,9 +59,9 @@ describe('App theme root', () => {
 
 describe('App notices', () => {
   const disk = { freeBytes: 2 ** 30, totalBytes: 2 ** 40, warning: 'The disk is nearly full.' }
-  const answers = { '/api/admin/notices': { openReports: 2, disk } }
+  const answers = { '/api/admin/notices': { openReports: 2, waitingBoorus: 1, disk } }
 
-  it('tells an admin, and nobody else, about open reports and a disk that is nearly full', async () => {
+  it('tells an admin, and nobody else, about open reports, boorus that wait and a disk that is nearly full', async () => {
     globalThis.fetch = vi.fn(async (url) => new Response(JSON.stringify(answers[url])))
     const other = await mountApp({ id: 2, username: 'alice', isAdmin: false })
     expect(fetch).not.toHaveBeenCalled()
@@ -70,7 +70,9 @@ describe('App notices', () => {
     const wrapper = await mountApp({ id: 1, username: 'neko', isAdmin: true })
     await vi.waitFor(() => expect(wrapper.get('.admin-notices').text()).toContain('The disk is nearly full.'))
     expect(wrapper.get('.admin-notices').text()).toContain('2 reported posts wait for an admin.')
-    expect(wrapper.get('.admin-notices a').attributes('href')).toBe('/admin/reports')
+    expect(wrapper.get('.admin-notices').text()).toContain('One booru waits for a place on this server’s list.')
+    expect(wrapper.findAll('.admin-notices a').map((link) => link.attributes('href')))
+      .toEqual(['/admin/reports', '/settings#booru-list', '/admin/users'])
     wrapper.unmount()
   })
 })

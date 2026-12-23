@@ -12,7 +12,7 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as DbSession
@@ -164,10 +164,9 @@ def _known_keys(db: DbSession, booru: BooruAddress, public_key: str, signed_at: 
             raise _no("turned_down", 403)
         if entry.public_key == public_key:
             raise _no("already_asked" if entry.state == "asked" else "already_listed", 409)
-    waiting = select(func.count(DirectoryEntry.id)).where(DirectoryEntry.state == "asked")
     if (
         sum(other.state == "asked" for other in entries if other is not entry) >= _MOST_WAITING_OF_ONE
-        or db.scalar(waiting) >= _MOST_WAITING
+        or db.scalar(_waiting()) >= _MOST_WAITING
     ):
         raise _no("too_many_waiting", 409)
     return bool(entries), {other.public_key for other in entries if not other.key_changed}
@@ -180,6 +179,15 @@ def _no(code: str, status: int = 422) -> Refusal:
 # ---------------------------------------------------------------------------
 # Deciding
 # ---------------------------------------------------------------------------
+
+def _waiting() -> Select:
+    return select(func.count(DirectoryEntry.id)).where(DirectoryEntry.state == "asked")
+
+
+async def count_applications(db: AsyncSession) -> int:
+    """How many boorus wait for an admin to put them on the list."""
+    return await db.scalar(_waiting())
+
 
 async def entries(db: AsyncSession) -> list[dict]:
     """Those that wait first, the latest first."""

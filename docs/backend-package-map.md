@@ -23,7 +23,7 @@ ones below it.
 | 9 | `publishing` | offering a library, or part of it, to people without an account: published boorus, invites, the list of other servers' boorus, the public API | core, models, accounts, media, boorus, tags, library |
 | 10 | `uploads` | file, URL and Fediverse uploads, upload jobs | core, models, accounts, media, boorus, ai, library |
 | 11 | `sync` | change log, pull and push | core, models, accounts, media, tags, library |
-| 12 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library |
+| 12 | `system` | settings screen, updates, diagnostics, restart, yt-dlp, what waits for an admin | core, models, accounts, media, ai, library, publishing |
 | 13 | `web` | serving the built frontend, the headers of every answer | core, accounts, media, publishing |
 | - | `main.py`, `startup.py` | wiring only | everything |
 
@@ -35,7 +35,7 @@ flowchart TD
   uploads --> library
   library --> ai
   sync --> library
-  system --> library
+  system --> publishing
   ai --> tags
   tags --> boorus
   boorus --> accounts & media

@@ -1,8 +1,12 @@
 <template>
-  <aside v-if="showReports || notices.disk?.warning" class="admin-notices" aria-label="For admins">
+  <aside v-if="showReports || notices.waitingBoorus > 0 || notices.disk?.warning" class="admin-notices" aria-label="For admins">
     <p v-if="showReports">
       {{ notices.openReports === 1 ? 'One reported post waits' : `${notices.openReports} reported posts wait` }} for an admin.
       <router-link to="/admin/reports">Look at {{ notices.openReports === 1 ? 'it' : 'them' }}</router-link>
+    </p>
+    <p v-if="notices.waitingBoorus > 0">
+      {{ notices.waitingBoorus === 1 ? 'One booru waits' : `${notices.waitingBoorus} boorus wait` }} for a place on this server’s list.
+      <router-link to="/settings#booru-list">Look at {{ notices.waitingBoorus === 1 ? 'it' : 'them' }}</router-link>
     </p>
     <p v-if="notices.disk?.warning">
       <strong>{{ notices.disk.warning }}</strong>

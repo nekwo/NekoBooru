@@ -61,6 +61,7 @@ class FindingBoorusTests(OtherServersTestCase):
                 f" VALUES ('{address}', '', 'x', 0, '', '', 0, '2026-01-01', '{state}', '2026-01-01')"
             )
         self.addCleanup(self._database, "DELETE FROM directory_entries")
+        self.assertEqual(self.client.get("/api/admin/notices").json()["waitingBoorus"], 1)
         self.assertEqual(self._find(), {"listed": [LAKES], "neighbours": [DOGS]})
         self.assertEqual(self._hide(self.ben, f"{LAKES}/").status_code, 200)
         self.assertEqual((self._find()["listed"], self._find(self.ann)["listed"]), ([], [LAKES]))
