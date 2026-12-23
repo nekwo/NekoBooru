@@ -7,6 +7,7 @@ The local folder is the default, NEKO_S3_* choose object storage. Everything but
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass
@@ -51,8 +52,12 @@ class StoredFile:
         return _storage().size(self._key)
 
     def place_to_make(self, name: str) -> Path:
-        """Where to make the file so that put() takes it from there quickly; always the same for the same name."""
-        return _storage().place_to_make(self._key, name)
+        """Where to make the file for put(); always the same for the same name.
+
+        Among the uploads and named like one, so that one left by a crash is cleared away with those.
+        """
+        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+        return settings.uploads_dir / f"{uuid.uuid5(uuid.NAMESPACE_URL, name)}{Path(self.name).suffix}"
 
     def put(self, source: Path) -> None:
         """Store ``source`` as this file, in place of what may be there. ``source`` is used up."""

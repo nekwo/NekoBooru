@@ -22,16 +22,20 @@ class LocalFolder:
         except FileNotFoundError:
             return None
 
-    def place_to_make(self, key: str, name: str) -> Path:
-        return self._path(key).with_name(name)
-
     def put(self, key: str, source: Path) -> None:
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
             source.replace(path)
-        except OSError:  # on another disk
-            shutil.move(str(source), str(path))
+        except OSError:  # on another disk: a copy next to its place first, so that nobody reads half a file
+            partial = self._partial(path)
+            try:
+                shutil.copyfile(source, partial)
+                partial.replace(path)
+            except BaseException:
+                partial.unlink(missing_ok=True)
+                raise
+            source.unlink()
 
     def copy_from(self, key: str, source: Path) -> None:
         path = self._path(key)
@@ -42,7 +46,9 @@ class LocalFolder:
         shutil.copyfile(self._path(key), target)
 
     def remove(self, key: str) -> None:
-        self._path(key).unlink(missing_ok=True)
+        path = self._path(key)
+        path.unlink(missing_ok=True)
+        self._partial(path).unlink(missing_ok=True)  # of a put() that was killed
 
     @contextmanager
     def local(self, key: str) -> Iterator[Path]:
@@ -59,6 +65,10 @@ class LocalFolder:
         self, key: str, media_type: str, cache_control: str, if_none_match: str | None
     ) -> Response | None:
         return small_file_response(self._path(key), media_type, cache_control, if_none_match)
+
+    @staticmethod
+    def _partial(path: Path) -> Path:
+        return path.with_name(f"{path.name}.part")
 
     def _path(self, key: str) -> Path:
         folder, name = key.split("/", 1)

@@ -1,6 +1,8 @@
 """A post's stored file when something goes wrong, or two requests bring the same file."""
 import asyncio
+import errno
 import io
+import os
 import shutil
 import subprocess
 import tempfile
@@ -127,8 +129,6 @@ class PostFileTests(support.AutoTagApiTestCase):
             self.assertLess(thumb.width, thumb.height)
 
     def test_only_uploads_left_for_a_week_are_removed(self):
-        import os
-
         from app.core import settings
         from app.media import pending_uploads, remove_abandoned_uploads
 
@@ -267,6 +267,36 @@ class PostFileTests(support.AutoTagApiTestCase):
             self.assertEqual(self._create(content).status_code, 500)
         self.assertEqual(self._files(), before)
         self.assertEqual(self._create(content).status_code, 200)
+
+    def test_what_is_half_made_is_never_among_the_stored_files(self):
+        from app.core import settings
+        from app.library.stored_files import place_file
+
+        before, seen = self._files(), []
+
+        def on_other_disks(move):
+            def moved(source, target):
+                if (settings.uploads_dir in Path(source).parents) != (settings.uploads_dir in Path(target).parents):
+                    raise OSError(errno.EXDEV, "another disk")
+                move(source, target)
+            return moved
+
+        def copy(source, target, *args, copy=shutil.copyfile, **options):
+            seen.append(Path(target).suffix)
+            return copy(source, target, *args, **options)
+
+        def place(*args):
+            self.assertEqual(self._files(), before)  # killed up to here, the server leaves nothing for good
+            place_file(*args)
+
+        content = self._noise()
+        with patch("app.library.posts.place_file", side_effect=place), patch("shutil.copyfile", copy), \
+                patch("os.replace", on_other_disks(os.replace)), patch("os.rename", on_other_disks(os.rename)):
+            post = self._create(content).json()
+        self.assertEqual(self.client.get(post["contentUrl"]).content, content)
+        self.assertEqual(self.client.get(post["thumbUrl"]).status_code, 200)
+        self.assertEqual(seen, [".part", ".part"])
+        self.assertEqual(len(self._files() - before), 2)
 
     def test_an_error_does_not_tell_where_the_server_keeps_its_files(self):
         post, files = self._create(self._noise()).json(), [self._noise() for _ in range(3)]

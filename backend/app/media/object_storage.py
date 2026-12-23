@@ -74,10 +74,6 @@ class ObjectStorage:
         with self._ask("HEAD", key, timeout=_QUICK, missing_is_fine=True) as answer:
             return None if answer.status_code == 404 else int(answer.headers["content-length"])
 
-    def place_to_make(self, key: str, name: str) -> Path:
-        # Named like any upload, so that one left by a crash is cleared away with those.
-        return _place_here(str(uuid.uuid5(uuid.NAMESPACE_URL, name)), key)
-
     def put(self, key: str, source: Path) -> None:
         self.copy_from(key, source)
         source.unlink()
@@ -120,7 +116,8 @@ class ObjectStorage:
 
     @contextlib.contextmanager
     def local(self, key: str) -> Iterator[Path]:
-        copy = _place_here(str(uuid.uuid4()), key)
+        settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+        copy = settings.uploads_dir / f"{uuid.uuid4()}{Path(key).suffix}"
         try:
             self.copy_to(key, copy)
             yield copy
@@ -300,11 +297,6 @@ def _not_about_the_storage(record: logging.LogRecord) -> bool:
         and isinstance(record.args, tuple)
         and any(str(value).startswith(settings.s3_endpoint) for value in record.args)
     )
-
-
-def _place_here(name: str, key: str) -> Path:
-    settings.uploads_dir.mkdir(parents=True, exist_ok=True)
-    return settings.uploads_dir / f"{name}{Path(key).suffix}"
 
 
 def _in_words(exc: httpx.HTTPError) -> str:
