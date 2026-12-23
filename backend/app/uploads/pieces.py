@@ -128,6 +128,14 @@ async def give_up(upload_id: str, owner_id: int) -> None:
         await _remove(await _own(upload_id, owner_id))
 
 
+async def idle_pieces_of(owner_id: int, since: float) -> dict[str, int]:
+    """The declared size of each upload of the account to which nothing has been added since then."""
+    async with async_session() as db:
+        uploads = (await db.scalars(select(PieceUpload).where(PieceUpload.owner_id == owner_id))).all()
+    last = await asyncio.to_thread(lambda: [_last_piece_at(upload) for upload in uploads])
+    return {upload.id: upload.size for upload, at in zip(uploads, last) if at < since}
+
+
 async def remove_pieces_of(owner_id: int) -> None:
     """For an account that is leaving."""
     async with async_session() as db:
@@ -141,11 +149,7 @@ async def remove_old_pieces() -> None:
     async with async_session() as db:
         uploads = (await db.scalars(select(PieceUpload))).all()
     for upload in uploads:
-        try:
-            last = await asyncio.to_thread(lambda path: path.stat().st_mtime, _path(upload))
-        except FileNotFoundError:
-            last = 0
-        if time.time() - last > _KEEP_SECONDS:
+        if time.time() - await asyncio.to_thread(_last_piece_at, upload) > _KEEP_SECONDS:
             await _remove(upload)
 
 
@@ -184,6 +188,13 @@ def _path(upload: PieceUpload) -> Path:
 def _received(upload: PieceUpload) -> int:
     try:
         return _path(upload).stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
+def _last_piece_at(upload: PieceUpload) -> float:
+    try:
+        return _path(upload).stat().st_mtime
     except FileNotFoundError:
         return 0
 

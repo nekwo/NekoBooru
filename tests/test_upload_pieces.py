@@ -1,6 +1,11 @@
 """Files sent in pieces: they survive broken connections, belong to one account and count from the start."""
+import os
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from unittest.mock import patch
 
 from media_files import picture
@@ -8,6 +13,34 @@ from server_library_support import ServerLibraryTestCase
 from test_disk_room import GB, disk_with
 
 PIECES = "/api/uploads/pieces"
+
+
+def settings_uploads():
+    from app.core import settings
+
+    return settings.uploads_dir
+
+
+@contextmanager
+def saving_takes_a_while(person, content):
+    """A POST /api/posts that is under way inside the block and ends with it."""
+    from app.library.stored_files import place_file
+
+    storing, go_on = threading.Event(), threading.Event()
+
+    def place(*args):
+        storing.set()
+        go_on.wait(10)
+        place_file(*args)
+
+    token = person.post("/api/uploads", files={"content": ("a.png", content)}).json()["token"]
+    with patch("app.library.posts.place_file", place), ThreadPoolExecutor(1) as pool:
+        saved = pool.submit(person.post, "/api/posts", json={"contentToken": token, "autoTag": False})
+        storing.wait(10)
+        try:
+            yield saved
+        finally:
+            go_on.set()
 
 
 class UploadPiecesTests(ServerLibraryTestCase):
@@ -148,6 +181,51 @@ class UploadPiecesTests(ServerLibraryTestCase):
         with patch("app.uploads.pieces.time.time", return_value=time.time() + 25 * 3600):
             self.client.portal.call(recover_and_cleanup)
         self.assertEqual(self._uploads() - before, set())
+
+    def test_what_became_no_post_can_be_deleted_by_its_own_account(self):
+        def left_over(person):
+            return tuple(person.get("/api/uploads/left-over").json().values())
+
+        def upload(person):
+            return person.post("/api/uploads", files={"content": ("a.png", contents[-1])}).json()["token"]
+
+        def job(status="created"):
+            made = self.ann.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png"}).json()["id"]
+            if status != "created":
+                self.ann.put(f"/api/upload-jobs/{made}/content", content=contents[0])
+            if status == "publishing":
+                self.ann.portal.call(partial(update_job, made, status=status))
+            return f"/api/upload-jobs/{made}"
+
+        from fastapi.testclient import TestClient
+
+        from app.uploads.job_state import update_job
+
+        self.ann.delete("/api/uploads/left-over")
+        nobody = TestClient(self.client.app)
+        nobody.portal = self.client.portal
+        self.assertEqual(nobody.get("/api/uploads/left-over").status_code, 401)
+        self.assertEqual(nobody.delete("/api/uploads/left-over").status_code, 401)
+        contents = [picture(next(self.colors), size=(8, 8 + n)) for n in range(2)]
+        forgotten, bens = upload(self.ann), upload(self.ben)
+        ready, waits, busy = job("content_ready"), job(), job("publishing")
+        broken_off, arriving = self._begin(self.ann, 100), self._begin(self.ann, 200)
+        self.addCleanup(self.ann.delete, arriving)
+        self._put(self.ann, broken_off, 0, b"x" * 10)
+        path = next(settings_uploads().glob(f"{broken_off.rpartition('/')[2]}.*"))
+        os.utime(path, (time.time() - 3600,) * 2)
+        self.assertEqual(left_over(self.ann), (3, len(contents[0]) + len(contents[1]) + 100))
+
+        self.assertEqual(self.ben.delete("/api/uploads/left-over").json(), {"count": 0, "bytes": 0})
+        self.assertEqual(self.ben.get(f"/api/uploads/{bens}/content").status_code, 404)
+        self.assertEqual(left_over(self.ann)[0], 3)
+
+        with saving_takes_a_while(self.ann, picture(next(self.colors))) as saved:
+            self.assertEqual(self.ann.delete("/api/uploads/left-over").json(), {"count": 0, "bytes": 0})
+        self.assertEqual(saved.result().status_code, 200, saved.result().text)
+        gone = (f"/api/uploads/{forgotten}/content", ready, broken_off)
+        self.assertEqual([self.ann.get(each).status_code for each in gone], [404] * 3)
+        self.assertEqual([self.ann.get(each).status_code for each in (waits, busy, arriving)], [200] * 3)
 
     def test_a_job_takes_as_large_a_file_and_one_that_came_in_pieces(self):
         from app.core import settings

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from sqlalchemy import select
@@ -45,26 +46,39 @@ async def accept(owner_id: int, token: str, path: Path, name: str | None = None)
 
 async def _bytes_waiting(db: AsyncSession, owner_id: int) -> int:
     job_ids = (await db.scalars(select(UploadJob.id).where(UploadJob.owner_id == owner_id))).all()
-    posted = await _files_that_are_posts(db, owner_id)
+    of_jobs = await files_of_jobs(db, owner_id, job_ids)
     pieces = dict((await db.execute(
         select(PieceUpload.id, PieceUpload.size).where(PieceUpload.owner_id == owner_id)
     )).tuples().all())
 
     def count() -> int:
         uploads = uploads_of(owner_id)
-        # By what they are on the disk: a file under two names takes its room once.
-        sizes = {}
-        jobs = (settings.cache_dir / "upload-jobs" / job_id for job_id in job_ids)
-        for path in [*uploads.values(), *(path for job in jobs for path in job.glob("*") if path not in posted)]:
-            try:
-                info = path.stat()
-            except OSError:  # gone meanwhile
-                continue
-            sizes[info.st_dev, info.st_ino] = info.st_size
         # One that has just become complete is still among the pieces too.
-        return sum(sizes.values()) + sum(size for token, size in pieces.items() if token not in uploads)
+        arriving = sum(size for token, size in pieces.items() if token not in uploads)
+        return arriving + room_of([*uploads.values(), *(path for paths in of_jobs.values() for path in paths)])
 
     return await asyncio.to_thread(count)
+
+
+def room_of(paths: Iterable[Path]) -> int:
+    """By what they are on the disk: a file under two names takes its room once."""
+    sizes = {}
+    for path in paths:
+        try:
+            info = path.stat()
+        except OSError:  # gone meanwhile
+            continue
+        sizes[info.st_dev, info.st_ino] = info.st_size
+    return sum(sizes.values())
+
+
+async def files_of_jobs(db: AsyncSession, owner_id: int, job_ids: Sequence[str]) -> dict[str, list[Path]]:
+    """What each of these jobs of the account holds, but for what counts as a post already."""
+    posted = await _files_that_are_posts(db, owner_id)
+    root = settings.cache_dir / "upload-jobs"
+    return await asyncio.to_thread(
+        lambda: {job_id: [path for path in (root / job_id).glob("*") if path not in posted] for job_id in job_ids}
+    )
 
 
 async def _files_that_are_posts(db: AsyncSession, owner_id: int) -> set[Path]:

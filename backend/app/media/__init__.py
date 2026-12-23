@@ -22,6 +22,7 @@ from .pending_uploads import (
     remove_upload_token,
     remove_uploads_of,
     take_upload,
+    upload_is_taken,
     upload_name,
     uploads_of,
 )
@@ -97,6 +98,7 @@ __all__ = [
     "take_upload",
     "thumbnail",
     "transcode_slots",
+    "upload_is_taken",
     "upload_name",
     "uploads_of",
     "upright",
