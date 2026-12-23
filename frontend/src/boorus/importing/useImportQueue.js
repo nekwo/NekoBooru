@@ -18,6 +18,7 @@ import {
   siteById,
   slowDownText,
   throttleDelayMs,
+  throttledBy,
 } from '../sites'
 import { resolveDanbooruCategories } from './danbooruCategories.js'
 
@@ -431,8 +432,7 @@ export function useImportQueue({
           attempt += 1
           item.attempt = attempt
           item.retryAt = Date.now() + delay
-          // It can be our own server that has no room for another download right now.
-          setStatus(item, 'retrying', slowDownText(error.detail?.code === 'server_busy' ? 'NekoBooru' : label, delay))
+          setStatus(item, 'retrying', slowDownText(throttledBy(error, label), delay))
           await pause(delay, generation)
           continue
         }

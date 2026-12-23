@@ -24,6 +24,7 @@ export const {
   isInLibrary,
   mayMerge,
   throttleDelayMs,
+  throttledBy,
   slowDownText,
 } = rules
 
