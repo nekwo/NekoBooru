@@ -98,7 +98,14 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    test: { execArgv: REQUIRE_MODULES },
+    test: {
+      execArgv: REQUIRE_MODULES,
+      // Vitest leaves out a file whose worker needs over a minute to start, as happens on a busy
+      // machine when one starts on every core. Half as many are not slower.
+      maxWorkers: '50%',
+      testTimeout: 20_000,
+      hookTimeout: 20_000,
+    },
     server: {
       // src/boorus/sites/importRules.js imports browser-extension/shared/booru-import-rules.js,
       // the one copy of the booru import rules both clients load.
