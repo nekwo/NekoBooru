@@ -31,6 +31,8 @@ const WORDS = {
   server_tags_changed: (about) => `changed the server library's tags (${about})`,
   remove_metadata_on: () => 'turned on removing metadata from what is added to the server library',
   remove_metadata_off: () => 'turned off removing metadata from what is added to the server library',
+  image_cdn_set: (about) => (about === 'off' ? 'turned off the image CDN' : `set the image CDN: ${about.replace(/, (\d+) h$/, ', links work for $1 h')}`),
+  image_cdn_key_renewed: () => 'made a new key for the image CDN, which ended every older link',
 }
 
 // An action this page does not know yet is shown as the server calls it.

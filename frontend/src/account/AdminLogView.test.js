@@ -18,7 +18,9 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
         { id: 11, admin: 'neko', action: 'password_set', about: 'alice', at },
         { id: 10, admin: 'neko', action: 'account_may_changed', about: 'alice: useAi not allowed', at },
         { id: 9, admin: 'neko', action: 'storage_limit_set', about: 'alice: 5368709120 bytes', at },
-        { id: 8, admin: 'neko', action: 'moon_painted', about: 'blue', at },
+        { id: 7, admin: 'neko', action: 'image_cdn_set', about: 'https://pics.example, 24 h', at },
+        { id: 6, admin: 'neko', action: 'image_cdn_set', about: 'off', at },
+        { id: 5, admin: 'neko', action: 'moon_painted', about: 'blue', at },
       ], more: true }))
   const wrapper = mount(AdminLogView)
   await flushPromises()
@@ -27,12 +29,14 @@ it('tells what admins did in words, an unknown action as it is, and older ones o
     'neko set a new password for alice',
     'neko changed what alice may do: “Use AI” is not allowed',
     'neko set the storage limit of alice to 5.00 GB',
+    'neko set the image CDN: https://pics.example, links work for 24 h',
+    'neko turned off the image CDN',
     'neko moon_painted: blue',
   ])
 
   await wrapper.get('button').trigger('click')
   await flushPromises()
-  expect(api.getAdminLog).toHaveBeenLastCalledWith(8)
+  expect(api.getAdminLog).toHaveBeenLastCalledWith(5)
   expect(lines().at(-1)).toBe('neko added the account bob')
   expect(wrapper.find('button').exists()).toBe(false)
 })
