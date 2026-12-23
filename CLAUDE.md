@@ -157,6 +157,8 @@ backend/app/
   main.py            FastAPI app
   core/              settings, database, settings store, hashing, tag-name spelling, backup
   runtime_paths.py   package-aware path resolution — the only place paths are decided
+  public_addresses.py, public_proxy.py, process_limits.py   which addresses may be fetched, limits for programs we start
+  ytdlp/             yt-dlp, in a process of its own (started by uploads/ytdlp.py)
   models/            SQLAlchemy tables, schema and migrations
   accounts/          sign-in, tokens, sharing, current user
   media/             FFmpeg, thumbnails, smaller copies, storage, pending uploads
