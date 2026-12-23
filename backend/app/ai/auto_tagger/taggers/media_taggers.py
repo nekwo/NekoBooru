@@ -216,11 +216,14 @@ class QwenSemanticTagger:
                 self._device_preference = None
                 clear_torch_cache()
             import torch  # type: ignore
+            import transformers  # type: ignore
             from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration  # type: ignore
 
             repo_id = MODEL_REGISTRY["qwen"]["repoId"]
             device_map = qwen_device_map(device_preference)
-            torch_dtype = torch.float16 if device_map != "cpu" and torch.cuda.is_available() else "auto"
+            dtype = torch.float16 if device_map != "cpu" and torch.cuda.is_available() else "auto"
+            # Renamed in 4.56; the old name is on its way out in 5.
+            renamed = tuple(int(part) for part in transformers.__version__.split(".")[:2]) >= (4, 56)
             self._processor = AutoProcessor.from_pretrained(
                 repo_id,
                 token=huggingface_token(),
@@ -233,8 +236,7 @@ class QwenSemanticTagger:
                 local_files_only=True,
                 cache_dir=hf_cache_dir(),
                 device_map=device_map,
-                torch_dtype=torch_dtype,
-                low_cpu_mem_usage=True,
+                **{"dtype" if renamed else "torch_dtype": dtype},
             )
             self._loaded = True
             self._device_preference = device_preference
