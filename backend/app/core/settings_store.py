@@ -5,12 +5,24 @@ import shutil
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 _saving = threading.Lock()
+
+
+def once_free(use: Callable):
+    """What ``use`` gives, tried for a second: Windows refuses a file somebody reads or replaces just then."""
+    for attempt in range(20):
+        try:
+            return use()
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 class SettingsManager:
@@ -22,16 +34,10 @@ class SettingsManager:
     
     def _read(self) -> dict:
         """The saved settings; raises when the file is there but cannot be read."""
-        for attempt in range(20):
-            try:
-                text = self.config_file.read_text(encoding="utf-8-sig")
-                break
-            except FileNotFoundError:
-                return {}
-            except PermissionError:  # Windows, while the file is being replaced
-                if attempt == 19:
-                    raise
-                time.sleep(0.05)
+        try:
+            text = once_free(lambda: self.config_file.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return {}
         # Nothing, or only NULs, is what a power cut during an older version's save leaves.
         return json.loads(text) if text.strip("\0 \t\r\n") else {}
 
@@ -53,14 +59,7 @@ class SettingsManager:
             new.write_text(text, encoding="utf-8")
             if target.exists():
                 shutil.copymode(target, new)
-            for attempt in range(20):
-                try:
-                    new.replace(target)
-                    return
-                except PermissionError:  # Windows, while someone reads the file
-                    if attempt == 19:
-                        raise
-                    time.sleep(0.05)
+            once_free(lambda: new.replace(target))
         finally:
             new.unlink(missing_ok=True)
 

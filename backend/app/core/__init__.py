@@ -12,7 +12,7 @@ from ..public_addresses import PrivateAddressError, check_public_url, proxy_host
 from .public_fetch import public_client, read_whole
 from ..public_proxy import public_proxy_url
 from .server_key import NoServerKey, is_signed_by, public_key, read_signed, sign, sign_for
-from .settings_store import SettingsManager
+from .settings_store import once_free, SettingsManager
 from .tag_names import booru_spelling, normalize_tag, qualified_display_name
 from .turns import FairSlots, ServerBusy
 from .version import APP_VERSION
@@ -58,6 +58,7 @@ __all__ = [
     "get_engine",
     "is_signed_by",
     "normalize_tag",
+    "once_free",
     "proxy_hosts",
     "public_client",
     "public_key",

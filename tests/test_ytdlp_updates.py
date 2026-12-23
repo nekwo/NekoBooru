@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import threading
 import time
 import unittest
 import zipfile
@@ -98,8 +99,22 @@ class YtdlpUpdateTests(support.AutoTagApiTestCase):
                 self.assertEqual((status["job"]["status"], status["version"]), ("failed", "3000.1.1"), status["job"])
 
             self._publish("yt-dlp", "3000.4.4", _package("3000.4.4", node="24.1.0"), fits)
+            reading = threading.Thread(target=self._read_which_one_until_it_changes)
+            reading.start()
             status = self._update()
-            self.assertEqual((status["version"], status["javascript"]["runtime"]["version"]), ("3000.4.4", "24.1.0"))
+            reading.join()
+            self.assertEqual((status["job"]["status"], status["version"]), ("completed", "3000.4.4"), status["job"])
+            self.assertEqual(status["javascript"]["runtime"]["version"], "24.1.0")
+
+    def _read_which_one_until_it_changes(self):
+        """As a page that is open does. Windows replaces no file while somebody reads it."""
+        from app.core import settings
+
+        copies, deadline = settings.runtimes_dir / "yt-dlp", time.monotonic() + 40
+        with open(copies / "current", "rb"):
+            while not (copies / "current.new").exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.2)
 
 
 if __name__ == "__main__":

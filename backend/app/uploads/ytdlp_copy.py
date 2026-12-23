@@ -6,12 +6,11 @@ There an update is a folder in runtimes/yt-dlp, and the file ``current`` beside 
 from __future__ import annotations
 
 import importlib.util
-import os
 import shutil
 import tempfile
 from pathlib import Path
 
-from ..core import settings
+from ..core import once_free, settings
 
 
 def _folder() -> Path:
@@ -21,7 +20,7 @@ def _folder() -> Path:
 def updated_copy() -> Path | None:
     """The folder an update was put in, to be looked in before anywhere else."""
     try:
-        name = (_folder() / "current").read_text(encoding="utf-8").strip()
+        name = once_free(lambda: (_folder() / "current").read_text(encoding="utf-8")).strip()
     except OSError:
         return None
     copy = _folder() / name
@@ -39,7 +38,7 @@ def use_copy(copy: Path) -> None:
     before = updated_copy()
     chosen = _folder() / "current.new"
     chosen.write_text(copy.name, encoding="utf-8")
-    os.replace(chosen, _folder() / "current")
+    once_free(lambda: chosen.replace(_folder() / "current"))
     for other in _folder().iterdir():
         if other.is_dir() and other not in (copy, before):  # a download may still be running with the one before
             shutil.rmtree(other, ignore_errors=True)
