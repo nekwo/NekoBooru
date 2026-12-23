@@ -9,7 +9,11 @@ class BooruFollow(Base):
     """A search on a saved booru whose new posts an account wants to hear of."""
 
     __tablename__ = "booru_follows"
-    __table_args__ = (UniqueConstraint("owner_id", "booru_id", "q", name="uq_booru_follows_owner_search"),)
+    __table_args__ = (
+        UniqueConstraint("owner_id", "booru_id", "q", name="uq_booru_follows_owner_search"),
+        # An id is never given twice: a page that is still open names the search by it.
+        {"sqlite_autoincrement": True},
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

@@ -94,6 +94,9 @@ class BooruFollowTests(OtherServersTestCase):
         for seen in (followed["id"], None):
             self.ann.post("/api/boorus/new/seen", json={"followId": seen})
         self.assertEqual(self._new()["total"], 1)
+        # A page that still names a search that is gone does not mean another one by it.
+        self.ben.delete(f"/api/boorus/follows/{followed['id']}")
+        self.assertNotEqual(self._follow("dog")["id"], followed["id"])
         self.client.patch(f"/api/auth/users/{self.ben.user_id}", json={"may": {"browseBoorus": False}})
         self.addCleanup(self.client.patch, f"/api/auth/users/{self.ben.user_id}", json={"may": {"browseBoorus": True}})
         self.assertEqual(self._code(self.ben.get("/api/boorus/new")), (403, "booru_search_disabled"))

@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from ..core import Base, get_engine
 from .ai_analysis import searchable_words
+from .booru_follow import BooruFollow, BooruNewPost
 from .data_repairs import USAGE_RECOUNTED, data_repair_done, mark_data_repair_done
 
 # SQLite cannot alter a table's constraints, so these two are rebuilt from here.
@@ -92,6 +93,7 @@ def _migrate(conn) -> None:
     _add_column(conn, "tag_aliases", "replaced_tag_id", "INTEGER", index=True)
     _add_column(conn, "tag_aliases", "replaced_tag_made", "VARCHAR(40)")
     _add_column(conn, "published_boorus", "show_added", "BOOLEAN NOT NULL DEFAULT 0")
+    _give_follows_ids_of_their_own(conn)
     _add_column(conn, "directory_entries", "problem", "VARCHAR(20)")
     _add_column(conn, "directory_entries", "failures", "INTEGER NOT NULL DEFAULT 0")
     _add_column(conn, "directory_entries", "checked_at", "DATETIME")
@@ -413,6 +415,24 @@ def _make_favorites_per_user(conn) -> None:
     conn.exec_driver_sql(
         "CREATE INDEX IF NOT EXISTS ix_favorites_user_id ON favorites(user_id)"
     )
+
+
+def _give_follows_ids_of_their_own(conn) -> None:
+    """SQLite gave the id of a deleted follow to the next one. Only a new table can stop that."""
+    made = conn.exec_driver_sql("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'booru_follows'").scalar()
+    if "AUTOINCREMENT" in made.upper():
+        return
+    # What names it goes first and comes back last: dropping a table deletes what refers to its rows.
+    tables = (BooruFollow.__table__, BooruNewPost.__table__)
+    for table in tables:
+        conn.exec_driver_sql(f"CREATE TEMP TABLE kept_{table.name} AS SELECT * FROM {table.name}")
+    for table in reversed(tables):
+        conn.exec_driver_sql(f"DROP TABLE {table.name}")
+    for table in tables:
+        table.create(conn)
+        columns = ", ".join(column.name for column in table.columns)
+        conn.exec_driver_sql(f"INSERT INTO {table.name} ({columns}) SELECT {columns} FROM kept_{table.name}")
+        conn.exec_driver_sql(f"DROP TABLE kept_{table.name}")
 
 
 def _recount_tag_usage(conn) -> None:
