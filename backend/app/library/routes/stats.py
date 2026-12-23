@@ -34,7 +34,11 @@ async def _stats_user(
 
 
 @router.get("/settings/dashboard")
-async def get_dashboard(user: User = Depends(_stats_user), db: AsyncSession = Depends(get_db)):
+async def get_dashboard(
+    user: User = Depends(_stats_user),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """Rich library statistics for the dashboard view - this user's own library plus
-    whatever's shared with them, or (admin-only, via ``userId``) another user's."""
-    return await dashboard(db, user)
+    whatever's shared with them, or (admin-only, via ``userId``) another user's numbers."""
+    return await dashboard(db, user, current_user)

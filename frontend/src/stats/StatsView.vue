@@ -62,7 +62,8 @@
         </div>
       </section>
 
-      <div class="two-col">
+      <p v-if="data.tagsLeftOut" class="muted">Tags are named only from libraries that you can see too.</p>
+      <div v-if="data.topTags.length || !data.tagsLeftOut" class="two-col">
         <section class="panel">
           <h2>Top tags</h2>
           <ul class="tag-list">

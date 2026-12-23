@@ -53,11 +53,24 @@ class LibraryReadingTests(support.AutoTagApiTestCase):
         self.assertNotEqual(guests.json(), own)
         self.assertEqual(self.client.get(path, params={"userId": 9999}).status_code, 404)
 
+        # Numbers only: what the tags are is told when the guest shares the library.
         self._sign_in("guest")
-        seen_by_guest = self.client.get(path).json()
-        for key in guests.json().keys() - {"databaseSize", "databaseSizeFormatted"}:  # signing in writes
-            self.assertEqual(seen_by_guest[key], guests.json()[key], key)
-        self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
+        self._upload_image_post(tags=["guests_secret"])
+        named = ("topTags", "tagsByCategory", "tagsLeftOut")
+        for shared_with in ([], ["test-admin"]):
+            self._sign_in("guest")
+            self.client.put("/api/auth/shares", json={"granteeUsernames": shared_with})
+            seen_by_guest = self.client.get(path).json()
+            self.assertIn("guests_secret", [tag["name"] for tag in seen_by_guest["topTags"]])
+            self.assertEqual(self.client.get(path, params={"userId": self.admin_id}).status_code, 403)
+            self._sign_in("test-admin")
+            seen_by_admin = self.client.get(path, params={"userId": self.guest_id}).json()
+            if not shared_with:
+                self.assertEqual([seen_by_admin.pop(key) for key in named], [[], [], True])
+            for key in seen_by_admin.keys() - {"databaseSize", "databaseSizeFormatted"}:  # signing in writes
+                self.assertEqual(seen_by_admin[key], seen_by_guest[key], key)
+        self._sign_in("guest")
+        self.client.put("/api/auth/shares", json={"granteeUsernames": []})
 
     def _status(self, method, path, body=None):
         return self.client.request(method, path, json=body).status_code

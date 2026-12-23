@@ -83,9 +83,15 @@ async def tag_and_pool_counts(db: AsyncSession, owner_ids: list[int]) -> dict[st
     }
 
 
-async def dashboard(db: AsyncSession, user: User) -> dict:
-    """The Stats page's numbers for everything ``user`` can see."""
+async def dashboard(db: AsyncSession, user: User, reader: User) -> dict:
+    """The Stats page's numbers for everything ``user`` can see.
+
+    When an admin reads somebody else's, tags are named only from libraries the admin sees too.
+    """
     owner_ids = await visible_owner_ids(db, user)
+    named = owner_ids
+    if reader.id != user.id:
+        named = sorted(set(owner_ids) & set(await visible_owner_ids(db, reader)))
     owned = Post.owner_id.in_(owner_ids)
     live = (Post.deleted_at.is_(None), owned)
     totals = await post_totals(db, *live)
@@ -100,9 +106,8 @@ async def dashboard(db: AsyncSession, user: User) -> dict:
         await db.execute(select(month.label("m"), func.count(Post.id)).where(*live).group_by("m").order_by("m"))
     ).all()
 
-    # Top tags by live usage within this user's visible posts (excludes
-    # deleted posts and posts outside owner_ids).
-    live_posts = select(Post.id).where(*live).subquery()
+    # Top tags by live usage within the libraries whose tags are named (excludes deleted posts).
+    live_posts = select(Post.id).where(Post.deleted_at.is_(None), Post.owner_id.in_(named)).subquery()
     top_rows = (
         await db.execute(
             select(Tag.name, TagCategory.color, func.count(PostTag.c.post_id).label("n"))
@@ -115,15 +120,15 @@ async def dashboard(db: AsyncSession, user: User) -> dict:
         )
     ).all()
 
-    # Tag counts per category, scoped to what this user can see. Grouped by
+    # Tag counts per category, from the same libraries. Grouped by
     # category *name* rather than id: a shared-with-me library has its own
     # independent "general"/"artist"/etc. rows, and without this a category
     # of the same name from each owner would show as a separate duplicate bar.
     category_rows = (
         await db.execute(
             select(TagCategory.name, func.min(TagCategory.color), func.count(Tag.id))
-            .outerjoin(Tag, and_(Tag.category_id == TagCategory.id, Tag.owner_id.in_(owner_ids)))
-            .where(TagCategory.owner_id.in_(owner_ids))
+            .outerjoin(Tag, and_(Tag.category_id == TagCategory.id, Tag.owner_id.in_(named)))
+            .where(TagCategory.owner_id.in_(named))
             .group_by(TagCategory.name)
             .order_by(func.min(TagCategory.order))
         )
@@ -162,6 +167,7 @@ async def dashboard(db: AsyncSession, user: User) -> dict:
         "uploadsByMonth": [{"month": m, "count": c} for m, c in uploads_rows if m],
         "topTags": [{"name": n, "color": c or "#808080", "count": count} for n, c, count in top_rows],
         "tagsByCategory": [{"name": n, "color": c, "count": count} for n, c, count in category_rows],
+        "tagsLeftOut": len(named) < len(owner_ids),
         "duplicateGroups": duplicate_groups,
         "phashMissing": totals.unhashed,
     }
