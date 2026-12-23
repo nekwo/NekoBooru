@@ -16,7 +16,7 @@
       @keydown.esc="onEscape"
       @blur="onBlur"
     />
-    <ul v-if="suggestions.length > 0" class="suggestions" role="listbox" :style="listStyle">
+    <ul v-if="suggestions.length > 0 || unanswered.length > 0" class="suggestions" role="listbox" :style="listStyle">
       <li
         v-for="(tag, index) in suggestions"
         :key="`${tag.remote ? 'remote' : 'local'}:${tag.name}`"
@@ -40,6 +40,7 @@
         </span>
         <span v-else class="tag-count">{{ tag.usageCount }}</span>
       </li>
+      <BoorusUnanswered :boorus="unanswered" role="presentation" />
     </ul>
   </div>
 </template>
@@ -48,6 +49,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import api from '../api'
 import { booruSearchTag } from '../boorus'
+import BoorusUnanswered from './BoorusUnanswered.vue'
 import { booruCount } from './tagLookup.js'
 
 // One tag name with autocomplete from this library and, always, from the
@@ -79,6 +81,7 @@ const emit = defineEmits(['update:modelValue'])
 
 const input = ref(null)
 const suggestions = ref([])
+const unanswered = ref([])
 const selectedIndex = ref(-1)
 // Fixed to the window, so a scrolling table around the field cannot clip it.
 const listStyle = ref({})
@@ -106,9 +109,10 @@ function onInput(value) {
 async function lookup(query) {
   const seq = ++requestSeq
   try {
-    const rows = await api.autocomplete(query, { includeRemote: true, forceRemote: true, library: props.library })
+    const answer = await api.autocompleteWithBoorus(query, { forceRemote: true, library: props.library })
     if (seq !== requestSeq) return
-    suggestions.value = (rows || []).filter((tag) => tag.name !== props.exclude)
+    unanswered.value = answer.unanswered
+    suggestions.value = answer.tags.filter((tag) => tag.name !== props.exclude)
     selectedIndex.value = -1
     placeList()
   } catch {
@@ -158,6 +162,7 @@ function onBlur() {
 function clear() {
   requestSeq += 1
   suggestions.value = []
+  unanswered.value = []
   selectedIndex.value = -1
   window.removeEventListener('scroll', clear, true)
   window.removeEventListener('resize', clear)

@@ -46,6 +46,14 @@ export const useTagsStore = defineStore('tags', () => {
     }
   }
 
+  async function autocompleteWithBoorus(query, options = {}) {
+    try {
+      return await api.autocompleteWithBoorus(query, options)
+    } catch (e) {
+      return { tags: [], unanswered: [] }
+    }
+  }
+
   function rememberRemoteTag(tag) {
     if (!tag?.remote || !tag.name) return
     remoteTagMeta.value[tag.name] = {
@@ -101,6 +109,7 @@ export const useTagsStore = defineStore('tags', () => {
     fetchTags,
     fetchCategories,
     autocomplete,
+    autocompleteWithBoorus,
     remoteTagMeta,
     rememberRemoteTag,
     tagMetadataFor,

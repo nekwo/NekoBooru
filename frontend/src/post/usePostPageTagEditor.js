@@ -2,7 +2,7 @@
 // autocomplete, and saving.
 import { ref } from 'vue'
 import api from '../api'
-import { createTagLookup, tagChanges, useTagsStore } from '../tags'
+import { createTagLookup, keepChosen, tagChanges, useTagsStore } from '../tags'
 
 export function usePostPageTagEditor({ post, loadPost }) {
   const tagsStore = useTagsStore()
@@ -12,9 +12,10 @@ export function usePostPageTagEditor({ post, loadPost }) {
   const rawEditedTags = ref('')
   const rawTagTextarea = ref(null)
   const rawTagSuggestions = ref([])
+  const rawTagUnanswered = ref([])
   const rawTagSelectedIndex = ref(-1)
   const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
-  const rawTagLookup = createTagLookup(tagsStore.autocomplete)
+  const rawTagLookup = createTagLookup(tagsStore)
   let rawTagDebounceTimer = null
   let openedTags = []
 
@@ -103,9 +104,12 @@ export function usePostPageTagEditor({ post, loadPost }) {
         hideRawTagSuggestions()
         return
       }
-      rawTagLookup.look(token, tagAutocompleteOptions(), (found, { first }) => {
-        rawTagSuggestions.value = found
-        if (first || rawTagSelectedIndex.value < 0) rawTagSelectedIndex.value = found.length ? 0 : -1
+      rawTagLookup.look(token, tagAutocompleteOptions(), (found, { first, unanswered }) => {
+        // The first row is chosen by itself, so only one further down was chosen by somebody.
+        const chosen = first || rawTagSelectedIndex.value < 1 ? -1 : rawTagSelectedIndex.value
+        rawTagSuggestions.value = keepChosen(rawTagSuggestions.value, chosen, found)
+        rawTagUnanswered.value = unanswered
+        rawTagSelectedIndex.value = chosen >= 0 || !found.length ? chosen : 0
       })
     }, 150)
   }
@@ -114,7 +118,7 @@ export function usePostPageTagEditor({ post, loadPost }) {
     return {
       nameParts: localStorage.getItem(NAME_PART_AUTOCOMPLETE_KEY) === 'true',
       // The server only acts on this when booru suggestions are switched on.
-      includeRemote: true,
+      boorus: true,
     }
   }
 
@@ -159,6 +163,7 @@ export function usePostPageTagEditor({ post, loadPost }) {
     clearTimeout(rawTagDebounceTimer)
     rawTagLookup.cancel()
     rawTagSuggestions.value = []
+    rawTagUnanswered.value = []
     rawTagSelectedIndex.value = -1
   }
 
@@ -196,6 +201,7 @@ export function usePostPageTagEditor({ post, loadPost }) {
     rawEditedTags,
     rawTagTextarea,
     rawTagSuggestions,
+    rawTagUnanswered,
     rawTagSelectedIndex,
     openTagEditor,
     setTagEditorMode,

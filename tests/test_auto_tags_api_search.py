@@ -17,11 +17,13 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
                 "/api/tags/autocomplete", params={"q": "remote_probe", "includeRemote": "true"}
             )
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual([row["name"] for row in response.json()], ["remote_probe_local"])
+        self.assertEqual([row["name"] for row in response.json()["tags"]], ["remote_probe_local"])
         suggest.assert_not_called()
 
     def test_remote_suggestions_top_up_local_matches(self):
         from unittest.mock import AsyncMock, patch
+
+        from app.boorus import BooruTags
 
         self._upload_image_post(tags=["suggest_probe_local"])
         self._set_auto_tag_settings(booruSuggestEnabled=True)
@@ -45,7 +47,7 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
                 "source": "danbooru",
             },
         ]
-        with patch("app.tags.search.suggest_tags", new=AsyncMock(return_value=remote)):
+        with patch("app.tags.search.suggest_tags", new=AsyncMock(return_value=BooruTags(remote, ("gelbooru",)))):
             response = self.client.get(
                 "/api/tags/autocomplete", params={"q": "suggest_probe", "includeRemote": "true"}
             )
@@ -53,8 +55,9 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         # Clients that do not ask for booru suggestions never get, or send, any.
         self.assertEqual([row["name"] for row in plain.json()], ["suggest_probe_local"])
         self.assertEqual(response.status_code, 200, response.text)
-        rows = response.json()
+        rows = response.json()["tags"]
         self.assertEqual([row["name"] for row in rows], ["suggest_probe_local", "suggest_probe_remote"])
+        self.assertEqual(response.json()["unanswered"], ["gelbooru"])
         # Local first, and its count is a real one.
         self.assertNotIn("remote", rows[0])
         added = rows[1]
@@ -68,9 +71,29 @@ class AutoTagSearchApiTests(support.AutoTagApiTestCase):
         self.assertTrue(added["categoryColor"].startswith("#"))
 
         # Only a caller that asks for them gets them.
-        with patch("app.tags.search.suggest_tags", new=AsyncMock(return_value=remote)):
+        with patch("app.tags.search.suggest_tags", new=AsyncMock(return_value=BooruTags(remote, ("gelbooru",)))):
             plain = self.client.get("/api/tags/autocomplete", params={"q": "suggest_probe"}).json()
         self.assertEqual([row["name"] for row in plain], ["suggest_probe_local"])
+
+    def test_a_full_list_keeps_room_for_booru_tags_and_starts_with_the_best_match(self):
+        from unittest.mock import AsyncMock, patch
+
+        from app.boorus import BooruTags
+
+        self._set_auto_tag_settings(booruSuggestEnabled=True)
+        own = [f"roomy_{letter}" for letter in "abcdefghij"]
+        self._upload_image_post(tags=own)
+
+        def ask(*names):
+            found = [{"name": name, "category": "general", "remote": True, "source": "danbooru"} for name in names]
+            with patch("app.tags.search.suggest_tags", new=AsyncMock(return_value=BooruTags(found))):
+                answer = self.client.get("/api/tags/autocomplete", params={"q": "roomy", "includeRemote": "true"})
+            return [row["name"] for row in answer.json()["tags"]]
+
+        names = ask("roomyish", "roomy_y", "roomy", "roomy_z")
+        self.assertEqual(names, ["roomy", *own[:7], "roomy_y", "roomy_z"])
+        # What only resembles it takes nobody's line.
+        self.assertEqual(ask("rooms", "gloomy"), own)
 
     def test_saved_qwen_analysis_powers_semantic_search(self):
         post = self._upload_image_post(tags=["ordinary_tag"], safety="safe")

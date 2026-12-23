@@ -1,27 +1,23 @@
-const LIST_LENGTH = 10 // What the server suggests at most; a full list has no room for more.
-
 /**
  * Suggestions for the word somebody is typing, for one text field.
- * `autocomplete` is the tags store's. Only the latest word is ever answered.
+ * `store` is the tags store. Only the latest word is ever answered.
  */
-export function createTagLookup(autocomplete) {
+export function createTagLookup(store) {
   let turn = 0
   let answered = null
 
-  // The library answers in a few ms and a booru may take seconds, so `show(rows, { first, done })`
-  // gets the library's tags at once and, with options.includeRemote, the filled-up list later.
-  // Its first rows are the same ones, so a highlighted row stays where it is.
-  async function look(word, options, show) {
+  // The library answers in a few ms and a booru may take seconds, so `show(rows, { first, done, unanswered })`
+  // gets the library's tags at once and, with `boorus`, the list with theirs among them later.
+  async function look(word, { boorus, ...options }, show) {
     cancel()
     const mine = turn
-    const own = await autocomplete(word, { ...options, includeRemote: false })
+    const own = await store.autocomplete(word, options)
     if (mine !== turn) return
     answered = word
-    const done = !options.includeRemote || own.length >= LIST_LENGTH
-    show(own, { first: true, done })
-    if (done) return
-    const filledUp = await autocomplete(word, options)
-    if (mine === turn) show(filledUp.length > own.length ? filledUp : own, { first: false, done: true })
+    show(own, { first: true, done: !boorus, unanswered: [] })
+    if (!boorus) return
+    const { tags, unanswered } = await store.autocompleteWithBoorus(word, options)
+    if (mine === turn) show(tags.length ? tags : own, { first: false, done: true, unanswered })
   }
 
   // The word is gone or another one: an answer still on its way is not shown.
@@ -31,6 +27,12 @@ export function createTagLookup(autocomplete) {
   }
 
   return { look, cancel, isFor: (word) => answered === word }
+}
+
+/** The rows that came later, with those down to the chosen one left where they are, under the pointer. */
+export function keepChosen(shown, chosen, rows) {
+  const kept = shown.slice(0, chosen + 1)
+  return [...kept, ...rows.filter((tag) => !kept.some((one) => one.name === tag.name))]
 }
 
 // The booru's post count, abbreviated so it cannot pass for a count of the library's posts.

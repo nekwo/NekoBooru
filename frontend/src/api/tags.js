@@ -7,6 +7,14 @@ function forLibrary(library, rest = {}) {
   return query && `?${query}`
 }
 
+function autocompleteParams(q, { nameParts, library } = {}) {
+  const params = new URLSearchParams({ q })
+  if (nameParts) params.set('nameParts', 'true')
+  // Only tags of one library: 'mine', 'server' or 'user:<name>'.
+  if (library) params.set('library', library)
+  return params
+}
+
 // Tags, implications and aliases.
 export const tagsApi = {
   // Tags
@@ -15,18 +23,20 @@ export const tagsApi = {
     return request(`/tags${query ? `?${query}` : ''}`)
   },
 
-  async autocomplete(q, options = {}) {
-    const params = new URLSearchParams({ q })
-    if (options.nameParts) params.set('nameParts', 'true')
-    // Only tags of one library: 'mine', 'server' or 'user:<name>'.
-    if (options.library) params.set('library', options.library)
-    // Tags this library does not have yet, from public boorus. The server
-    // ignores it unless booru suggestions are enabled in settings.
-    if (options.includeRemote) params.set('includeRemote', 'true')
+  async autocomplete(q, options) {
+    return request(`/tags/autocomplete?${autocompleteParams(q, options)}`)
+  },
+
+  // { tags, unanswered }: also tags this library does not have yet, from public
+  // boorus, and the names of the boorus that did not answer. The server asks
+  // none unless booru suggestions are enabled in settings.
+  async autocompleteWithBoorus(q, options = {}) {
+    const params = autocompleteParams(q, options)
+    params.set('includeRemote', 'true')
     // Ask the boorus even with that setting off, for a field whose purpose is
     // finding the booru's name for a tag.
     if (options.forceRemote) params.set('forceRemote', 'true')
-    return request(`/tags/autocomplete?${params.toString()}`)
+    return request(`/tags/autocomplete?${params}`)
   },
 
   async getTag(name) {

@@ -199,16 +199,34 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             for name in names
         ]
 
+    def _found(self, *names):
+        from app.boorus.suggest import BooruTags
+
+        return BooruTags(self._rows(*names))
+
+    def test_gelbooru_is_asked_when_danbooru_has_nothing_that_fits(self):
+        from unittest.mock import AsyncMock, patch
+
+        from app.boorus import suggest
+
+        # Danbooru corrects spelling: a full list, and none of it is what was typed.
+        danbooru = [{"value": f"other_{index}", "category": 0, "post_count": 10} for index in range(10)]
+        gelbooru = [{"value": "hoshino_ai", "category": "character", "post_count": 5}]
+        with patch.object(suggest, "get_json", AsyncMock(side_effect=[danbooru, gelbooru])):
+            found = asyncio.run(suggest.suggest_tags("hoshino"))
+        self.assertEqual((found.tags[0]["name"], found.tags[0]["source"]), ("hoshino_ai", "gelbooru"))
+        self.assertEqual((len(found.tags), found.unanswered), (10, ()))
+
     def test_repeat_queries_are_served_from_cache(self):
         from unittest.mock import AsyncMock, patch
 
         from app.boorus import suggest
 
-        fetch = AsyncMock(return_value=self._rows("hoshino_ai"))
+        fetch = AsyncMock(return_value=self._found("hoshino_ai"))
         with patch.object(suggest, "_fetch_suggestions", fetch):
             first = asyncio.run(suggest.suggest_tags("hoshino"))
             second = asyncio.run(suggest.suggest_tags("hoshino"))
-        self.assertEqual([row["name"] for row in first], ["hoshino_ai"])
+        self.assertEqual([row["name"] for row in first.tags], ["hoshino_ai"])
         self.assertEqual(first, second)
         self.assertEqual(fetch.await_count, 1)
 
@@ -218,12 +236,12 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         from app.boorus import suggest
 
-        fetch = AsyncMock(side_effect=[[], self._rows("hatsune_miku")])
+        fetch = AsyncMock(side_effect=[self._found(), self._found("hatsune_miku")])
         with patch.object(suggest, "_fetch_suggestions", fetch):
-            self.assertEqual(asyncio.run(suggest.suggest_tags("hatsunw_mi")), [])
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hatsunw_mi")).tags, [])
             found = asyncio.run(suggest.suggest_tags("hatsunw_miku"))
 
-        self.assertEqual([row["name"] for row in found], ["hatsune_miku"])
+        self.assertEqual([row["name"] for row in found.tags], ["hatsune_miku"])
 
     def test_a_failed_lookup_is_not_remembered_as_no_matches(self):
         """A timeout answers empty like a real miss, but caching it would blank
@@ -232,11 +250,11 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         from app.boorus import suggest
 
-        fetch = AsyncMock(side_effect=[None, self._rows("hoshino_ai")])
+        fetch = AsyncMock(side_effect=[suggest.BooruTags([], ("danbooru",)), self._found("hoshino_ai")])
         with patch.object(suggest, "_fetch_suggestions", fetch):
-            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")), [])
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")).tags, [])
             retried = asyncio.run(suggest.suggest_tags("hoshino"))
-        self.assertEqual([row["name"] for row in retried], ["hoshino_ai"])
+        self.assertEqual([row["name"] for row in retried.tags], ["hoshino_ai"])
         self.assertEqual(fetch.await_count, 2)
 
     def test_one_silent_board_does_not_make_a_tag_unknown(self):
@@ -247,16 +265,16 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
 
         danbooru = [{"value": "hoshino_ai", "category": 4, "post_count": 10}]
         with patch.object(suggest, "get_json", AsyncMock(side_effect=[None, [], danbooru, []])):
-            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")), [])
+            self.assertEqual(asyncio.run(suggest.suggest_tags("hoshino")), ([], ("danbooru",)))
             retried = asyncio.run(suggest.suggest_tags("hoshino"))
-        self.assertEqual([row["name"] for row in retried], ["hoshino_ai"])
+        self.assertEqual([row["name"] for row in retried.tags], ["hoshino_ai"])
 
     def test_the_budget_stops_a_burst_of_distinct_queries(self):
         from unittest.mock import AsyncMock, patch
 
         from app.boorus import suggest
 
-        fetch = AsyncMock(return_value=self._rows("anything"))
+        fetch = AsyncMock(return_value=self._found("anything"))
         with patch.object(suggest, "_fetch_suggestions", fetch):
             for index in range(suggest.RATE_LIMIT_BURST + 5):
                 asyncio.run(suggest.suggest_tags(f"term{index}x"))
@@ -276,7 +294,7 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             nonlocal calls
             calls += 1
             await asyncio.sleep(0.05)
-            return self._rows("hoshino_ai")
+            return self._found("hoshino_ai")
 
         async def _race():
             return await asyncio.gather(
@@ -287,7 +305,7 @@ class BooruSuggestRateLimitTests(unittest.TestCase):
             results = asyncio.run(_race())
         self.assertEqual(calls, 1)
         for rows in results:
-            self.assertEqual([row["name"] for row in rows], ["hoshino_ai"])
+            self.assertEqual([row["name"] for row in rows.tags], ["hoshino_ai"])
 
     def test_a_rate_limited_board_is_left_alone_until_its_cooldown_expires(self):
         import httpx

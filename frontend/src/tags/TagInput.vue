@@ -22,7 +22,7 @@
         @input="onInput"
         @blur="onBlur"
       />
-      <ul v-if="suggestions.length > 0" class="suggestions">
+      <ul v-if="suggestions.length > 0 || unanswered.length > 0" class="suggestions">
         <li
           v-for="(tag, index) in suggestions"
           :key="tag.name"
@@ -40,6 +40,7 @@
           </span>
           <span v-else class="tag-count">{{ tag.usageCount }}</span>
         </li>
+        <BoorusUnanswered :boorus="unanswered" />
       </ul>
     </div>
     <div class="hint">Separate tags with commas or press Enter</div>
@@ -48,7 +49,8 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { booruCount, createTagLookup } from './tagLookup.js'
+import BoorusUnanswered from './BoorusUnanswered.vue'
+import { booruCount, createTagLookup, keepChosen } from './tagLookup.js'
 import { useTagsStore } from './tags.js'
 
 const props = defineProps({
@@ -67,10 +69,11 @@ const tagsStore = useTagsStore()
 
 const inputValue = ref('')
 const suggestions = ref([])
+const unanswered = ref([])
 const selectedIndex = ref(-1)
 const NAME_PART_AUTOCOMPLETE_KEY = 'nekobooru.namePartAutocompleteEnabled'
 let debounceTimer = null
-const lookup = createTagLookup(tagsStore.autocomplete)
+const lookup = createTagLookup(tagsStore)
 
 function processTagString(str) {
   // Split by comma, clean up each tag
@@ -101,6 +104,7 @@ function closeSuggestions() {
   clearTimeout(debounceTimer)
   lookup.cancel()
   suggestions.value = []
+  unanswered.value = []
   selectedIndex.value = -1
 }
 
@@ -134,9 +138,10 @@ function onInput() {
       closeSuggestions()
       return
     }
-    lookup.look(query, autocompleteOptions(), (found, { first }) => {
-      suggestions.value = found
+    lookup.look(query, autocompleteOptions(), (found, { first, unanswered: silent }) => {
       if (first) selectedIndex.value = -1
+      suggestions.value = keepChosen(suggestions.value, selectedIndex.value, found)
+      unanswered.value = silent
     })
     // With remote suggestions on, this query can reach a public booru, so it
     // waits for a pause in typing rather than firing on every keystroke.
@@ -197,7 +202,7 @@ function autocompleteOptions() {
   return {
     nameParts: localStorage.getItem(NAME_PART_AUTOCOMPLETE_KEY) === 'true',
     // The server only acts on this when booru suggestions are switched on.
-    includeRemote: true,
+    boorus: true,
   }
 }
 </script>

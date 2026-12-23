@@ -74,7 +74,7 @@ class AccountPermissionTests(support.AutoTagApiTestCase):
         with patch("app.tags.search.suggest_tags") as suggested, patch("app.tags.router.lookup_sankaku_name") as looked_up:
             tags = theirs.get("/api/tags/autocomplete?q=kokoro&includeRemote=true&forceRemote=true").json()
             name = theirs.post("/api/tags/kokoro_doa/sankaku-name").json()
-        self.assertEqual(([tag["name"] for tag in tags], name), (["kokoro_doa"], {"sankakuName": "kokoro_(doa)", "found": False}))
+        self.assertEqual(([tag["name"] for tag in tags["tags"]], name), (["kokoro_doa"], {"sankakuName": "kokoro_(doa)", "found": False}))
         suggested.assert_not_called()
         looked_up.assert_not_called()
 

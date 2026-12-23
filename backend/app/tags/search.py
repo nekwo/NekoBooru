@@ -9,11 +9,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..accounts import read_visible_libraries
 from ..boorus import booru_suggest_enabled, suggest_tags
-from ..core import normalize_tag
+from ..core import NO_MATCH, match_rank, normalize_tag
 from ..models import Post, PostTag, Tag, TagCategory, User
 
 # How many of the best matches suggest_tags_of() counts to find those worth showing.
 _COUNTED_SUGGESTIONS = 40
+# So many lines of a full list go to the boorus' tags, if as many fit what was typed.
+_BOORU_LINES = 3
 
 
 def _escape_like(value: str) -> str:
@@ -114,21 +116,26 @@ def category_colors(db: Session, user: User) -> dict[str, str]:
 
 async def add_booru_suggestions(
     rows: list[dict], colors: dict[str, str], q: str, limit: int, *, force: bool = False
-) -> list[dict]:
-    """Fill the library's suggestions up with the boorus', coloured from ``colors``."""
-    if len(rows) >= limit or not normalize_tag(q):
-        return rows
-    if not force and not booru_suggest_enabled():
-        return rows
+) -> tuple[list[dict], list[str]]:
+    """The library's suggestions with the boorus' among them, coloured from ``colors``, and the boorus that did not answer."""
+    typed = normalize_tag(q)
+    if not typed or not (force or booru_suggest_enabled()):
+        return rows, []
 
+    def rank(row: dict) -> int:
+        return match_rank(row["name"], typed)
+
+    found = await suggest_tags(q, limit=limit)
     known = {row["name"] for row in rows}
-    remote = [row for row in await suggest_tags(q, limit=limit) if row["name"] not in known]
+    # A remote row for a tag you already have would just be a duplicate with a stranger's usage count.
+    remote = sorted((row for row in found.tags if row["name"] not in known), key=rank)
     # So a character reads as a character whether the row came from here or from Danbooru.
     for row in remote:
         row["categoryColor"] = colors.get(row["category"], "#808080")
-    # Your own tags always rank above a remote guess, and a remote row for a tag
-    # you already have would just be a duplicate with a stranger's usage count.
-    return [*rows, *remote][:limit]
+    fitting = sum(rank(row) < NO_MATCH for row in remote)
+    own = rows[: limit - min(_BOORU_LINES, fitting)]
+    # Your own tags come first among those that fit as well.
+    return sorted([*own, *remote[: limit - len(own)]], key=rank), list(found.unanswered)
 
 
 def _autocomplete_match(q: str, name_parts: bool):
@@ -158,6 +165,6 @@ def _autocomplete_match(q: str, name_parts: bool):
         (Tag.name.like(f"%\\_{pattern}", escape="\\"), 2),
         (Tag.name.like(f"%\\_{pattern}\\_%", escape="\\"), 3),
         (Tag.name.like(f"{pattern}%", escape="\\"), 4),
-        else_=5,
-    )
+        else_=NO_MATCH,
+    )  # as core's match_rank()
     return match_condition, rank

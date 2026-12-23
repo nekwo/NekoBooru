@@ -32,10 +32,11 @@ import asyncio
 import logging
 import time
 import urllib.parse
+from typing import NamedTuple
 
 import httpx
 
-from ..core import normalize_tag, settings, SettingsManager
+from ..core import NO_MATCH, match_rank, normalize_tag, settings, SettingsManager
 from .outbound import DANBOORU, GELBOORU, clear_cooldowns, gelbooru_credentials, get_json
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ USER_AGENT = "NekoBooru/1.0 (tag autocomplete)"
 # next keystroke by much.
 DEFAULT_TIMEOUT = 2.5
 CACHE_TTL_SECONDS = 900
+# When a board did not answer, what the other one knew is soon asked for again.
+INCOMPLETE_TTL_SECONDS = 60
 CACHE_MAX_ENTRIES = 512
 MIN_QUERY_LENGTH = 2
 
@@ -75,10 +78,19 @@ GELBOORU_CATEGORY_NAMES = {
     "deprecated": None,
 }
 
-_cache: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+
+class BooruTags(NamedTuple):
+    """What the boards suggest, and which of them were asked and did not answer."""
+
+    tags: list[dict]
+    unanswered: tuple[str, ...] = ()
+
+
+# Until when an answer is good.
+_cache: dict[tuple[str, int], tuple[float, BooruTags]] = {}
 # Requests this process has already sent and is still waiting on, so N clients
 # typing the same word cost one upstream request rather than N.
-_inflight: dict[tuple[str, int], "asyncio.Future[list[dict]]"] = {}
+_inflight: dict[tuple[str, int], "asyncio.Future[BooruTags]"] = {}
 
 
 class _RequestBudget:
@@ -131,23 +143,23 @@ def _gelbooru_query(term: str, limit: int) -> dict[str, str | int]:
     return params
 
 
-def _cache_get(key: tuple[str, int]) -> list[dict] | None:
+def _cache_get(key: tuple[str, int]) -> BooruTags | None:
     entry = _cache.get(key)
     if not entry:
         return None
-    stored_at, value = entry
-    if time.time() - stored_at > CACHE_TTL_SECONDS:
+    good_until, value = entry
+    if time.time() > good_until:
         _cache.pop(key, None)
         return None
     return value
 
 
-def _cache_put(key: tuple[str, int], value: list[dict]) -> None:
+def _cache_put(key: tuple[str, int], value: BooruTags) -> None:
     if len(_cache) >= CACHE_MAX_ENTRIES:
         # Cheap eviction: this is a typing aid, not a hot path worth an LRU.
         oldest = min(_cache, key=lambda k: _cache[k][0])
         _cache.pop(oldest, None)
-    _cache[key] = (time.time(), value)
+    _cache[key] = (time.time() + (INCOMPLETE_TTL_SECONDS if value.unanswered else CACHE_TTL_SECONDS), value)
 
 
 def clear_cache() -> None:
@@ -207,16 +219,16 @@ def parse_gelbooru_suggestions(payload) -> list[dict]:
     return out
 
 
-async def suggest_tags(query: str, *, limit: int = 10, timeout: float = DEFAULT_TIMEOUT) -> list[dict]:
+async def suggest_tags(query: str, *, limit: int = 10, timeout: float = DEFAULT_TIMEOUT) -> BooruTags:
     """Remote tag suggestions for a partial name. Never raises.
 
     Answers from cache, or from a request that has to get past the shared budget
-    first - see the module docstring. An unavailable board and a spent budget look
-    the same to the caller: an empty list, and local suggestions only.
+    first - see the module docstring. A spent budget is no tags and nobody unanswered:
+    nobody was asked, and the next keystroke asks again.
     """
     term = normalize_tag(query)
     if len(term) < MIN_QUERY_LENGTH:
-        return []
+        return BooruTags([])
     key = (term, limit)
     cached = _cache_get(key)
     if cached is not None:
@@ -227,83 +239,62 @@ async def suggest_tags(query: str, *, limit: int = 10, timeout: float = DEFAULT_
         try:
             # shield() so this waiter's own cancellation cannot cancel the
             # request the other waiters are still on.
-            return list(await asyncio.shield(pending))
+            return await asyncio.shield(pending)
         except Exception:  # noqa: BLE001 - the owner logs; a waiter just misses out
-            return []
+            return BooruTags([])
 
     if not _budget.take():
         logger.debug("tag suggestion budget spent, skipping upstream lookup for %s", term)
-        return []
+        return BooruTags([])
 
-    future: asyncio.Future[list[dict]] = asyncio.get_running_loop().create_future()
+    future: asyncio.Future[BooruTags] = asyncio.get_running_loop().create_future()
     _inflight[key] = future
-    answer: list[dict] | None = None
+    answer = BooruTags([])
     try:
         answer = await _fetch_suggestions(term, limit=limit, timeout=timeout)
     finally:
         _inflight.pop(key, None)
         if not future.done():
             # Resolved even on failure, so a waiter never hangs on a dead request.
-            future.set_result(answer or [])
+            future.set_result(answer)
 
-    if answer is None:
-        return []
-    _cache_put(key, answer)
+    # "Nothing found" is only remembered when both said so: the silent board may know the tag.
+    if answer.tags or not answer.unanswered:
+        _cache_put(key, answer)
     return answer
 
 
-async def _fetch_suggestions(term: str, *, limit: int, timeout: float) -> list[dict] | None:
+async def _fetch_suggestions(term: str, *, limit: int, timeout: float) -> BooruTags:
     """The actual upstream calls, past every guard. Never raises.
 
-    Danbooru answers first because its categories are the most reliable;
-    Gelbooru only tops the list up when Danbooru came back short, so the common
-    case costs one request rather than two.
-
-    Returns ``None`` when nothing was found and a board did not answer, which the
-    caller must not confuse with "no matches": caching that as an empty result
-    would suppress the term for the whole TTL, although the other board knows it.
+    Danbooru answers first because its categories are the most reliable. Gelbooru is
+    asked when Danbooru did not answer, came back short, or has nothing that fits what
+    was typed, so the common case costs one request rather than two.
     """
-    collected: list[dict] = []
-    seen: set[str] = set()
-    unanswered = False
+    found: dict[str, dict] = {}
+    unanswered: list[str] = []
 
-    def absorb(payload) -> list[dict]:
-        nonlocal unanswered
+    async def ask(client: httpx.AsyncClient, board: str, url: str, params: dict, parse) -> None:
+        payload = await get_json(client, f"{url}?{urllib.parse.urlencode(params)}", board)
         if payload is None:
-            unanswered = True
-            return []
-        return payload
-
-    def collect(rows: list[dict]) -> None:
-        for row in rows:
-            if row["name"] in seen or len(collected) >= limit:
-                continue
-            seen.add(row["name"])
-            collected.append(row)
+            unanswered.append(board)
+            return
+        for row in parse(payload):
+            found.setdefault(row["name"], row)
 
     try:
         async with httpx.AsyncClient(
             headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True
         ) as client:
-            danbooru_url = f"{DANBOORU}/autocomplete.json?" + urllib.parse.urlencode(
-                {"search[query]": term, "search[type]": "tag_query", "limit": limit}
-            )
-            collect(parse_danbooru_suggestions(absorb(await get_json(client, danbooru_url, "danbooru"))))
-
-            if len(collected) < limit:
-                gelbooru_url = f"{GELBOORU}/index.php?" + urllib.parse.urlencode(
-                    _gelbooru_query(term, limit)
+            query = {"search[query]": term, "search[type]": "tag_query", "limit": limit}
+            await ask(client, "danbooru", f"{DANBOORU}/autocomplete.json", query, parse_danbooru_suggestions)
+            if len(found) < limit or all(match_rank(name, term) == NO_MATCH for name in found):
+                await ask(
+                    client, "gelbooru", f"{GELBOORU}/index.php", _gelbooru_query(term, limit), parse_gelbooru_suggestions
                 )
-                collect(
-                    parse_gelbooru_suggestions(
-                        absorb(await get_json(client, gelbooru_url, "gelbooru"))
-                    )
-                )
-    except (httpx.HTTPError, asyncio.TimeoutError) as exc:
-        logger.debug("tag suggestions unavailable for %s: %s", term, exc)
-        return None
     except Exception as exc:  # noqa: BLE001 - a typing aid must never break typing
         logger.debug("tag suggestions failed for %s: %s", term, exc)
-        return None
+        return BooruTags([], ("danbooru", "gelbooru"))
 
-    return collected if collected or not unanswered else None
+    best_first = sorted(found.values(), key=lambda row: match_rank(row["name"], term))
+    return BooruTags(best_first[:limit], tuple(unanswered))

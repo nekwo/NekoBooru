@@ -13,7 +13,7 @@
       @blur="inputFocused = false"
     />
     <!-- Open only while the input has focus; pressing on the list must not take it before the click lands. -->
-    <ul v-if="inputFocused && suggestions.length > 0" class="suggestions" @mousedown.prevent>
+    <ul v-if="inputFocused && (suggestions.length > 0 || unanswered.length > 0)" class="suggestions" @mousedown.prevent>
       <li
         v-for="(tag, index) in suggestions"
         :key="tag.name"
@@ -26,6 +26,7 @@
         <span v-if="tag.remote" class="tag-count remote" :title="`Not in your library. ${tag.remoteCount} posts on ${tag.source}.`">{{ booruCount(tag) }}</span>
         <span v-else class="tag-count">{{ tag.usageCount }}</span>
       </li>
+      <BoorusUnanswered :boorus="unanswered" />
     </ul>
   </div>
 </template>
@@ -35,7 +36,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../account'
 import { usePostsStore } from '../posts'
-import { booruCount, createTagLookup, useTagsStore } from '../tags'
+import { booruCount, BoorusUnanswered, createTagLookup, keepChosen, useTagsStore } from '../tags'
 import { api } from '../api'
 import { booruSearchTag, searchTerms, sourcesInAddress, useRemoteSourcesStore } from '../boorus'
 
@@ -48,6 +49,7 @@ const remoteSources = useRemoteSourcesStore()
 const inputEl = ref(null)
 const searchQuery = ref('')
 const suggestions = ref([])
+const unanswered = ref([])
 const selectedIndex = ref(-1)
 const inputFocused = ref(false)
 const semanticSearchEnabled = ref(false)
@@ -84,7 +86,7 @@ function onSemanticSearchSettingChanged(event) {
   semanticSearchEnabled.value = event.detail?.enabled === true
 }
 
-const lookup = createTagLookup(tagsStore.autocomplete)
+const lookup = createTagLookup(tagsStore)
 
 // The booru spelling, brackets and all: the library finds thomas_(aoakumasan)
 // as well as its stored thomas_aoakumasan, but a booru only knows the former.
@@ -113,9 +115,10 @@ function onInput() {
       closeSuggestions()
       return
     }
-    lookup.look(tag, autocompleteOptions(), (found, { first, done }) => {
-      suggestions.value = found
+    lookup.look(tag, autocompleteOptions(), (found, { first, done, unanswered: silent }) => {
       if (first) selectedIndex.value = -1
+      suggestions.value = keepChosen(suggestions.value, selectedIndex.value, found)
+      unanswered.value = silent
       if (done || found.length) applyAutomaticSearch()
     })
   }, 150)
@@ -125,6 +128,7 @@ function closeSuggestions() {
   clearTimeout(debounceTimer)
   lookup.cancel()
   suggestions.value = []
+  unanswered.value = []
   selectedIndex.value = -1
 }
 
@@ -134,7 +138,7 @@ function autocompleteOptions() {
     library: postsStore.library,
     // Worth a suggestion only where it is searched for. The server acts on it
     // when booru suggestions are switched on.
-    includeRemote: boorusSearched.value,
+    boorus: boorusSearched.value,
   }
 }
 

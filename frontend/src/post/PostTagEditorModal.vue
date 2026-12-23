@@ -41,7 +41,7 @@
             @keydown.esc="hideRawTagSuggestions"
             @blur="onRawTagBlur"
           ></textarea>
-          <ul v-if="rawTagSuggestions.length > 0" class="raw-tag-suggestions">
+          <ul v-if="rawTagSuggestions.length > 0 || rawTagUnanswered.length > 0" class="raw-tag-suggestions">
             <li
               v-for="(tag, index) in rawTagSuggestions"
               :key="tag.name"
@@ -51,8 +51,9 @@
               @mouseenter="rawTagSelectedIndex = index"
             >
               <span class="tag-name">{{ tag.name }}</span>
-              <span class="tag-count">{{ tag.usageCount }}</span>
+              <span class="tag-count">{{ tag.remote ? booruCount(tag) : tag.usageCount }}</span>
             </li>
+            <BoorusUnanswered :boorus="rawTagUnanswered" />
           </ul>
           <p class="raw-tag-hint">
             Accepts JSON arrays, {"tags": [...]}, commas, new lines, or spaces. Tags are normalized to lowercase underscores.
@@ -68,7 +69,7 @@
 </template>
 
 <script setup>
-import { TagInput } from '../tags'
+import { booruCount, BoorusUnanswered, TagInput } from '../tags'
 
 const props = defineProps({
   // The object returned by usePostPageTagEditor().
@@ -85,6 +86,7 @@ const {
   rawEditedTags,
   rawTagTextarea,
   rawTagSuggestions,
+  rawTagUnanswered,
   rawTagSelectedIndex,
   setTagEditorMode,
   clearEditedTags,

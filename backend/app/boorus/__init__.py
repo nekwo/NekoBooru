@@ -20,7 +20,7 @@ from .other_servers import (
 from .outbound import gelbooru_credentials
 from .regular_looks import check_loop
 from .saved import original_of
-from .suggest import booru_suggest_enabled, suggest_tags
+from .suggest import BooruTags, booru_suggest_enabled, suggest_tags
 from .tag_names import (
     MAX_NAME_LOOKUPS,
     SourceThrottled,
@@ -34,6 +34,7 @@ __all__ = [
     "BOORU_NAME",
     "BooruAddress",
     "BooruGone",
+    "BooruTags",
     "MOVED",
     "Move",
     "NotProven",

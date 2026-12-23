@@ -280,9 +280,10 @@ describe('RemoteClipEditor publish', () => {
       ],
     })
     api.publishUploadJob = vi.fn().mockResolvedValue({ id: 'job-5', status: 'publishing' })
-    api.autocomplete = vi.fn().mockResolvedValue([
+    api.autocomplete = vi.fn().mockResolvedValue([])
+    api.autocompleteWithBoorus = vi.fn().mockResolvedValue({ unanswered: [], tags: [
       { name: 'miyu_blue_archive', displayName: 'miyu (blue archive)', category: 'character', remote: true },
-    ])
+    ] })
     globalThis.EventSource = undefined
     const wrapper = mount(RemoteClipEditor, { global: { stubs: { UploadJobProgress: true, RouterLink: true } } })
     await flushPromises()

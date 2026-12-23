@@ -11,6 +11,26 @@ def normalize_tag(raw: str) -> str:
     return tag.strip("_")
 
 
+# match_rank() of a name that has nothing of what was typed as a word or at its beginning.
+NO_MATCH = 5
+
+
+def match_rank(name: str, typed: str) -> int:
+    """How well a stored name fits a half-typed one, 0 the best. Suggestions are shown in this order.
+
+    That very tag; one that begins, ends or goes on with it as a whole word; one that begins with its letters.
+    """
+    if name == typed:
+        return 0
+    if name.startswith(f"{typed}_"):
+        return 1
+    if name.endswith(f"_{typed}"):
+        return 2
+    if f"_{typed}_" in name:
+        return 3
+    return 4 if name.startswith(typed) else NO_MATCH
+
+
 def booru_spelling(raw: str) -> str:
     """A tag the way boorus write it: lowercase and underscored, punctuation kept."""
     return re.sub(r"\s+", "_", str(raw or "").strip().lower()).strip("_")

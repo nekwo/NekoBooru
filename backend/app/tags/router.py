@@ -182,9 +182,10 @@ async def autocomplete_tags(
 ):
     """Get tag suggestions for autocomplete.
 
-    With ``includeRemote`` the local matches are topped up with suggestions from
-    public boorus for tags this library does not have yet - the case local
-    autocomplete cannot help with at all. Remote rows carry ``remote: true`` and
+    With ``includeRemote`` the answer is ``{tags, unanswered}``: the local matches with
+    suggestions from public boorus among them, for tags this library does not have yet -
+    the case local autocomplete cannot help with at all - and the names of the boorus
+    that did not answer. Remote rows carry ``remote: true`` and
     the source board's own category, and only appear when the setting is on -
     or with ``forceRemote``, for a field whose whole purpose is finding the
     booru's name for a tag (the Tags page's "Alias of..."). An account that may
@@ -196,9 +197,10 @@ async def autocomplete_tags(
         return suggest_visible_tags(db, user, q, limit, name_parts=name_parts, library=library), colors
 
     rows, colors = await for_signed_in_user(request, suggest)
+    unanswered: list[str] = []
     if colors is not None:
-        rows = await add_booru_suggestions(rows, colors, q, limit, force=force_remote)
-    return rows
+        rows, unanswered = await add_booru_suggestions(rows, colors, q, limit, force=force_remote)
+    return {"tags": rows, "unanswered": unanswered} if include_remote else rows
 
 
 @router.get("/tags/{tag_name}")

@@ -13,7 +13,7 @@ from .public_fetch import public_client, read_whole
 from ..public_proxy import public_proxy_url
 from .server_key import NoServerKey, is_signed_by, public_key, read_signed, sign, sign_for
 from .settings_store import once_free, SettingsManager
-from .tag_names import booru_spelling, normalize_tag, qualified_display_name
+from .tag_names import NO_MATCH, booru_spelling, match_rank, normalize_tag, qualified_display_name
 from .turns import FairSlots, ServerBusy
 from .version import APP_VERSION
 from .visitor import (
@@ -32,6 +32,7 @@ __all__ = [
     "Base",
     "DiskFull",
     "FairSlots",
+    "NO_MATCH",
     "NoServerKey",
     "PrivateAddressError",
     "ServerBusy",
@@ -58,6 +59,7 @@ __all__ = [
     "get_db",
     "get_engine",
     "is_signed_by",
+    "match_rank",
     "normalize_tag",
     "once_free",
     "proxy_hosts",

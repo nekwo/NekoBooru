@@ -289,6 +289,8 @@ class TagAliasMergeTests(unittest.TestCase):
         self.assertEqual(merged["sankakuName"], "hitomi_(dead_or_alive)")
 
     def test_alias_autocomplete_can_ask_the_boorus_with_the_setting_off(self):
+        from app.boorus import BooruTags
+
         self._post(["kokoro_(doa)"])
         remote_row = {
             "name": "kokoro_dead_or_alive_xtreme",
@@ -300,14 +302,14 @@ class TagAliasMergeTests(unittest.TestCase):
             "usageCount": 0,
         }
         with patch("app.tags.search.booru_suggest_enabled", return_value=False), patch(
-            "app.tags.search.suggest_tags", AsyncMock(return_value=[remote_row])
+            "app.tags.search.suggest_tags", AsyncMock(return_value=BooruTags([remote_row]))
         ):
             gated = self.client.get("/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true"}).json()
             forced = self.client.get(
                 "/api/tags/autocomplete", params={"q": "kokoro", "includeRemote": "true", "forceRemote": "true"}
             ).json()
-        self.assertEqual([row["name"] for row in gated], ["kokoro_doa"])
-        self.assertEqual([row["name"] for row in forced], ["kokoro_doa", "kokoro_dead_or_alive_xtreme"])
+        self.assertEqual([row["name"] for row in gated["tags"]], ["kokoro_doa"])
+        self.assertEqual([row["name"] for row in forced["tags"]], ["kokoro_doa", "kokoro_dead_or_alive_xtreme"])
 
     def test_alias_rejects_self_and_duplicates(self):
         self._post(["marie_rose"])

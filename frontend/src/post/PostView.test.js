@@ -34,6 +34,7 @@ vi.mock('../api', () => {
     })),
     getComments: vi.fn(async () => []),
     autocomplete: vi.fn(async () => [{ name: 'new_tag', usageCount: 3, categoryColor: '#fff' }]),
+    autocompleteWithBoorus: vi.fn(async () => ({ tags: [], unanswered: [] })),
     updatePost: vi.fn(async () => ({})),
     createOptimizeJob: vi.fn(async (request) => ({ id: request.preview ? 'preview' : 'apply', status: 'queued' })),
     getOptimizeJob: vi.fn(async (id) => ({
@@ -484,10 +485,10 @@ describe('PostView', () => {
   ])('drops a late answer about letters that are gone from Edit Tags (%s)', async (mode, box, rows, goOn, shown) => {
     const { api } = await import('../api')
     let answerLate
-    api.autocomplete.mockImplementation((word, { includeRemote }) => {
-      if (!includeRemote) return Promise.resolve([])
+    api.autocomplete.mockResolvedValue([])
+    api.autocompleteWithBoorus.mockImplementation((word) => {
       if (word === 'land') return new Promise((resolve) => { answerLate = resolve })
-      return Promise.resolve([{ name: 'landscape', usageCount: 0 }])
+      return Promise.resolve({ tags: [{ name: 'landscape', usageCount: 0 }], unanswered: [] })
     })
     const pause = async () => {
       await new Promise((resolve) => setTimeout(resolve, 350))
@@ -501,11 +502,12 @@ describe('PostView', () => {
       await pause()
       await goOn(wrapper.get(box))
       await pause()
-      answerLate([{ name: 'landmine', usageCount: 0 }])
+      answerLate({ tags: [{ name: 'landmine', usageCount: 0 }], unanswered: [] })
       await flushPromises()
       expect(wrapper.findAll(rows).map((row) => row.get('.tag-name').text())).toEqual(shown)
     } finally {
       api.autocomplete.mockImplementation(async () => [{ name: 'new_tag', usageCount: 3, categoryColor: '#fff' }])
+      api.autocompleteWithBoorus.mockImplementation(async () => ({ tags: [], unanswered: [] }))
     }
   })
 
@@ -523,7 +525,7 @@ describe('PostView', () => {
     textarea.element.setSelectionRange(6, 6)
     await new Promise((resolve) => setTimeout(resolve, 200))
     await flushPromises()
-    expect(api.autocomplete).toHaveBeenCalledWith('ne', expect.objectContaining({ includeRemote: true }))
+    expect(api.autocompleteWithBoorus).toHaveBeenCalledWith('ne', expect.anything())
 
     await wrapper.get('.raw-tag-suggestions li').trigger('mousedown')
     expect(textarea.element.value).toBe('cat\nnew_tag')

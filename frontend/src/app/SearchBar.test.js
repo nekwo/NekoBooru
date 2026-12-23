@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
-const { push, autocomplete } = vi.hoisted(() => ({ push: vi.fn(), autocomplete: vi.fn() }))
+const { push, autocomplete, autocompleteWithBoorus } = vi.hoisted(() => ({ push: vi.fn(), autocomplete: vi.fn(), autocompleteWithBoorus: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push, currentRoute: { value: { query: {} } } }) }))
-vi.mock('../tags/tags.js', () => ({ useTagsStore: () => ({ autocomplete }) }))
+vi.mock('../tags/tags.js', () => ({ useTagsStore: () => ({ autocomplete, autocompleteWithBoorus }) }))
 vi.mock('../api', () => ({ api: { getAutoTagSettings: async () => ({}) } }))
 
 import SearchBar from './SearchBar.vue'
@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   push.mockReset()
   autocomplete.mockReset().mockResolvedValue([])
+  autocompleteWithBoorus.mockReset().mockResolvedValue({ tags: [], unanswered: [] })
   pinia = createPinia()
   wrapper = mount(SearchBar, { attachTo: document.body, global: { plugins: [pinia] } })
 })
@@ -120,7 +121,7 @@ describe('SearchBar', () => {
 
   it('suggests tags the library lacks while boorus are searched', async () => {
     const LANDSCAPE = { name: 'landscape', usageCount: 0, remote: true, remoteCount: 10744, source: 'danbooru' }
-    autocomplete.mockImplementation(async (word, { includeRemote }) => (includeRemote ? [LANDSCAPE] : []))
+    autocompleteWithBoorus.mockResolvedValue({ tags: [LANDSCAPE], unanswered: [] })
     await type('landsc')
     expect(wrapper.find('.suggestions').exists()).toBe(false)
 
@@ -129,6 +130,29 @@ describe('SearchBar', () => {
     expect(wrapper.get('.suggestions li').text()).toContain('danbooru 10.7k')
     await wrapper.get('.suggestions li').trigger('click')
     expect(push.mock.lastCall[0].query.q).toBe('landscape')
+  })
+
+  it('puts a booru tag that fits better first, except above a row that is already chosen', async () => {
+    const own = [{ name: 'lands_end', usageCount: 1 }, { name: 'landscaping', usageCount: 2 }]
+    const names = () => wrapper.findAll('.suggestions .tag-name').map((name) => name.text())
+    let answer
+    autocomplete.mockResolvedValue(own)
+    autocompleteWithBoorus.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const tags = [{ name: 'lands', remote: true, remoteCount: 5, source: 'gelbooru' }, ...own]
+    searchBoorus()
+
+    await type('lands')
+    answer({ tags, unanswered: ['danbooru'] })
+    await flushPromises()
+    expect(names()).toEqual(['lands', 'lands_end', 'landscaping'])
+    expect(wrapper.get('.suggestions').text()).toContain('Danbooru did not answer')
+
+    await type('lands')
+    await wrapper.get('input').trigger('keydown', { key: 'ArrowDown' })
+    answer({ tags, unanswered: [] })
+    await flushPromises()
+    expect(names()).toEqual(['lands_end', 'lands', 'landscaping'])
+    expect(wrapper.get('.suggestions .selected').text()).toContain('lands_end')
   })
 
   it('searches while typing for a tag that no suggestion fits, too', async () => {
