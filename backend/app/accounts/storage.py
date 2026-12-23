@@ -25,6 +25,11 @@ def who_added() -> ColumnElement[int]:
     return func.coalesce(Post.added_by_id, Post.owner_id)
 
 
+def counts_for(user_id: int) -> ColumnElement[bool]:
+    """The posts whose files take the account's room."""
+    return and_(who_added() == user_id, _takes_room(user_id))
+
+
 def _takes_room(user_id: int | ColumnElement[int]) -> ColumnElement[bool]:
     """Whether a post counts for this account, which added it. What somebody else deleted from
     another's library does not: the account cannot make room by removing it."""
@@ -34,14 +39,14 @@ def _takes_room(user_id: int | ColumnElement[int]) -> ColumnElement[bool]:
 async def storage_used(db: AsyncSession, user_id: int) -> int:
     """Bytes of the files of every post that counts for the account, and deleted ones as long as their file is kept."""
     return await db.scalar(
-        select(func.coalesce(func.sum(Post.file_size), 0)).where(who_added() == user_id, _takes_room(user_id))
+        select(func.coalesce(func.sum(Post.file_size), 0)).where(counts_for(user_id))
     )
 
 
 async def own_deleted_posts(db: AsyncSession, user: User) -> ColumnElement[bool]:
     """Those that count for the account and that it may remove for good, as a condition for a query on posts."""
     return and_(
-        who_added() == user.id, Post.deleted_at.is_not(None), _takes_room(user.id), (await rights_of(db, user)).restorable
+        counts_for(user.id), Post.deleted_at.is_not(None), (await rights_of(db, user)).restorable
     )
 
 

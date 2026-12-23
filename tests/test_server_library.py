@@ -506,6 +506,19 @@ class ServerLibraryTests(ServerLibraryTestCase):
             self.assertEqual((b"from the owner" in about, b"from Carl" in about), (False, True))
         self._change_account(carl, may={"addToServerLibrary": True})
 
+        # A file that a job still holds counts as the post made of it, until somebody else deletes that.
+        job = carl.post("/api/upload-jobs", json={"kind": "local", "filename": "a.png", "library": "server"}).json()
+        there = f"/api/upload-jobs/{job['id']}"
+        ready = carl.put(f"{there}/content", content=picture(next(self.colors))).json()
+        carl.post(f"{there}/publish", json={"artifactId": ready["artifacts"][0]["id"], "revision": ready["revision"]})
+        for _ in range(200):
+            if (post := carl.get(there).json()["resultPostId"]):
+                break
+            time.sleep(0.05)
+        self.assertEqual(carl.get("/api/uploads/left-over").json()["count"], 0)
+        self.assertEqual(self.gallery.delete(f"/api/posts/{post}").status_code, 200)
+        self.assertEqual(carl.get("/api/uploads/left-over").json()["count"], 1)
+
         # At the limit nothing new comes by any door, but one's own post can still change libraries.
         waiting = [carl.post("/api/uploads", files={"content": ("a.png", picture(next(self.colors)))}).json()["token"] for _ in "12"]
         self._change_account(carl, storageLimit=1)

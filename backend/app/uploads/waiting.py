@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..accounts import Refusal, require_storage, who_added
+from ..accounts import Refusal, counts_for, require_storage
 from ..core import async_session, settings
 from ..media import accept_upload, checked_in_turn, discard_upload, uploads_of
 from ..models import PieceUpload, Post, UploadArtifact, UploadJob, User
@@ -92,5 +92,5 @@ async def _files_that_are_posts(db: AsyncSession, owner_id: int) -> set[Path]:
     first: dict[int, Path] = {}
     for relative_path, metadata in published:
         first.setdefault(json.loads(metadata or "{}").get("resultPostId"), settings.cache_dir / relative_path)
-    own = set(await db.scalars(select(Post.id).where(who_added() == owner_id, Post.id.in_(first))))
+    own = set(await db.scalars(select(Post.id).where(counts_for(owner_id), Post.id.in_(first))))
     return {path for post_id, path in first.items() if post_id in own}

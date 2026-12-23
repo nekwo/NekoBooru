@@ -40,7 +40,7 @@ from .sharing import (
     visible_to,
 )
 from .sign_in import check_own_password
-from .storage import own_deleted_posts, require_storage, require_storage_for, who_added
+from .storage import counts_for, own_deleted_posts, require_storage, require_storage_for, who_added
 
 __all__ = [
     "BROWSE_BOORUS",
@@ -61,6 +61,7 @@ __all__ = [
     "check_own_password",
     "clear_session_cookie",
     "find_server_library",
+    "counts_for",
     "for_signed_in_user",
     "get_current_admin",
     "get_current_user",
