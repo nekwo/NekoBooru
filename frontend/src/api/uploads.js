@@ -1,6 +1,9 @@
-import { ONE_PIECE, sendInPieces } from './pieces.js'
+import { sendInPieces } from './pieces.js'
 import { API_BASE, request } from './request.js'
 import { sendBytes } from './sendBytes.js'
+
+// Up to here a file goes up in one request. As large as a piece is on the server.
+const ONE_PIECE = 16 * 1024 * 1024
 
 const finishPieces = (id) => request(`/uploads/pieces/${encodeURIComponent(id)}/finish`, { method: 'POST' })
 

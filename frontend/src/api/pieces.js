@@ -3,9 +3,6 @@
 import { request } from './request.js'
 import { sendBytes } from './sendBytes.js'
 
-// Up to here a file goes up in one request. As large as a piece is on the server.
-export const ONE_PIECE = 16 * 1024 * 1024
-
 // Tries in a row that bring nothing more, before it is left to the person: about two minutes.
 const MOST_TRIES = 8
 const LONGEST_PAUSE_MS = 30_000
@@ -71,7 +68,7 @@ export async function sendInPieces(file, finish, { onProgress, onWaiting, signal
       await patiently(async () => {
         if (!sure) arrived((await request(pieces(id), { signal })).received)
         sure = false
-        if (received < file.size) await sendNext(upload.pieceSize || ONE_PIECE)
+        if (received < file.size) await sendNext(upload.pieceSize)
         sure = true
       })
     }
@@ -103,8 +100,9 @@ export async function sendInPieces(file, finish, { onProgress, onWaiting, signal
   }
 }
 
-// Whether the same request may well work in a while.
-const passes = ({ kind, status }) => kind === 'network' || [408, 429, 502, 503, 504].includes(status)
+// Whether the same request may well work in a while. A 429 without a time is about too many unfinished uploads.
+const passes = ({ kind, status, retryAfterMs }) => kind === 'network' || [408, 502, 503, 504].includes(status)
+  || (status === 429 && retryAfterMs !== null)
 
 function pause(ms, signal) {
   return new Promise((resolve) => {
