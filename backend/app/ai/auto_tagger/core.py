@@ -123,6 +123,8 @@ class AutoTagResult:
     copyright_tags: list[str] = field(default_factory=list)
     rating: dict[str, float] = field(default_factory=dict)
     safety: str | None = None
+    # Whether a verdict that ``safety`` was put together from was unsafe.
+    unsafe_seen: bool = False
     categories: dict[str, str] = field(default_factory=dict)
     # normalized tag -> the model's own spelling, e.g.
     # "miyu_blue_archive" -> "miyu (blue archive)". Display only.

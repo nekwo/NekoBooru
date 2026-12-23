@@ -131,6 +131,10 @@ def _apply_tag_filters(result: AutoTagResult, opts: AutoTagOptions) -> AutoTagRe
     return result
 
 
+def _any_unsafe(results: list[AutoTagResult]) -> bool:
+    return any(result.unsafe_seen or result.safety == "unsafe" for result in results if result)
+
+
 def combine_results(results: list[AutoTagResult]) -> AutoTagResult:
     combined = AutoTagResult(enabled=True)
     evidence_models = []
@@ -152,7 +156,8 @@ def combine_results(results: list[AutoTagResult]) -> AutoTagResult:
         })
         if result.error:
             errors.append(f"{result.model}: {result.error}")
-    combined.safety = safety_from_models([result.safety for result in results if result])
+    combined.unsafe_seen = _any_unsafe(results)
+    combined.safety = safety_from_models([result.safety for result in results if result], combined.unsafe_seen)
     combined.tags = dedupe_tags(combined.tags)
     combined.character_tags = dedupe_tags(combined.character_tags)
     combined.copyright_tags = dedupe_tags(combined.copyright_tags)
@@ -210,7 +215,8 @@ def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: 
     ][: opts.maxTags]
     if "video" not in tags:
         tags.insert(0, "video")
-    safety = safety_from_frames([result.safety for _, result in frame_results])
+    unsafe_seen = _any_unsafe([result for _, result in frame_results])
+    safety = safety_from_frames([result.safety for _, result in frame_results], unsafe_seen)
     categories = {tag: "general" for tag in tags}
     categories.update({tag: "character" for tag in chars})
     return AutoTagResult(
@@ -218,6 +224,7 @@ def merge_frame_results(frame_results: list[tuple[float, AutoTagResult]], opts: 
         character_tags=chars,
         rating=rating_max,
         safety=safety,
+        unsafe_seen=unsafe_seen,
         categories=categories,
         evidence={"kind": "video", "frames": evidence_frames, "rating": rating_max},
         enabled=True,

@@ -39,30 +39,38 @@ def safety_from_rating(rating: dict[str, float], opts: AutoTagOptions) -> str | 
     return None
 
 
-def safety_from_models(verdicts: list[str | None]) -> str | None:
-    """The middle verdict, so no single model decides against the others.
+def safety_from_models(verdicts: list[str | None], unsafe_seen: bool = False) -> str | None:
+    """The middle verdict, but at least sketchy when any of them is unsafe.
 
-    Models without a verdict do not count. Between two, the milder one, except
-    that safe against unsafe is sketchy.
+    So one model cannot make a post unsafe against the others, and they cannot call it safe
+    against that one. Models without a verdict do not count. Between two, the milder one,
+    except that safe against unsafe is sketchy. ``unsafe_seen`` says that a verdict these
+    were made from was unsafe: one model's on one frame, say.
     """
     ranks = sorted(_LABELS.index(verdict) for verdict in verdicts if verdict)
-    if not ranks:
-        return None
-    middle = len(ranks) // 2
-    return _LABELS[ranks[middle] if len(ranks) % 2 else (ranks[middle - 1] + ranks[middle]) // 2]
+    verdict = None
+    if ranks:
+        middle = len(ranks) // 2
+        verdict = _LABELS[ranks[middle] if len(ranks) % 2 else (ranks[middle - 1] + ranks[middle]) // 2]
+    return _not_safe_if(unsafe_seen or "unsafe" in verdicts, verdict)
 
 
-def safety_from_frames(verdicts: list[str | None]) -> str | None:
+def safety_from_frames(verdicts: list[str | None], unsafe_seen: bool = False) -> str | None:
     """A video's verdict: the strictest that two frames reach, as its tags need two frames.
 
-    A single stricter frame does not mark the video, but it does stop it from being called safe.
+    A single unsafe frame makes it sketchy. A single sketchy one does not mark the video, but it
+    does stop it from being called safe. ``unsafe_seen`` as for safety_from_models().
     """
     if len(verdicts) == 1:
-        return verdicts[0]
-    ranks = sorted((_LABELS.index(verdict) for verdict in verdicts if verdict), reverse=True)
-    if len(ranks) < 2 or (ranks[1] == 0 and ranks[0] > 0):
-        return None
-    return _LABELS[ranks[1]]
+        verdict = verdicts[0]
+    else:
+        ranks = sorted((_LABELS.index(verdict) for verdict in verdicts if verdict), reverse=True)
+        verdict = None if len(ranks) < 2 or (ranks[1] == 0 and ranks[0] > 0) else _LABELS[ranks[1]]
+    return _not_safe_if(unsafe_seen or "unsafe" in verdicts, verdict)
+
+
+def _not_safe_if(any_unsafe: bool, verdict: str | None) -> str | None:
+    return "sketchy" if any_unsafe and verdict in (None, "safe") else verdict
 
 
 def promote_safety(current: str, suggested: str | None, opts: AutoTagOptions) -> str:

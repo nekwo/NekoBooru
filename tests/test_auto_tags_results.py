@@ -105,16 +105,63 @@ class AutoTagResultTests(unittest.TestCase):
         self.assertIsNone(safety_from_rating({"general": 0.45, "sensitive": 0.30, "questionable": 0.20}, opts))
         self.assertIsNone(safety_from_rating({}, opts))
 
-    def test_one_model_or_one_video_frame_does_not_decide_the_rating_alone(self):
+    def test_several_verdicts_make_the_middle_one_but_never_safe_when_one_is_unsafe(self):
         from app.ai.auto_tagger.sensitivity import safety_from_frames, safety_from_models
 
-        self.assertEqual(safety_from_models(["safe", "unsafe", "safe", None]), "safe")
-        self.assertEqual(safety_from_models(["unsafe", "safe", "unsafe"]), "unsafe")
-        self.assertEqual(safety_from_models(["unsafe"]), "unsafe")
-        self.assertIsNone(safety_from_models([None]))
-        self.assertEqual(safety_from_frames(["unsafe", "safe", "unsafe", "safe"]), "unsafe")
-        # One odd frame leaves the post's rating alone rather than calling the video safe.
-        self.assertIsNone(safety_from_frames(["safe", "unsafe", "safe", "safe"]))
+        for verdicts, expected in (
+            (["safe", "unsafe", "safe", None], "sketchy"),
+            (["unsafe", "safe", "unsafe"], "unsafe"),
+            (["unsafe"], "unsafe"),
+            (["safe", "sketchy", "safe"], "safe"),
+            (["safe", "sketchy", "sketchy"], "sketchy"),
+            ([None], None),
+        ):
+            self.assertEqual(safety_from_models(verdicts), expected, verdicts)
+        for verdicts, expected in (
+            (["unsafe", "safe", "unsafe", "safe"], "unsafe"),
+            (["safe", "unsafe", "safe", "safe"], "sketchy"),
+            (["unsafe", None, None, None], "sketchy"),
+            # One suggestive frame leaves the post's rating alone rather than calling the video safe.
+            (["safe", "sketchy", "safe", "safe"], None),
+        ):
+            self.assertEqual(safety_from_frames(verdicts), expected, verdicts)
+
+    def test_one_model_that_calls_one_frame_of_a_video_unsafe_keeps_it_from_being_safe(self):
+        import tempfile
+
+        from app.ai import auto_tagger
+        from app.ai.auto_tagger import AutoTagOptions, AutoTagResult
+        from app.ai.auto_tagger.taggers import media_io
+
+        def extract_frame(_source, dest, timestamp):
+            Path(dest).write_text(str(timestamp))
+            return True
+
+        def saying(first, others):
+            """A model whose verdict on the first frame is another one than on the others."""
+            def tag_image(path, _opts):
+                verdict = first if float(Path(path).read_text()) < 25 else others
+                return AutoTagResult(tags=["1girl"], safety=verdict, model="model", enabled=True)
+            return tag_image
+
+        video = {"return_value": {"duration": 100.0}}  # frames at 20, 40, 60 and 80 seconds
+        opts = AutoTagOptions(enabled=True, characterModelEnabled=True, clEnabled=True)
+        for verdicts, expected in (
+            ({"wd": "unsafe"}, "sketchy"), ({"camie": "unsafe"}, "sketchy"), ({}, "safe"), ({"camie": "sketchy"}, "safe"),
+        ):
+            with self.subTest(verdicts), tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(media_io, "settings", Mock(cache_dir=Path(tmp))), \
+                 patch.object(media_io, "check_ffmpeg_available", return_value=True), \
+                 patch.object(media_io, "get_video_info", **video), \
+                 patch.object(media_io, "_extract_frame", extract_frame), \
+                 patch("app.ai.auto_tagger.dispatch.check_ffmpeg_available", return_value=True), \
+                 patch("app.ai.auto_tagger.dispatch.get_video_info", **video), \
+                 patch("app.ai.auto_tagger.dispatch.runtime_available", return_value=True), \
+                 patch("app.ai.auto_tagger.dispatch.model_cache_status", return_value={"downloaded": True}), \
+                 patch.object(auto_tagger.taggers.onnx_taggers.wd_tagger, "tag_image", saying(verdicts.get("wd", "safe"), "safe")), \
+                 patch.object(auto_tagger.taggers.tagger_for_model("camie"), "tag_image", saying(verdicts.get("camie", "safe"), "safe")), \
+                 patch.object(auto_tagger.taggers.tagger_for_model("cl"), "tag_image", saying("safe", "safe")):
+                self.assertEqual(auto_tagger.tag_media(Path("clip.mp4"), opts).safety, expected)
 
     def test_a_model_verdict_corrects_the_rating_in_both_directions(self):
         from app.ai.auto_tagger import AutoTagOptions, promote_safety

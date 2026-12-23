@@ -93,7 +93,8 @@ Existing risks:
   `process_tags_for_post()`. Every implementation path must reuse that helper
   or a refactored shared service equivalent.
 - Video safety cannot rely on only one frame. A single sampled frame can miss
-  explicit content. Safety should use "max risk across sampled frames".
+  explicit content. One unsafe frame should keep the video from being called
+  safe.
 - Political/semantic tags can be noisy. They should start in preview/review
   mode and only use conservative labels unless OCR/transcript evidence exists.
 
@@ -299,7 +300,11 @@ For each candidate:
    - provenance tag is added when enabled;
    - aliases/implications are applied by the shared tag service.
 6. Safety:
-   - across models and video frames, the strictest verdict wins;
+   - across models, the middle verdict counts, so no single model marks a
+     post `unsafe` against the others;
+   - across video frames, the strictest verdict that two frames reach counts;
+   - any `unsafe` verdict, of one model or on one frame, makes the result at
+     least `sketchy`;
    - that verdict replaces the post's rating in either direction, so a
      mis-rated safe post is loosened as well as a mis-rated NSFW one tightened;
    - no verdict (no rating output, or the models were unsure) keeps the rating.
@@ -334,7 +339,8 @@ Merge:
 
 - keep tags seen in two or more frames;
 - keep any single-frame tag above a high-confidence threshold;
-- safety uses maximum rating across all frames;
+- safety is the strictest rating two frames reach, and at least `sketchy` when
+  one frame is unsafe;
 - evidence should include frame timestamps and top tags per frame.
 
 ### Political And Edit Semantics
@@ -401,7 +407,8 @@ Backend unit tests:
 - excluded tags are not added, and stay on a post that has them;
 - aliases and implications apply to auto tags;
 - safety follows the model verdict up and down, and keeps the rating when there is none;
-- unsafe frame in a video promotes post to `unsafe`;
+- one unsafe model or video frame among safe ones makes the post `sketchy`, a
+  majority of models or two frames make it `unsafe`;
 - missing optional dependencies return disabled/missing status;
 - missing media file records failure and continues job;
 - cancellation stops between posts.
@@ -631,9 +638,10 @@ Tag merge behavior:
 
 Safety behavior:
 
-- if any sampled frame is explicit/questionable above the configured unsafe
-  threshold, set NekoBooru `safety` to `unsafe`;
-- if sampled frames are borderline sensitive, set `safety` to `sketchy`;
+- if two sampled frames are explicit/questionable above the configured unsafe
+  threshold, set NekoBooru `safety` to `unsafe`; if only one is, to `sketchy`;
+- if two sampled frames are borderline sensitive, set `safety` to `sketchy`; if
+  only one is, keep the post's rating;
 - a confidently safe verdict loosens an existing `unsafe` or `sketchy` post;
 - make safety auto-classification tunable, but default it on for backfill.
 
@@ -642,7 +650,8 @@ Acceptance:
 - short videos produce useful tags;
 - long/large videos are skipped or sampled safely;
 - missing ffmpeg degrades without crashing the app.
-- unsafe model ratings update the post's NekoBooru safety field to `unsafe`.
+- unsafe model ratings update the post's NekoBooru safety field to `unsafe`, or
+  to `sketchy` when the other models or frames say otherwise.
 
 ## Stage 7 - Operational Hardening
 
