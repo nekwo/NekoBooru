@@ -18,10 +18,16 @@ import com.nekobooru.app.data.SyncManager
 import com.nekobooru.app.data.ThemeMode
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.sync.SyncScheduler
+import com.nekobooru.app.ui.SettingsAnswer.About
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** What a button of the settings page answered; [about] is where on the page it shows. */
+data class SettingsAnswer(val about: About, val text: String) {
+    enum class About { CONNECTION, ACCOUNT, STORAGE, SYNC }
+}
 
 data class SettingsUiState(
     val serverUrl: String = AppSettings.DEFAULT_SERVER_URL,
@@ -38,7 +44,7 @@ data class SettingsUiState(
     val testing: Boolean = false,
     val migrating: Boolean = false,
     val lastSyncedAt: Long = 0,
-    val message: String? = null,
+    val answer: SettingsAnswer? = null,
     /** A login that waits for an answer: the library on this phone is another one's. */
     val undecided: NewSignIn? = null,
 ) {
@@ -80,13 +86,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Move existing app-private originals into the chosen folder. */
     fun migrateToFolder() {
-        _state.value = _state.value.copy(migrating = true, message = null)
+        _state.value = _state.value.copy(migrating = true, answer = null)
         viewModelScope.launch {
             val moved = RetentionManager(getApplication()).migrateToExportFolder()
             refreshCachedCount()
             _state.value = _state.value.copy(
                 migrating = false,
-                message = "Moved $moved file(s) into the folder",
+                answer = SettingsAnswer(About.STORAGE, "Moved $moved file(s) into the folder"),
             )
         }
     }
@@ -120,13 +126,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Probe the server and report a precise diagnosis (does not change data). */
     fun testConnection() {
-        _state.value = _state.value.copy(testing = true, message = null)
+        _state.value = _state.value.copy(testing = true, answer = null)
         viewModelScope.launch {
             // At a new address this finds out whether the account can go on there.
             val refused = if (settings.signedInAt == null) null else runCatching { signIn.confirm() }.exceptionOrNull()
             val result = (refused as? SignInNeeded)?.message
                 ?: ConnectionTester.test(_state.value.serverUrl, settings.apiToken)
-            _state.value = _state.value.copy(testing = false, message = result, signedInAt = settings.signedInAt)
+            _state.value = _state.value.copy(
+                testing = false, answer = SettingsAnswer(About.CONNECTION, result), signedInAt = settings.signedInAt,
+            )
         }
     }
 
@@ -148,16 +156,18 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val cur = _state.value
         val username = cur.loginUsername.trim()
         if (username.isEmpty() || cur.loginPassword.isEmpty()) {
-            _state.value = cur.copy(message = "Enter your username and password.")
+            _state.value = cur.copy(answer = SettingsAnswer(About.ACCOUNT, "Enter your username and password."))
             return
         }
-        _state.value = cur.copy(loggingIn = true, message = null)
+        _state.value = cur.copy(loggingIn = true, answer = null)
         viewModelScope.launch {
             try {
                 val new = signIn.ask(cur.serverUrl, username, cur.loginPassword)
                 if (new.other == null) accept(new) else _state.value = _state.value.copy(loggingIn = false, undecided = new)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(loggingIn = false, message = "Could not log in: ${loginErrorMessage(e)}")
+                _state.value = _state.value.copy(
+                    loggingIn = false, answer = SettingsAnswer(About.ACCOUNT, "Could not log in: ${loginErrorMessage(e)}"),
+                )
             }
         }
     }
@@ -170,7 +180,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             signedInAt = settings.signedInAt,
             loggingIn = false,
             loginPassword = "",
-            message = "Logged in as ${new.account.name}.",
+            answer = null, // the page says who is logged in
         )
     }
 
@@ -186,7 +196,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelLogin() {
-        _state.value = _state.value.copy(undecided = null, loginPassword = "", message = "Not logged in. Nothing was changed.")
+        _state.value = _state.value.copy(
+            undecided = null, loginPassword = "",
+            answer = SettingsAnswer(About.ACCOUNT, "Not logged in. Nothing was changed."),
+        )
     }
 
     fun logout() {
@@ -194,7 +207,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             signIn.signOut()
             val unsent = db.outboxDao().count()
             val kept = if (unsent == 0) "" else " Changes that wait to be sent: $unsent. They go once you log in again."
-            _state.value = _state.value.copy(accountUsername = null, signedInAt = null, message = "Logged out.$kept")
+            _state.value = _state.value.copy(
+                accountUsername = null, signedInAt = null, answer = SettingsAnswer(About.ACCOUNT, "Logged out.$kept"),
+            )
         }
     }
 
@@ -209,13 +224,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      * and enqueues the background worker to mirror originals per the policy.
      */
     fun syncNow() {
-        _state.value = _state.value.copy(syncing = true, message = null)
+        _state.value = _state.value.copy(syncing = true, answer = null)
         viewModelScope.launch {
             val result = SyncManager.sync(getApplication())
             _state.value = _state.value.copy(
                 syncing = false,
                 signedInAt = settings.signedInAt,
-                message = result.fold({ "Synced" }, { it.message ?: "Sync failed" }),
+                answer = SettingsAnswer(About.SYNC, result.fold({ "Synced" }, { it.message ?: "Sync failed" })),
             )
             refreshCachedCount()
             SyncScheduler.ensureScheduled(getApplication())

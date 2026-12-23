@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nekobooru.app.data.NewSignIn
 import com.nekobooru.app.data.OfflinePolicy
 import com.nekobooru.app.data.ThemeMode
+import com.nekobooru.app.ui.SettingsAnswer.About
 import java.text.DateFormat
 import java.util.Date
 
@@ -82,6 +83,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Answer(state.answer, About.CONNECTION)
             OutlinedButton(onClick = vm::testConnection, enabled = !state.testing) {
                 if (state.testing) {
                     CircularProgressIndicator(
@@ -125,6 +127,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Answer(state.answer, About.ACCOUNT)
                 Button(onClick = vm::login, enabled = !state.loggingIn) {
                     if (state.loggingIn) {
                         CircularProgressIndicator(
@@ -203,6 +206,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                     TextButton(onClick = { vm.onStorageFolderChange(null) }) { Text("Use app storage") }
                 }
             }
+            Answer(state.answer, About.STORAGE)
             if (state.storageLabel != "App storage (private)") {
                 OutlinedButton(onClick = vm::migrateToFolder, enabled = !state.migrating) {
                     if (state.migrating) {
@@ -217,6 +221,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
 
             HorizontalDivider()
 
+            Answer(state.answer, About.SYNC)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -232,9 +237,14 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 }
                 Text(lastSyncedText(state.lastSyncedAt), style = MaterialTheme.typography.bodySmall)
             }
-            state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
     }
+}
+
+/** Goes above the button that was tapped: it moves the button down and takes its place, so it is in view. */
+@Composable
+private fun Answer(answer: SettingsAnswer?, about: About) {
+    if (answer?.about == about) Text(answer.text, color = MaterialTheme.colorScheme.primary)
 }
 
 /** Before the library on this phone, and what was not sent yet, makes way for another account's. */
