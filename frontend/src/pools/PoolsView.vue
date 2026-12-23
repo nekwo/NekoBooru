@@ -5,6 +5,8 @@
       <button class="btn" @click="showCreateModal = true">Create Pool</button>
     </div>
 
+    <Pagination :model-value="page" :pages="pages" :disabled="loading" @update:model-value="goTo" />
+
     <div class="pools-grid">
       <router-link
         v-for="pool in pools"
@@ -22,7 +24,13 @@
       </router-link>
     </div>
 
-    <div v-if="pools.length === 0 && !loading" class="empty-state">
+    <Pagination v-if="pages > 1" :model-value="page" :pages="pages" :disabled="loading" @update:model-value="goTo" />
+
+    <div v-if="failed" class="empty-state">
+      <p role="alert">The pools could not be loaded.</p>
+      <button type="button" class="btn btn-secondary" @click="fetchPools">Try again</button>
+    </div>
+    <div v-else-if="pools.length === 0 && !loading" class="empty-state">
       <div class="neko-face">(=^&#xB7;&#x2D8;&#xB7;^=)&#x270B;</div>
       No pools yet. Create one to organize your posts!
     </div>
@@ -50,42 +58,59 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
-import { serverTime } from '../ui'
+import { Pagination, serverTime } from '../ui'
 import { ManagedLibraryChoice, useAuthStore } from '../account'
 import { ownerLabel } from '../posts'
 
+const PER_PAGE = 20
+
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 const pools = ref([])
+const total = ref(0)
 const loading = ref(true)
+const failed = ref(false)
+// In the address, so that coming back from a pool shows the same page.
+const page = computed(() => Number.parseInt(route.query.page, 10) || 1)
+const pages = computed(() => Math.ceil(total.value / PER_PAGE))
 const showCreateModal = ref(false)
 const newPool = ref({ name: '', description: '', library: 'mine' })
 
-onMounted(async () => {
-  await fetchPools()
-})
+const ownRouteName = route.name
+watch(page, () => { if (route.name === ownRouteName) fetchPools() }, { immediate: true })
 
 async function fetchPools() {
+  const asked = page.value
   loading.value = true
+  failed.value = false
   try {
-    const result = await api.getPools()
+    const result = await api.getPools({ page: asked, limit: PER_PAGE })
+    if (asked !== page.value) return
     pools.value = result.results
+    total.value = result.total
   } catch (e) {
+    if (asked !== page.value) return
     console.error('Failed to fetch pools:', e)
-  } finally {
-    loading.value = false
+    pools.value = []
+    failed.value = true
   }
+  loading.value = false
+}
+
+function goTo(wanted) {
+  window.scrollTo({ top: 0 })
+  router.push({ query: { ...route.query, page: wanted > 1 ? wanted : undefined } })
 }
 
 async function createPool() {
   if (!newPool.value.name.trim()) return
   try {
     const pool = await api.createPool(newPool.value)
-    pools.value.unshift(pool)
     showCreateModal.value = false
     newPool.value = { name: '', description: '', library: 'mine' }
     router.push(`/pool/${pool.id}`)
@@ -161,6 +186,10 @@ function formatDate(dateStr) {
   text-align: center;
   padding: 3rem;
   color: var(--text-secondary);
+}
+
+.empty-state p {
+  margin-bottom: 1rem;
 }
 
 .neko-face {
