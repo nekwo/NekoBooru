@@ -132,7 +132,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
       "name": "Camie Tagger v2",
       "repoId": "Camais03/camie-tagger-v2",
       "purpose": "Anime character, copyright, artist, rating, and broad tag coverage",
-      "downloadSize": "~1-3 GB",
+      "downloadSize": "~800 MB",
       "vramRequirement": "~0.5-2 GB",
       "settingKey": "characterModelEnabled",
       "pipelineLabel": "Enable by default for character/source tags",
