@@ -412,8 +412,17 @@ class ServerLibraryTests(ServerLibraryTestCase):
         full = self.gallery.post("/api/uploads", files={"content": ("a.png", content)})
         self.assertEqual(self._refusal(full), "storage_limit_reached")
         own = self._added(carl)
-        with ZipFile(io.BytesIO(carl.get("/api/account/export").content)) as archive:
-            self.assertIn(content, [archive.read(name) for name in archive.namelist()])
+        # Theirs to take along, though not what others wrote on it, nor any of it once they may not change it.
+        for post, text in ((added, "from the owner"), (own, "from Carl")):
+            person = self.gallery if post is added else carl
+            self.assertEqual(person.post(f"/api/posts/{post['id']}/comments", json={"text": text}).status_code, 200)
+        for may, posts in ((True, 2), (False, 1)):
+            self._change_account(carl, may={"addToServerLibrary": may})
+            with ZipFile(io.BytesIO(carl.get("/api/account/export").content)) as archive:
+                *files, about = map(archive.read, archive.namelist())
+            self.assertEqual((len(files), content in files), (posts, may))
+            self.assertEqual((b"from the owner" in about, b"from Carl" in about), (False, True))
+        self._change_account(carl, may={"addToServerLibrary": True})
 
         # At the limit nothing new comes by any door, but one's own post can still change libraries.
         waiting = [carl.post("/api/uploads", files={"content": ("a.png", picture(next(self.colors)))}).json()["token"] for _ in "12"]

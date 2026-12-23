@@ -17,7 +17,7 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ..accounts import who_added
+from ..accounts import rights_now, who_added
 from ..core import async_session
 from ..media import StoredFile, original
 from ..models import Pool, Post, PoolPost, Tag
@@ -30,11 +30,15 @@ _NOT_IN_WINDOWS_NAMES = re.compile(r'[<>:"/\\|?*]')
 
 
 async def export_library(user_id: int) -> AsyncIterator[bytes]:
-    """The ZIP, piece by piece: ``files/`` and, last, ``library.json``."""
+    """The ZIP, piece by piece: ``files/`` and, last, ``library.json``.
+
+    What the account added to somebody else's library is in it as long as it may change that.
+    """
     async with async_session() as db:
+        may_change = (await rights_now(db, user_id)).posts
         rows = await db.execute(
             select(Post.id, Post.sha256, Post.extension, Post.filename, Post.original_name, Post.created_at)
-            .where(who_added() == user_id, Post.deleted_at.is_(None))
+            .where(who_added() == user_id, Post.deleted_at.is_(None), may_change)
             .order_by(Post.id)
         )
         posts = rows.all()
@@ -161,7 +165,10 @@ def _describe(post: Post, name: str, user_id: int) -> dict:
             {"x": note.x, "y": note.y, "width": note.width, "height": note.height, "text": note.text}
             for note in post.notes
         ],
-        "comments": [{"text": comment.text, "at": _utc(comment.created_at)} for comment in post.comments],
+        # Nobody knows who wrote which, so in somebody else's library they are not this account's to take.
+        "comments": [
+            {"text": comment.text, "at": _utc(comment.created_at)} for comment in post.comments if post.owner_id == user_id
+        ],
     }
 
 

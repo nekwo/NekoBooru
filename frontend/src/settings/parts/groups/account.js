@@ -71,7 +71,7 @@ export const account = {
           id: 'export-library',
           title: 'Download my library',
           description: 'One ZIP with your files and their tags, ratings, sources, notes and pools.',
-          more: 'The ZIP is made while it downloads, so a large library takes a while. Keep this page open until it is done.',
+          more: 'What you added to the server library is in it for as long as you may change it. The ZIP is made while it downloads, so a large library takes a while. Keep this page open until it is done.',
           words: 'export backup zip archive save copy take out files move leave',
         },
         {
