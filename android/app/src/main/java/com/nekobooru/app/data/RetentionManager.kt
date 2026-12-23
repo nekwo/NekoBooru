@@ -6,10 +6,14 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.PostEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
@@ -48,6 +52,7 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
         policy: OfflinePolicy,
         downloadOriginals: Boolean,
     ) = withContext(Dispatchers.IO) {
+        removeHalfCopies()
         val posts = postDao.allVisible().filter { !it.sha256.startsWith("pending-") }
 
         // Which posts keep their original: the N most recent (by createdAt), or all.
@@ -122,36 +127,96 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
         serverUrl: String,
         post: PostEntity,
         tree: DocumentFile?,
-    ): String? {
-        if (isCached(post.localOriginalPath)) return post.localOriginalPath
-        if (post.contentUrl.isBlank()) return null
-        return try {
-            val api = ApiFactory.create(serverUrl, AppSettings(appContext).apiToken)
-            val url = ApiFactory.absoluteUrl(serverUrl, post.contentUrl)
-            val body = api.download(url)
-            val out: String = if (tree != null) {
-                // Store in the user-chosen folder so files live in a real folder.
-                val name = post.filename?.takeIf { it.isNotBlank() }
-                    ?: (post.sha256 + (post.extension ?: ""))
-                val doc = tree.createFile(mimeFor(post.extension), name)
-                    ?: return null
-                appContext.contentResolver.openOutputStream(doc.uri)?.use { o ->
-                    body.byteStream().use { it.copyTo(o) }
-                } ?: return null
-                doc.uri.toString()
-            } else {
-                originalsDir.mkdirs()
-                val dest = File(originalsDir, post.sha256 + (post.extension ?: ""))
-                body.byteStream().use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.absolutePath
+    ): String? = oneAtATime(post.sha256) {
+        val known = postDao.getBySha(post.sha256)?.localOriginalPath
+        when {
+            isCached(known) -> known
+            post.contentUrl.isBlank() -> null
+            else -> try {
+                // The copy of now may get the address of one that the person has removed.
+                if (known != null) postDao.setLocalOriginal(post.sha256, null)
+                val file = download(serverUrl, post)
+                // A folder that does not take it is no reason to do without it.
+                tree?.let { moveIntoFolder(post, file, it) }
+                    ?: file.path.also { postDao.setLocalOriginal(post.sha256, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
             }
-            postDao.setLocalOriginal(post.sha256, out)
-            out
-        } catch (e: Exception) {
-            null
         }
+    }
+
+    /** The whole file or, when it breaks off, none. */
+    private suspend fun download(serverUrl: String, post: PostEntity): File {
+        val body = ApiFactory.create(serverUrl, AppSettings(appContext).apiToken)
+            .download(ApiFactory.absoluteUrl(serverUrl, post.contentUrl))
+        originalsDir.mkdirs()
+        val file = File(originalsDir, post.sha256 + (post.extension ?: ""))
+        val partial = File(file.path + PARTIAL)
+        try {
+            body.byteStream().use { input -> partial.outputStream().use { input.copyTo(it) } }
+            if (!partial.renameTo(file)) throw IOException("Could not save ${file.name}")
+        } finally {
+            partial.delete()
+        }
+        return file
+    }
+
+    /**
+     * Move an original into the user's folder, where any app can open it. Returns its URI there; null
+     * when the folder does not take it, which leaves [file] where it is and nothing in the folder. A note
+     * says where the copy is until it is whole, for [removeHalfCopies] in case the app is killed on the way.
+     */
+    private suspend fun moveIntoFolder(post: PostEntity, file: File, folder: DocumentFile): String? {
+        val name = post.filename?.takeIf { it.isNotBlank() } ?: file.name
+        val copy = folder.createFile(mimeFor(post.extension), name)?.uri ?: return null
+        val note = File(file.path + NOTE)
+        try {
+            note.writeText(copy.toString())
+            val out = appContext.contentResolver.openOutputStream(copy) ?: throw IOException("Could not write $name")
+            out.use { file.inputStream().use { input -> input.copyTo(it) } }
+        } catch (e: Exception) {
+            if (removeCopy(copy, file)) note.delete()
+            return null
+        }
+        postDao.setLocalOriginal(post.sha256, copy.toString())
+        note.delete()
+        file.delete()
+        return copy.toString()
+    }
+
+    /** Remove what is left of downloads and copies that were under way when the app was killed. */
+    private suspend fun removeHalfCopies() {
+        for (left in originalsDir.listFiles().orEmpty()) {
+            if (!left.name.endsWith(NOTE) && !left.name.endsWith(PARTIAL)) continue
+            val sha256 = left.name.substringBefore('.')
+            oneAtATime(sha256) {
+                if (left.name.endsWith(PARTIAL)) left.delete()
+                else if (left.exists()) {
+                    val file = File(left.path.removeSuffix(NOTE))
+                    val copy = left.readText()
+                    val kept = postDao.getBySha(sha256)?.localOriginalPath
+                    if (kept == copy || removeCopy(Uri.parse(copy), file)) {
+                        if (kept != file.path) file.delete()
+                        left.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Take a copy of [file] that did not get whole out of the user's folder. By now something of theirs may
+     * be in its place, so it goes only if it is a beginning of ours. False when it could not be removed.
+     */
+    private fun removeCopy(copy: Uri, file: File): Boolean = try {
+        val ours = file.exists() && appContext.contentResolver.openInputStream(copy)?.use { isBeginningOf(it, file) } == true
+        !ours || DocumentsContract.deleteDocument(appContext.contentResolver, copy)
+    } catch (e: FileNotFoundException) {
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private suspend fun evict(post: PostEntity) {
@@ -186,28 +251,17 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
             val p = it.localOriginalPath
             p != null && !p.startsWith("content://") && File(p).exists()
         }
-        var moved = 0
+        var count = 0
         try {
             candidates.forEachIndexed { i, post ->
-                runCatching {
-                    val src = File(post.localOriginalPath!!)
-                    val name = post.filename?.takeIf { it.isNotBlank() } ?: src.name
-                    val doc = tree.createFile(mimeFor(post.extension), name)
-                    if (doc != null) {
-                        appContext.contentResolver.openOutputStream(doc.uri)?.use { o ->
-                            src.inputStream().use { it.copyTo(o) }
-                        }
-                        postDao.setLocalOriginal(post.sha256, doc.uri.toString())
-                        src.delete()
-                        moved++
-                    }
-                }
+                val moved = oneAtATime(post.sha256) { moveIntoFolder(post, File(post.localOriginalPath!!), tree) }
+                if (moved != null) count++
                 SyncProgress.report("Moving to folder", i + 1, candidates.size)
             }
         } finally {
             SyncProgress.clear()
         }
-        moved
+        count
     }
 
     /** The user's chosen storage folder, if any (writable). */
@@ -235,6 +289,21 @@ class RetentionManager(context: Context, db: NekoDatabase = NekoDatabase.get(con
         ".webm" -> "video/webm"
         else -> "application/octet-stream"
     }
+
+    private companion object {
+        const val PARTIAL = ".part"
+        const val NOTE = ".into"
+
+        private val turns = Array(16) { Mutex() }
+
+        /** The background and a screen may want the same original at once; the second finds what the first got. */
+        suspend fun <T> oneAtATime(sha256: String, work: suspend () -> T): T =
+            turns[sha256.hashCode() and 15].withLock { work() }
+    }
+}
+
+private fun isBeginningOf(part: InputStream, file: File): Boolean = file.inputStream().buffered().use { whole ->
+    part.buffered().let { some -> generateSequence { some.read().takeIf { it >= 0 } }.all { it == whole.read() } }
 }
 
 internal fun sha256Of(content: InputStream): String {
