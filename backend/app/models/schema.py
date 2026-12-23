@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from ..core import Base, get_engine
 from .ai_analysis import searchable_words
 from .booru_follow import BooruFollow, BooruNewPost
-from .data_repairs import USAGE_RECOUNTED, data_repair_done, mark_data_repair_done
+from .data_repairs import ANALYSIS_WORDS_SPACED, USAGE_RECOUNTED, data_repair_done, mark_data_repair_done
 
 # SQLite cannot alter a table's constraints, so these two are rebuilt from here.
 CREATE_POST_TAGS = """
@@ -493,12 +493,15 @@ def _index_ai_analysis(conn) -> None:
         "CREATE INDEX IF NOT EXISTS ix_post_ai_analysis_model_id ON post_ai_analysis(model_id)"
     )
     # Search used to need the exact spacing of the text; such rows do not start with a space.
-    older = conn.exec_driver_sql("SELECT id, search_text FROM post_ai_analysis WHERE search_text NOT LIKE ' %'").fetchall()
-    if older:
-        conn.exec_driver_sql(
-            "UPDATE post_ai_analysis SET search_text = ? WHERE id = ?",
-            [(searchable_words(words), row_id) for row_id, words in older],
-        )
+    # Once per database: looking for them reads every analysis.
+    if not data_repair_done(conn, ANALYSIS_WORDS_SPACED):
+        older = conn.exec_driver_sql("SELECT id, search_text FROM post_ai_analysis WHERE search_text NOT LIKE ' %'").fetchall()
+        if older:
+            conn.exec_driver_sql(
+                "UPDATE post_ai_analysis SET search_text = ? WHERE id = ?",
+                [(searchable_words(words), row_id) for row_id, words in older],
+            )
+        mark_data_repair_done(conn, ANALYSIS_WORDS_SPACED)
     try:
         # Written by older versions and never read.
         conn.exec_driver_sql("DROP TABLE IF EXISTS post_ai_analysis_fts")
