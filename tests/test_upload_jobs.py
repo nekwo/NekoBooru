@@ -558,11 +558,16 @@ class UploadJobApiTests(unittest.TestCase):
 
     def test_a_direct_link_takes_the_types_the_url_upload_takes(self):
         import httpx
+        from app.core import settings
+
+        content = picture(kind="JPEG")
 
         def handler(_request):
-            return httpx.Response(200, content=picture(kind="JPEG"), headers={"content-type": "image/jfif"})
+            return httpx.Response(200, content=content, headers={"content-type": "image/jfif"})
 
-        ready = self._run_link_job(handler, kind="direct_url", url="https://img.test/view")
+        # As large as /uploads/from-url takes: the limit for clips says nothing about it.
+        with patch.multiple(settings, max_upload_size=10, max_direct_upload_size=len(content)):
+            ready = self._run_link_job(handler, kind="direct_url", url="https://img.test/view")
         self.assertEqual(ready["status"], "content_ready", ready)
 
     def _other_account(self, username):

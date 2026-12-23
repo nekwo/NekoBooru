@@ -241,7 +241,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
                     response.raise_for_status()
                     extension = _extension(urlparse(str(response.url)).path, response.headers.get("content-type"))
                     total = int(response.headers.get("content-length") or 0)
-                    if total > settings.max_upload_size:
+                    if total > settings.max_direct_upload_size:
                         raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
                     require_room(total)
                     part = directory / f"source.part{extension}"
@@ -252,7 +252,7 @@ async def run_direct(job_id: str, cancel: threading.Event) -> None:
                             if cancel.is_set():
                                 raise JobCancelled()
                             transferred += len(chunk)
-                            if transferred > settings.max_upload_size:
+                            if transferred > settings.max_direct_upload_size:
                                 raise JobError("upload_too_large", "The remote file exceeds the configured upload limit.")
                             require_room()
                             await handle.write(chunk)
