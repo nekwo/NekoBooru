@@ -290,9 +290,13 @@ class DirectoryTests(OtherServersTestCase):
     def test_a_server_that_moves_on_and_on_is_followed_once_for_each_question(self):
         sign, key = self._key()
 
+        early = leads_on = True
+
         def answer(request):
+            if early:  # an older version, without a key, that is still where it was
+                return httpx.Response(200, json={"posts": []})
             number = int(request.url.host.partition(".")[0].removeprefix("cats"))
-            if request.url.path.endswith("/posts"):
+            if leads_on and request.url.path.endswith("/posts"):
                 return httpx.Response(302, headers={"Location": f"https://cats{number + 1}.example{request.url.path}"})
             message = json.dumps({
                 "purpose": "nekobooru: this server has another address now", "to": request.url.params.get("to"),
@@ -302,8 +306,15 @@ class DirectoryTests(OtherServersTestCase):
             return httpx.Response(200, json={"message": message, "signature": sign(message), "publicKey": key})
 
         with self._ask_there(answer):
-            booru = self._save(address="https://cats0.example/b/cats")
-            self.assertEqual(self._code(self.ben.get(f"/api/boorus/{booru['id']}/posts")), (502, "booru_moved"))
+            posts = f"/api/boorus/{self._save(address='https://cats0.example/b/cats')['id']}/posts"
+            early = False
+            self.assertEqual(self._code(self.ben.get(posts)), (502, "booru_moved"))  # nobody knows its key
+            leads_on = False
+            self._forget_answers()
+            self.assertEqual(self.ben.get(posts).status_code, 200)
+            leads_on = True
+            self._forget_answers()
+            self.assertEqual(self._code(self.ben.get(posts)), (502, "booru_moved"))
         (saved,) = self.ben.get("/api/boorus").json()["boorus"]
         self.assertEqual(saved["address"], "https://cats1.example/b/cats")
 

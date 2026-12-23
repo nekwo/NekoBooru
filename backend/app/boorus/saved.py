@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session as DbSession
 from ..accounts import Refusal, in_lookup_session
 from ..core import FairSlots, ServerBusy, async_session
 from ..models import SavedBooru, User
-from .moved import ask_for_key, follow
+from .moved import ask_for_key, follow, learn_key
 from .other_answers import MOST_POSTS, about_booru, line, one_post, posts_page, suggested_tags
 from .other_servers import (
     AddressWrong,
@@ -318,6 +318,8 @@ async def answer_of(
     await note_state(saved, "ok")
     if says_it_moved:  # what it answers at the old address will do for this time
         await follow(saved.place.origin, saved.public_key, saved.place.origin)
+    if saved.public_key is None:
+        await learn_key(saved.place.origin)
     _keep(key, await asyncio.to_thread(lambda: json.dumps(answer).encode()))
     return answer
 

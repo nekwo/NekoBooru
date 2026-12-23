@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,8 +26,8 @@ from .other_servers import Place, Refused, ask, read_server_address
 MOVED = "nekobooru: this server has another address now"
 
 _TRY_AGAIN_AFTER = 60 * 60
-# Servers that were asked whether they moved, and when they may be asked again.
-_asked: dict[str, float] = {}
+# Servers that were asked whether they moved, or for their key, and when they may be asked that again.
+_asked: dict[tuple[str, str], float] = {}
 
 
 class NotProven(ValueError):
@@ -74,12 +74,8 @@ async def follow(origin: str, public_key: str | None, ask_at: str) -> str | None
 
     ``ask_at`` is who to ask: the old address, or the one it leads to.
     """
-    now = time.monotonic()
-    if not public_key or _asked.get(origin, 0) > now:
+    if not public_key or not _may_ask("moved", origin):
         return None
-    for over in [each for each, until in _asked.items() if until <= now]:
-        del _asked[over]
-    _asked[origin] = now + _TRY_AGAIN_AFTER
     name = secrets.token_urlsafe(16)  # what this server calls itself, so that no older answer will do
     try:
         move = await read_move(await ask(Place(ask_at), "/moved", {"to": name}), name)
@@ -95,6 +91,33 @@ async def follow(origin: str, public_key: str | None, ask_at: str) -> str | None
         except IntegrityError:  # somebody adds the same one just now
             return None
     return move.now
+
+
+async def learn_key(origin: str) -> None:
+    """Keep the key of a server that answers at its address, for the boorus of it that were added without."""
+    if not _may_ask("key", origin):
+        return
+    try:
+        key = await ask_for_key(origin)
+    except (Refusal, Refused):
+        return
+    if key:
+        async with async_session() as db:
+            await db.execute(
+                update(SavedBooru).where(SavedBooru.origin == origin, SavedBooru.public_key.is_(None)).values(public_key=key)
+            )
+            await db.commit()
+
+
+def _may_ask(what: str, origin: str) -> bool:
+    """Once in a while; a True counts as asking."""
+    now = time.monotonic()
+    if _asked.get((what, origin), 0) > now:
+        return False
+    for over in [each for each, until in _asked.items() if until <= now]:
+        del _asked[over]
+    _asked[what, origin] = now + _TRY_AGAIN_AFTER
+    return True
 
 
 async def carry_over(db: AsyncSession, move: Move) -> None:
