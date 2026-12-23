@@ -33,7 +33,7 @@
     must_share: 'On this server, everyone shares what they add. Look at where this goes, then try again.',
     server_library_closed: 'You cannot add to the server library any more. Choose “My library” or ask an admin.',
     file_blocked: 'An admin has blocked this file on this server.',
-    deleted_by_admin: 'This file was deleted from the server library. Ask an admin to restore it.',
+    deleted_by_admin: 'This file was deleted from the server library. Ask an admin to restore or add it.',
     storage_limit_reached: 'Your space on this server is full. Delete something, or ask an admin for more.',
     not_allowed: 'Your account may not do this here. An admin can allow it.',
   }
