@@ -6,10 +6,10 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ...core import get_db
+from ...core import among, get_db
 from ...accounts import Libraries, get_current_user, library_to_manage, rights_of, visible_libraries
 from ...models import Pool, PoolPost, Post, User
-from ..lookup import among, post_page_dicts
+from ..lookup import post_page_dicts
 
 router = APIRouter(prefix="/api/pools", tags=["pools"])
 

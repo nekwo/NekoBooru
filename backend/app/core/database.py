@@ -1,4 +1,7 @@
-from sqlalchemy import event
+import json
+from collections.abc import Iterable
+
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
@@ -73,6 +76,15 @@ def reset_engine_for_tests():
     engine = _create_engine()
     async_session.configure(bind=engine)
     return engine
+
+
+def among(values: Iterable[int | str]):
+    """These ids or names for ``column.in_()``, as one value.
+
+    SQLite limits how many values a statement may have, and a word can match
+    more tags than that. Naming each one is also slow for hundreds of them.
+    """
+    return select(func.json_each(json.dumps(list(values))).table_valued("value").c.value)
 
 
 async def get_db():

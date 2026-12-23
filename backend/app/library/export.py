@@ -18,10 +18,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from ..accounts import rights_now, who_added
-from ..core import async_session
+from ..core import among, async_session
 from ..media import StoredFile, original
 from ..models import Comment, Note, Pool, Post, PoolPost, Tag
-from .lookup import among
 from .written import names_of_authors
 
 _CHUNK = 1024 * 1024

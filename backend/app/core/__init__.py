@@ -3,7 +3,7 @@ from .attempts import AttemptLimit, count_request, take_turn
 from .background import record_failure, recorded_failures, watched
 from .backup import backup_before_job, backup_before_upgrade, create_backup
 from .config import get_bundle_dir, settings
-from .database import async_session, Base, get_db, get_engine
+from .database import among, async_session, Base, get_db, get_engine
 from .disk_room import disk_status, DiskFull, require_disk_room
 from .errors_told import unexpected
 from .hashing import calculate_md5, calculate_sha256, sha256_and_md5
@@ -37,6 +37,7 @@ __all__ = [
     "ServerBusy",
     "SettingsManager",
     "address_asked",
+    "among",
     "async_session",
     "backup_before_job",
     "backup_before_upgrade",

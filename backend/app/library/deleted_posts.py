@@ -15,11 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ..accounts import own_deleted_posts, record_admin_action
-from ..core import SettingsManager, async_session, settings, watched
+from ..core import SettingsManager, among, async_session, settings, watched
 from ..models import Post, User
 from ..tags import take_tags_off
 from .files_to_remove import write_down
-from .lookup import among, has_file
+from .lookup import has_file
 from .optimize_previews import forget_previews
 from .removing import remove_unused_files
 

@@ -9,11 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Refusal, Rights, record_admin_action, rights_of
-from ..core import normalize_tag
+from ..core import among, normalize_tag
 from ..models import Post, User
 from ..tags import replace_tags_for_post
 from .cdn_clearing import clear_from_cdn
-from .lookup import among
 
 _PORTION = 500  # posts in memory at once
 

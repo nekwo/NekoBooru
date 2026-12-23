@@ -13,10 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..accounts import Refusal, rights_now, rights_of
-from ..core import ServerBusy, async_session, unexpected
+from ..core import ServerBusy, among, async_session, unexpected
 from ..media import VIDEO_EXTENSIONS, MediaRefused, StoredFile, optimize_media_to_temp, original, transcode_slots
 from ..models import Post, User
-from .lookup import among
 from .optimize_previews import claim_preview, store_preview
 from .posts import DuplicatePost, NewPost, create_post, destination_in, refuse_known_file, replace_post_file
 from .stored_files import inspect_in_turn

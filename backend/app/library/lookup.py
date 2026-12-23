@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 
 from sqlalchemy import ColumnElement, Select, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
 from ..accounts import Libraries, visible_libraries
+from ..core import among
 from ..models import Favorite, Post, PostTag, Tag, TagCategory, User, tag_detail_dict
 from .image_cdn import picture_links
 
@@ -76,15 +77,6 @@ async def post_of_file(db: AsyncSession, sha256: str, original_sha256: str | Non
         .order_by(Post.deleted_at.is_not(None), Post.file_removed_at.is_not(None), Post.id)
     )
     return result.scalars().first()
-
-
-def among(ids: Iterable[int]):
-    """These ids for ``column.in_()``, as one value.
-
-    SQLite limits how many values a statement may have, and a word can match
-    more tags than that. Naming each one is also slow for hundreds of them.
-    """
-    return select(func.json_each(json.dumps(list(ids))).table_valued("value").c.value)
 
 
 async def post_page_dicts(
