@@ -57,28 +57,6 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     }
   }
 
-  async function applyBatchUpdateIndividually({ tags, willChangeTags, willChangeSafety }) {
-    const selectedPosts = selectedItems.value
-    if (selectedPosts.length !== selectedIds.value.length) {
-      throw new Error('Some selected posts are no longer visible. Clear selection and select them again.')
-    }
-
-    let updated = 0
-    for (const post of selectedPosts) {
-      const data = {}
-      if (willChangeTags) data.tags = batchTagsForPost(post, tags)
-      if (willChangeSafety) data.safety = batchSafety.value
-      await api.updatePost(post.id, data)
-      updateLocalPost(post.id, data)
-      updated += 1
-      updateBatchOperation(
-        `Updated ${updated} / ${selectedPosts.length} selected post(s).`,
-        Math.round((updated / selectedPosts.length) * 88),
-      )
-    }
-    return { updated }
-  }
-
   async function applyBatchTagUpdate() {
     if (!selectedIds.value.length || busy.value) return
     const tags = parseBatchTags()
@@ -93,19 +71,13 @@ export function useBatchPostEdits({ selection, operations, browser }) {
     busy.value = true
     try {
       beginBatchOperation('Applying tag and rating changes', 'Validating selected posts and requested changes.')
-      let result
-      try {
-        result = await api.bulkUpdatePosts({
-          postIds: [...selectedIds.value],
-          tagMode: willChangeTags ? batchTagMode.value : null,
-          tags,
-          safety: batchSafety.value || null,
-        })
-      } catch (e) {
-        if (!String(e.message || '').toLowerCase().includes('not found')) throw e
-        updateBatchOperation('Bulk route is not available on this backend yet. Falling back to per-post updates.', 18)
-        result = await applyBatchUpdateIndividually({ tags, willChangeTags, willChangeSafety })
-      }
+      // The server adds to or takes from the tags each post has by now.
+      const result = await api.bulkUpdatePosts({
+        postIds: [...selectedIds.value],
+        tagMode: willChangeTags ? batchTagMode.value : null,
+        tags,
+        safety: batchSafety.value || null,
+      })
       applyBatchUpdateToLocalPosts({ tags, willChangeTags, willChangeSafety })
       if (selectMode.value) {
         updateBatchOperation('Keeping the current edit view and selection for your next operation.', 88)

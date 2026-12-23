@@ -195,8 +195,7 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     return (browser.posts.value || []).find((post) => post.id === id) || importedPosts.get(id) || null
   }
 
-  // The batch tools' updateLocalPost: patch the page post and the imported
-  // one, so the next edit (or the per-post fallback) starts from current tags.
+  // The batch tools' updateLocalPost: patch the page post and the imported one.
   function updateLibraryPost(postId, data) {
     browser.updateLocalPost(postId, data)
     const imported = importedPosts.get(postId)

@@ -220,31 +220,6 @@ describe('HomeView booru import', () => {
     expect(remoteCards(wrapper)[1].get('.library-badge').text()).toBe('in library')
   })
 
-  it('keeps an imported post that is not on the page current across batch tag edits', async () => {
-    // The library is unticked, so post #42 lives only in the imported-posts
-    // map; the per-post fallback must build each edit on the previous one.
-    api.bulkUpdatePosts = vi.fn(async () => { throw new Error('Not Found') })
-    const wrapper = await mountHome({ sources: ['danbooru'] })
-    await selectRemote(wrapper, [0])
-    await startButton(wrapper).trigger('click')
-    await drainQueue()
-    expect(batchTitle(wrapper)).toBe('1 selected · 1 library · 0 remote')
-    api.updatePost.mockClear()
-
-    const tagInput = wrapper.findComponent({ name: 'BulkTagCard' }).findComponent({ name: 'TagInput' })
-    const apply = () => wrapper.findAll('.batch-actions-row button').find((b) => b.text().startsWith('Apply Tag')).trigger('click')
-    tagInput.vm.$emit('update:modelValue', ['first'])
-    await apply()
-    await flushPromises()
-    tagInput.vm.$emit('update:modelValue', ['second'])
-    await apply()
-    await flushPromises()
-
-    expect(api.updatePost.mock.calls.map(([id]) => id)).toEqual([42, 42])
-    expect(api.updatePost.mock.calls[1][1].tags).toEqual(expect.arrayContaining(['first', 'second']))
-    delete api.bulkUpdatePosts
-  })
-
   it('shows the import progress in the batch status strip', async () => {
     let release
     api.fetchFromUrl.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
