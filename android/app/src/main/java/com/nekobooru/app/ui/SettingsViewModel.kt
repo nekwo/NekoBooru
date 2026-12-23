@@ -154,6 +154,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun login() {
         val cur = _state.value
+        if (cur.loggingIn) return // tapped twice: each would get a token
         val username = cur.loginUsername.trim()
         if (username.isEmpty() || cur.loginPassword.isEmpty()) {
             _state.value = cur.copy(answer = SettingsAnswer(About.ACCOUNT, "Enter your username and password."))
@@ -196,10 +197,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelLogin() {
+        val new = _state.value.undecided ?: return // answered already, and its token may be in use
+        signIn.decline(new)
         _state.value = _state.value.copy(
             undecided = null, loginPassword = "",
             answer = SettingsAnswer(About.ACCOUNT, "Not logged in. Nothing was changed."),
         )
+    }
+
+    /** The app was closed with the question open. */
+    override fun onCleared() {
+        _state.value.undecided?.let(signIn::decline)
     }
 
     fun logout() {

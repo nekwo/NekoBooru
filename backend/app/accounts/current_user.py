@@ -15,6 +15,11 @@ SESSION_COOKIE_NAME = "neko_session"
 T = TypeVar("T")
 
 
+def bearer_token(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else None
+
+
 async def get_current_user(request: Request) -> User:
     """Resolve the logged-in user from a session cookie or a bearer token.
 
@@ -36,12 +41,12 @@ async def for_signed_in_user(request: Request, work: Callable[[DbSession, User],
     thread, must be quick and must not write.
     """
     session_id = request.cookies.get(SESSION_COOKIE_NAME)
-    auth_header = request.headers.get("authorization", "")
+    token = bearer_token(request)
 
     def check_then_work(db: DbSession) -> T:
         user = get_session_user(db, session_id) if session_id else None
-        if user is None and auth_header.lower().startswith("bearer "):
-            user = get_api_token_user(db, auth_header[7:].strip())
+        if user is None and token is not None:
+            user = get_api_token_user(db, token)
         if user is None:
             raise HTTPException(status_code=401, detail="Not authenticated")
         return work(db, user)

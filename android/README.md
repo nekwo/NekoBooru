@@ -61,5 +61,6 @@ your home network; one that others can reach needs HTTPS (see [docs/hosting.md](
 
 The phone holds the library of one account. The same account goes on at a new address of the same server;
 for another account or server the app asks first, tells how many changes were not sent yet, and starts with
-an empty library. It also shows what the account added to the server library, and says before adding when
+an empty library. Logging out also ends the phone's token on the server, if that can be reached (servers up
+to 4.8.0 keep it until it is deleted in the web app's settings). The phone also shows what the account added to the server library, and says before adding when
 everyone on the server will see it.

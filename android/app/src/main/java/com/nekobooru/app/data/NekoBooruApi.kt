@@ -11,6 +11,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
@@ -108,6 +109,10 @@ interface NekoBooruApi {
      */
     @POST("api/auth/token-login")
     suspend fun tokenLogin(@Body body: TokenLoginRequestDto): TokenLoginResponseDto
+
+    /** Ends the token this is asked with. Servers up to 4.8.0 do not know this. */
+    @DELETE("api/auth/token")
+    suspend fun endToken()
 
     @GET("api/auth/me")
     suspend fun me(): MeDto

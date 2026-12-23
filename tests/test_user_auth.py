@@ -424,6 +424,27 @@ class AuthApiTests(unittest.TestCase):
         bad = self.client.post("/api/auth/token-login", json={"username": "bob", "password": "wrong"})
         self.assertEqual(bad.status_code, 401)
 
+    def test_14_a_client_that_logs_out_ends_its_own_token_only(self):
+        credentials = {"username": "bob", "password": "hunter2222"}
+        phone, other = (
+            {"Authorization": f"Bearer {self.client.post('/api/auth/token-login', json=credentials).json()['token']}"}
+            for _ in range(2)
+        )
+
+        def works(**who):
+            return self.client.get("/api/auth/me", **who).status_code == 200
+
+        # With a browser's session besides, which is not what logs out.
+        self.client.post("/api/auth/login", json=credentials)
+        self.assertEqual(self.client.delete("/api/auth/token", headers=phone).status_code, 200)
+        self.assertTrue(works())
+        for nobody in ({}, phone, {"Authorization": "Bearer "}, {"Authorization": "Bearer not-a-real-token"}):
+            self.assertEqual(self.client.delete("/api/auth/token", headers=nobody).status_code, 401, nobody)
+        self.assertTrue(works())
+
+        self.client.cookies.clear()
+        self.assertEqual([works(headers=phone), works(headers=other)], [False, True])
+
 
 if __name__ == "__main__":
     unittest.main()

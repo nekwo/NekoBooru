@@ -6,7 +6,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.SyncStateEntity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -18,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** One account's queue never goes to another account or server, and is not lost without asking. */
 @RunWith(AndroidJUnit4::class)
@@ -105,10 +108,32 @@ class SignInTest {
         assertEquals(1, db.syncStateDao().get()?.accountId)
     }
 
+    @Test
+    fun loggingOutOrCancellingALoginEndsItsTokenAndNoOther() = runBlocking<Unit> {
+        signIn.accept(signIn.ask(home.address, "ann", "password"))
+        library.enqueueFavorite("a".repeat(64), true)
+        signIn.decline(signIn.ask(home.address, "ben", "password"))
+        home.waitFor("DELETE /api/auth/token ben")
+        assertEquals(emptyList<String>(), home.asked("ann"))
+
+        // Another address has been typed meanwhile: that server never sees the token.
+        val stranger = Server("other-key").also { servers += it }
+        settings.serverUrl = stranger.address
+        signIn.signOut()
+        home.waitFor("DELETE /api/auth/token ann")
+        assertEquals(emptyList<String>(), stranger.asked("ann"))
+        assertEquals(1, db.outboxDao().count())
+
+        // A server that is gone does not keep anybody logged in.
+        settings.signIn("http://127.0.0.1:1/", "ann", "ann")
+        signIn.signOut()
+        assertEquals(null, settings.signedInAt)
+    }
+
     /** A NekoBooru with ann and ben; the token of each is their name. */
     private inner class Server(private val key: String?) {
         private val server = MockWebServer()
-        private val requests = mutableListOf<String>()
+        private val requests = CopyOnWriteArrayList<String>()
         val address: String
 
         init {
@@ -134,6 +159,8 @@ class SignInTest {
         }
 
         fun shutdown() = server.shutdown()
+
+        suspend fun waitFor(request: String) = withTimeout(10_000) { while (request !in requests) delay(20) }
 
         fun asked(who: String) = requests.filter { it.endsWith(" $who") }
 

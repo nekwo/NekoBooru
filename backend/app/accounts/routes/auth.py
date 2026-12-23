@@ -15,10 +15,17 @@ from ..admin_log import record_admin_action
 from ..auth import (
     create_session,
     generate_api_token,
+    revoke_api_token,
     revoke_session,
     sign_out_everywhere,
 )
-from ..current_user import SESSION_COOKIE_NAME, for_signed_in_user, get_current_admin, get_current_user
+from ..current_user import (
+    SESSION_COOKIE_NAME,
+    bearer_token,
+    for_signed_in_user,
+    get_current_admin,
+    get_current_user,
+)
 from ..hosting import for_others
 from ..passwords import MIN_PASSWORD_LENGTH
 from ..permissions import BROWSE_BOORUS, set_ticks, ticks, what_it_may
@@ -357,6 +364,15 @@ async def create_token(
     data = token.to_dict()
     data["token"] = raw_token
     return data
+
+
+@router.delete("/token")
+async def delete_own_token(request: Request, db: AsyncSession = Depends(get_db)):
+    """A client logs out: the token this is asked with ends, whatever cookie comes along."""
+    if not await revoke_api_token(db, bearer_token(request) or ""):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    await db.commit()
+    return {"ok": True}
 
 
 @router.delete("/tokens/{token_id}")

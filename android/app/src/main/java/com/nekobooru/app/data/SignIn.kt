@@ -3,6 +3,10 @@ package com.nekobooru.app.data
 import com.nekobooru.app.data.db.NekoDatabase
 import com.nekobooru.app.data.db.SyncStateEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 /** An account on a server. [serverKey] is the server's, the same at every address; null when it does not tell one. */
@@ -31,9 +35,17 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
         val answer = asking.once {
             ApiFactory.create(server).tokenLogin(TokenLoginRequestDto(username, password, label = "Android"))
         }
-        val account = Account(ApiFactory.normalizeBaseUrl(server), keyOf(server), answer.id, answer.username)
-        return NewSignIn(account, answer.token, otherThan(account))
+        try {
+            val account = Account(ApiFactory.normalizeBaseUrl(server), keyOf(server), answer.id, answer.username)
+            return NewSignIn(account, answer.token, otherThan(account))
+        } catch (e: Throwable) { // cancelled, too
+            endToken(server, answer.token)
+            throw e
+        }
     }
+
+    /** Instead of [accept]. */
+    fun decline(new: NewSignIn) = endToken(new.account.server, new.token)
 
     /** From now on the library here is this account's; after [SyncManager.startOver], if it was another's. */
     suspend fun accept(new: NewSignIn) {
@@ -47,7 +59,15 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
         if (state.accountName == null && settings.signedInAt != null) {
             syncDao.setState(state.copy(server = settings.signedInAt, accountName = settings.accountUsername))
         }
+        val server = settings.signedInAt
+        val token = settings.tokenThere
         settings.signOut()
+        if (server != null && token != null) endToken(server, token)
+    }
+
+    /** Nobody waits for it: when the server is out of reach, or does not know how, the token stays valid there. */
+    private fun endToken(server: String, token: String) {
+        afterwards.launch { runCatching { ApiFactory.create(server, token).endToken() } }
     }
 
     /** Before anything is sent or fetched: that it is for the account whose library is here. */
@@ -117,5 +137,10 @@ class SignIn(private val settings: AppSettings, db: NekoDatabase) {
         throw e
     } catch (e: Exception) {
         null // it does not know the question
+    }
+
+    private companion object {
+        /** Goes on when the screen that asked is closed. */
+        val afterwards = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

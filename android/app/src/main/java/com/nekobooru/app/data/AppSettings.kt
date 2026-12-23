@@ -98,7 +98,11 @@ class AppSettings(context: Context) {
      * [serverUrl] is another address than the one it was given at.
      */
     val apiToken: String?
-        get() = if (signedInAt == ApiFactory.normalizeBaseUrl(serverUrl)) prefs.getString(KEY_API_TOKEN, null) else null
+        get() = if (signedInAt == ApiFactory.normalizeBaseUrl(serverUrl)) tokenThere else null
+
+    /** The token for [signedInAt], and for no other address. */
+    val tokenThere: String?
+        get() = prefs.getString(KEY_API_TOKEN, null)
 
     /** The address the account is logged in at, null when it is not. */
     var signedInAt: String?

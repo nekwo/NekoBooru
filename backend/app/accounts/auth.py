@@ -87,6 +87,12 @@ def get_api_token_user(db: DbSession, raw_token: str) -> User | None:
     return row.User
 
 
+async def revoke_api_token(db: AsyncSession, raw_token: str) -> bool:
+    """End this one token; false when there is none like it."""
+    ended = await db.execute(delete(ApiToken).where(ApiToken.token_hash == hash_token(raw_token)))
+    return ended.rowcount > 0
+
+
 def is_stale(recorded: datetime | None, now: datetime) -> bool:
     """Whether it is time to write down again that something is in use."""
     return recorded is None or now - recorded >= _ACTIVITY_WRITE_INTERVAL
