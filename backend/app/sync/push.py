@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..accounts import NotAllowed, Refusal, Rights, find_server_library, rights_now
@@ -24,6 +24,9 @@ from ..media import MediaRefused, upload_name
 from ..models import Comment, Favorite, Note, Pool, PoolPost, Post
 from ..tags import replace_tags_for_post
 from .pull import added_post
+
+# SQLite allows 32,766 values in a statement.
+_AT_ONCE = 10_000
 
 
 class PushChange(BaseModel):
@@ -60,6 +63,16 @@ def _parse_dt(value: Optional[str]) -> Optional[datetime]:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
     except (ValueError, AttributeError):
         return None
+
+
+async def _post_ids(db: AsyncSession, hashes: list[str], owner_id: int) -> dict[str, int]:
+    """_resolve_post_id() for many posts, by their hash; without those that are not there."""
+    ids: dict[str, int] = {}
+    for start in range(0, len(hashes), _AT_ONCE):
+        among = Post.sha256.in_(hashes[start:start + _AT_ONCE])
+        rows = await db.execute(select(Post.sha256, Post.id).where(among, Post.owner_id == owner_id, has_file()))
+        ids.update(rows.tuples().all())
+    return ids
 
 
 async def _resolve_post_id(db: AsyncSession, sha256: Optional[str], owner_id: int) -> Optional[int]:
@@ -224,12 +237,11 @@ async def _apply_pool(db: AsyncSession, ch: PushChange, owner_id: int) -> dict:
     # Reconcile membership to the provided ordered sha list.
     if ch.postSha256s is not None:
         await db.execute(delete(PoolPost).where(PoolPost.pool_id == pool.id))
-        order = 0
-        for sha in ch.postSha256s:
-            pid = await _resolve_post_id(db, sha, owner_id)
-            if pid is not None:
-                db.add(PoolPost(pool_id=pool.id, post_id=pid, order=order))
-                order += 1
+        ids = await _post_ids(db, ch.postSha256s, owner_id)
+        there = [ids[sha] for sha in ch.postSha256s if sha in ids]
+        if there:  # as plain rows: one entry in the change log for the pool, below, not one for each post
+            members = [{"pool_id": pool.id, "post_id": id_, "order": order} for order, id_ in enumerate(there)]
+            await db.execute(insert(PoolPost.__table__), members)
     pool.updated_at = datetime.utcnow()
     return {"type": "pool", "uuid": pool.uuid, "serverId": pool.id, "status": "upserted"}
 
