@@ -5,15 +5,6 @@
         <span :class="{ 'loading-fade': loading }">{{ booru.resultCountLabel }}</span>
       </div>
       <div class="toolbar-controls">
-        <button
-          type="button"
-          class="btn select-toggle"
-          :class="selectMode ? 'btn-primary' : 'btn-secondary'"
-          @click="toggleSelectMode"
-          @pointerenter="loadBatchTools"
-        >
-          {{ selectMode ? 'Done' : 'Select' }}
-        </button>
         <div class="safety-filter">
           <label
             class="safety-checkbox safe"
@@ -37,6 +28,15 @@
             <input type="checkbox" v-model="safetyFilter.unsafe" @change="onSafetyChange" />
           </label>
         </div>
+        <button
+          type="button"
+          class="btn select-toggle"
+          :class="selectMode ? 'btn-primary' : 'btn-secondary'"
+          @click="toggleSelectMode"
+          @pointerenter="loadBatchTools"
+        >
+          {{ selectMode ? 'Done' : 'Select' }}
+        </button>
         <select v-if="libraryChoiceOffered && booru.libraryShown" v-model="libraryChoice" class="library-choice" aria-label="Whose posts to show">
           <option v-for="choice in libraryChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
         </select>
