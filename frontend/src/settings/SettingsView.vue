@@ -5,8 +5,8 @@
     <SettingsSearchBox v-model="query" class="settings-search" :summary="searchSummary" />
 
     <SettingsNav
-      :groups="groups"
-      :active-id="searching ? '' : activeGroupId"
+      :groups="[ALL_SETTINGS, ...groups]"
+      :active-id="searching ? ALL_SETTINGS.id : activeGroupId"
       :counts="searching ? counts : null"
       @select="openGroup"
     />
@@ -21,8 +21,10 @@
           {{ isAdmin ? 'folder, cookies, port or graphics card' : 'token, sharing or username' }}.
           <template v-if="!isAdmin">Some settings are only there for admins.</template>
         </p>
-        <button type="button" class="btn btn-secondary" @click="query = ''">Show all settings</button>
+        <button type="button" class="btn btn-secondary" @click="openGroup(ALL_SETTINGS.id)">Show all settings</button>
       </div>
+
+      <SettingsAllList v-if="!searching && activeGroupId === ALL_SETTINGS.id" :list="list" @open="openSetting" />
 
       <section
         v-for="group in groups"
@@ -80,7 +82,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, provide, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import api from '../api'
 import SettingsAbout from './SettingsAbout.vue'
@@ -100,6 +102,7 @@ import {
   useSettingsBulkJob,
   useSettingsModels,
 } from './ai'
+import SettingsAllList from './SettingsAllList.vue'
 import SettingsBooruList from './SettingsBooruList.vue'
 import SettingsDeletedPosts from './SettingsDeletedPosts.vue'
 import SettingsExtensionDefaults from './SettingsExtensionDefaults.vue'
@@ -112,6 +115,7 @@ import SettingsPublicBooru from './SettingsPublicBooru.vue'
 import SettingsPublishing from './SettingsPublishing.vue'
 import SettingsSearch from './SettingsSearch.vue'
 import {
+  ALL_SETTINGS,
   SettingsSearchBox,
   SettingsStatus,
   anythingUnsaved,
@@ -182,7 +186,7 @@ const search = useSettingsSearch({
   })),
 })
 provide(settingsSearchKey, search)
-const { query, searching, results, counts } = search
+const { query, searching, list, results, counts } = search
 
 const searchSummary = computed(() => {
   if (!searching.value) return ''
@@ -193,6 +197,17 @@ const searchSummary = computed(() => {
 function openGroup(id) {
   query.value = ''
   selectGroup(id)
+}
+
+async function openSetting({ id, section }) {
+  showSection(section.id)
+  await nextTick()
+  // A setting may be left out while there is nothing to set.
+  const row = content.value.querySelector(`[data-setting="${id}"]`) || content.value.querySelector(`#section-${section.id}`)
+  if (!row) return
+  row.scrollIntoView({ block: 'center' })
+  row.tabIndex = -1
+  row.focus({ preventScroll: true })
 }
 
 // Signing out, or a sign-in that ended, is not held up: nothing could be saved any more.

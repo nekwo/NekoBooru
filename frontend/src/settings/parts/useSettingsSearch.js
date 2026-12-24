@@ -2,7 +2,7 @@
 // title, texts and synonyms, and never looks at rows that are not offered to
 // this account.
 import { computed, ref } from 'vue'
-import { SETTINGS_GROUPS, allSettings, findSetting, isOffered } from './settingsIndex.js'
+import { ALL_SETTINGS, SETTINGS_GROUPS, allSettings, findSetting, isOffered } from './settingsIndex.js'
 
 export const settingsSearchKey = Symbol('settingsSearch')
 
@@ -40,16 +40,29 @@ export function useSettingsSearch({ account, switches, extraWords, hiddenSection
     return blockedBy(parent) || (switches.value[parent.id] ? null : parent)
   }
 
+  const offered = computed(() => allSettings.filter((setting) => (
+    isOffered(setting, account) && !hiddenSections.value.includes(setting.section.id)
+  )))
+
+  // All of them by group and section, each with the switch that has to be turned on first, if any.
+  const list = computed(() => SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    sections: group.sections.map((section) => ({
+      ...section,
+      rows: offered.value.filter((setting) => setting.section.id === section.id)
+        .map((setting) => ({ setting, blocker: blockedBy(setting) })),
+    })).filter((section) => section.rows.length),
+  })).filter((group) => group.sections.length))
+
   const found = computed(() => {
     if (!searching.value) return []
-    const allowed = allSettings.filter((setting) => isOffered(setting, account) && !hiddenSections.value.includes(setting.section.id))
-    const own = allowed.filter((setting) => textMatches(
+    const own = offered.value.filter((setting) => textMatches(
       [setting.title, setting.description, setting.more, setting.words, extraWords.value[setting.id]].join(' '),
       terms.value,
     ))
     // A section's own name brings up all of it, unless a setting in it is the closer match.
     const answered = new Set(own.map((setting) => setting.section.id))
-    return allowed.filter((setting) => (
+    return offered.value.filter((setting) => (
       answered.has(setting.section.id) ? own.includes(setting) : textMatches(setting.section.title, terms.value)
     ))
   })
@@ -70,13 +83,16 @@ export function useSettingsSearch({ account, switches, extraWords, hiddenSection
     return { shown, waiting }
   })
 
-  const counts = computed(() => Object.fromEntries(SETTINGS_GROUPS.map((group) => [
-    group.id,
-    [...results.value.shown].filter((id) => findSetting(id).group.id === group.id).length,
-  ])))
+  const counts = computed(() => ({
+    [ALL_SETTINGS.id]: results.value.shown.size,
+    ...Object.fromEntries(SETTINGS_GROUPS.map((group) => [
+      group.id,
+      [...results.value.shown].filter((id) => findSetting(id).group.id === group.id).length,
+    ])),
+  }))
 
   const isShown = (id) => !searching.value || results.value.shown.has(id)
   const isSectionShown = (section) => !searching.value || section.settings.some((setting) => results.value.shown.has(setting.id))
 
-  return { query, terms, searching, results, counts, isShown, isSectionShown }
+  return { query, terms, searching, list, results, counts, isShown, isSectionShown }
 }

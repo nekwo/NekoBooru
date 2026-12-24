@@ -80,6 +80,13 @@ const foundBySynonym = computed(() => isMatch.value && !foundOnTop.value && !fou
   border-top: 1px solid var(--border);
 }
 
+/* Opened from the list of all settings. */
+.setting:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.5rem;
+  border-radius: 0.25rem;
+}
+
 .setting:last-child {
   padding-bottom: 0;
 }

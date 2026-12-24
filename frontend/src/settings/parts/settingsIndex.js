@@ -32,6 +32,9 @@ import { server } from './groups/server.js'
 
 export const SETTINGS_GROUPS = [account, publishing, search, uploads, aiTagging, server]
 
+// The entry above the groups: a list of all their settings, with none of its own.
+export const ALL_SETTINGS = { id: 'all', title: 'All', hint: 'Every setting in one list' }
+
 export const SCOPE_LABELS = {
   account: 'Only your account',
   browser: 'Only this browser',

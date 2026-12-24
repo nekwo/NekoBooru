@@ -323,7 +323,7 @@ describe('SettingsView', () => {
       'Tag your existing library',
       'About this server',
     ])
-    expect(wrapper.findAll('.nav-title').map((title) => title.text())).toEqual(['Account', 'Search and tags', 'AI tagging', 'Server'])
+    expect(wrapper.findAll('.nav-title').map((title) => title.text())).toEqual(['All', 'Account', 'Search and tags', 'AI tagging', 'Server'])
     for (const adminOnly of ['Enable AI features', 'Hugging Face token', 'Tagging models', 'Save AI settings', 'Restart', 'Port', 'Folders in use']) {
       expect(wrapper.text()).not.toContain(adminOnly)
     }
@@ -396,6 +396,29 @@ describe('SettingsView', () => {
     expect(shownSettings(wrapper)).toEqual(before)
   })
 
+  it('lists all settings it offers in one place, and opens the one that is chosen', async () => {
+    api.getAutoTagSettings.mockResolvedValueOnce({ enabled: false })
+    Element.prototype.scrollIntoView = vi.fn()
+    const wrapper = await mountSettings()
+    await wrapper.findAll('.settings-nav button')[0].trigger('click')
+    const row = (title) => wrapper.findAll('.all-settings button').find((b) => b.get('.all-title').text() === title)
+    expect(row('Auto-search while typing').text()).toContain('Show results as you type')
+    expect(wrapper.findAll('.all-blocked')[0].text()).toContain('first.')
+    expect(setting(wrapper, 'port').isVisible()).toBe(false)
+
+    await row('Auto-search while typing').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.all-settings').exists()).toBe(false)
+    expect(document.activeElement).toBe(setting(wrapper, 'search-while-typing').element)
+    delete Element.prototype.scrollIntoView
+    wrapper.unmount()
+
+    const member = await mountSettings({ isAdmin: false })
+    await member.findAll('.settings-nav button')[0].trigger('click')
+    expect(member.get('.all-settings').text()).toContain('Auto-search while typing')
+    expect(member.get('.all-settings').text()).not.toContain('Semantic search')
+  })
+
   it('offers to update AI software that is older than this version asks for, and says how large that is', async () => {
     api.installAiRuntime = vi.fn(async () => ({ status: 'completed', message: 'The AI software is up to date.' }))
     api.getAiRuntimeProfiles.mockResolvedValueOnce({
@@ -437,7 +460,7 @@ describe('SettingsView', () => {
     api.getServerLibrary.mockClear()
     const wrapper = await mountSettings({ ...me, forOthers: false })
     const groups = () => wrapper.findAll('.nav-title').map((title) => title.text())
-    expect(groups()).toEqual(['Account', 'Search and tags', 'Uploads', 'AI tagging', 'Server'])
+    expect(groups()).toEqual(['All', 'Account', 'Search and tags', 'Uploads', 'AI tagging', 'Server'])
     expect(setting(wrapper, 'signed-in').isVisible()).toBe(true) // the remembered group is not there
     expect(sectionTitles(wrapper)).not.toContain('Sign-up and terms')
     expect(wrapper.find('[data-setting="terms-read"]').exists()).toBe(false)
