@@ -65,6 +65,13 @@ describe('RemotePostCard', () => {
     expect(missing.get('.thumb-placeholder').text()).toContain('#123')
   })
 
+  it('shows the picture of your own copy, and the booru\'s when that one fails', async () => {
+    const wrapper = mountCard({ inLibraryPostId: 5, libraryThumbUrl: '/api/media/thumbs/ab/abc.jpg' })
+    expect(wrapper.get('img').attributes('src')).toBe('/api/media/thumbs/ab/abc.jpg')
+    await failPicture(wrapper)
+    expect(wrapper.get('img').attributes('src')).toBe(POST.thumbUrl)
+  })
+
   it('opens the post on click outside select mode, toggles by key inside it', async () => {
     const wrapper = mountCard()
     await wrapper.trigger('click')

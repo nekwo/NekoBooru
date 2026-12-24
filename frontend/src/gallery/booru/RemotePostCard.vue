@@ -17,8 +17,8 @@
   >
     <div class="thumb-container">
       <img
-        v-if="post.thumbUrl && !failed"
-        :src="post.thumbUrl"
+        v-if="thumbSrc && !failed"
+        :src="thumbSrc"
         :alt="`${siteLabel} #${post.id}`"
         :referrerpolicy="referrerPolicy"
         loading="lazy"
@@ -54,8 +54,8 @@
         <span v-if="selected">&#10003;</span>
       </div>
       <ThumbPreview
-        v-if="post.thumbUrl && !failed"
-        :thumb-src="post.thumbUrl"
+        v-if="thumbSrc && !failed"
+        :thumb-src="thumbSrc"
         :full-src="previewSrc"
         :ratio="ratio"
         :referrer-policy="referrerPolicy"
@@ -86,25 +86,32 @@ const props = defineProps({
   selectMode: { type: Boolean, default: false },
   selected: { type: Boolean, default: false },
   inLibraryPostId: { type: Number, default: null },
+  // Your copy's thumbnail, shown instead of the booru's.
+  libraryThumbUrl: { type: String, default: null },
   sharedPostId: { type: Number, default: null },
 })
 
 const emit = defineEmits(['toggle', 'hold-select', 'hover-post', 'open'])
 
-const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => props.post)
 const failed = ref(false)
+const libraryThumbFailed = ref(false)
+const ownThumb = computed(() => (libraryThumbFailed.value ? null : props.libraryThumbUrl))
+const thumbSrc = computed(() => ownThumb.value || props.post.thumbUrl)
+const { ratio, frameStyle, onThumbLoad } = useThumbFrame(() => ({ ...props.post, thumbUrl: thumbSrc.value }))
 const siteLabel = computed(() => siteById(props.post.site)?.label || props.post.site)
 const referrerPolicy = computed(() => imageReferrerPolicy(props.post.site))
 // The mid-size copy when the booru has one; a gif's copy is a still, so play the original.
 const previewSrc = computed(() => {
   const { mediaType, sampleUrl, fileUrl } = props.post
   if (mediaType === 'gif') return fileUrl || sampleUrl
+  if (mediaType === 'video' && ownThumb.value) return null // The booru's still is another frame.
   return sampleUrl || (mediaType === 'image' ? fileUrl : null)
 })
 const siteShort = computed(() => SHORT_LABELS[props.post.site] || siteLabel.value)
 const unavailableText = computed(() => UNAVAILABLE_TEXT[props.post.unavailable] || 'Unavailable')
 
-watch(() => props.post.thumbUrl, () => { failed.value = false })
+watch(thumbSrc, () => { failed.value = false })
+watch(() => props.libraryThumbUrl, () => { libraryThumbFailed.value = false })
 
 // Sankaku's signed previews expire (~8 h): the first failure of an expired
 // one asks the adapter for a fresh URL and swaps it into the post; anything
@@ -113,6 +120,10 @@ let thumbRefreshed = false
 watch(() => props.post.key, () => { thumbRefreshed = false })
 
 async function onThumbError() {
+  if (ownThumb.value) {
+    libraryThumbFailed.value = true
+    return
+  }
   const post = props.post
   const adapter = await loadAdapter(post.site).catch(() => null)
   if (props.post !== post) return

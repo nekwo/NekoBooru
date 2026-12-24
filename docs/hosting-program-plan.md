@@ -112,7 +112,7 @@ Refusals keep the shape `detail: { code, message }`. Everything under `/api/admi
 - `GET /api/auth/me` has `serverLibrary: { name, mayAdd, mustAdd } | null`.
 - Every way to add a post takes `library: "mine" | "server"`. Missing means `mine`, or `server` for an account that must.
   403 `must_share` for `mine` when it must, 403 `server_library_closed` for `server` when it may not.
-- Pools have `sharedBy` and `canEdit` like posts. The booru "in library" answer is `{ postId, shared }`: `shared` when only a
+- Pools have `sharedBy` and `canEdit` like posts. The booru "in library" answer is `{ postId, shared, thumbUrl }`: `shared` when only a
   library shared with you has it.
 - Posts also have `inServerLibrary` and `addedBy` (a name, `null` when the library's own account did).
 - `POST /api/posts/to-server-library` `{ postIds }` -> `{ moved, skipped: [{ postId, reason }] }`, for one's own posts.

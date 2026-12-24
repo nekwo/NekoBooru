@@ -11,8 +11,13 @@ export const COALESCE_MS = 150
 export const CHUNK_SIZE = 200
 export const RETRY_DELAY_MS = 2000
 
-// `shared`: only a library somebody shares has it, not your own.
-const entry = (postId, shared) => (shared === true ? { postId, shared } : { postId })
+// `shared`: only a library somebody shares has it, not your own. `thumbUrl`: that post's
+// thumbnail; a server from before it was told gives none.
+const entry = (postId, shared, thumbUrl) => ({
+  postId,
+  ...(shared === true ? { shared } : {}),
+  ...(thumbUrl ? { thumbUrl } : {}),
+})
 
 function chunked(list, size) {
   const chunks = []
@@ -28,7 +33,7 @@ function sleep(ms) {
  * createInLibraryLookup(api)
  *   -> { found, lookup(keys, hashes?): Promise<void>, lookupNow(key, hash?, library?): Promise<{postId, shared?}|null>, mark(key, postId, shared?), dispose() }
  *
- * `found` is a reactive Map<key, { postId, shared? }> holding only keys that are in
+ * `found` is a reactive Map<key, { postId, shared?, thumbUrl? }> holding only keys that are in
  * a library you may see. `lookup` skips keys already asked (or known), waits
  * COALESCE_MS for more, then posts chunks of CHUNK_SIZE; its promise settles
  * when that batch is done and never rejects. `lookupNow` is for the import
@@ -49,7 +54,7 @@ export function createInLibraryLookup(api, { delayMs = COALESCE_MS, chunkSize = 
   function record(answer) {
     for (const [key, value] of Object.entries(answer || {})) {
       const postId = Number(value?.postId)
-      if (isRemoteKey(key) && Number.isSafeInteger(postId) && postId > 0) found.set(key, entry(postId, value.shared))
+      if (isRemoteKey(key) && Number.isSafeInteger(postId) && postId > 0) found.set(key, entry(postId, value.shared, value.thumbUrl))
     }
   }
 

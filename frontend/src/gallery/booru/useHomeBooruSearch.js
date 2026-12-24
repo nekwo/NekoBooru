@@ -82,6 +82,14 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     return (found && !found.shared ? found.postId : null) ?? libraryIdTags.value.get(idTagFor(post)) ?? null
   }
 
+  // Your copy's own thumbnail: a video's is another frame than the booru's, and
+  // the same post would look like two.
+  function libraryThumbUrl(post) {
+    const id = inLibraryPostId(post)
+    if (!id) return null
+    return libraryPostById(id)?.thumbUrl || results.inLibrary.get(post.key)?.thumbUrl || null
+  }
+
   function sharedPostId(post) {
     const found = results.inLibrary.get(post?.key)
     return found?.shared ? found.postId : null
@@ -259,6 +267,7 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     entries,
     resultCountLabel,
     inLibraryPostId,
+    libraryThumbUrl,
     sharedPostId,
     goToPage: (site, page) => results.goToPage(site, page),
     retry: (site) => results.retry(site),

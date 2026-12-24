@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from sqlalchemy import ColumnElement, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from ..core import normalize_tag
 from ..models import Post, PostTag, Tag
@@ -54,7 +55,7 @@ async def in_library_lookup(
 
     ``owner_ids`` has the library an import would go into first: its post is given when
     several have one. ``shared`` says that only another library has it, so that importing
-    makes a post of its own. The MD5 a file came with before its hidden details were
+    makes a post of its own. ``thumbUrl`` is that post's own thumbnail. The MD5 a file came with before its hidden details were
     taken out is told only of ``changeable`` posts, those the user may change."""
     if not keys:
         raise ValueError("No keys to look up")
@@ -114,7 +115,18 @@ async def in_library_lookup(
             for digits, hit in _nearest(rows, owner_ids).items():
                 for key in keys_by_hash.get(digits, []):
                     found[key] = hit
-    return {"found": found}
+
+    thumbs = await _thumbnails(db, {hit["postId"] for hit in found.values()})
+    return {"found": {key: {**hit, "thumbUrl": thumbs.get(hit["postId"])} for key, hit in found.items()}}
+
+
+async def _thumbnails(db: AsyncSession, post_ids: set[int]) -> dict[int, str]:
+    if not post_ids:
+        return {}
+    posts = await db.scalars(
+        select(Post).where(Post.id.in_(post_ids)).options(load_only(Post.sha256, Post.thumb_version))
+    )
+    return {post.id: post.thumb_url for post in posts}
 
 
 def _nearest(rows: Sequence[tuple[str, int, int]], owner_ids: list[int]) -> dict[str, dict]:
