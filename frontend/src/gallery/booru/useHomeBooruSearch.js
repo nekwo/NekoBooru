@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api'
 import { useAuthStore } from '../../account'
 import {
+  addBooruTags,
   useBooruPostContextStore,
   useRemoteSourcesStore,
   useRemoteResults,
@@ -230,6 +231,24 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     }
   }
 
+  // --- Update tags: a page's booru posts that are in your library ---
+  let disposed = false
+  const copiesOf = (posts) => posts
+    .map((post) => ({ post, postId: inLibraryPostId(post) }))
+    .filter(({ postId }) => postId)
+
+  async function updateTags(copies, onProgress) {
+    const result = await addBooruTags(copies, {
+      api,
+      onProgress,
+      onUpdated: (post) => updateLibraryPost(post.id, post),
+      stopped: () => disposed,
+    })
+    // They may be found by this search now.
+    if (result.updated && libraryShown.value && !disposed) browser.fetchPosts()
+    return result
+  }
+
   const resultCountLabel = computed(() => {
     if (libraryShown.value && browser.error.value) return 'Posts not loaded'
     if (libraryShown.value) return `${browser.total.value} posts found`
@@ -247,6 +266,7 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
   }
 
   onUnmounted(() => {
+    disposed = true
     results.dispose()
     store.leaveAddress()
   })
@@ -277,6 +297,8 @@ export function useHomeBooruSearch({ browser, results = useRemoteResults({ api }
     libraryPostById,
     rememberLibraryPost,
     updateLibraryPost,
+    copiesOf,
+    updateTags,
     openPost,
     start,
   })

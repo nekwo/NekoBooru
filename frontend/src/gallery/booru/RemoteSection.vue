@@ -6,6 +6,7 @@
         <span class="section-count">{{ countLabel(section) }}</span>
         <span v-if="pageLabel(section)" class="section-pages">· {{ pageLabel(section) }}</span>
         <span v-if="section.loading && !waitingLabel(section)" class="section-loading">Loading...</span>
+        <UpdateTagsButton :section="section" :copies-of="copiesOf" :update="updateTags" />
       </div>
       <div class="section-notes">
         <p v-if="section.note" class="section-note">{{ section.note }}</p>
@@ -61,6 +62,7 @@
 import { nextTick, ref } from 'vue'
 import { Pagination } from '../../ui'
 import RemotePostCard from './RemotePostCard.vue'
+import UpdateTagsButton from './UpdateTagsButton.vue'
 import { countLabel, errorLabel, filteredLabel, ignoredLabel, pageLabel, waitingLabel } from '../../boorus'
 
 // One booru's results in grouped mode: header (count, pages, notes, error
@@ -75,6 +77,8 @@ const props = defineProps({
   libraryThumbUrl: { type: Function, default: () => null },
   // The same for a copy only somebody else has.
   sharedPostId: { type: Function, default: () => null },
+  copiesOf: { type: Function, default: () => [] },
+  updateTags: { type: Function, default: async () => ({ updated: 0, failed: 0 }) },
 })
 
 const emit = defineEmits(['go-to-page', 'retry', 'toggle', 'hold-select', 'hover-post', 'open'])

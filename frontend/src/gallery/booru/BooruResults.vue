@@ -36,6 +36,8 @@
         :in-library-post-id="booru.inLibraryPostId"
         :library-thumb-url="booru.libraryThumbUrl"
         :shared-post-id="booru.sharedPostId"
+        :copies-of="booru.copiesOf"
+        :update-tags="booru.updateTags"
         @go-to-page="booru.goToPage"
         @retry="booru.retry"
         @toggle="$emit('toggle', $event)"
@@ -65,6 +67,7 @@
             <span class="error">· {{ errorLabel(booru.sections[site]) }}</span>
             <button type="button" class="btn btn-secondary btn-sm" @click="booru.retry(site)">Retry</button>
           </template>
+          <UpdateTagsButton :section="booru.sections[site]" :copies-of="booru.copiesOf" :update="booru.updateTags" />
         </li>
       </ul>
 
@@ -114,6 +117,7 @@ import { Pagination } from '../../ui'
 import { PostCard, PostGrid } from '../../posts'
 import RemotePostCard from './RemotePostCard.vue'
 import RemoteSection from './RemoteSection.vue'
+import UpdateTagsButton from './UpdateTagsButton.vue'
 import { countLabel, errorLabel, ignoredLabel, pageLabel, waitingLabel } from '../../boorus'
 
 // The home grid while booru sources are ticked (section 4.2 of

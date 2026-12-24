@@ -2,6 +2,7 @@
 // This is the package's door: other packages import from here only.
 export { loadAdapter } from './adapters'
 export {
+  addBooruTags,
   NEW_POOL,
   RETRY_DELAYS_MS,
   useImportQueue,

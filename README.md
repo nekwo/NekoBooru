@@ -58,6 +58,7 @@ Search other boorus from the home search bar and import what you pick.
 - **Gelbooru needs an API key:** save your Gelbooru user ID and API key in Settings (or set `GELBOORU_USER_ID` / `GELBOORU_API_KEY`); without them the Gelbooru source is disabled.
 - **Query limits:** anonymous Danbooru allows two terms and Sankaku four. Extra terms are dropped in order and listed in the section header, and the safety filter is always re-applied on your side.
 - **Importing:** hold to select posts across your library and the boorus. The batch panel's Import card downloads the selected remote posts at original resolution with their tags, categories, rating and source, optionally auto-tags them or adds them to a pool, and swaps them into your selection as library posts. Posts already in your library are recognized and only get their tags merged.
+- **Update tags:** a booru's results show the thumbnail of your own copy where you have one, and a button that adds the tags the booru has now to those posts. It removes none.
 - **Rate limits:** downloads are paced (1.5 s apart) and back off on 429/503, honoring `Retry-After`; searches share a per-site request budget.
 
 ### Public Boorus (optional)

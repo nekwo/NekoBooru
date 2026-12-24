@@ -53,7 +53,7 @@ vi.mock('../api', async () => {
     getFromUrlProgress: vi.fn(async () => ({ received: 0, total: 0 })),
     createPost: vi.fn(),
     getPost: vi.fn(async (id) => ({ id, tags: ['cat'], safety: 'safe' })),
-    updatePost: vi.fn(async (id, body) => ({ id, ...body })),
+    updatePost: vi.fn(async (id, body) => ({ id, tags: body.addTags, ...body })),
     danbooruNames: vi.fn(async () => ({ renames: {} })),
     gelbooruTagCategories: vi.fn(async () => ({ categories: {} })),
     createAlias: vi.fn(async () => ({})),
@@ -202,6 +202,31 @@ describe('HomeView booru import', () => {
       expect.stringContaining('Danbooru #1'),
     ])
     expect(batchTitle(wrapper)).toBe('2 selected · 2 library · 0 remote')
+  })
+
+  it('adds the tags a booru has now to the posts of its page that you have', async () => {
+    api.lookupInLibrary.mockImplementation(async () => ({
+      found: { 'danbooru:2': { postId: 77, shared: false }, 'danbooru:3': { postId: 78, shared: true } },
+    }))
+    const wrapper = await mountHome()
+    await sleep(200)
+    await flushPromises()
+    fetch.mockClear()
+    const area = wrapper.get('.remote-section .update-tags')
+    await area.get('button').trigger('click')
+    await drainQueue()
+
+    // Only your own copy, only what it lacks, and neither its rating nor its source.
+    expect(api.updatePost.mock.calls).toEqual([
+      [77, { addTags: ['cat_ears'], tagCategories: { cat_ears: 'general' }, tagDisplayNames: {} }],
+    ])
+    expect(fetch).toHaveBeenCalled() // The library's results are asked again.
+
+    api.getPost.mockResolvedValueOnce({ id: 77, tags: ['cat', 'cat_ears'], safety: 'safe' })
+    await area.get('button').trigger('click')
+    await drainQueue()
+    expect(api.updatePost).toHaveBeenCalledTimes(1)
+    expect(area.get('[role="status"]').text()).toBe('No new tags')
   })
 
   it('imports your own copy of a post that only somebody else has', async () => {
