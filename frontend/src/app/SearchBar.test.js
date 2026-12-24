@@ -147,12 +147,32 @@ describe('SearchBar', () => {
     expect(names()).toEqual(['lands', 'lands_end', 'landscaping'])
     expect(wrapper.get('.suggestions').text()).toContain('Danbooru did not answer')
 
-    await type('lands')
+    await type('end')
     await wrapper.get('input').trigger('keydown', { key: 'ArrowDown' })
-    answer({ tags, unanswered: [] })
+    answer({ tags: [{ ...tags[0], name: 'end' }, ...own], unanswered: [] })
     await flushPromises()
-    expect(names()).toEqual(['lands_end', 'lands', 'landscaping'])
+    expect(names()).toEqual(['lands_end', 'end', 'landscaping'])
     expect(wrapper.get('.suggestions .selected').text()).toContain('lands_end')
+  })
+
+  it('keeps the booru tags that still fit while the next letters are looked up', async () => {
+    const remote = (name) => ({ name, remote: true, remoteCount: 5, source: 'danbooru' })
+    const names = () => wrapper.findAll('.suggestions .tag-name').map((name) => name.text())
+    let answer
+    autocompleteWithBoorus.mockResolvedValueOnce({ tags: [remote('landscape'), remote('landmine')], unanswered: [] })
+    searchBoorus()
+    await type('land')
+    expect(names()).toEqual(['landscape', 'landmine'])
+
+    autocomplete.mockResolvedValue([{ name: 'lands_end', usageCount: 1 }])
+    autocompleteWithBoorus.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    await type('lands')
+    expect(names()).toEqual(['lands_end', 'landscape'])
+
+    // The server asks no booru when too many letters came at once.
+    answer({ tags: [{ name: 'lands_end', usageCount: 1 }], unanswered: [] })
+    await flushPromises()
+    expect(names()).toEqual(['lands_end', 'landscape'])
   })
 
   it('searches while typing for a tag that no suggestion fits, too', async () => {
