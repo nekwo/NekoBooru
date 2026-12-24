@@ -7,9 +7,10 @@
     let tags = []
     let selected = -1
 
+    // With `keepSelected` the rows down to the marked one stay where they are.
     function show(nextTags, { keepSelected = false } = {}) {
-      tags = nextTags
       if (!keepSelected) selected = -1
+      tags = root.NekoBooruTagLookup.keepChosen(tags, selected, nextTags)
       draw()
     }
 

@@ -35,13 +35,39 @@ let debounceTimer = null
 let tags = []
 const tagSuggestions = NekoBooruTagSuggestions.attach(document.getElementById('suggestions'), pickSuggestion)
 
+const tagLookup = NekoBooruTagLookup.createTagLookup({
+  autocomplete: async (word) => (await askForTags(word)) || [],
+  async autocompleteWithBoorus(word) {
+    const answer = (await askForTags(word, '&includeRemote=true')) || []
+    // An older server answers with the tags alone.
+    return Array.isArray(answer) ? { tags: answer, unanswered: [] } : answer
+  },
+})
+
+// null when the server did not answer: no suggestions then, and no error for a typing aid.
+async function askForTags(word, more = '') {
+  try {
+    const res = await NekoAuth.authFetch(`${instanceUrl}/api/tags/autocomplete?q=${encodeURIComponent(word)}${more}`)
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
+}
+
+// An answer still on its way does not open the list again.
+function closeSuggestions() {
+  clearTimeout(debounceTimer)
+  tagLookup.cancel()
+  tagSuggestions.hide()
+}
+
 function setupTagAutocomplete() {
   els.tags.addEventListener('input', onTagInput)
   els.tags.addEventListener('keydown', onTagKeydown)
   els.tags.addEventListener('blur', () => {
     // Delay so a click on a suggestion still registers
     setTimeout(() => {
-      tagSuggestions.hide()
+      closeSuggestions()
       commitInput()
     }, 150)
   })
@@ -69,7 +95,7 @@ function commitInput() {
   if (!els.tags.value.trim()) return
   addTags(els.tags.value)
   els.tags.value = ''
-  tagSuggestions.hide()
+  closeSuggestions()
 }
 
 function renderPills() {
@@ -100,9 +126,6 @@ function removeTag(tag) {
   els.tags.focus()
 }
 
-// Bumped per lookup, so a slow answer for an older word cannot replace a newer one.
-let suggestSeq = 0
-
 function onTagInput() {
   // A comma finalises every tag before it, keeping only the trailing fragment.
   if (els.tags.value.includes(',')) {
@@ -113,32 +136,14 @@ function onTagInput() {
   }
 
   clearTimeout(debounceTimer)
+  tagLookup.cancel()
   const word = els.tags.value.trim()
-  const seq = ++suggestSeq
   if (!word) {
-    tagSuggestions.hide()
+    closeSuggestions()
     return
   }
-  debounceTimer = setTimeout(async () => {
-    try {
-      // Your own tags first: they answer in a few ms, while the booru top-up
-      // can take seconds. The boorus are only asked when few local tags match.
-      const url = `${instanceUrl}/api/tags/autocomplete?q=${encodeURIComponent(word)}`
-      const res = await NekoAuth.authFetch(url)
-      if (!res.ok || seq !== suggestSeq) return
-      const local = await res.json()
-      if (seq !== suggestSeq) return
-      tagSuggestions.show(local)
-      if (local.length >= 10) return
-      const remoteRes = await NekoAuth.authFetch(`${url}&includeRemote=true`)
-      if (!remoteRes.ok || seq !== suggestSeq) return
-      const merged = await remoteRes.json()
-      // The server keeps local rows first, so a highlighted row stays put.
-      if (seq !== suggestSeq || merged.length <= local.length) return
-      tagSuggestions.show(merged, { keepSelected: true })
-    } catch {
-      if (seq === suggestSeq) tagSuggestions.hide()
-    }
+  debounceTimer = setTimeout(() => {
+    tagLookup.look(word, { boorus: true }, (found, { first }) => tagSuggestions.show(found, { keepSelected: !first }))
     // Long enough that a normal typing run costs a request per pause rather
     // than per keystroke - these queries can reach public boorus, which is not
     // a budget to spend one character at a time.
@@ -158,7 +163,7 @@ function pickSuggestion(tag) {
     renderPills()
   }
   els.tags.value = ''
-  tagSuggestions.hide()
+  closeSuggestions()
   els.tags.focus()
 }
 
