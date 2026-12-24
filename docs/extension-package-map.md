@@ -45,7 +45,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
   everyone use it. Scripts of one folder may use each other's names freely.
 - `shared` is a shelf of independent helpers, so each file has its own object and a
   page loads only the ones it needs. The web app imports `html-entities.js`,
-  `booru-import-rules.js` and `server-library.js` from here too.
+  `booru-import-rules.js`, `server-library.js` and `tag-lookup.js` from here too.
 - `boorus` is put together by the scripts a place loads: the public page has only
   `public-booru.js`, which reads an address; `saved-boorus.js` adds the list and needs
   the token; `worker.js` adds what the service worker does.
@@ -68,6 +68,7 @@ The diagram leaves out arrows already implied by a longer path. `manifest.json`,
 | `server-library` | `NekoBooruServerLibrary`: where a new post goes, and what the server's refusals mean in words |
 | `server-requests` | `NekoBooruServer`: asking the instance from a page, waiting while it is busy, a refusal in words, and sending a file, in pieces when it is large |
 | `library-picker` | `NekoBooruLibraryPicker`: that choice on a page, and what the account may do, kept for ten minutes |
+| `tag-lookup` | `NekoBooruTagLookup`: what a tag box suggests for the letters typed so far, the library's tags first and the boorus' later |
 | `tag-suggestions` | `NekoBooruTagSuggestions`: the list of tag names under a tag box |
 
 `shared/base.css` is the common look of the upload popup, the picker and the settings
