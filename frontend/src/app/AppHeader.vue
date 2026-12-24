@@ -6,7 +6,7 @@
         <span class="logo-neko">Neko</span><span class="logo-booru">Booru</span>
       </router-link>
       <nav class="main-nav desktop-nav">
-        <router-link v-for="link in links" :key="link.to" :to="link.to">{{ link.label }}</router-link>
+        <router-link v-for="link in links" :key="link.to" :to="link.to" v-bind="highlight(link)">{{ link.label }}</router-link>
       </nav>
     </div>
     <div class="header-right">
@@ -29,7 +29,7 @@
   <div class="mobile-menu-overlay" :class="{ open: mobileMenuOpen }" @click="closeMobileMenu">
     <nav class="mobile-menu" @click.stop>
       <p v-if="authStore.user" class="mobile-menu-user">Signed in as <strong>{{ authStore.user.username }}</strong></p>
-      <router-link v-for="link in links" :key="link.to" :to="link.to" @click="closeMobileMenu">{{ link.label }}</router-link>
+      <router-link v-for="link in links" :key="link.to" :to="link.to" v-bind="highlight(link)" @click="closeMobileMenu">{{ link.label }}</router-link>
       <button v-if="authStore.isAuthenticated" class="mobile-theme-toggle" @click="handleLogout">Log out</button>
       <button class="mobile-theme-toggle" @click="$emit('toggle-theme')">
         {{ dark ? '&#9788; Light Mode' : '&#9789; Dark Mode' }}
@@ -42,7 +42,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../account'
-import { SourcePicker } from '../boorus'
+import { LIBRARY_SOURCE, SourcePicker } from '../boorus'
 import SearchBar from './SearchBar.vue'
 
 defineProps({
@@ -55,8 +55,12 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
+// The library alone: a booru knows nothing of them and would show all it has.
+const FAVORITES = `/?q=fav:true&sources=${LIBRARY_SOURCE}`
+
 const links = computed(() => [
   { to: '/', label: 'Posts' },
+  { to: FAVORITES, label: 'Favorites' },
   ...(authStore.canBrowseBoorus ? [{ to: '/explore', label: 'Boorus' }] : []),
   { to: '/tags', label: 'Tags' },
   { to: '/pools', label: 'Pools' },
@@ -65,6 +69,13 @@ const links = computed(() => [
   { to: '/settings', label: 'Settings' },
   ...(authStore.isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
 ])
+
+// Posts and Favorites are one page to the router, which leaves the search out: only one of them is lit.
+function highlight({ to }) {
+  if (route.path !== '/' || (to !== '/' && to !== FAVORITES)) return {}
+  const current = to === (route.query.q === 'fav:true' ? FAVORITES : '/')
+  return { activeClass: current ? 'router-link-active' : '', ariaCurrentValue: current ? 'page' : 'false' }
+}
 
 async function handleLogout() {
   await authStore.logout()
@@ -340,16 +351,16 @@ function closeMobileMenu() {
 }
 
 /* The full header (an admin's nav, search, booru picker, user name, Log out,
-   theme toggle) needs ~1550px: first the user name (and the picker's label) go,
+   theme toggle) needs ~1650px: first the user name (and the picker's label) go,
    then the links move together, then the nav and account buttons move into the
    menu, so the header never makes the page scroll sideways. */
-@media (max-width: 1600px) {
+@media (max-width: 1700px) {
   .current-user {
     display: none;
   }
 }
 
-@media (min-width: 1281px) and (max-width: 1400px) {
+@media (min-width: 1341px) and (max-width: 1500px) {
   .header-left {
     gap: 1rem;
   }
@@ -363,7 +374,7 @@ function closeMobileMenu() {
   }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1340px) {
   .hamburger-btn {
     display: flex;
   }

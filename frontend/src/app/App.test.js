@@ -118,6 +118,18 @@ describe('App header', () => {
 })
 
 describe('App menu', () => {
+  it('opens the favorites, and lights up either them or the posts', async () => {
+    const wrapper = await mountApp({ id: 1, username: 'neko', isAdmin: false })
+    const lit = () => wrapper.findAll('.main-nav .router-link-active').map((link) => link.text())
+    expect(lit()).toEqual(['Posts'])
+
+    await wrapper.findAll('.main-nav a').find((link) => link.text() === 'Favorites').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.main-nav .router-link-active').attributes('href')).toBe('/?q=fav:true&sources=nekobooru')
+    expect(lit()).toEqual(['Favorites'])
+    wrapper.unmount()
+  })
+
   it('names the signed-in user', async () => {
     const wrapper = await mountApp()
     useAuthStore().user = { id: 1, username: 'neko', isAdmin: false }
