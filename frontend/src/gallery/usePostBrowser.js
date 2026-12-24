@@ -186,9 +186,7 @@ export function usePostBrowser({ offerDefaultPerPage = false } = {}) {
   // Seed the search state from the initial route (called on mount).
   function applyInitialRoute() {
     postsStore.setLibrary(route.query.library)
-    if (route.query.q) {
-      postsStore.setQuery(route.query.q)
-    }
+    postsStore.setQuery(route.query.q || '')
     if (route.query.limit) {
       perPage.value = normalizePerPage(route.query.limit)
     }

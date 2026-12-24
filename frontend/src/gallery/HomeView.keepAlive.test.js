@@ -207,6 +207,18 @@ describe('HomeView kept alive across a post page', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('shows all posts again when opened without a search after another page', async () => {
+    const { router } = await mountApp([])
+    await router.push('/?q=fav:true')
+    await settle()
+    expect(fetch.mock.lastCall[0]).toContain('q=fav')
+    await router.push('/tags')
+    await settle()
+    await router.push('/')
+    await settle()
+    expect(fetch.mock.lastCall[0]).not.toContain('fav')
+  })
+
   it('drops the kept home view, cancelling its queue, when the user goes anywhere else', async () => {
     const { wrapper, router } = await mountApp()
     await wrapper.get('.select-toggle').trigger('click')
