@@ -1,20 +1,14 @@
 import { computed, reactive, ref } from 'vue'
 import {
-  booruDisplayNames,
-  booruSearchTag,
-  CATEGORIES,
   DOWNLOAD_GAP_MS,
   downloadProgressText,
   duplicateTarget,
-  idTagFor,
   importPostBody as sharedImportPostBody,
   isDuplicatePost as sharedIsDuplicatePost,
   isInLibrary,
   mayMerge,
   mergePostBody as sharedMergePostBody,
-  normalizeTagName,
   rightsChanged,
-  SAFETY_ORDER,
   siteById,
   slowDownText,
   throttleDelayMs,
@@ -22,6 +16,7 @@ import {
 } from '../sites'
 import { randomId } from '../../ui'
 import { resolveDanbooruCategories } from './danbooruCategories.js'
+import { lookUpTags, newTagLookups, prepareImport } from './prepareImport.js'
 
 // Imports selected remote posts into the library one at a time, the way the
 // browser extension's search-page import does (browser-extension/site-import/site-import.js
@@ -37,14 +32,7 @@ export const NEW_POOL = '__new__'
 export const IMPORT_PROFILE = 'booru_search'
 export const BUSY_RETRY_MS = 5000
 export const PROGRESS_POLL_MS = 1000
-const LOOKUP_CHUNK = 500
 const FINISHED = new Set(['done', 'skipped', 'failed', 'cancelled'])
-// Sites whose character/copyright spellings are converted to Danbooru's.
-const RENAMED_SITES = new Set(['sankaku', 'e621'])
-// Sites whose search results carry no tag categories, so imports look them
-// up once per run: Gelbooru through the backend, Safebooru through Danbooru.
-const CATEGORY_SITES = new Set(['gelbooru', 'safebooru'])
-const categoryKey = (site, tag) => `${site}:${tag}`
 const UNAVAILABLE_REASONS = {
   hidden: 'hidden from logged-out visitors',
   deleted: 'deleted on the site',
@@ -52,17 +40,6 @@ const UNAVAILABLE_REASONS = {
 }
 
 class ImportCancelled extends Error {}
-
-// The booru's own spelling of a flattened tag (miyu_blue_archive ->
-// miyu_(blue_archive)), recovered from its display name. Lookups that talk to
-// a booru need this form; the flattened one would not be found.
-function rawSpelling(post, tag) {
-  return booruSearchTag(tag, post.tagDisplayNames?.[tag] || '')
-}
-
-const unique = (values) => [...new Set(values)]
-const chunked = (values, size) => Array.from({ length: Math.ceil(values.length / size) },
-  (_, index) => values.slice(index * size, (index + 1) * size))
 
 function errorMessage(error) {
   return error?.message || String(error || 'Unknown error')
@@ -75,63 +52,6 @@ function isDuplicatePost(error) {
 function unavailableMessage(post) {
   const reason = UNAVAILABLE_REASONS[post?.unavailable]
   return reason ? `No original file · ${reason}` : 'No original file'
-}
-
-/**
- * The tags, categories and display names one post is imported with, after the
- * run's looked-up categories and Danbooru spellings are applied.
- * `run.categories`: Map<categoryKey(site, flatTag), category>;
- * `run.renames`: Map<flatTag, {from, to, flatTo}>.
- */
-export function prepareImport(post, run, options) {
-  const tagCategories = { ...(post.tagCategories || {}) }
-  const tagDisplayNames = { ...(post.tagDisplayNames || {}) }
-  const aliases = []
-  let tags = Array.isArray(post.tags) ? [...post.tags] : []
-
-  if (CATEGORY_SITES.has(post.site)) {
-    for (const tag of tags) {
-      const category = run.categories.get(categoryKey(post.site, tag))
-      if (category) tagCategories[tag] = category
-    }
-  }
-
-  // Applied like useDanbooruNames in browser-extension/site-import/site-import.js:
-  // replace in tags, move the category, remember the alias for afterwards.
-  if (RENAMED_SITES.has(post.site)) {
-    for (const tag of tags) {
-      const rename = run.renames.get(tag)
-      if (!rename) continue
-      if (tagCategories[tag]) {
-        tagCategories[rename.flatTo] = tagCategories[tag]
-        delete tagCategories[tag]
-      }
-      delete tagDisplayNames[tag]
-      Object.assign(tagDisplayNames, booruDisplayNames([rename.to]))
-      aliases.push({ alias: rename.from, target: rename.to })
-    }
-    tags = unique(tags.map((tag) => run.renames.get(tag)?.flatTo || tag))
-  }
-
-  const extraTags = (Array.isArray(options?.extraTags) ? options.extraTags : [])
-    .map((tag) => normalizeTagName(tag))
-    .filter(Boolean)
-  tags = unique([...tags, ...extraTags])
-  const idTag = idTagFor(post)
-  if (idTag) {
-    if (!tags.includes(idTag)) tags.push(idTag)
-    tagCategories[idTag] = 'meta'
-  }
-
-  const override = SAFETY_ORDER.includes(options?.safetyOverride) ? options.safetyOverride : ''
-  return {
-    tags,
-    tagCategories,
-    tagDisplayNames,
-    idTag,
-    aliases,
-    safety: override || post.safety || 'safe',
-  }
 }
 
 function importedFields(prepared, post) {
@@ -165,10 +85,7 @@ export function mergePostBody(existing, prepared, post) {
 
 function newRun() {
   return {
-    categories: new Map(),
-    askedCategories: new Set(),
-    renames: new Map(),
-    askedNames: new Set(),
+    ...newTagLookups(),
     importedIds: [],
     aliased: new Set(),
   }
@@ -266,66 +183,9 @@ export function useImportQueue({
     lookupAbort = new AbortController()
     const { signal } = lookupAbort
     try {
-      await lookupCategories(run, 'gelbooru', queued, async (chunk) => (await api.gelbooruTagCategories(chunk))?.categories)
-      await lookupCategories(run, 'safebooru', queued, (chunk) => danbooruCategories(chunk, { signal }))
-      await lookupDanbooruNames(run, queued.filter((post) => RENAMED_SITES.has(post.site)))
+      await lookUpTags(run, queued, { api, danbooruCategories, signal })
     } finally {
       lookupAbort = null
-    }
-  }
-
-  // `fetchChunk(rawNames)` -> { raw: category }. Only tags the site left
-  // general are asked about, each once per run.
-  async function lookupCategories(run, site, posts, fetchChunk) {
-    const flatByRaw = new Map()
-    for (const post of posts) {
-      if (post.site !== site) continue
-      for (const tag of post.tags || []) {
-        const key = categoryKey(site, tag)
-        const current = post.tagCategories?.[tag]
-        if (run.askedCategories.has(key) || (current && current !== 'general')) continue
-        run.askedCategories.add(key)
-        flatByRaw.set(rawSpelling(post, tag), tag)
-      }
-    }
-    for (const chunk of chunked([...flatByRaw.keys()], LOOKUP_CHUNK)) {
-      try {
-        const categories = await fetchChunk(chunk)
-        for (const [raw, category] of Object.entries(categories || {})) {
-          const flat = flatByRaw.get(raw)
-          if (flat && CATEGORIES.has(category)) run.categories.set(categoryKey(site, flat), category)
-        }
-      } catch {
-        // Categories are a courtesy: the tags import as general.
-      }
-    }
-  }
-
-  async function lookupDanbooruNames(run, posts) {
-    const flatByRaw = new Map()
-    const tagCategories = {}
-    for (const post of posts) {
-      for (const tag of post.tags || []) {
-        const category = post.tagCategories?.[tag]
-        if (run.askedNames.has(tag) || (category !== 'character' && category !== 'copyright')) continue
-        run.askedNames.add(tag)
-        const raw = rawSpelling(post, tag)
-        flatByRaw.set(raw, tag)
-        tagCategories[raw] = category
-      }
-    }
-    for (const chunk of chunked([...flatByRaw.keys()], LOOKUP_CHUNK)) {
-      const chunkCategories = Object.fromEntries(chunk.map((raw) => [raw, tagCategories[raw]]))
-      try {
-        const data = await api.danbooruNames(chunk, chunkCategories)
-        for (const [from, to] of Object.entries(data?.renames || {})) {
-          const flat = flatByRaw.get(from)
-          const flatTo = normalizeTagName(to)
-          if (flat && flatTo && flatTo !== flat) run.renames.set(flat, { from, to, flatTo })
-        }
-      } catch {
-        // Best effort, as in the extension: the source spelling is kept.
-      }
     }
   }
 
