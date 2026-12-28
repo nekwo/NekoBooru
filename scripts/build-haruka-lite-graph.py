@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make backend/app/ai/auto_tagger/taggers/haruka_lite.onnx, the operations of the Haruka Lite tagger.
+"""Make haruka_lite.onnx and haruka_lite_half.onnx, the operations of the Haruka Lite tagger.
 
-The file holds no weights: it names the place of each in the file that haruka_lite.py's
+They go beside backend/app/ai/auto_tagger/taggers/haruka_lite.py. They hold no weights, but name the place of each in the file that haruka_lite.py's
 write_weights() makes, so run this again whenever that changes. Needs the onnx package on top of
 the AI runtime, and a folder with the model's files from Hugging Face:
 
@@ -25,11 +25,15 @@ from app.ai.auto_tagger.taggers import haruka_lite  # noqa: E402
 nodes: list = []
 initializers: list = []
 places: dict[str, tuple[int, int]] = {}
+# Half precision for the GPU, where it is nearly twice as fast. The weights file is the same: onnxruntime
+# converts what it reads once, while loading.
+half = False
 
 
-def constant(name: str, value) -> str:
+def constant(name: str, value, keep: bool = False) -> str:
     if name not in {tensor.name for tensor in initializers}:
-        initializers.append(numpy_helper.from_array(np.asarray(value), name))
+        value = np.asarray(value)
+        initializers.append(numpy_helper.from_array(value.astype(np.float16) if half and not keep and value.dtype == np.float32 else value, name))
     return name
 
 
@@ -41,7 +45,7 @@ def weight(name: str, shape: list[int], kind: int = TensorProto.FLOAT) -> str:
     for key, value in (("location", haruka_lite.CONVERTED_WEIGHTS_FILE), ("offset", offset), ("length", length)):
         tensor.external_data.add(key=key, value=str(value))
     initializers.append(tensor)
-    return name
+    return op("Cast", name, to=TensorProto.FLOAT16) if half and kind == TensorProto.FLOAT else name
 
 
 def op(kind: str, *inputs: str, outputs: int = 1, domain: str = "", **attributes):
@@ -89,7 +93,7 @@ def build(config: dict) -> onnx.ModelProto:
     tokens, head_dim = grid * grid + 1, dim // heads
 
     kernel = op("Transpose", weight("patch_w", [dim, patch, patch, 3]), perm=[0, 3, 1, 2])
-    x = op("Conv", "images", kernel, strides=[patch, patch], kernel_shape=[patch, patch])
+    x = op("Conv", op("Cast", "images", to=TensorProto.FLOAT16) if half else "images", kernel, strides=[patch, patch], kernel_shape=[patch, patch])
     x = op("Transpose", reshape(x, 1, dim, tokens - 1), perm=[0, 2, 1])
     x = op("Concat", weight("cls", [1, 1, dim]), op("Add", x, weight("patch_b", [1, tokens - 1, dim])), axis=1)
 
@@ -98,13 +102,16 @@ def build(config: dict) -> onnx.ModelProto:
     speeds = 1 / (10000 ** (np.arange(bands, dtype=np.float32) / bands)).astype(np.float32)
     places_1d = np.arange(grid, dtype=np.float32) / grid * model["rope_ref_grid"]
     angles = (places_1d[:, None] * speeds).astype(np.float32)
-    by_row = op("Expand", constant("row_angles", angles[:, None, :]), numbers(grid, grid, bands))
-    by_column = op("Expand", constant("column_angles", angles[None, :, :]), numbers(grid, grid, bands))
+    by_row = op("Expand", constant("row_angles", angles[:, None, :], keep=True), numbers(grid, grid, bands))
+    by_column = op("Expand", constant("column_angles", angles[None, :, :], keep=True), numbers(grid, grid, bands))
     angle = reshape(op("Concat", by_row, by_column, axis=2), tokens - 1, head_dim // 2)
-    angle = op("Concat", constant("first_angle", np.zeros((1, head_dim // 2), dtype=np.float32)), angle, axis=0)
+    angle = op("Concat", constant("first_angle", np.zeros((1, head_dim // 2), dtype=np.float32), keep=True), angle, axis=0)
     angle = op("Expand", reshape(angle, tokens, head_dim // 2, 1), numbers(tokens, head_dim // 2, 2))
     angle = reshape(angle, tokens, head_dim)
+    # In full precision either way: only then does onnxruntime work them out once, while loading.
     cos, sin = op("Cos", angle), op("Sin", angle)
+    if half:
+        cos, sin = (op("Cast", table, to=TensorProto.FLOAT16) for table in (cos, sin))
 
     def rotate(q: str) -> str:
         a, b = op("Split", reshape(q, 1, heads, tokens, head_dim // 2, 2), numbers(1, 1), outputs=2, axis=4)
@@ -149,7 +156,7 @@ def build(config: dict) -> onnx.ModelProto:
     leaf = op("MatMul", reshape(found, leaves, 1, dim), weight("pool.leaf.weight", [leaves, dim, leaf_dim]))
     leaf = op("Add", reshape(leaf, leaves, leaf_dim), weight("pool.leaf.bias", [leaves, leaf_dim]))
     logits = matmul(reshape(leaf, 1, leaves * leaf_dim), "head", layers)
-    nodes.append(helper.make_node("Identity", [logits], ["logits"], name="logits"))
+    nodes.append(helper.make_node("Cast", [logits], ["logits"], name="logits", to=TensorProto.FLOAT))
 
     size = model["img_size"]
     graph = helper.make_graph(
@@ -164,11 +171,15 @@ def build(config: dict) -> onnx.ModelProto:
 
 
 def main() -> None:
+    global half
     source, config = Path(sys.argv[1]) / "model.safetensors", Path(sys.argv[1]) / "config.json"
     with tempfile.TemporaryDirectory() as folder:
         places.update(haruka_lite.write_weights(source, config, Path(folder) / haruka_lite.CONVERTED_WEIGHTS_FILE))
-    haruka_lite.GRAPH_FILE.write_bytes(build(json.loads(config.read_text(encoding="utf-8"))).SerializeToString())
-    print(f"Wrote {haruka_lite.GRAPH_FILE.name}, {haruka_lite.GRAPH_FILE.stat().st_size:,} bytes")
+    for path, half in ((haruka_lite.FULL_GRAPH_FILE, False), (haruka_lite.HALF_GRAPH_FILE, True)):
+        nodes.clear()
+        initializers.clear()
+        path.write_bytes(build(json.loads(config.read_text(encoding="utf-8"))).SerializeToString())
+        print(f"Wrote {path.name}, {path.stat().st_size:,} bytes")
 
 
 if __name__ == "__main__":

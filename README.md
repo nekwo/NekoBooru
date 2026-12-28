@@ -282,10 +282,11 @@ thresholds.
 
 **Haruka Lite** is the same model for machines with little memory, made from
 [haruka-compressed](https://huggingface.co/alpindale/haruka-compressed) (~190 MB). Its weights stay at
-8 bits while it runs, so it takes about a third of the memory, with nearly the same tags. It is slower per
-image. Turn on one of the two, not both; *Download all* leaves Haruka Lite out.
+8 bits while it runs, so it takes about a third of the memory, with nearly the same tags. On an
+NVIDIA GPU it is about as fast as the full model, on a CPU slower. Turn on one of the two, not both; *Download all* leaves Haruka Lite out.
 
 - The first load rewrites the download for onnxruntime, which takes some seconds and another ~235 MB of disk.
+- On a GPU it calculates in half precision.
 - It needs onnxruntime 1.23 or newer. If yours is older, install the AI runtime again.
 
 ### Benchmark tagging speed

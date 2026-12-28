@@ -352,14 +352,14 @@ class AutoTagRuntimeTests(unittest.TestCase):
             body += data
         head = json.dumps(header).encode()
 
-        opened, pictures = [], []
+        opened, pictures, available = [], [], ["CPUExecutionProvider"]
 
         class Session:
             def __init__(self, path, providers):
                 opened.append(Path(path))
 
             def get_providers(self):
-                return ["CPUExecutionProvider"]
+                return list(available)
 
             def run(self, _outputs, feed, _options):
                 (picture,) = feed.values()
@@ -367,7 +367,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
                 return [np.asarray([[2.0, -0.7, 4.0, 4.0, -0.85, 4.0, 4.0, -3.0]], dtype=np.float32)]
 
         ort = SimpleNamespace(
-            __version__="1.23.0", InferenceSession=Session, get_available_providers=lambda: ["CPUExecutionProvider"],
+            __version__="1.23.0", InferenceSession=Session, get_available_providers=lambda: list(available),
             RunOptions=lambda: SimpleNamespace(add_run_config_entry=lambda *_entry: None),
         )
         meta = MODEL_REGISTRY["haruka_lite"]

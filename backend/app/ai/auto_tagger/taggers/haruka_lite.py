@@ -1,10 +1,10 @@
 """Haruka Lite: Haruka Tagger with its weights kept at 8 bits, from foidfinder's compressed copy.
 
 The download is foidfinder's own format, which onnxruntime cannot read. The first load rewrites
-it, next to the download, for onnxruntime's 8-bit matrix operator (MatMulNBits). haruka_lite.onnx
-beside this file holds the operations and finds each weight in the rewritten file by its offset.
-scripts/build-haruka-lite-graph.py makes that .onnx from write_weights(): run it again after a
-change to what is written here, or in which order.
+it, next to the download, for onnxruntime's 8-bit matrix operator (MatMulNBits). The two .onnx
+files beside this one hold the operations, in full and in half precision, and find each
+weight in the rewritten file by its offset. scripts/build-haruka-lite-graph.py makes them from
+write_weights(): run it again after a change to what is written here, or in which order.
 """
 from __future__ import annotations
 
@@ -21,7 +21,9 @@ from ..registry import HARUKA_LITE_CONFIG_FILE, HARUKA_LITE_MODEL_ID, HARUKA_LIT
 from .haruka_tagger import HarukaTagger
 from .onnx_inputs import _cached_file
 
-GRAPH_FILE = Path(__file__).with_name("haruka_lite.onnx")
+FULL_GRAPH_FILE = Path(__file__).with_name("haruka_lite.onnx")
+# For a GPU: nearly twice as fast there, in less memory, and slower on a CPU.
+HALF_GRAPH_FILE = Path(__file__).with_name("haruka_lite_half.onnx")
 CONVERTED_WEIGHTS_FILE = "haruka_lite.weights"
 SOURCE_FORMAT = "foidfinder-haruka-rowstep1"
 
@@ -127,10 +129,10 @@ def write_weights(source: Path, config: Path, target: Path) -> dict[str, tuple[i
 
 
 def _converted_model(source: Path, config: Path) -> Path:
-    """The model onnxruntime opens. It is kept in the download's own folder, so deleting the model takes it along."""
-    graph = GRAPH_FILE.read_bytes()
+    """The folder with what onnxruntime opens. It is in the download's own, so deleting the model takes it along."""
+    graphs = {path.name: path.read_bytes() for path in (FULL_GRAPH_FILE, HALF_GRAPH_FILE)}
     kept = repo_cache_path(HARUKA_LITE_MODEL_ID) / "converted"
-    folder = kept / hashlib.sha256(graph + source.parent.name.encode()).hexdigest()[:16]
+    folder = kept / hashlib.sha256(b"".join(graphs.values()) + source.parent.name.encode()).hexdigest()[:16]
     if not folder.exists():
         # What is there is from another version, or was cut short.
         shutil.rmtree(kept, ignore_errors=True)
@@ -138,12 +140,13 @@ def _converted_model(source: Path, config: Path) -> Path:
         unfinished.mkdir(parents=True)
         try:
             write_weights(source, config, unfinished / CONVERTED_WEIGHTS_FILE)
-            (unfinished / GRAPH_FILE.name).write_bytes(graph)
+            for name, graph in graphs.items():
+                (unfinished / name).write_bytes(graph)
             unfinished.rename(folder)
         except BaseException:
             shutil.rmtree(kept, ignore_errors=True)
             raise
-    return folder / GRAPH_FILE.name
+    return folder
 
 
 class HarukaLiteTagger(HarukaTagger):
@@ -173,8 +176,12 @@ class HarukaLiteTagger(HarukaTagger):
         self._names, self._categories = _read_haruka_lite_vocabulary(Path(config))
         if progress:
             progress("load_weights", 40, "Preparing Haruka Lite's weights")
-        model_path = _converted_model(Path(source), Path(config))
-        self._open_session(ort, str(model_path), gpu_options={"arena_extend_strategy": "kSameAsRequested"})
+        folder = _converted_model(Path(source), Path(config))
+        half = "CUDAExecutionProvider" in ort.get_available_providers()
+        for graph in (HALF_GRAPH_FILE, FULL_GRAPH_FILE) if half else (FULL_GRAPH_FILE,):
+            self._open_session(ort, str(folder / graph.name), gpu_options={"arena_extend_strategy": "kSameAsRequested"})
+            if "CUDAExecutionProvider" in self.providers:
+                break  # otherwise the GPU did not start, and a CPU wants full precision
         # Without this onnxruntime keeps what an image needed, which is more than the model itself.
         self._run_options = ort.RunOptions()
         device = "gpu:0" if "CUDAExecutionProvider" in self.providers else "cpu:0"

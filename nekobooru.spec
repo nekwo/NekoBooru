@@ -14,7 +14,7 @@ a = Analysis(
         # Bundle the frontend dist into the executable
         (os.path.join('frontend', 'dist'), 'frontend'),
         # The Haruka Lite tagger's operations, read from beside its module
-        (os.path.join('backend', 'app', 'ai', 'auto_tagger', 'taggers', 'haruka_lite.onnx'),
+        (os.path.join('backend', 'app', 'ai', 'auto_tagger', 'taggers', 'haruka_lite*.onnx'),
          os.path.join('app', 'ai', 'auto_tagger', 'taggers')),
         (os.path.join('backend', 'requirements.txt'), os.path.join('backend')),
         (os.path.join('backend', 'requirements-tagger.txt'), os.path.join('backend')),
