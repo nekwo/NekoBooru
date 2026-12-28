@@ -15,6 +15,15 @@
       </template>
     </SettingItem>
 
+    <SettingItem id="ai-haruka-lite-precision" v-slot="{ control }">
+      <input
+        v-bind="control"
+        type="checkbox"
+        v-model="autoTagSettings.harukaLiteFullPrecision"
+        :disabled="autoTagSettings.remoteEnabled"
+      />
+    </SettingItem>
+
     <SettingItem id="ai-remote" v-slot="{ control }">
       <input v-bind="control" type="checkbox" v-model="autoTagSettings.remoteEnabled" />
     </SettingItem>

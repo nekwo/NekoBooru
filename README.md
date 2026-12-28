@@ -286,7 +286,8 @@ thresholds.
 NVIDIA GPU it is about as fast as the full model, on a CPU slower. Turn on one of the two, not both; *Download all* leaves Haruka Lite out.
 
 - The first load rewrites the download for onnxruntime, which takes some seconds and another ~235 MB of disk.
-- On a GPU it calculates in half precision.
+- On a GPU it calculates in half precision. **Settings → AI tagging → Where AI runs** has a switch for full
+  precision, which is slower and changes few tags, if any.
 - It needs onnxruntime 1.23 or newer. If yours is older, install the AI runtime again.
 
 ### Benchmark tagging speed

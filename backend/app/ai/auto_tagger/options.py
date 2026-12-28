@@ -116,6 +116,7 @@ def validate_options(raw: dict) -> AutoTagOptions:
     if data["defaultBackfillMode"] not in {"untagged", "lightly_tagged", "all", "images", "videos", "selected"}:
         data["defaultBackfillMode"] = "lightly_tagged"
     data["torchDevice"] = normalize_torch_device(data.get("torchDevice"))
+    data["harukaLiteFullPrecision"] = bool(data.get("harukaLiteFullPrecision"))
     data["remoteEnabled"] = bool(data.get("remoteEnabled"))
     remote_url = settings.tagger_worker_url if settings.managed else data.get("remoteUrl")
     data["remoteUrl"] = str(remote_url or "").strip().rstrip("/")
@@ -136,7 +137,9 @@ def validate_options(raw: dict) -> AutoTagOptions:
 # Only an admin sets these, by saving them. A request naming its own worker
 # would send the file and the worker token there, and its own keyword rules
 # could spell out the server's folder names.
-_SAVED_ONLY = {"remoteEnabled", "remoteUrl", "remoteTimeoutSeconds", "torchDevice", "keywordRules"}
+_SAVED_ONLY = {
+    "remoteEnabled", "remoteUrl", "remoteTimeoutSeconds", "torchDevice", "harukaLiteFullPrecision", "keywordRules",
+}
 
 
 def options_for_request(overrides: dict | None) -> AutoTagOptions:

@@ -397,6 +397,17 @@ class AutoTagRuntimeTests(unittest.TestCase):
             self.assertEqual((opened[1], weights.stat().st_mtime_ns), (opened[0], written))
             self.assertIn(repo, opened[0].parents)  # so deleting the model deletes it too
 
+            # On a GPU the saved switch picks the precision, from the next picture on.
+            available.insert(0, "CUDAExecutionProvider")
+            tagger.unload()
+            for full, graph in ((False, "haruka_lite_half.onnx"), (True, "haruka_lite.onnx")):
+                with patch(
+                    "app.ai.auto_tagger.taggers.haruka_lite.load_options",
+                    return_value=AutoTagOptions(harukaLiteFullPrecision=full),
+                ):
+                    tagger.tag_image(path, AutoTagOptions())
+                self.assertEqual(opened[-1].name, graph)
+
             # The matrix comes back from the 8-bit values and their scales: a slice per row, each on a page of its own.
             data = weights.read_bytes()
             for row in range(8):

@@ -290,6 +290,14 @@ export const aiTagging = {
           needs: 'ai-enabled',
         },
         {
+          id: 'ai-haruka-lite-precision',
+          title: 'Full precision for Haruka Lite',
+          description: 'On a graphics card, Haruka Lite calculates in half precision to save time and memory. Turning this on makes it slower and changes few tags, if any.',
+          more: 'What Haruka Lite loses against the full model comes almost only from its smaller weights, which stay the same. For the tags of the full model, use Haruka Tagger. A processor always calculates in full precision.',
+          words: 'haruka lite quality accuracy half fp16 fp32 16 32 bit float gpu speed memory vram',
+          needs: 'ai-enabled',
+        },
+        {
           id: 'ai-remote',
           title: 'Run AI on another computer',
           description: 'Sends each picture or video to another NekoBooru that has the AI software, so this server stays light.',

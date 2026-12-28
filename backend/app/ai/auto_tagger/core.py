@@ -63,6 +63,8 @@ class AutoTagOptions:
     clEnabled: bool = False
     harukaEnabled: bool = False
     harukaLiteEnabled: bool = False
+    # On a GPU Haruka Lite calculates in half precision unless this is on.
+    harukaLiteFullPrecision: bool = False
     # Ask a public booru for a character's series at tag time. The model's
     # character head is far more reliable than its copyright head, so this fills
     # in copyrights it missed. Off by default: it makes network calls.

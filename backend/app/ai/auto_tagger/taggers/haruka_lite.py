@@ -16,7 +16,9 @@ import zlib
 from pathlib import Path
 from typing import BinaryIO
 
+from ..core import AutoTagOptions, AutoTagResult
 from ..local_models import model_cache_status, repo_cache_path
+from ..options import load_options
 from ..registry import HARUKA_LITE_CONFIG_FILE, HARUKA_LITE_MODEL_ID, HARUKA_LITE_WEIGHTS_FILE
 from .haruka_tagger import HarukaTagger
 from .onnx_inputs import _cached_file
@@ -156,6 +158,7 @@ class HarukaLiteTagger(HarukaTagger):
     def _reset(self) -> None:
         super()._reset()
         self._run_options = None
+        self._full_precision = False
 
     def _load(self, progress=None) -> None:
         import onnxruntime as ort  # type: ignore
@@ -177,7 +180,8 @@ class HarukaLiteTagger(HarukaTagger):
         if progress:
             progress("load_weights", 40, "Preparing Haruka Lite's weights")
         folder = _converted_model(Path(source), Path(config))
-        half = "CUDAExecutionProvider" in ort.get_available_providers()
+        self._full_precision = load_options().harukaLiteFullPrecision
+        half = "CUDAExecutionProvider" in ort.get_available_providers() and not self._full_precision
         for graph in (HALF_GRAPH_FILE, FULL_GRAPH_FILE) if half else (FULL_GRAPH_FILE,):
             self._open_session(ort, str(folder / graph.name), gpu_options={"arena_extend_strategy": "kSameAsRequested"})
             if "CUDAExecutionProvider" in self.providers:
@@ -186,6 +190,12 @@ class HarukaLiteTagger(HarukaTagger):
         self._run_options = ort.RunOptions()
         device = "gpu:0" if "CUDAExecutionProvider" in self.providers else "cpu:0"
         self._run_options.add_run_config_entry("memory.enable_memory_arena_shrinkage", device)
+
+    def tag_image(self, path: Path, opts: AutoTagOptions) -> AutoTagResult:
+        # The setting may have changed since the model was loaded. A CPU always runs in full precision.
+        if "CUDAExecutionProvider" in self.providers and self._full_precision != load_options().harukaLiteFullPrecision:
+            self.unload()
+        return super().tag_image(path, opts)
 
     def _image_tensor(self, image):
         """RGB as 0-255: the model's first layer does the normalizing."""
