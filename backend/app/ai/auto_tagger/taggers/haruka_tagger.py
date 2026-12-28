@@ -41,6 +41,7 @@ def _read_haruka_metadata(path: Path) -> tuple[list[str], list[str], int]:
 
 class HarukaTagger(OnnxTagger):
     name = "haruka-tagger"
+    kind = "haruka"
 
     def _reset(self) -> None:
         self._input_name = "images"
@@ -75,12 +76,17 @@ class HarukaTagger(OnnxTagger):
             [category if name else None for name, category in zip(self._names, self._categories)],
         )
 
+    def _image_tensor(self, image):
+        return _imagenet_tensor(image)
+
+    def _run(self, tensor) -> list:
+        return self._session.run(None, {self._input_name: tensor})
+
     def tag_image(self, path: Path, opts: AutoTagOptions) -> AutoTagResult:
         self.ensure_loaded()
         import numpy as np  # type: ignore
 
-        arr = _imagenet_tensor(_letterbox(_source_rgb(path), self._image_size))
-        outputs = self._session.run(None, {self._input_name: arr})
+        outputs = self._run(self._image_tensor(_letterbox(_source_rgb(path), self._image_size)))
         logits = _flatten_onnx_scores(outputs, np).astype(np.float64)
         probs = 1.0 / (1.0 + np.exp(-logits))
 
@@ -96,7 +102,7 @@ class HarukaTagger(OnnxTagger):
             HARUKA_RATING_NAMES.get(tag.removeprefix("rating_"), tag): score for tag, score in by_category["rating"]
         }
         return self._result(
-            "haruka", by_category, display_names, rating, opts,
+            self.kind, by_category, display_names, rating, opts,
             evidence=(
                 ("topTags", "general"), ("topCharacters", "character"), ("topCopyrights", "copyright"),
                 ("topArtists", "artist"),

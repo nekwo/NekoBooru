@@ -28,6 +28,7 @@ function defaultBatchAiSettings() {
     characterModelEnabled: false,
     clEnabled: false,
     harukaEnabled: false,
+    harukaLiteEnabled: false,
     ocrEnabled: false,
     whisperEnabled: false,
     qwenEnabled: false,

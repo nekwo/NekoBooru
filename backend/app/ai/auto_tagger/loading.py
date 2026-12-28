@@ -222,6 +222,7 @@ def _new_load_job(model_id: str, *, status: str, progress: int, message: str) ->
         "camie": 30,
         "cl": 45,
         "haruka": 20,
+        "haruka_lite": 20,
         "ocr": 25,
         "whisper": 25,
         "qwen": 90,

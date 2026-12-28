@@ -376,6 +376,7 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
         self.assertIn("camie", ids)
         self.assertIn("cl", ids)
         self.assertIn("haruka", ids)
+        self.assertIn("haruka_lite", ids)
         self.assertIn("qwen", ids)
         self.assertIn("qwen_gguf_q4", ids)
         self.assertIn("qwen_gguf_q8", ids)
@@ -437,8 +438,8 @@ class AutoTagModelApiTests(support.AutoTagApiTestCase):
             self.assertEqual(response.status_code, 200, response.text)
             ids = set(start.call_args.args[0])
             self.assertLessEqual({"wd", "camie", "pixai", "haruka", selected}, ids)
-            # CL Tagger is gated and 2.3 GB, so it is opt-in.
-            self.assertFalse(({"cl", "qwen", "qwen_gguf_q4", "qwen_gguf_q8"} - {selected}) & ids)
+            # CL Tagger is gated and 2.3 GB, and Haruka Lite is Haruka again, so they are opt-in.
+            self.assertFalse(({"cl", "haruka_lite", "qwen", "qwen_gguf_q4", "qwen_gguf_q8"} - {selected}) & ids)
 
         with patch("app.ai.routes.auto_tags.start_model_download", return_value={"id": "job"}) as start:
             self.assertEqual(self.client.post("/api/auto-tags/models/cl/download").json(), {"id": "job"})

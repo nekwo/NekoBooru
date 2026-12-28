@@ -32,7 +32,7 @@ Coming from 4.7.0? [docs/upgrading.md](docs/upgrading.md) says what changes and 
 - **Other people's NekoBoorus**: add them to yours, then search, follow and import from them like any booru
 
 ### AI Auto-Tagging (optional)
-- Local image/video tagging (WD/Camie/CL/PixAI/Haruka taggers, plus optional OCR/Whisper/Qwen)
+- Local image/video tagging (WD/Camie/CL/PixAI/Haruka/Haruka Lite taggers, plus optional OCR/Whisper/Qwen)
 - Disabled by default and **not bundled** with the app — install the AI stack only where you want it
 - Offload inference to a **remote GPU worker** on your LAN so the main server stays light
 - See [AI Auto-Tagging](#ai-auto-tagging-optional-1) below
@@ -277,9 +277,16 @@ app-wide general/character thresholds, because a 108k-tag vocabulary over-tags b
 ### Haruka Tagger
 [Haruka Tagger](https://huggingface.co/KaraKaraWitch/haruka-tagger) is an EVA02-B/14 Danbooru tagger with
 a 98,782-tag vocabulary that includes characters, copyrights and ~38k artists. NekoBooru runs its ONNX
-export (~835 MB). The smaller `alpindale/haruka-compressed` checkpoint is the same model packed for
-foidfinder's WebGPU/MLX runtimes and cannot be loaded by onnxruntime. Artist tags use the model card's
-0.25 threshold; the others follow the app-wide thresholds.
+export (~835 MB). Artist tags use the model card's 0.25 threshold; the others follow the app-wide
+thresholds.
+
+**Haruka Lite** is the same model for machines with little memory, made from
+[haruka-compressed](https://huggingface.co/alpindale/haruka-compressed) (~190 MB). Its weights stay at
+8 bits while it runs, so it takes about a third of the memory, with nearly the same tags. It is slower per
+image. Turn on one of the two, not both; *Download all* leaves Haruka Lite out.
+
+- The first load rewrites the download for onnxruntime, which takes some seconds and another ~235 MB of disk.
+- It needs onnxruntime 1.23 or newer. If yours is older, install the AI runtime again.
 
 ### Benchmark tagging speed
 To see how fast tagging runs on your hardware (and the GPU vs CPU speedup), run
@@ -298,7 +305,7 @@ per-image latency, throughput, and projected times for bulk runs. Use
 > cuDNN 9 and the CUDA 12 runtime by name at session creation. Those DLLs already come with the
 > `torch` wheel, but on Windows they sit in a directory Windows never searches, so without help
 > onnxruntime reports *"Require cuDNN 9.\* and CUDA 12.\*"* and every ONNX tagger (WD, Camie, CL,
-> PixAI, Haruka) silently runs on CPU. NekoBooru preloads them automatically from the installed torch (or
+> PixAI, Haruka, Haruka Lite) silently runs on CPU. NekoBooru preloads them automatically from the installed torch (or
 > `nvidia-*`) wheels, so no separate CUDA Toolkit or cuDNN install is needed.
 
 > **Older NVIDIA GPUs:** PyTorch's default CUDA 12.8 builds dropped Maxwell/Pascal/Volta

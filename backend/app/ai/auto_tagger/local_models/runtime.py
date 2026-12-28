@@ -167,9 +167,11 @@ def _prepare_onnx_cuda_runtime() -> None:
         logger.info("Preloaded %d CUDA/cuDNN libraries for the onnxruntime CUDA provider", loaded)
 
 
-def create_onnx_session(ort, model_path: str):
+def create_onnx_session(ort, model_path: str, *, gpu_options: dict[str, str] | None = None):
     _prepare_onnx_cuda_runtime()
-    providers = _onnx_providers(ort)
+    providers: list = _onnx_providers(ort)
+    if gpu_options:
+        providers = [(name, gpu_options) if name == "CUDAExecutionProvider" else name for name in providers]
     try:
         return ort.InferenceSession(model_path, providers=providers)
     except Exception as exc:  # noqa: BLE001

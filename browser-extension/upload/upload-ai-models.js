@@ -49,6 +49,13 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
       "defaultEnabled": false
     },
     {
+      "key": "harukaLiteEnabled",
+      "name": "Haruka Lite",
+      "label": "Haruka Lite",
+      "description": "Haruka Tagger in a third of the memory, with nearly the same tags. Use it instead of the full one.",
+      "defaultEnabled": false
+    },
+    {
       "key": "booruLookupEnabled",
       "name": "Booru series lookup",
       "label": "Booru lookup",
@@ -85,6 +92,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
     "characterModelEnabled",
     "clEnabled",
     "harukaEnabled",
+    "harukaLiteEnabled",
     "booruLookupEnabled",
     "qwenEnabled",
     "ocrEnabled",
@@ -169,6 +177,22 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
       "settingKey": "harukaEnabled",
       "pipelineLabel": "Enable by default for Haruka Tagger tags",
       "pipelineDescription": "EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.",
+      "runtimePackages": [
+        "onnxruntime",
+        "numpy",
+        "pillow"
+      ]
+    },
+    {
+      "id": "haruka_lite",
+      "name": "Haruka Lite",
+      "repoId": "alpindale/haruka-compressed",
+      "purpose": "Haruka Tagger at 8 bits: nearly the same tags in a third of the memory",
+      "downloadSize": "~190 MB",
+      "vramRequirement": "~0.5-1.2 GB",
+      "settingKey": "harukaLiteEnabled",
+      "pipelineLabel": "Enable by default for Haruka Lite tags",
+      "pipelineDescription": "Haruka Tagger for machines with little memory. Use it instead of Haruka Tagger, not next to it.",
       "runtimePackages": [
         "onnxruntime",
         "numpy",
@@ -262,6 +286,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
         "characterModelEnabled": true,
         "clEnabled": false,
         "harukaEnabled": false,
+        "harukaLiteEnabled": false,
         "booruLookupEnabled": false,
         "qwenEnabled": false,
         "ocrEnabled": true,
@@ -284,6 +309,7 @@ const AI_MODEL_REGISTRY_FALLBACK = /* registry:start */{
         "characterModelEnabled": false,
         "clEnabled": false,
         "harukaEnabled": false,
+        "harukaLiteEnabled": false,
         "booruLookupEnabled": false,
         "qwenEnabled": false,
         "ocrEnabled": true,

@@ -25,14 +25,19 @@ CL_MIN_THRESHOLD = 0.55
 CL_RATING_WORDS = {"general", "sensitive", "questionable", "explicit"}
 CL_QUALITY_WORDS = {"best quality", "normal quality", "bad quality", "worst quality", "best", "normal", "bad", "worst"}
 
-# Haruka Tagger ships a plain ONNX export next to the safetensors. The
-# alpindale/haruka-compressed repo is the same model GPTQ-packed for foidfinder's
-# WebGPU/MLX runtimes, which onnxruntime cannot read.
+# Haruka Tagger ships a plain ONNX export next to the safetensors.
 HARUKA_MODEL_ID = "KaraKaraWitch/haruka-tagger"
 
 HARUKA_ONNX_FILE = "haruka-tagger.onnx"
 HARUKA_METADATA_FILE = "haruka-tagger_metadata.json"
 HARUKA_IMAGE_SIZE = 448
+
+# The same model GPTQ-packed for foidfinder's WebGPU/MLX runtimes. onnxruntime cannot
+# read it: taggers/haruka_lite.py rewrites it the first time it is loaded.
+HARUKA_LITE_MODEL_ID = "alpindale/haruka-compressed"
+
+HARUKA_LITE_WEIGHTS_FILE = "model.safetensors"
+HARUKA_LITE_CONFIG_FILE = "config.json"
 WHISPER_MAX_AUDIO_SECONDS = 30
 QWEN_MIN_FREE_VRAM_GB = 18.0
 QWEN_ANALYSIS_MAX_SIDE = 900
@@ -129,6 +134,21 @@ MODEL_REGISTRY = {
         "allowPatterns": [HARUKA_ONNX_FILE, HARUKA_METADATA_FILE],
         "requiredFiles": [HARUKA_ONNX_FILE, HARUKA_METADATA_FILE],
         "expectedTotalBytes": 834_984_468,
+    },
+    "haruka_lite": {
+        "id": "haruka_lite",
+        "name": "Haruka Lite",
+        "repoId": HARUKA_LITE_MODEL_ID,
+        "revision": "a8f66736df6402548d96ab432af77b0b1fa02fe5",
+        "purpose": "Haruka Tagger at 8 bits: nearly the same tags in a third of the memory",
+        "downloadSize": "~190 MB",
+        "vramRequirement": "~0.5-1.2 GB",
+        "status": "tagging_ready",
+        "allowPatterns": [HARUKA_LITE_WEIGHTS_FILE, HARUKA_LITE_CONFIG_FILE],
+        "requiredFiles": [HARUKA_LITE_WEIGHTS_FILE, HARUKA_LITE_CONFIG_FILE],
+        "expectedTotalBytes": 189_864_198,
+        # The same model as "haruka": one of the two is enough.
+        "downloadAll": False,
     },
     "qwen": {
         "id": "qwen",
@@ -235,6 +255,9 @@ _MODEL_PIPELINE = {
     "haruka": ("harukaEnabled", "Enable by default for Haruka Tagger tags",
                "EVA02 tagger with a 98k-tag Danbooru vocabulary covering characters, copyrights and artists.",
                ("onnxruntime", "numpy", "pillow")),
+    "haruka_lite": ("harukaLiteEnabled", "Enable by default for Haruka Lite tags",
+                    "Haruka Tagger for machines with little memory. Use it instead of Haruka Tagger, not next to it.",
+                    ("onnxruntime", "numpy", "pillow")),
     "qwen": ("qwenEnabled", "Enable by default for semantic tags",
              "Uses image plus OCR/transcript context for higher-level edit and scene meaning.",
              ("transformers", "torch", "qwen_vl_utils")),
@@ -276,6 +299,8 @@ MODEL_FLAGS = (
      "description": "SigLIP2 Danbooru tagger with a 108k-tag character/copyright/general vocabulary."},
     {"key": "harukaEnabled", "name": "Haruka Tagger", "label": "Haruka",
      "description": "EVA02 Danbooru tagger with a 98k-tag vocabulary covering characters, copyrights and artists."},
+    {"key": "harukaLiteEnabled", "name": "Haruka Lite", "label": "Haruka Lite",
+     "description": "Haruka Tagger in a third of the memory, with nearly the same tags. Use it instead of the full one."},
     {"key": "booruLookupEnabled", "name": "Booru series lookup", "label": "Booru lookup", "lookup": True,
      "description": "Look a recognised character up on Danbooru and add its series. Makes a network call; "
                     "results are cached."},
@@ -296,9 +321,11 @@ MODEL_FLAG_KEYS = tuple(flag["key"] for flag in MODEL_FLAGS) + tuple(MIRRORED_MO
 # and the thresholds each profile runs with.
 PROFILE_MODEL_DEFAULTS = {
     "anime": {"wdEnabled": False, "pixaiEnabled": True, "characterModelEnabled": True, "clEnabled": False,
-              "harukaEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
+              "harukaEnabled": False, "harukaLiteEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False,
+              "ocrEnabled": True, "whisperEnabled": True},
     "realistic": {"wdEnabled": True, "pixaiEnabled": False, "characterModelEnabled": False, "clEnabled": False,
-                  "harukaEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False, "ocrEnabled": True, "whisperEnabled": True},
+                  "harukaEnabled": False, "harukaLiteEnabled": False, "booruLookupEnabled": False, "qwenEnabled": False,
+                  "ocrEnabled": True, "whisperEnabled": True},
 }
 
 PROFILE_TUNING = {
@@ -346,4 +373,4 @@ def model_registry_payload() -> dict:
 
 # The taggers that build an onnxruntime session (see create_onnx_session), and
 # so the ones a faulted CUDA context can be recovered for by rebuilding on CPU.
-ONNX_TAGGER_MODEL_IDS = ("wd", "pixai", "camie", "cl", "haruka")
+ONNX_TAGGER_MODEL_IDS = ("wd", "pixai", "camie", "cl", "haruka", "haruka_lite")

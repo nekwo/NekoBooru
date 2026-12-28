@@ -10,7 +10,7 @@
 # (Qwen2.5-VL in particular) may be impractical on CPU.
 
 huggingface-hub>=1.31,<3.0
-onnxruntime>=1.20,<2.0
+onnxruntime>=1.23,<2.0
 numpy>=2.0,<3.0
 # 5.25 is the first version without known holes; 5.20 is the last for Python 3.10, and
 # its one open hole is in "transformers serve", which NekoBooru never starts.

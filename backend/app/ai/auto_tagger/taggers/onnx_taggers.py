@@ -92,8 +92,8 @@ class OnnxTagger:
                 progress("ready", 100, "Model weights loaded")
             return True
 
-    def _open_session(self, ort, model_path: str) -> None:
-        self._session = create_onnx_session(ort, model_path)
+    def _open_session(self, ort, model_path: str, *, gpu_options: dict[str, str] | None = None) -> None:
+        self._session = create_onnx_session(ort, model_path, gpu_options=gpu_options)
         self.providers = list(self._session.get_providers())
 
     def _vocabulary(self) -> _TagVocabulary:

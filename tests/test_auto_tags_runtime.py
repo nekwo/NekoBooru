@@ -26,6 +26,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
             ("characterModelEnabled", "Camie Tagger v2"),
             ("clEnabled", "CL Tagger v2"),
             ("harukaEnabled", "Haruka Tagger"),
+            ("harukaLiteEnabled", "Haruka Lite"),
         ):
             for runtime, error, action in (
                 (True, "model_not_downloaded", "download_model"),
@@ -322,6 +323,95 @@ class AutoTagRuntimeTests(unittest.TestCase):
         self.assertEqual(result.safety, "unsafe")
         self.assertEqual(result.evidence["kind"], "haruka")
 
+    @needs_numpy
+    def test_haruka_lite_rewrites_its_download_once_and_tags_with_it(self):
+        import gzip
+        import struct
+        from types import SimpleNamespace
+        from PIL import Image
+        import numpy as np
+        from app.ai.auto_tagger import AutoTagOptions, MODEL_REGISTRY
+        from app.ai.auto_tagger.taggers.haruka_lite import HarukaLiteTagger
+
+        tags = ["blue_eyes", "weak_general", "nami_(one_piece)", "one_piece", "some_artist", "era_2023_2025", "rating_e", "rating_g"]
+        kinds = ["general", "general", "character", "copyright", "artist", "year", "rating", "rating"]
+        # One matrix of 8 x 32 whole numbers, a step per row. 300 does not fit 8 bits.
+        codes = np.arange(-128, 128).reshape(8, 32)
+        codes[2, 5] = 300
+        steps = np.linspace(0.5, 1.5, 8).astype(np.float16)
+        zigzag = np.where(codes < 0, -2 * codes - 1, 2 * codes)
+        tensors = {
+            "head.bias": ("F16", np.zeros(8, dtype=np.float16).tobytes()),
+            "head.weight.step": ("F16", steps.tobytes()),
+            "head.weight.plane0": ("U8", gzip.compress((zigzag & 255).astype(np.uint8).tobytes())),
+            "head.weight.plane1": ("U8", gzip.compress((zigzag >> 8).astype(np.uint8).tobytes())),
+        }
+        header, body = {}, b""
+        for name, (dtype, data) in tensors.items():
+            header[name] = {"dtype": dtype, "shape": [len(data)], "data_offsets": [len(body), len(body) + len(data)]}
+            body += data
+        head = json.dumps(header).encode()
+
+        opened, pictures = [], []
+
+        class Session:
+            def __init__(self, path, providers):
+                opened.append(Path(path))
+
+            def get_providers(self):
+                return ["CPUExecutionProvider"]
+
+            def run(self, _outputs, feed, _options):
+                (picture,) = feed.values()
+                pictures.append(picture)
+                return [np.asarray([[2.0, -0.7, 4.0, 4.0, -0.85, 4.0, 4.0, -3.0]], dtype=np.float32)]
+
+        ort = SimpleNamespace(
+            __version__="1.23.0", InferenceSession=Session, get_available_providers=lambda: ["CPUExecutionProvider"],
+            RunOptions=lambda: SimpleNamespace(add_run_config_entry=lambda *_entry: None),
+        )
+        meta = MODEL_REGISTRY["haruka_lite"]
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), \
+             patch("app.ai.auto_tagger.local_models.cache.find_spec", return_value=True), \
+             patch.dict("sys.modules", {"onnxruntime": ort}):
+            repo = Path(tmp) / "huggingface" / "hub" / f"models--{meta['repoId'].replace('/', '--')}"
+            download = repo / "snapshots" / meta["revision"]
+            download.mkdir(parents=True)
+            (download / "model.safetensors").write_bytes(struct.pack("<Q", len(head)) + head + body)
+            (download / "config.json").write_text(json.dumps({
+                "quantization": {
+                    "format": "foidfinder-haruka-rowstep1", "layers": {"head.weight": {"shape": [8, 32], "planes": 2}},
+                },
+                "tags": tags, "categories": kinds,
+            }), encoding="utf-8")
+            path = Path(tmp) / "sample.png"
+            Image.new("RGB", (32, 48), "white").save(path)
+
+            tagger = HarukaLiteTagger()
+            result = tagger.tag_image(path, AutoTagOptions(generalThreshold=0.5, characterThreshold=0.45))
+            (weights,) = opened[0].parent.glob("*.weights")
+            written = weights.stat().st_mtime_ns
+            tagger.unload()
+            tagger.ensure_loaded()
+            self.assertEqual((opened[1], weights.stat().st_mtime_ns), (opened[0], written))
+            self.assertIn(repo, opened[0].parents)  # so deleting the model deletes it too
+
+            # The matrix comes back from the 8-bit values and their scales: a slice per row, each on a page of its own.
+            data = weights.read_bytes()
+            for row in range(8):
+                values = np.frombuffer(data, dtype=np.uint8, count=32, offset=4096 * (1 + 2 * row)).astype(np.float32) - 128
+                scale = np.frombuffer(data, dtype=np.float32, count=1, offset=4096 * (2 + 2 * row))[0]
+                np.testing.assert_allclose(values * scale, codes[row] * np.float32(steps[row]), atol=scale / 2 + 1e-4)
+
+        self.assertEqual((pictures[0].shape, pictures[0].max()), ((1, 3, 448, 448), 255.0))
+        self.assertEqual(result.tags, ["blue_eyes"])
+        self.assertEqual(result.character_tags, ["nami_one_piece"])
+        self.assertEqual(result.copyright_tags, ["one_piece"])
+        self.assertEqual(result.categories["some_artist"], "artist")
+        self.assertEqual(result.safety, "unsafe")
+        self.assertEqual(result.evidence["kind"], "haruka_lite")
+
     def test_the_packaged_app_never_runs_itself_to_look_for_llama_cpp(self):
         import subprocess
         import sys
@@ -507,7 +597,7 @@ class AutoTagRuntimeTests(unittest.TestCase):
     def test_a_model_from_another_revision_goes_on_working_while_the_pinned_one_arrives(self):
         from app.ai import auto_tagger
 
-        for model_id in ("wd", "camie", "cl", "haruka", "whisper"):
+        for model_id in ("wd", "camie", "cl", "haruka", "haruka_lite", "whisper"):
             meta = auto_tagger.MODEL_REGISTRY[model_id]
             names = meta.get("requiredFiles") or meta["allowPatterns"]
             names = [*names, "model.safetensors"] if model_id == "whisper" else names
