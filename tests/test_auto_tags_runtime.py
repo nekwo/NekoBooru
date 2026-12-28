@@ -68,7 +68,8 @@ class AutoTagRuntimeTests(unittest.TestCase):
                 there = release.is_set() and auto_tagger.MODEL_REGISTRY[model_id]["repoId"] in repos
                 return {"downloaded": there, "files": {}}
 
-            with patch("huggingface_hub.snapshot_download", fake_snapshot_download), \
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), \
+                 patch("huggingface_hub.snapshot_download", fake_snapshot_download), \
                  patch.object(auto_tagger.local_models.downloads, "model_cache_status", cached):
                 first = auto_tagger.start_model_download(["wd"])
                 for _ in range(100):
@@ -604,6 +605,38 @@ class AutoTagRuntimeTests(unittest.TestCase):
                         break
                     time.sleep(0.02)
                 self.assertEqual((sorted(arrived), job["status"]), (sorted(expected), "completed"))
+
+    @needs_huggingface_hub
+    def test_download_progress_counts_the_files_when_the_hub_reports_no_bytes(self):
+        from app.ai import auto_tagger
+
+        meta = auto_tagger.MODEL_REGISTRY["haruka_lite"]
+        seen = []
+
+        def fetch(cache_dir, revision, **_kwargs):
+            repo = Path(cache_dir) / f"models--{meta['repoId'].replace('/', '--')}"
+            for path, size in (
+                (repo / "snapshots" / "older" / "model.safetensors", 5000),
+                (repo / "snapshots" / revision / "config.json", 300),
+                (repo / "blobs" / "abc.incomplete", 700),
+            ):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"x" * size)
+            seen.append(auto_tagger.current_download_job()["models"]["haruka_lite"])
+            (repo / "blobs" / "abc.incomplete").rename(repo / "snapshots" / revision / "model.safetensors")
+
+        auto_tagger.local_models.downloads._download_job = None
+        self.addCleanup(setattr, auto_tagger.local_models.downloads, "_download_job", None)
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict(os.environ, {"NEKO_MODELS_DIR": tmp}), patch("huggingface_hub.snapshot_download", fetch):
+            auto_tagger.start_model_download(["haruka_lite"])
+            for _ in range(200):
+                job = auto_tagger.current_download_job()
+                if job["status"] in {"completed", "failed"}:
+                    break
+                time.sleep(0.02)
+        self.assertEqual((seen[0]["bytesDownloaded"], seen[0]["bytesTotal"]), (1000, meta["expectedTotalBytes"]))
+        self.assertEqual((job["status"], job["models"]["haruka_lite"]["bytesDownloaded"]), ("completed", 1000))
 
     def test_a_model_from_another_revision_goes_on_working_while_the_pinned_one_arrives(self):
         from app.ai import auto_tagger

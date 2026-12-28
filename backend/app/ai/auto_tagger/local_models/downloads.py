@@ -16,7 +16,7 @@ from ..registry import MODEL_REGISTRY
 from .cache import (
     _expected_download_total,
     hf_cache_dir,
-    _local_file_download_progress,
+    _download_progress_on_disk,
     model_cache_status,
     qwen_gguf_dir,
 )
@@ -190,16 +190,14 @@ def _refresh_download_row_progress_locked() -> None:
         row = _download_job.get("models", {}).get(model_id)
         if not row or row.get("status") in _DOWNLOAD_TERMINAL_STATUSES:
             continue
-        downloaded, total = _local_file_download_progress(model_id)
+        downloaded, total = _download_progress_on_disk(model_id)
         if total:
             previous = int(row.get("bytesDownloaded") or 0)
             row["bytesTotal"] = max(int(row.get("bytesTotal") or 0), total)
-            row["bytesDownloaded"] = max(previous, downloaded)
+            row["bytesDownloaded"] = max(previous, min(downloaded, row["bytesTotal"]))
             if downloaded > previous:
                 row["updatedAt"] = time.time()
                 _download_job["updatedAt"] = time.time()
-            if row.get("status") == "running":
-                row["current"] = "Downloading local model files"
 
 
 def _reconcile_download_job_locked() -> None:
@@ -427,11 +425,9 @@ def _run_model_download_job(job_id: str) -> None:
             with _download_lock:
                 if _download_job and _download_job.get("id") == job_id:
                     row = _download_job["models"][model_id]
-                    downloaded, total = _local_file_download_progress(model_id)
+                    downloaded, total = _download_progress_on_disk(model_id)
                     row["bytesDownloaded"] = max(int(row.get("bytesDownloaded") or 0), downloaded)
                     row["bytesTotal"] = max(int(row.get("bytesTotal") or 0), total)
-                    if total:
-                        row["current"] = "Fetching local model files"
                     row["updatedAt"] = time.time()
             snapshot_download(**kwargs)
             cache = model_cache_status(model_id)
@@ -449,6 +445,7 @@ def _run_model_download_job(job_id: str) -> None:
                 if not cache["downloaded"]:
                     # Without a connection the hub answers with what an earlier attempt left.
                     raise RuntimeError("Some of the model's files did not arrive. Try the download again.")
+                _refresh_download_row_progress_locked()
                 row["status"] = "completed"
                 row["downloaded"] = True
                 row["files"] = cache["files"]

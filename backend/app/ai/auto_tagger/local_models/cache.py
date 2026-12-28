@@ -39,10 +39,11 @@ def _expected_download_total(model_id: str) -> int:
     return sum(int(file_sizes.get(filename) or 0) for filename in required)
 
 
-def _local_file_download_progress(model_id: str) -> tuple[int, int]:
+def _download_progress_on_disk(model_id: str) -> tuple[int, int]:
+    """Bytes that arrived and bytes expected, from the files: some versions of the hub report no bytes."""
     meta = MODEL_REGISTRY.get(model_id) or {}
     if meta.get("storage") != "local_files":
-        return 0, 0
+        return _hub_download_progress(meta), _expected_download_total(model_id)
 
     root = qwen_gguf_dir(model_id)
     required = [str(name) for name in meta.get("requiredFiles") or []]
@@ -71,6 +72,16 @@ def _local_file_download_progress(model_id: str) -> tuple[int, int]:
         downloaded += min(partial, missing_expected)
 
     return downloaded, total
+
+
+def _hub_download_progress(meta: dict) -> int:
+    repo_cache = repo_cache_path(str(meta["repoId"]))
+    try:
+        # Finished files show up in the pinned revision; older revisions do not count.
+        finished = [path for path in (repo_cache / "snapshots" / str(meta["revision"])).rglob("*") if path.is_file()]
+        return sum(_file_size(path) for path in [*finished, *(repo_cache / "blobs").glob("*.incomplete")])
+    except OSError:
+        return 0
 
 
 def qwen_gguf_paths(model_id: str) -> tuple[Path, Path]:
